@@ -5,16 +5,18 @@ from pathlib import Path
 
 
 STATUSES = {"planned", "b5-pending", "verified"}
+RS232_STEP = "42"
 STEP_START = re.compile(r"^\|\s*\d+\s*\|")
 STEP_ROW = re.compile(
-    r"^\|\s*(\d{2})\s*\|\s*([^|]+)\|\s*([^|]+)\|\s*(.+)\|\s*$"
+    r"^\|\s*([0-9]+)\s*\|\s*([^|]+)\|\s*([^|]+)\|\s*(.+)\|\s*$"
 )
 
 
-def next_step(markdown):
+def next_step(markdown, *, defer_rs232=False):
     last_verified = None
     upcoming = None
     expected = 1
+    deferred_rs232 = False
 
     for line_number, line in enumerate(markdown.splitlines(), start=1):
         if not STEP_START.match(line):
@@ -23,24 +25,33 @@ def next_step(markdown):
         if row is None:
             raise ValueError(f"line {line_number}: malformed roadmap row")
         step, status, title, criterion = (cell.strip() for cell in row.groups())
-        if int(step) != expected:
+        if step != f"{expected:02d}":
             raise ValueError(f"line {line_number}: expected step {expected:02d}, got {step}")
         if status not in STATUSES or not title or not criterion:
             raise ValueError(f"line {line_number}: invalid status, title or criterion for step {step}")
         if status == "verified":
             last_verified = step
+        elif defer_rs232 and step == RS232_STEP and status == "b5-pending":
+            deferred_rs232 = True
         elif upcoming is None:
             upcoming = (step, status, title, criterion)
         expected += 1
 
     if expected == 1:
         raise ValueError("no roadmap steps found")
+    if defer_rs232 and not deferred_rs232:
+        raise ValueError("--defer-rs232 requires step 42 to be b5-pending")
     return last_verified, upcoming
 
 
 def main():
     parser = argparse.ArgumentParser(description="Show the first unfinished roadmap step.")
     parser.add_argument("roadmap", nargs="?", default="docs/roadmap.md", help="Markdown path or - for stdin")
+    parser.add_argument(
+        "--defer-rs232",
+        action="store_true",
+        help="With owner approval, defer the physical check for step 42 while it is b5-pending.",
+    )
     args = parser.parse_args()
 
     try:
@@ -48,13 +59,18 @@ def main():
             markdown = sys.stdin.buffer.read().decode("utf-8-sig")
         else:
             markdown = Path(args.roadmap).read_text(encoding="utf-8-sig")
-        last_verified, upcoming = next_step(markdown)
+        last_verified, upcoming = next_step(markdown, defer_rs232=args.defer_rs232)
     except (OSError, ValueError) as error:
         parser.exit(2, f"{args.roadmap}: {error}\n")
 
     print(f"Last verified on B5: {last_verified or 'none'}")
+    if args.defer_rs232:
+        print("Deferred: 42 [b5-pending] RS232 (physical acceptance still required)")
     if upcoming is None:
-        print("All roadmap steps are verified.")
+        if args.defer_rs232:
+            print("No other unfinished roadmap steps.")
+        else:
+            print("All roadmap steps are verified.")
         return
     step, status, title, criterion = upcoming
     print(f"Next: {step} [{status}] {title}")
