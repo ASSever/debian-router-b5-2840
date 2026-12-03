@@ -29,10 +29,12 @@ test("legacy panels stay visible when dashboard loading fails and recovers", asy
   await page.getByRole("button", { name: "Close dashboard" }).click();
   await page.getByRole("button", { name: "Open dashboard" }).click();
   await expect(
-    page.getByRole("button", { name: "Sign in", exact: true }),
+    page.getByRole("region", { name: "Dashboard" }).getByRole("button", {
+      name: "Sign in",
+      exact: true,
+    }),
   ).toBeVisible();
-  expect(
-    process.env.B5_E2E_PROVE_FAILURE,
-    "intentional diagnostic probe",
-  ).toBeUndefined();
+  if (process.env.B5_E2E_PROVE_FAILURE) {
+    throw new Error("intentional diagnostic probe");
+  }
 });

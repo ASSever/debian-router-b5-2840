@@ -78,7 +78,7 @@ def run_browser(secret, cert, verify_failure, scratch):
             env=dict(browser_env, B5_E2E_PROVE_FAILURE="1"), capture_output=True, timeout=90,
         )
         traces = list(output.rglob("trace.zip"))
-        if result.returncode != 1 or b"intentional diagnostic probe" not in result.stdout or not traces:
+        if result.returncode != 1 or b"Error: intentional diagnostic probe" not in result.stdout or not traces:
             raise RuntimeError("The deliberate failing browser assertion did not fail and retain a trace")
         for path in traces:
             with zipfile.ZipFile(path) as trace:
@@ -106,6 +106,8 @@ def main():
         scratch = Path(directory)
         env = dict(os.environ, STATE_DIRECTORY=directory, ROUTER_UI_DIR=str(ui),
                    ROUTER_AGENT_SOCKET=str(scratch / "agent.sock"), ROUTER_LAN_HTTPS="no")
+        for key in ("ROUTER_TLS_CERT_FILE", "ROUTER_TLS_KEY_FILE"):
+            env.pop(key, None)
         secret = initialize(binary, env)
         with subprocess.Popen([binary], env=env, stdin=subprocess.DEVNULL,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as api:
