@@ -13,3 +13,4 @@
 /debian-*-SHA256SUMS
 /local-reports/
 /dist/
+/frontend/test-results/

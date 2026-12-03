@@ -58,3 +58,18 @@ jobs:
           name: debian-router-b5-2840-ci-${{ github.run_id }}-linux-amd64
           path: dist/${{ steps.version.outputs.value }}/*
           if-no-files-found: error
+      - name: Install Chromium for browser regression
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Check browser regression and failure diagnostics
+        run: |
+          mkdir "$RUNNER_TEMP/browser-package"
+          tar -xzf dist/0.1.0/debian-router-b5-2840-0.1.0.tar.gz -C "$RUNNER_TEMP/browser-package"
+          package="$RUNNER_TEMP/browser-package/debian-router-b5-2840-0.1.0"
+          python3 tests/browser-e2e.py "$package/router-api" "$package/web" --verify-failure
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-mock-failure
+          path: frontend/test-results/**/trace.zip
+          if-no-files-found: ignore
