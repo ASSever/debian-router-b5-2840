@@ -1,4 +1,6 @@
 * text=auto
 *.sh text eol=lf
 *.md text eol=lf
+# Preserve the imported plan's hard line breaks and final blank line.
+docs/roadmap-v1.md whitespace=-blank-at-eol,-blank-at-eof
 *.yml text eol=lf
