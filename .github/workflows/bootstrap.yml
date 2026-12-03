@@ -15,3 +15,10 @@ jobs:
         run: docker run --rm --user 65534:65534 --read-only --network none -v "$PWD:/project:ro" -w /project debian:13-slim sh tests/bootstrap.sh
       - name: Exercise removal in a disposable Debian 13 filesystem
         run: docker run --rm --network none -v "$PWD:/project:ro" -w /project debian:13-slim sh tests/uninstall.sh
+      - name: Exercise the isolated network lab in disposable Debian 13
+        run: >-
+          docker run --rm --cap-add NET_ADMIN --cap-add SYS_ADMIN --security-opt apparmor=unconfined
+          -v "$PWD:/project:ro" -w /project debian:13-slim sh -ec
+          'apt-get update &&
+          apt-get install -y --no-install-recommends bind9-dnsutils dnsmasq-base iproute2 nftables procps python3 udhcpc &&
+          python3 tests/network-lab.py'
