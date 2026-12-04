@@ -2,6 +2,7 @@
 """Verify HTTP limits against the installed package in a disposable KVM guest."""
 
 import argparse
+import base64
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 import http.client
@@ -108,9 +109,11 @@ def check_slow_request():
 def check_backup(password, baseline):
     # Only the disposable guest stores this synthetic payload and setting.
     with sqlite3.connect(DB) as db:
-        db.execute("CREATE TABLE IF NOT EXISTS step54_archive_payload (data BLOB)")
-        db.execute("DELETE FROM step54_archive_payload")
-        db.execute("INSERT INTO step54_archive_payload VALUES (randomblob(?))", (8 << 20,))
+        db.execute("DELETE FROM settings WHERE key GLOB 'step54.payload.*'")
+        db.executemany("INSERT INTO settings VALUES (?, ?)", (
+            (f"step54.payload.{i}", base64.b64encode(os.urandom(12288)).decode())
+            for i in range(768)
+        ))
         db.execute("INSERT OR REPLACE INTO settings VALUES ('step54.fixture', 'archived')")
     cookie = read_session(password)
     status, headers, archive = request("POST", "/api/backup", cookie=cookie)
@@ -135,6 +138,7 @@ def check_backup(password, baseline):
         response.read()
     with sqlite3.connect(DB) as db:
         assert db.execute("SELECT value FROM settings WHERE key='step54.fixture'").fetchone() == ("archived",)
+        assert db.execute("SELECT count(*) FROM settings WHERE key GLOB 'step54.payload.*'").fetchone() == (768,)
         assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
     assert request("GET", "/api/dashboard", cookie=cookie)[0] == 401
     print(f"PASS download and restore of {len(archive)} bytes, upload {elapsed:.2f} s, SQLite and session revocation")
