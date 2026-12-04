@@ -3,6 +3,7 @@
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 import http.client
 import json
 import os
@@ -34,7 +35,7 @@ def request(method, path, body=None, cookie=None):
         headers["Content-Type"] = "application/json"
     if cookie:
         headers["Cookie"] = cookie
-    with new_connection() as client:
+    with closing(new_connection()) as client:
         client.request(method, path, body, headers)
         reply = client.getresponse()
         return reply.status, reply.headers, reply.read()
@@ -84,7 +85,7 @@ def check_load(password, baseline):
 
 
 def check_slow_request():
-    with new_connection() as client:
+    with closing(new_connection()) as client:
         client.putrequest("POST", "/api/auth/login")
         client.putheader("Origin", ORIGIN)
         client.putheader("Content-Type", "application/json")
@@ -96,7 +97,7 @@ def check_slow_request():
     assert status == 400 and 12 <= elapsed < 22, (status, elapsed)
     print(f"PASS incomplete request ended after {elapsed:.2f} s with HTTP {status}")
 
-    with new_connection() as client:
+    with closing(new_connection()) as client:
         client.putrequest("POST", "/api/backup/restore")
         client.putheader("Content-Length", str((32 << 20) + 1))
         client.endheaders()
@@ -117,7 +118,7 @@ def check_backup(password, baseline):
     assert (8 << 20) <= len(archive) < (32 << 20), f"unexpected archive size {len(archive)}"
     with sqlite3.connect(DB) as db:
         db.execute("UPDATE settings SET value='changed' WHERE key='step54.fixture'")
-    with new_connection() as client:
+    with closing(new_connection()) as client:
         client.putrequest("POST", "/api/backup/restore")
         client.putheader("Origin", ORIGIN)
         client.putheader("Cookie", cookie)
