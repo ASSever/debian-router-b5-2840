@@ -16,16 +16,6 @@ func (a *api) firewallSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		operation = "firewall-apply"
-	} else {
-		_, ok, err := a.validSession(r)
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
-			return
-		}
-		if !ok {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
-			return
-		}
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 18*time.Second)
 	defer cancel()
@@ -55,16 +45,6 @@ func (a *api) firewallRuleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		request.Operation = "firewall-rules-apply"
 		request.FirewallRules = &rules
-	} else {
-		_, ok, err := a.validSession(r)
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
-			return
-		}
-		if !ok {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
-			return
-		}
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 18*time.Second)
 	defer cancel()

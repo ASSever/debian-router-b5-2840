@@ -11,7 +11,7 @@ import (
 )
 
 func TestNetworkDHCPStatusReturnsFilteredLeaseDetailsOverHTTPS(t *testing.T) {
-	db, _ := newAdministratorDB(t)
+	db, cookie := newNetworkReadSession(t)
 	handler := newAPIWithNetworkReaders(
 		db,
 		"",
@@ -32,6 +32,7 @@ func TestNetworkDHCPStatusReturnsFilteredLeaseDetailsOverHTTPS(t *testing.T) {
 	)
 	request := httptest.NewRequest(http.MethodGet, "/api/network/dhcp?interface=enp1s0", nil)
 	request.TLS = &tls.ConnectionState{}
+	request.AddCookie(cookie)
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 	if response.Code != http.StatusOK {
@@ -53,7 +54,7 @@ func TestNetworkDHCPStatusReturnsFilteredLeaseDetailsOverHTTPS(t *testing.T) {
 }
 
 func TestNetworkDHCPStatusRejectsInvalidInterface(t *testing.T) {
-	db, _ := newAdministratorDB(t)
+	db, cookie := newNetworkReadSession(t)
 	called := false
 	handler := newAPIWithNetworkReaders(
 		db,
@@ -71,6 +72,7 @@ func TestNetworkDHCPStatusRejectsInvalidInterface(t *testing.T) {
 		t.Fatalf("plain HTTP status = %d, want %d", response.Code, http.StatusUpgradeRequired)
 	}
 	request.TLS = new(tls.ConnectionState)
+	request.AddCookie(cookie)
 	response = httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 	if response.Code != http.StatusBadRequest || called {

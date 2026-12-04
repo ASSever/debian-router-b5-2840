@@ -40,7 +40,12 @@ type Point = {
 type History = { stale: boolean; points: Point[] };
 type Access = "loading" | "signed-out" | "change-password" | "signed-in";
 
-export default function Dashboard() {
+type SessionUpdates = {
+  sessionRevision?: number;
+  onSessionChange?: () => void;
+};
+
+export default function Dashboard(updates: SessionUpdates) {
   const [open, setOpen] = useState(false);
   return (
     <section
@@ -58,12 +63,15 @@ export default function Dashboard() {
           {open ? "Close dashboard" : "Open dashboard"}
         </button>
       </div>
-      {open && <DashboardContent />}
+      {open && <DashboardContent {...updates} />}
     </section>
   );
 }
 
-function DashboardContent() {
+function DashboardContent({
+  sessionRevision,
+  onSessionChange,
+}: SessionUpdates) {
   const [access, setAccess] = useState<Access>("loading");
   const [history, setHistory] = useState<History | null>(null);
   const [error, setError] = useState("");
@@ -108,7 +116,7 @@ function DashboardContent() {
       active = false;
       window.clearInterval(timer);
     };
-  }, [revision]);
+  }, [revision, sessionRevision]);
 
   const authenticate = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -141,6 +149,7 @@ function DashboardContent() {
       }
       form.reset();
       setRevision((value) => value + 1);
+      onSessionChange?.();
     } catch {
       setError("Authentication is unavailable.");
     } finally {
@@ -159,6 +168,7 @@ function DashboardContent() {
       setHistory(null);
       setAccess("signed-out");
       setRevision((value) => value + 1);
+      onSessionChange?.();
     } catch {
       setError("Sign-out failed.");
     } finally {
