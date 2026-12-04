@@ -18,7 +18,12 @@ func TestRouteAccessContract(t *testing.T) {
 	const origin = "https://router.test"
 	stateDir := t.TempDir()
 	t.Setenv("STATE_DIRECTORY", stateDir)
-	t.Setenv("ROUTER_AGENT_SOCKET", filepath.Join(stateDir, "absent.sock"))
+	// A non-directory parent fails immediately instead of triggering agent startup retries.
+	noAgent := filepath.Join(stateDir, "no-agent")
+	if err := os.WriteFile(noAgent, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ROUTER_AGENT_SOCKET", filepath.Join(noAgent, "agent.sock"))
 	webDir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(webDir, "assets"), 0o700); err != nil {
 		t.Fatal(err)
