@@ -1,3 +1,5 @@
+import type { ApiRequest } from "./api";
+import { useApi } from "./auth";
 import { useEffect, useState, type FormEvent } from "react";
 
 const endpoint = "/api/network/lan";
@@ -46,10 +48,13 @@ class LANError extends Error {
   }
 }
 
-async function request<T>(suffix = "", body?: object): Promise<T> {
-  const response = await fetch(endpoint + suffix, {
-    cache: "no-store",
-    signal: AbortSignal.timeout(22_000),
+async function request<T>(
+  api: ApiRequest,
+  suffix = "",
+  body?: object,
+): Promise<T> {
+  const response = await api(endpoint + suffix, {
+    timeoutMs: 22_000,
     ...(body && {
       method: "POST",
       body: JSON.stringify(body),
@@ -67,6 +72,7 @@ async function request<T>(suffix = "", body?: object): Promise<T> {
 }
 
 export default function LANPanel() {
+  const api = useApi();
   const [status, setStatus] = useState<Status | null>(null);
   const [form, setForm] = useState<Settings>({
     address: "",
@@ -84,7 +90,7 @@ export default function LANPanel() {
     let active = true;
     const timer = window.setTimeout(
       () => {
-        void request<Status>()
+        void request<Status>(api)
           .then((value) => {
             if (!active) return;
             setStatus(value);
@@ -111,7 +117,7 @@ export default function LANPanel() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [recheck]);
+  }, [api, recheck]);
 
   useEffect(() => {
     if (!pending) return;
@@ -143,7 +149,7 @@ export default function LANPanel() {
           pool_start: form.pool_start.trim(),
           pool_end: form.pool_end.trim(),
         };
-        const result = await request<Transaction>("", values);
+        const result = await request<Transaction>(api, "", values);
         setForm(values);
         setSeconds(
           Math.max(
@@ -153,7 +159,9 @@ export default function LANPanel() {
         );
         setPending(result);
       } else if (pending) {
-        await request("/" + action, { transaction_id: pending.transaction_id });
+        await request(api, "/" + action, {
+          transaction_id: pending.transaction_id,
+        });
         setPending(null);
         setStatus(null);
         setRecheck((old) => old + 1);

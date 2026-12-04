@@ -1,3 +1,5 @@
+import type { ApiRequest } from "./api";
+import { useApi } from "./auth";
 import { useEffect, useState, type FormEvent } from "react";
 
 const endpoint = "/api/network/wan/line";
@@ -22,11 +24,14 @@ type Transaction = {
   expires_at: string;
 };
 
-async function request<T>(suffix = "", body?: object): Promise<T> {
-  const response = await fetch(endpoint + suffix, {
+async function request<T>(
+  api: ApiRequest,
+  suffix = "",
+  body?: object,
+): Promise<T> {
+  const response = await api(endpoint + suffix, {
     method: body ? "POST" : "GET",
-    cache: "no-store",
-    signal: AbortSignal.timeout(22_000),
+    timeoutMs: 22_000,
     ...(body && {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -50,6 +55,7 @@ async function request<T>(suffix = "", body?: object): Promise<T> {
 }
 
 export default function WANLinePanel() {
+  const api = useApi();
   const [status, setStatus] = useState<Status | null>(null);
   const [settings, setSettings] = useState<Settings>({
     vlan_id: 0,
@@ -67,7 +73,7 @@ export default function WANLinePanel() {
     let active = true;
     const timer = window.setTimeout(
       () => {
-        void request<Status>()
+        void request<Status>(api)
           .then((value) => {
             if (!active) return;
             setStatus(value);
@@ -83,7 +89,7 @@ export default function WANLinePanel() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [reload]);
+  }, [api, reload]);
 
   useEffect(() => {
     if (!pending) return;
@@ -100,7 +106,7 @@ export default function WANLinePanel() {
       }
     }, 1_000);
     const poll = () => {
-      void request<Status>()
+      void request<Status>(api)
         .then((value) => {
           if (active) setStatus(value);
         })
@@ -113,14 +119,14 @@ export default function WANLinePanel() {
       window.clearInterval(interval);
       window.clearInterval(refresh);
     };
-  }, [pending]);
+  }, [api, pending]);
 
   async function update(action: "apply" | "confirm" | "rollback") {
     setBusy(true);
     setMessage("");
     try {
       if (action === "apply") {
-        const result = await request<Transaction>("", {
+        const result = await request<Transaction>(api, "", {
           ...settings,
           mac: settings.mac.trim(),
         });
@@ -135,9 +141,11 @@ export default function WANLinePanel() {
         return;
       }
       if (!pending) return;
-      await request("/" + action, { transaction_id: pending.transaction_id });
+      await request(api, "/" + action, {
+        transaction_id: pending.transaction_id,
+      });
       setPending(null);
-      const value = await request<Status>();
+      const value = await request<Status>(api);
       setStatus(value);
       setSettings(value.config);
       setMessage(

@@ -1,3 +1,4 @@
+import { useApi } from "./auth";
 import { useState } from "react";
 
 type Report = {
@@ -35,6 +36,7 @@ const outcomes: Record<string, string> = {
 };
 
 export default function WANDiagnosticPanel() {
+  const api = useApi();
   const [report, setReport] = useState<Report>();
   const [message, setMessage] = useState("");
   const [running, setRunning] = useState(false);
@@ -44,9 +46,9 @@ export default function WANDiagnosticPanel() {
     setMessage("");
     setRunning(true);
     try {
-      const response = await fetch("/api/network/wan/diagnostic", {
+      const response = await api("/api/network/wan/diagnostic", {
         method: "POST",
-        signal: AbortSignal.timeout(15_000),
+        timeoutMs: 15_000,
       });
       if (!response.ok) {
         const message =

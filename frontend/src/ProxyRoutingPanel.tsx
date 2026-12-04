@@ -1,3 +1,4 @@
+import { useApi } from "./auth";
 import { useState, type FormEvent } from "react";
 
 const endpoint = "/api/proxy/profile";
@@ -19,6 +20,7 @@ export default function ProxyRoutingPanel({
 }: {
   subscriptionID: string;
 }) {
+  const api = useApi();
   const [editor, setEditor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -28,7 +30,7 @@ export default function ProxyRoutingPanel({
     setBusy(true);
     setError("");
     try {
-      const result = await fetch(endpoint, { cache: "no-store" });
+      const result = await api(endpoint);
       if (!result.ok) throw new Error();
       const { default: target, groups, rules } = await result.json();
       setEditor(JSON.stringify({ default: target, groups, rules }, null, 2));
@@ -58,8 +60,9 @@ export default function ProxyRoutingPanel({
     }
     setBusy(true);
     try {
-      const response = await fetch(endpoint, {
+      const response = await api(endpoint, {
         method: "PUT",
+        timeoutMs: 25_000,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...profile, subscription_id: subscriptionID }),
       });

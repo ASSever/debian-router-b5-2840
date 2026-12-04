@@ -1,3 +1,5 @@
+import type { ApiRequest } from "./api";
+import { useApi } from "./auth";
 import { useEffect, useId, useState, type FormEvent } from "react";
 
 const endpoint = "/api/network/firewall/rules";
@@ -22,10 +24,12 @@ type Draft = {
 type Counters = Record<string, { packets: string; bytes: string }>;
 type Status = { rules: RuleSettings; counters: Counters | null };
 
-async function request<T>(settings?: RuleSettings): Promise<T> {
-  const response = await fetch(endpoint, {
-    cache: "no-store",
-    signal: AbortSignal.timeout(20_000),
+async function request<T>(
+  api: ApiRequest,
+  settings?: RuleSettings,
+): Promise<T> {
+  const response = await api(endpoint, {
+    timeoutMs: 20_000,
     ...(settings && {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -67,6 +71,7 @@ export default function FirewallRulesPanel({
   readOnly: boolean;
   onPending(value: FirewallTransaction): void;
 }) {
+  const api = useApi();
   const [draft, setDraft] = useState<Draft>();
   const [counters, setCounters] = useState<Counters | null>(null);
   const [message, setMessage] = useState("");
@@ -75,7 +80,7 @@ export default function FirewallRulesPanel({
 
   useEffect(() => {
     let active = true;
-    void request<Status>()
+    void request<Status>(api)
       .then(({ rules, counters }) => {
         if (!active) return;
         setDraft({
@@ -95,7 +100,7 @@ export default function FirewallRulesPanel({
     return () => {
       active = false;
     };
-  }, []);
+  }, [api]);
 
   function editForward(id: number, fields: Partial<Forward>) {
     if (draft)
@@ -111,7 +116,7 @@ export default function FirewallRulesPanel({
     setBusy(true);
     setMessage("");
     try {
-      setCounters((await request<Status>()).counters);
+      setCounters((await request<Status>(api)).counters);
     } catch {
       setCounters(null);
       setMessage("Could not refresh rule counters.");
@@ -128,7 +133,7 @@ export default function FirewallRulesPanel({
     try {
       const split = (list: string) => list.trim().split(/\s+/).filter(Boolean);
       onPending(
-        await request<FirewallTransaction>({
+        await request<FirewallTransaction>(api, {
           forwards: draft.forwards.map(
             ({ protocol, wan_port, lan_address, lan_port }) => ({
               protocol,

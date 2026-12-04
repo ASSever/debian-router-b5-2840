@@ -1,3 +1,4 @@
+import { useApi } from "./auth";
 import { useState, type FormEvent } from "react";
 
 export default function RestoreBackup({
@@ -5,6 +6,7 @@ export default function RestoreBackup({
 }: {
   onRestored: (message: string) => void;
 }) {
+  const api = useApi();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -19,11 +21,11 @@ export default function RestoreBackup({
     setBusy(true);
     setError("");
     try {
-      const response = await fetch("/api/backup/restore", {
+      const response = await api("/api/backup/restore", {
         method: "POST",
         headers: { "Content-Type": "application/zip" },
         body: archive,
-        signal: AbortSignal.timeout(150_000),
+        timeoutMs: 150_000,
       });
       if (response.status === 400) {
         setError("This backup failed ZIP, checksum, or SQLite validation.");

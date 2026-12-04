@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 
+import AdministratorSession from "./AdministratorSession";
+import AuthProvider from "./AuthProvider";
+import { apiFetch } from "./api";
+import { useApi, useAuth, type Access } from "./auth";
 import StaticWANPanel from "./StaticWANPanel";
 import Dashboard from "./Dashboard";
 import PPPoEPanel from "./PPPoEPanel";
@@ -107,18 +111,11 @@ function formatTime(value: Date): string {
 async function requestHealth(): Promise<
   Exclude<HealthState, { status: "checking" }>
 > {
-  const controller = new AbortController();
-  const timeout = window.setTimeout(
-    () => controller.abort(),
-    REQUEST_TIMEOUT_MS,
-  );
-
   try {
-    const response = await fetch("/healthz", {
+    const response = await apiFetch("/healthz", {
       method: "GET",
-      cache: "no-store",
       headers: { Accept: "application/json" },
-      signal: controller.signal,
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
 
     if (!response.ok || !isHealthyResponse(await response.json())) {
@@ -128,22 +125,25 @@ async function requestHealth(): Promise<
     return { status: "online", checkedAt: new Date() };
   } catch {
     return { status: "offline", checkedAt: new Date() };
-  } finally {
-    window.clearTimeout(timeout);
   }
 }
 
 export default function App() {
+  return (
+    <AuthProvider>
+      <RouterApp />
+    </AuthProvider>
+  );
+}
+
+function RouterApp() {
+  const { access, sessionKey, sessionRevoked } = useAuth();
+  const authorized = access === "signed-in";
   const [health, setHealth] = useState<HealthState>({
     status: "checking",
     checkedAt: null,
   });
   const [isChecking, setIsChecking] = useState(true);
-  const [sessionRevision, setSessionRevision] = useState(0);
-  const onSessionChange = useCallback(() => {
-    setSessionRevision((previous) => previous + 1);
-  }, []);
-
   const checkHealth = useCallback(async () => {
     setIsChecking(true);
 
@@ -252,20 +252,23 @@ export default function App() {
           </div>
         </section>
 
+        <AdministratorSession />
         <Dashboard
-          sessionRevision={sessionRevision}
-          onSessionChange={onSessionChange}
+          authorized={authorized}
+          sessionKey={sessionKey}
+          onSessionRevoked={sessionRevoked}
         />
-        <NetworkPortWizard sessionRevision={sessionRevision} />
-
-        <StaticWANPanel
-          sessionRevision={sessionRevision}
-          onSessionChange={onSessionChange}
-        />
-        <PPPoEPanel
-          sessionRevision={sessionRevision}
-          onSessionChange={onSessionChange}
-        />
+        <NetworkPortWizard access={access} sessionKey={sessionKey} />
+        {authorized ? (
+          <StaticWANPanel key={`static-${sessionKey}`} />
+        ) : (
+          <LockedPanel title="Static IPv4 settings" />
+        )}
+        {authorized ? (
+          <PPPoEPanel key={`pppoe-${sessionKey}`} />
+        ) : (
+          <LockedPanel title="PPPoE" />
+        )}
 
         <p className="polling-note">
           Status refreshes automatically every {CHECK_INTERVAL_MS / 1_000}{" "}
@@ -281,67 +284,25 @@ export default function App() {
   );
 }
 
-type WizardAccess =
-  "signed-in" | "signed-out" | "change-password" | "unavailable";
-
-function NetworkPortWizard({ sessionRevision }: { sessionRevision: number }) {
-  const [session, setSession] = useState<{
-    revision: number;
-    access: WizardAccess;
-  }>();
-  const access = session?.revision === sessionRevision ? session.access : null;
-  const denyAccess = useCallback(
-    (status: number) => {
-      setSession({
-        revision: sessionRevision,
-        access: status === 401 ? "signed-out" : "change-password",
-      });
-    },
-    [sessionRevision],
+function LockedPanel({ title }: { title: string }) {
+  return (
+    <section className="static-wan-card" aria-label={title}>
+      <h2>{title}</h2>
+    </section>
   );
+}
 
-  useEffect(() => {
-    let active = true;
-    let pending = false;
-    const checkSession = async () => {
-      if (pending) return;
-      pending = true;
-      let access: WizardAccess = "unavailable";
-      try {
-        const response = await fetch("/api/auth/session", {
-          cache: "no-store",
-          credentials: "same-origin",
-          signal: AbortSignal.timeout(NETWORK_REQUEST_TIMEOUT_MS),
-        });
-        if (response.status === 401) access = "signed-out";
-        if (response.ok) {
-          const value: {
-            authenticated?: boolean;
-            must_change_password?: boolean;
-          } = await response.json();
-          if (value?.authenticated === true) {
-            if (value.must_change_password === true) access = "change-password";
-            if (value.must_change_password === false) access = "signed-in";
-          }
-        }
-      } catch {
-        // A later poll can restore access when the API is reachable again.
-      } finally {
-        pending = false;
-      }
-      if (active) setSession({ revision: sessionRevision, access });
-    };
-    void checkSession();
-    const timer = window.setInterval(checkSession, 30_000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, [sessionRevision]);
-
+function NetworkPortWizard({
+  access,
+  sessionKey,
+}: {
+  access: Access;
+  sessionKey: number;
+}) {
   const message = {
+    checking: "Checking administrator session…",
     "signed-out": "Sign in to view network interfaces and DHCP status.",
-    "change-password":
+    "must-change":
       "Change the initial administrator password, then sign in again to view network details.",
     unavailable: "Unable to check access. Retrying…",
   };
@@ -350,23 +311,18 @@ function NetworkPortWizard({ sessionRevision }: { sessionRevision: number }) {
     <section className="port-card" aria-labelledby="port-wizard-title">
       <h2 id="port-wizard-title">Choose WAN and LAN ports</h2>
       {access === "signed-in" ? (
-        <NetworkPortSelection onAccessDenied={denyAccess} />
+        <NetworkPortSelection key={sessionKey} />
       ) : (
         <p className="port-feedback" aria-live="polite">
-          {access === null
-            ? "Checking administrator session…"
-            : message[access]}
+          {message[access]}
         </p>
       )}
     </section>
   );
 }
 
-function NetworkPortSelection({
-  onAccessDenied,
-}: {
-  onAccessDenied: (status: number) => void;
-}) {
+function NetworkPortSelection() {
+  const api = useApi();
   const [interfaces, setInterfaces] = useState<NetworkInterface[] | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -378,24 +334,12 @@ function NetworkPortSelection({
   const [dhcpError, setDHCPError] = useState(false);
 
   const refreshInterfaces = useCallback(async () => {
-    const controller = new AbortController();
-    const timeout = window.setTimeout(
-      () => controller.abort(),
-      NETWORK_REQUEST_TIMEOUT_MS,
-    );
-
     try {
-      const response = await fetch("/api/network/interfaces", {
+      const response = await api("/api/network/interfaces", {
         method: "GET",
-        cache: "no-store",
-        credentials: "same-origin",
         headers: { Accept: "application/json" },
-        signal: controller.signal,
+        timeoutMs: NETWORK_REQUEST_TIMEOUT_MS,
       });
-      if (response.status === 401 || response.status === 403) {
-        onAccessDenied(response.status);
-        return;
-      }
       const value: unknown = await response.json();
       if (!response.ok || !isNetworkInterfaceResponse(value)) {
         throw new Error("The API returned an unexpected interface response.");
@@ -429,34 +373,22 @@ function NetworkPortSelection({
       setDHCPStatus(null);
       setDHCPError(false);
     } finally {
-      window.clearTimeout(timeout);
       setIsLoading(false);
     }
-  }, [onAccessDenied]);
+  }, [api]);
 
   const refreshDHCPStatus = useCallback(
     async (interfaceName: string) => {
       setDHCPLoading(true);
-      const controller = new AbortController();
-      const timeout = window.setTimeout(
-        () => controller.abort(),
-        NETWORK_REQUEST_TIMEOUT_MS,
-      );
       try {
-        const response = await fetch(
+        const response = await api(
           "/api/network/dhcp?interface=" + encodeURIComponent(interfaceName),
           {
             method: "GET",
-            cache: "no-store",
-            credentials: "same-origin",
             headers: { Accept: "application/json" },
-            signal: controller.signal,
+            timeoutMs: NETWORK_REQUEST_TIMEOUT_MS,
           },
         );
-        if (response.status === 401 || response.status === 403) {
-          onAccessDenied(response.status);
-          return;
-        }
         const value: unknown = await response.json();
         if (
           !response.ok ||
@@ -471,11 +403,10 @@ function NetworkPortSelection({
         setDHCPStatus(null);
         setDHCPError(true);
       } finally {
-        window.clearTimeout(timeout);
         setDHCPLoading(false);
       }
     },
-    [onAccessDenied],
+    [api],
   );
 
   useEffect(() => {

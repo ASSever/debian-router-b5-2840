@@ -1,3 +1,5 @@
+import type { ApiRequest } from "./api";
+import { useApi } from "./auth";
 import { useEffect, useState, type FormEvent } from "react";
 import type { FirewallTransaction } from "./FirewallRulesPanel";
 
@@ -9,10 +11,9 @@ type Config = { routes: Route[]; ipv6: typeof emptyIPv6 | null };
 type Status = { config: Config; ipv6_active: boolean };
 type Row = Route & { id: number };
 
-async function request<T>(config?: Config): Promise<T> {
-  const response = await fetch(endpoint, {
-    cache: "no-store",
-    signal: AbortSignal.timeout(20_000),
+async function request<T>(api: ApiRequest, config?: Config): Promise<T> {
+  const response = await api(endpoint, {
+    timeoutMs: 20_000,
     ...(config && {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -45,6 +46,7 @@ export default function RoutingPanel({
   readOnly: boolean;
   onPending(value: FirewallTransaction): void;
 }) {
+  const api = useApi();
   const [routes, setRoutes] = useState<Row[]>();
   const [ipv6, setIPv6] = useState(emptyIPv6);
   const [enabled, setEnabled] = useState(false);
@@ -54,7 +56,7 @@ export default function RoutingPanel({
 
   useEffect(() => {
     let current = true;
-    void request<Status>()
+    void request<Status>(api)
       .then(({ config, ipv6_active }) => {
         if (!current) return;
         setRoutes(config.routes.map((route, id) => ({ ...route, id })));
@@ -68,7 +70,7 @@ export default function RoutingPanel({
     return () => {
       current = false;
     };
-  }, []);
+  }, [api]);
 
   function editRoute(row: Row, field: keyof Route, value: string) {
     setRoutes((current) =>
@@ -85,7 +87,7 @@ export default function RoutingPanel({
     setMessage("");
     try {
       onPending(
-        await request<FirewallTransaction>({
+        await request<FirewallTransaction>(api, {
           routes: routes.map(({ destination, gateway }) => ({
             destination: destination.trim(),
             gateway: gateway.trim(),
