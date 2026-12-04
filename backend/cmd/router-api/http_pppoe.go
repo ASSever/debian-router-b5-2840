@@ -51,15 +51,6 @@ func reconnectPPPoEAtAgent(ctx context.Context) error {
 }
 
 func (a *api) pppoeStatus(w http.ResponseWriter, r *http.Request) {
-	_, ok, err := a.validSession(r)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
-		return
-	}
-	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
-		return
-	}
 	if a.readPPPoEStatus == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "pppoe_unavailable"})
 		return

@@ -120,37 +120,37 @@ func newAPIWithNetworkOperations(
 	mux.HandleFunc("GET /api/diagnostics/report", a.diagnosticReport(readAgentDiagnostics))
 	mux.HandleFunc("POST /api/backup", a.backupDownload())
 	mux.HandleFunc("POST "+restoreRoute, a.restoreDownload)
-	mux.HandleFunc("GET /api/network/interfaces", a.networkInterfaces)
-	mux.HandleFunc("GET /api/network/dhcp", a.networkDHCPStatus)
+	mux.HandleFunc("GET /api/network/interfaces", a.administratorRead(a.networkInterfaces))
+	mux.HandleFunc("GET /api/network/dhcp", a.administratorRead(a.networkDHCPStatus))
 	mux.HandleFunc("POST /api/network/wan/static", a.applyStaticWANSettings)
 	mux.HandleFunc("POST /api/network/wan/static/confirm", a.confirmStaticWANSettings)
 	mux.HandleFunc("POST /api/network/wan/static/rollback", a.rollbackStaticWANSettings)
-	mux.HandleFunc("GET /api/network/wan/line", a.wanLineStatus)
+	mux.HandleFunc("GET /api/network/wan/line", a.administratorRead(a.wanLineStatus))
 	mux.HandleFunc("POST /api/network/wan/diagnostic", a.wanDiagnostic)
 	mux.HandleFunc("POST /api/network/wan/line", a.applyWANLineSettings)
 	mux.HandleFunc("POST /api/network/wan/line/confirm", a.confirmStaticWANSettings)
 	mux.HandleFunc("POST /api/network/wan/line/rollback", a.rollbackStaticWANSettings)
-	mux.HandleFunc("GET /api/network/lan", a.readLANSettings)
-	mux.HandleFunc("GET /api/network/lan/dns", a.readLANDNS)
-	mux.HandleFunc("GET /api/network/firewall", a.firewallSettings)
-	mux.HandleFunc("GET /api/network/traffic", a.trafficStatus)
+	mux.HandleFunc("GET /api/network/lan", a.administratorRead(a.readLANSettings))
+	mux.HandleFunc("GET /api/network/lan/dns", a.administratorRead(a.readLANDNS))
+	mux.HandleFunc("GET /api/network/firewall", a.administratorRead(a.firewallSettings))
+	mux.HandleFunc("GET /api/network/traffic", a.administratorRead(a.trafficStatus))
 	mux.HandleFunc("POST /api/network/firewall", a.firewallSettings)
-	mux.HandleFunc("GET /api/network/firewall/rules", a.firewallRuleSettings)
+	mux.HandleFunc("GET /api/network/firewall/rules", a.administratorRead(a.firewallRuleSettings))
 	mux.HandleFunc("PUT /api/network/firewall/rules", a.firewallRuleSettings)
-	mux.HandleFunc("GET /api/network/routing", a.routingSettings)
+	mux.HandleFunc("GET /api/network/routing", a.administratorRead(a.routingSettings))
 	mux.HandleFunc("PUT /api/network/routing", a.routingSettings)
 	mux.HandleFunc("POST /api/network/firewall/confirm", a.confirmStaticWANSettings)
 	mux.HandleFunc("POST /api/network/firewall/rollback", a.rollbackStaticWANSettings)
 	mux.HandleFunc("PUT /api/network/lan/dns", a.changeLANDNS)
 	mux.HandleFunc("POST /api/network/lan/dns/clear-cache", a.changeLANDNS)
-	mux.HandleFunc("GET /api/network/lan/reservations", a.readDHCPReservations)
+	mux.HandleFunc("GET /api/network/lan/reservations", a.administratorRead(a.readDHCPReservations))
 	mux.HandleFunc("POST /api/network/lan/reservations", a.changeDHCPReservation)
 	mux.HandleFunc("PATCH /api/network/lan/reservations", a.changeDHCPReservation)
 	mux.HandleFunc("DELETE /api/network/lan/reservations", a.changeDHCPReservation)
 	mux.HandleFunc("POST /api/network/lan", a.applyLANSettings)
 	mux.HandleFunc("POST /api/network/lan/confirm", a.confirmLANSettings)
 	mux.HandleFunc("POST /api/network/lan/rollback", a.rollbackStaticWANSettings)
-	mux.HandleFunc("GET /api/network/wan/pppoe", a.pppoeStatus)
+	mux.HandleFunc("GET /api/network/wan/pppoe", a.administratorRead(a.pppoeStatus))
 	mux.HandleFunc("POST /api/network/wan/pppoe", a.applyPPPoESettings)
 	mux.HandleFunc("POST /api/network/wan/pppoe/confirm", a.confirmPPPoESettings)
 	mux.HandleFunc("POST /api/network/wan/pppoe/rollback", a.rollbackPPPoESettings)
@@ -306,6 +306,14 @@ func (a *api) authorizeNetworkMutation(w http.ResponseWriter, r *http.Request) b
 		return false
 	}
 	return a.authorizeAdministrator(w, r)
+}
+
+func (a *api) administratorRead(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if a.authorizeAdministrator(w, r) {
+			next(w, r)
+		}
+	}
 }
 
 func (a *api) authorizeAdministrator(w http.ResponseWriter, r *http.Request) bool {

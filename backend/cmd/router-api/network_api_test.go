@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/tls"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -9,12 +10,15 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/admin"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/authsession"
 	networkinventory "github.com/ASSever/debian-router-b5-2840/backend/internal/network"
 )
 
 func TestNetworkInterfacesReturnsReadOnlyInventoryOverHTTPS(t *testing.T) {
-	db, _ := newAdministratorDB(t)
+	db, cookie := newNetworkReadSession(t)
 	want := []networkinventory.Interface{{
 		Name:             "enp1s0",
 		OperationalState: "up",
@@ -26,7 +30,12 @@ func TestNetworkInterfacesReturnsReadOnlyInventoryOverHTTPS(t *testing.T) {
 	}))
 	defer server.Close()
 
-	response, err := server.Client().Get(server.URL + "/api/network/interfaces")
+	request, err := http.NewRequest(http.MethodGet, server.URL+"/api/network/interfaces", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.AddCookie(cookie)
+	response, err := server.Client().Do(request)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +56,7 @@ func TestNetworkInterfacesReturnsReadOnlyInventoryOverHTTPS(t *testing.T) {
 		t.Fatalf("GET body = %#v, want the fixed interface inventory", body)
 	}
 
-	request := httptest.NewRequest(http.MethodGet, "/api/network/interfaces", nil)
+	request = httptest.NewRequest(http.MethodGet, "/api/network/interfaces", nil)
 	plainResponse := httptest.NewRecorder()
 	newAPIWithInterfaceReader(db, "", func() ([]networkinventory.Interface, error) {
 		return want, nil
@@ -68,13 +77,18 @@ func TestNetworkInterfacesReturnsReadOnlyInventoryOverHTTPS(t *testing.T) {
 }
 
 func TestNetworkInterfacesHidesSysfsReadErrors(t *testing.T) {
-	db, _ := newAdministratorDB(t)
+	db, cookie := newNetworkReadSession(t)
 	server := httptest.NewTLSServer(newAPIWithInterfaceReader(db, "", func() ([]networkinventory.Interface, error) {
 		return nil, errors.New("private sysfs detail")
 	}))
 	defer server.Close()
 
-	response, err := server.Client().Get(server.URL + "/api/network/interfaces")
+	request, err := http.NewRequest(http.MethodGet, server.URL+"/api/network/interfaces", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.AddCookie(cookie)
+	response, err := server.Client().Do(request)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,3 +112,16 @@ func TestNetworkInterfacesHidesSysfsReadErrors(t *testing.T) {
 func boolPointer(value bool) *bool { return &value }
 
 func intPointer(value int) *int { return &value }
+
+func newNetworkReadSession(t *testing.T) (*sql.DB, *http.Cookie) {
+	t.Helper()
+	db, initial := newAdministratorDB(t)
+	if err := admin.ChangePassword(t.Context(), db, initial, initial+"-replacement"); err != nil {
+		t.Fatal(err)
+	}
+	token, err := authsession.Create(t.Context(), db, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return db, &http.Cookie{Name: sessionCookieName, Value: token}
+}

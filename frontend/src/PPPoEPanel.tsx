@@ -37,7 +37,13 @@ async function request(path: string, body: unknown): Promise<Response> {
   });
 }
 
-export default function PPPoEPanel() {
+export default function PPPoEPanel({
+  sessionRevision,
+  onSessionChange,
+}: {
+  sessionRevision?: number;
+  onSessionChange?: () => void;
+}) {
   const [authenticated, setAuthenticated] = useState(false);
   const [login, setLogin] = useState("");
   const [username, setUsername] = useState("");
@@ -68,7 +74,7 @@ export default function PPPoEPanel() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [sessionRevision]);
 
   useEffect(() => {
     if (!authenticated) return;
@@ -79,6 +85,11 @@ export default function PPPoEPanel() {
         cache: "no-store",
       })
         .then(async (response) => {
+          if (active && (response.status === 401 || response.status === 403)) {
+            setAuthenticated(false);
+            setStatus(null);
+            return;
+          }
           const value: unknown = await response.json();
           if (
             active &&
@@ -129,6 +140,7 @@ export default function PPPoEPanel() {
     try {
       const response = await request("/api/auth/login", { password: login });
       const value: unknown = await response.json();
+      if (response.ok) onSessionChange?.();
       if (!response.ok || !object(value) || value.must_change_password === true)
         throw new Error(
           "Sign in or change the initial administrator password first.",

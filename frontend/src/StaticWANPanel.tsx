@@ -87,7 +87,13 @@ async function postJSON(path: string, body: unknown): Promise<Response> {
   }
 }
 
-export default function StaticWANPanel() {
+export default function StaticWANPanel({
+  sessionRevision,
+  onSessionChange,
+}: {
+  sessionRevision?: number;
+  onSessionChange?: () => void;
+}) {
   const [session, setSession] = useState<SessionState>("checking");
   const [mustChangePassword, setMustChangePassword] = useState(false);
   const [loginPassword, setLoginPassword] = useState("");
@@ -132,7 +138,7 @@ export default function StaticWANPanel() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [sessionRevision]);
 
   useEffect(() => {
     if (session !== "authenticated" || mustChangePassword) return;
@@ -140,6 +146,7 @@ export default function StaticWANPanel() {
     void fetch("/api/network/dhcp?interface=enp1s0", {
       method: "GET",
       cache: "no-store",
+      credentials: "same-origin",
       headers: { Accept: "application/json" },
     })
       .then(async (response) => {
@@ -208,6 +215,7 @@ export default function StaticWANPanel() {
       }
       setSession("authenticated");
       setMustChangePassword(value.must_change_password === true);
+      onSessionChange?.();
       setLoginPassword("");
       setFeedback("");
       setFeedbackIsError(false);
@@ -249,6 +257,7 @@ export default function StaticWANPanel() {
       setSession("anonymous");
       setMustChangePassword(false);
       setCurrentPassword("");
+      onSessionChange?.();
       setNewPassword("");
       setFeedback("Password updated. Sign in again with the new password.");
       setFeedbackIsError(false);
@@ -357,6 +366,7 @@ export default function StaticWANPanel() {
       setSession("anonymous");
       setMustChangePassword(false);
       setPending(null);
+      onSessionChange?.();
       setFeedback("Signed out.");
       setFeedbackIsError(false);
     } catch {
