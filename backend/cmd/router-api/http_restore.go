@@ -66,7 +66,11 @@ func (a *api) restoreDownload(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnsupportedMediaType, map[string]string{"error": "zip_required"})
 		return
 	}
-	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(45 * time.Second))
+	controller := http.NewResponseController(w)
+	now := time.Now()
+	_ = controller.SetReadDeadline(now.Add(45 * time.Second))
+	// Allow upload, validation, and completion of the durable restore journal.
+	_ = controller.SetWriteDeadline(now.Add(150 * time.Second))
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRestoreBytes))
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_restore_archive"})

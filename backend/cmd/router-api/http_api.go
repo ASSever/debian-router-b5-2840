@@ -25,6 +25,7 @@ const sessionCookieName = "__Host-router_session"
 
 type api struct {
 	db                    *sql.DB
+	passwords             passwordLimiter
 	proxyImportLock       sync.Mutex
 	now                   func() time.Time
 	readNetworkInterfaces func() ([]networkinventory.Interface, error)
@@ -402,14 +403,11 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_request"})
 		return
 	}
-	tx, err := a.db.BeginTx(r.Context(), nil)
-	if err != nil {
-		log.Printf("authenticate administrator: %v", err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
+	if !a.admitPasswordCheck(w, r, 1) {
 		return
 	}
-	defer tx.Rollback()
-	mustChange, err := admin.AuthenticateTx(r.Context(), tx, request.Password)
+	defer a.passwords.release()
+	token, mustChange, err := a.authenticateLogin(r.Context(), request.Password)
 	if err != nil {
 		if errors.Is(err, admin.ErrInvalidCredentials) {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_credentials"})
@@ -419,19 +417,36 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
 		return
 	}
-	token, err := authsession.CreateTx(r.Context(), tx, a.now())
-	if err != nil {
-		log.Printf("create administrator session: %v", err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
-		return
-	}
-	if err := tx.Commit(); err != nil {
-		log.Printf("commit administrator session: %v", err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
-		return
-	}
 	setSessionCookie(w, token, a.now())
 	writeJSON(w, http.StatusOK, map[string]bool{"must_change_password": mustChange})
+}
+
+func (a *api) authenticateLogin(ctx context.Context, password string) (string, bool, error) {
+	verified, err := admin.Verify(ctx, a.db, password)
+	if err != nil {
+		return "", false, err
+	}
+	return a.createLoginSession(ctx, verified)
+}
+
+func (a *api) createLoginSession(ctx context.Context, verified admin.VerifiedAccount) (string, bool, error) {
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", false, err
+	}
+	defer tx.Rollback()
+	mustChange, err := verified.Recheck(ctx, tx)
+	if err != nil {
+		return "", false, err
+	}
+	token, err := authsession.CreateTx(ctx, tx, a.now())
+	if err != nil {
+		return "", false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return "", false, err
+	}
+	return token, mustChange, nil
 }
 
 func (a *api) sessionStatus(w http.ResponseWriter, r *http.Request) {
@@ -493,6 +508,11 @@ func (a *api) changePassword(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_request"})
 		return
 	}
+	// A password change verifies the current password and hashes a replacement.
+	if !a.admitPasswordCheck(w, r, 2) {
+		return
+	}
+	defer a.passwords.release()
 	if err := admin.ChangePassword(r.Context(), a.db, request.CurrentPassword, request.NewPassword); err != nil {
 		switch {
 		case errors.Is(err, admin.ErrInvalidCredentials):

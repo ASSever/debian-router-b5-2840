@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
 	"log"
 	"net/http"
@@ -73,12 +72,7 @@ func main() {
 			history.Close()
 		}()
 	}
-	server := &http.Server{
-		Addr:              listenAddress,
-		Handler:           withDashboard(newAPI(db), db, history),
-		ReadHeaderTimeout: 5 * time.Second,
-		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS12},
-	}
+	server := newHTTPServer(listenAddress, withDashboard(newAPI(db), db, history))
 
 	if os.Getenv("ROUTER_LAN_HTTPS") == "yes" {
 		if err := serveLAN(stop, dataDir, server.Handler); err != nil {

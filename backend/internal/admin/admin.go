@@ -53,6 +53,14 @@ func Initialize(ctx context.Context, db *sql.DB, present func(string) error) (bo
 	if present == nil {
 		return false, errors.New("password presentation is required")
 	}
+	exists, err := Exists(ctx, db)
+	if err != nil || exists {
+		return false, err
+	}
+	password, hash, err := newPassword()
+	if err != nil {
+		return false, err
+	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err
@@ -64,10 +72,6 @@ func Initialize(ctx context.Context, db *sql.DB, present func(string) error) (bo
 		return false, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
-		return false, err
-	}
-	password, hash, err := newPassword()
-	if err != nil {
 		return false, err
 	}
 	if _, err := tx.ExecContext(ctx, "INSERT INTO settings(key, value) VALUES (?, ?), (?, ?)",
@@ -88,6 +92,10 @@ func Reset(ctx context.Context, db *sql.DB, present func(string) error) error {
 	if present == nil {
 		return errors.New("password presentation is required")
 	}
+	password, hash, err := newPassword()
+	if err != nil {
+		return err
+	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -98,10 +106,6 @@ func Reset(ctx context.Context, db *sql.DB, present func(string) error) error {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrInvalidCredentials
 		}
-		return err
-	}
-	password, hash, err := newPassword()
-	if err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE settings SET value = ? WHERE key = ?", hash, passwordKey); err != nil {
@@ -129,40 +133,54 @@ func Reset(ctx context.Context, db *sql.DB, present func(string) error) error {
 
 // Authenticate checks a password and reports whether it must be changed.
 func Authenticate(ctx context.Context, db *sql.DB, password string) (bool, error) {
-	tx, err := db.BeginTx(ctx, nil)
+	verified, err := Verify(ctx, db, password)
 	if err != nil {
 		return false, err
 	}
-	defer tx.Rollback()
-	mustChange, err := AuthenticateTx(ctx, tx, password)
-	if err != nil {
-		return false, err
-	}
-	if err := tx.Commit(); err != nil {
-		return false, err
-	}
-	return mustChange, nil
+	return verified.recheck(ctx, db)
 }
 
-// AuthenticateTx checks a password using the caller's transaction. Browser login
-// uses the same transaction to insert a session, so a concurrent password reset
-// cannot create a valid session from a password that has already been replaced.
-func AuthenticateTx(ctx context.Context, tx *sql.Tx, password string) (bool, error) {
+// VerifiedAccount records the account version whose password was checked.
+type VerifiedAccount struct {
+	hash       string
+	mustChange bool
+}
+
+// Verify reads the account before running Argon2id, without holding a connection
+// while hashing. Call Recheck in the transaction that consumes this result.
+func Verify(ctx context.Context, db *sql.DB, password string) (VerifiedAccount, error) {
 	if len(password) > maxPassword {
-		return false, ErrInvalidCredentials
+		return VerifiedAccount{}, ErrInvalidCredentials
 	}
-	hash, mustChange, err := readAccount(ctx, tx)
+	account, err := readAccount(ctx, db)
 	if err != nil {
-		return false, err
+		return VerifiedAccount{}, err
 	}
-	valid, err := verifyPassword(hash, password)
+	valid, err := verifyPassword(account.hash, password)
 	if err != nil {
-		return false, err
+		return VerifiedAccount{}, err
 	}
 	if !valid {
+		return VerifiedAccount{}, ErrInvalidCredentials
+	}
+	return account, nil
+}
+
+// Recheck rejects a verified password if the account changed before the caller
+// opened the transaction that creates a session or updates the password.
+func (verified VerifiedAccount) Recheck(ctx context.Context, tx *sql.Tx) (bool, error) {
+	return verified.recheck(ctx, tx)
+}
+
+func (verified VerifiedAccount) recheck(ctx context.Context, db accountReader) (bool, error) {
+	current, err := readAccount(ctx, db)
+	if err != nil {
+		return false, err
+	}
+	if verified != current {
 		return false, ErrInvalidCredentials
 	}
-	return mustChange, nil
+	return current.mustChange, nil
 }
 
 // ChangePassword verifies the current password and clears the first-login flag.
@@ -176,27 +194,20 @@ func ChangePassword(ctx context.Context, db *sql.DB, current, replacement string
 	if current == replacement {
 		return ErrPasswordUnchanged
 	}
+	verified, err := Verify(ctx, db, current)
+	if err != nil {
+		return err
+	}
+	newHash, err := hashPassword(replacement)
+	if err != nil {
+		return err
+	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	var hash string
-	if err := tx.QueryRowContext(ctx, "SELECT value FROM settings WHERE key = ?", passwordKey).Scan(&hash); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrInvalidCredentials
-		}
-		return err
-	}
-	valid, err := verifyPassword(hash, current)
-	if err != nil {
-		return err
-	}
-	if !valid {
-		return ErrInvalidCredentials
-	}
-	newHash, err := hashPassword(replacement)
-	if err != nil {
+	if _, err := verified.Recheck(ctx, tx); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE settings SET value = ? WHERE key = ?", newHash, passwordKey); err != nil {
@@ -238,23 +249,29 @@ func MustChange(ctx context.Context, db *sql.DB) (bool, error) {
 	}
 }
 
-func readAccount(ctx context.Context, db interface {
+type accountReader interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
-}) (string, bool, error) {
-	var hash, flag string
-	if err := db.QueryRowContext(ctx, "SELECT value FROM settings WHERE key = ?", passwordKey).Scan(&hash); err != nil {
+}
+
+func readAccount(ctx context.Context, db accountReader) (VerifiedAccount, error) {
+	var account VerifiedAccount
+	var flag sql.NullString
+	err := db.QueryRowContext(ctx, `
+		SELECT password.value, flag_row.value
+		FROM settings AS password
+		LEFT JOIN settings AS flag_row ON flag_row.key = ?
+		WHERE password.key = ?`, mustChangeKey, passwordKey).Scan(&account.hash, &flag)
+	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return "", false, ErrInvalidCredentials
+			return VerifiedAccount{}, ErrInvalidCredentials
 		}
-		return "", false, err
+		return VerifiedAccount{}, err
 	}
-	if err := db.QueryRowContext(ctx, "SELECT value FROM settings WHERE key = ?", mustChangeKey).Scan(&flag); err != nil {
-		return "", false, err
+	if !flag.Valid || (flag.String != "0" && flag.String != "1") {
+		return VerifiedAccount{}, errors.New("invalid administrator change flag")
 	}
-	if flag != "0" && flag != "1" {
-		return "", false, errors.New("invalid administrator change flag")
-	}
-	return hash, flag == "1", nil
+	account.mustChange = flag.String == "1"
+	return account, nil
 }
 
 func hashPassword(password string) (string, error) {
