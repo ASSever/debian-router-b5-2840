@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	sourceBurst      = 6
+	sourceBurst      = 8
 	sourceRefill     = 5 * time.Second
 	passwordBurst    = 12
 	passwordRefill   = time.Second
