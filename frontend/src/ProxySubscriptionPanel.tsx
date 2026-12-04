@@ -1,3 +1,4 @@
+import { useApi } from "./auth";
 import { useEffect, useState, type FormEvent } from "react";
 import ProxyRoutingPanel from "./ProxyRoutingPanel";
 
@@ -56,6 +57,7 @@ const protocolNames: Record<string, string> = {
 };
 
 export default function ProxySubscriptionPanel() {
+  const api = useApi();
   const [source, setSource] = useState("");
   const [report, setReport] = useState<Report | null>(null);
   const [error, setError] = useState("");
@@ -66,7 +68,7 @@ export default function ProxySubscriptionPanel() {
 
   useEffect(() => {
     const controller = new AbortController();
-    void fetch(endpoint, { cache: "no-store", signal: controller.signal })
+    void api(endpoint, { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error();
         const saved = (await response.json()) as Report;
@@ -80,7 +82,7 @@ export default function ProxySubscriptionPanel() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, []);
+  }, [api]);
 
   async function importSubscription(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -88,11 +90,11 @@ export default function ProxySubscriptionPanel() {
     setError("");
     setSource("");
     try {
-      const response = await fetch(endpoint, {
+      const response = await api(endpoint, {
         method: "POST",
+        timeoutMs: 25_000,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ source }),
-        cache: "no-store",
       });
       const result = await response.json();
       if (response.ok || response.status === 422) {
@@ -120,8 +122,9 @@ export default function ProxySubscriptionPanel() {
     setChecking(line);
     setChecks((previous) => ({ ...previous, [line]: "Checking…" }));
     try {
-      const response = await fetch(`${endpoint}/check`, {
+      const response = await api(`${endpoint}/check`, {
         method: "POST",
+        timeoutMs: 20_000,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ line, subscription_id: report?.id ?? "" }),
       });

@@ -1,3 +1,5 @@
+import type { ApiRequest } from "./api";
+import { useApi } from "./auth";
 import { Fragment, useEffect, useState } from "react";
 import FirewallRulesPanel, {
   type FirewallTransaction,
@@ -7,11 +9,15 @@ import RoutingPanel from "./RoutingPanel";
 const endpoint = "/api/network/firewall";
 type Status = { enabled: boolean; wan?: string; pending?: FirewallTransaction };
 
-async function request<T>(path = "", post = false, body?: object): Promise<T> {
-  const response = await fetch(endpoint + path, {
-    cache: "no-store",
+async function request<T>(
+  api: ApiRequest,
+  path = "",
+  post = false,
+  body?: object,
+): Promise<T> {
+  const response = await api(endpoint + path, {
     method: post ? "POST" : "GET",
-    signal: AbortSignal.timeout(20_000),
+    timeoutMs: 20_000,
     ...(body && {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -34,6 +40,7 @@ async function request<T>(path = "", post = false, body?: object): Promise<T> {
 }
 
 export default function FirewallPanel() {
+  const api = useApi();
   const [status, setStatus] = useState<Status>();
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -42,7 +49,7 @@ export default function FirewallPanel() {
 
   useEffect(() => {
     let active = true;
-    void request<Status>()
+    void request<Status>(api)
       .then((value) => {
         if (active) setStatus(value);
       })
@@ -52,7 +59,7 @@ export default function FirewallPanel() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [api]);
 
   useEffect(() => {
     if (!pending) return;
@@ -65,7 +72,7 @@ export default function FirewallPanel() {
       setSeconds(remaining);
       if (!remaining) {
         window.clearInterval(interval);
-        void request<Status>()
+        void request<Status>(api)
           .then((value) => {
             if (active) setStatus(value);
           })
@@ -79,7 +86,7 @@ export default function FirewallPanel() {
       active = false;
       window.clearInterval(interval);
     };
-  }, [pending]);
+  }, [api, pending]);
 
   function showPending(value: FirewallTransaction) {
     setSeconds(
@@ -96,14 +103,14 @@ export default function FirewallPanel() {
     setMessage("");
     try {
       if (action === "apply") {
-        showPending(await request<FirewallTransaction>("", true));
+        showPending(await request<FirewallTransaction>(api, "", true));
       } else {
         if (action !== "refresh" && pending) {
-          await request("/" + action, true, {
+          await request(api, "/" + action, true, {
             transaction_id: pending.transaction_id,
           });
         }
-        setStatus(await request<Status>());
+        setStatus(await request<Status>(api));
       }
     } catch (error) {
       setMessage(

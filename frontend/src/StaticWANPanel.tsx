@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { jsonBody, type ApiRequest } from "./api";
+import { useApi } from "./auth";
 import ProxySubscriptionPanel from "./ProxySubscriptionPanel";
 import WANLinePanel from "./WANLinePanel";
 import LANPanel from "./LANPanel";
@@ -8,7 +10,6 @@ import FirewallPanel from "./FirewallPanel";
 
 const REQUEST_TIMEOUT_MS = 25_000;
 
-type SessionState = "checking" | "anonymous" | "authenticated";
 type DHCPDefaults = {
   addresses: string[];
   gateway: string;
@@ -64,41 +65,20 @@ function errorMessage(value: unknown, fallback: string): string {
   return messages[value.error] ?? fallback;
 }
 
-async function postJSON(path: string, body: unknown): Promise<Response> {
-  const controller = new AbortController();
-  const timeout = window.setTimeout(
-    () => controller.abort(),
-    REQUEST_TIMEOUT_MS,
-  );
-  try {
-    return await fetch(path, {
-      method: "POST",
-      cache: "no-store",
-      credentials: "same-origin",
-      headers: {
-        Accept: "application/json",
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-  } finally {
-    window.clearTimeout(timeout);
-  }
+async function postJSON(
+  api: ApiRequest,
+  path: string,
+  body: unknown,
+): Promise<Response> {
+  return api(path, {
+    ...jsonBody(body),
+    method: "POST",
+    timeoutMs: REQUEST_TIMEOUT_MS,
+  });
 }
 
-export default function StaticWANPanel({
-  sessionRevision,
-  onSessionChange,
-}: {
-  sessionRevision?: number;
-  onSessionChange?: () => void;
-}) {
-  const [session, setSession] = useState<SessionState>("checking");
-  const [mustChangePassword, setMustChangePassword] = useState(false);
-  const [loginPassword, setLoginPassword] = useState("");
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
+export default function StaticWANPanel() {
+  const api = useApi();
   const [address, setAddress] = useState("");
   const [gateway, setGateway] = useState("");
   const [dns, setDNS] = useState("");
@@ -111,42 +91,8 @@ export default function StaticWANPanel({
 
   useEffect(() => {
     let active = true;
-    void fetch("/api/auth/session", {
+    void api("/api/network/dhcp?interface=enp1s0", {
       method: "GET",
-      cache: "no-store",
-      credentials: "same-origin",
-      headers: { Accept: "application/json" },
-    })
-      .then(async (response) => {
-        const value: unknown = await readJSON(response);
-        if (!active) return;
-        if (
-          response.ok &&
-          isObject(value) &&
-          value.authenticated === true &&
-          typeof value.must_change_password === "boolean"
-        ) {
-          setSession("authenticated");
-          setMustChangePassword(value.must_change_password);
-        } else {
-          setSession("anonymous");
-        }
-      })
-      .catch(() => {
-        if (active) setSession("anonymous");
-      });
-    return () => {
-      active = false;
-    };
-  }, [sessionRevision]);
-
-  useEffect(() => {
-    if (session !== "authenticated" || mustChangePassword) return;
-    let active = true;
-    void fetch("/api/network/dhcp?interface=enp1s0", {
-      method: "GET",
-      cache: "no-store",
-      credentials: "same-origin",
       headers: { Accept: "application/json" },
     })
       .then(async (response) => {
@@ -178,7 +124,7 @@ export default function StaticWANPanel({
     return () => {
       active = false;
     };
-  }, [formDirty, mustChangePassword, session]);
+  }, [api, formDirty]);
 
   useEffect(() => {
     if (pending === null) return;
@@ -201,84 +147,12 @@ export default function StaticWANPanel({
     return () => window.clearInterval(interval);
   }, [pending]);
 
-  async function handleLogin(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setIsBusy(true);
-    setFeedback("");
-    try {
-      const response = await postJSON("/api/auth/login", {
-        password: loginPassword,
-      });
-      const value: unknown = await readJSON(response);
-      if (!response.ok || !isObject(value)) {
-        throw new Error(errorMessage(value, "Unable to sign in."));
-      }
-      setSession("authenticated");
-      setMustChangePassword(value.must_change_password === true);
-      onSessionChange?.();
-      setLoginPassword("");
-      setFeedback("");
-      setFeedbackIsError(false);
-    } catch (error) {
-      setFeedback(
-        error instanceof Error ? error.message : "Unable to sign in.",
-      );
-      setFeedbackIsError(true);
-    } finally {
-      setIsBusy(false);
-    }
-  }
-
-  async function handlePasswordChange(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setIsBusy(true);
-    setFeedback("");
-    try {
-      const response = await fetch("/api/auth/password", {
-        method: "PUT",
-        cache: "no-store",
-        credentials: "same-origin",
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          current_password: currentPassword,
-          new_password: newPassword,
-        }),
-      });
-      const value: unknown =
-        response.status === 204 ? null : await readJSON(response);
-      if (!response.ok) {
-        throw new Error(
-          errorMessage(value, "Unable to change the administrator password."),
-        );
-      }
-      setSession("anonymous");
-      setMustChangePassword(false);
-      setCurrentPassword("");
-      onSessionChange?.();
-      setNewPassword("");
-      setFeedback("Password updated. Sign in again with the new password.");
-      setFeedbackIsError(false);
-    } catch (error) {
-      setFeedback(
-        error instanceof Error
-          ? error.message
-          : "Unable to change the administrator password.",
-      );
-      setFeedbackIsError(true);
-    } finally {
-      setIsBusy(false);
-    }
-  }
-
   async function handleApply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setIsBusy(true);
     setFeedback("");
     try {
-      const response = await postJSON("/api/network/wan/static", {
+      const response = await postJSON(api, "/api/network/wan/static", {
         address: address.trim(),
         gateway: gateway.trim(),
         dns: dns
@@ -320,7 +194,7 @@ export default function StaticWANPanel({
       const path = confirm
         ? "/api/network/wan/static/confirm"
         : "/api/network/wan/static/rollback";
-      const response = await postJSON(path, {
+      const response = await postJSON(api, path, {
         transaction_id: pending.transaction_id,
       });
       const value: unknown =
@@ -354,29 +228,6 @@ export default function StaticWANPanel({
     }
   }
 
-  async function handleLogout() {
-    setIsBusy(true);
-    try {
-      const response = await fetch("/api/auth/session", {
-        method: "DELETE",
-        cache: "no-store",
-        credentials: "same-origin",
-      });
-      if (!response.ok) throw new Error("Unable to sign out.");
-      setSession("anonymous");
-      setMustChangePassword(false);
-      setPending(null);
-      onSessionChange?.();
-      setFeedback("Signed out.");
-      setFeedbackIsError(false);
-    } catch {
-      setFeedback("Unable to sign out.");
-      setFeedbackIsError(true);
-    } finally {
-      setIsBusy(false);
-    }
-  }
-
   const countdown = `${Math.floor(secondsRemaining / 60)}:${String(secondsRemaining % 60).padStart(2, "0")}`;
 
   return (
@@ -389,187 +240,104 @@ export default function StaticWANPanel({
             Configure the WAN port with an address, gateway, and DNS servers.
           </p>
         </div>
-        {session === "authenticated" && !mustChangePassword && (
-          <button
-            className="refresh-button"
-            type="button"
-            onClick={() => void handleLogout()}
-            disabled={isBusy || pending !== null}
-          >
-            Sign out
-          </button>
-        )}
       </div>
+      <form className="static-wan-form" onSubmit={handleApply}>
+        <div className="static-wan-fields">
+          <label className="static-wan-field">
+            IPv4 address / prefix
+            <input
+              type="text"
+              inputMode="text"
+              autoComplete="off"
+              placeholder="192.168.1.104/24"
+              value={address}
+              onChange={(event) => {
+                setFormDirty(true);
+                setAddress(event.target.value);
+              }}
+              disabled={isBusy || pending !== null}
+              required
+            />
+          </label>
+          <label className="static-wan-field">
+            Gateway
+            <input
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="192.168.1.1"
+              value={gateway}
+              onChange={(event) => {
+                setFormDirty(true);
+                setGateway(event.target.value);
+              }}
+              disabled={isBusy || pending !== null}
+              required
+            />
+          </label>
+          <label className="static-wan-field static-wan-field--wide">
+            DNS servers, separated by commas
+            <input
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="192.168.1.1, 1.1.1.1"
+              value={dns}
+              onChange={(event) => {
+                setFormDirty(true);
+                setDNS(event.target.value);
+              }}
+              disabled={isBusy || pending !== null}
+              required
+            />
+          </label>
+        </div>
 
-      {session === "checking" && (
-        <p className="port-feedback" aria-live="polite">
-          Checking administrator session…
+        <p className="static-wan-note">
+          Settings affect <strong>enp1s0</strong> only. Applying starts a
+          120-second rollback window. Confirm only after checking WAN access;
+          otherwise restore now or let the timer restore the previous
+          configuration.
         </p>
-      )}
 
-      {session === "anonymous" && (
-        <form className="static-wan-form" onSubmit={handleLogin}>
-          <p className="static-wan-note">
-            Sign in as the router administrator to change WAN settings.
-          </p>
-          <label className="static-wan-field">
-            Administrator password
-            <input
-              type="password"
-              autoComplete="current-password"
-              value={loginPassword}
-              onChange={(event) => setLoginPassword(event.target.value)}
-              required
-            />
-          </label>
+        {pending === null ? (
           <div className="static-wan-actions">
             <button className="primary-button" type="submit" disabled={isBusy}>
-              {isBusy ? "Signing in…" : "Sign in"}
+              {isBusy ? "Applying…" : "Apply temporarily"}
             </button>
           </div>
-        </form>
-      )}
-
-      {session === "authenticated" && mustChangePassword && (
-        <form className="static-wan-form" onSubmit={handlePasswordChange}>
-          <p className="static-wan-note">
-            Replace the initial administrator password before changing network
-            settings.
-          </p>
-          <label className="static-wan-field">
-            Current administrator password
-            <input
-              type="password"
-              autoComplete="current-password"
-              value={currentPassword}
-              onChange={(event) => setCurrentPassword(event.target.value)}
-              required
-            />
-          </label>
-          <label className="static-wan-field">
-            New password
-            <input
-              type="password"
-              autoComplete="new-password"
-              minLength={12}
-              value={newPassword}
-              onChange={(event) => setNewPassword(event.target.value)}
-              required
-            />
-          </label>
-          <div className="static-wan-actions">
-            <button className="primary-button" type="submit" disabled={isBusy}>
-              {isBusy ? "Updating password…" : "Update password"}
-            </button>
-          </div>
-        </form>
-      )}
-
-      {session === "authenticated" && !mustChangePassword && (
-        <>
-          <form className="static-wan-form" onSubmit={handleApply}>
-            <div className="static-wan-fields">
-              <label className="static-wan-field">
-                IPv4 address / prefix
-                <input
-                  type="text"
-                  inputMode="text"
-                  autoComplete="off"
-                  placeholder="192.168.1.104/24"
-                  value={address}
-                  onChange={(event) => {
-                    setFormDirty(true);
-                    setAddress(event.target.value);
-                  }}
-                  disabled={isBusy || pending !== null}
-                  required
-                />
-              </label>
-              <label className="static-wan-field">
-                Gateway
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  placeholder="192.168.1.1"
-                  value={gateway}
-                  onChange={(event) => {
-                    setFormDirty(true);
-                    setGateway(event.target.value);
-                  }}
-                  disabled={isBusy || pending !== null}
-                  required
-                />
-              </label>
-              <label className="static-wan-field static-wan-field--wide">
-                DNS servers, separated by commas
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  placeholder="192.168.1.1, 1.1.1.1"
-                  value={dns}
-                  onChange={(event) => {
-                    setFormDirty(true);
-                    setDNS(event.target.value);
-                  }}
-                  disabled={isBusy || pending !== null}
-                  required
-                />
-              </label>
-            </div>
-
-            <p className="static-wan-note">
-              Settings affect <strong>enp1s0</strong> only. Applying starts a
-              120-second rollback window. Confirm only after checking WAN
-              access; otherwise restore now or let the timer restore the
-              previous configuration.
+        ) : (
+          <div className="static-wan-pending" aria-live="polite">
+            <p>
+              Automatic rollback in <strong>{countdown}</strong>
             </p>
-
-            {pending === null ? (
-              <div className="static-wan-actions">
-                <button
-                  className="primary-button"
-                  type="submit"
-                  disabled={isBusy}
-                >
-                  {isBusy ? "Applying…" : "Apply temporarily"}
-                </button>
-              </div>
-            ) : (
-              <div className="static-wan-pending" aria-live="polite">
-                <p>
-                  Automatic rollback in <strong>{countdown}</strong>
-                </p>
-                <div className="static-wan-actions">
-                  <button
-                    className="primary-button"
-                    type="button"
-                    onClick={() => void finishTransaction(true)}
-                    disabled={isBusy}
-                  >
-                    Confirm settings
-                  </button>
-                  <button
-                    className="danger-button"
-                    type="button"
-                    onClick={() => void finishTransaction(false)}
-                    disabled={isBusy}
-                  >
-                    Restore previous settings
-                  </button>
-                </div>
-              </div>
-            )}
-          </form>
-          <WANLinePanel />
-          <LANPanel />
-          <DHCPReservationsPanel />
-          <LANDNSPanel />
-          <FirewallPanel />
-          <ProxySubscriptionPanel />
-        </>
-      )}
+            <div className="static-wan-actions">
+              <button
+                className="primary-button"
+                type="button"
+                onClick={() => void finishTransaction(true)}
+                disabled={isBusy}
+              >
+                Confirm settings
+              </button>
+              <button
+                className="danger-button"
+                type="button"
+                onClick={() => void finishTransaction(false)}
+                disabled={isBusy}
+              >
+                Restore previous settings
+              </button>
+            </div>
+          </div>
+        )}
+      </form>
+      <WANLinePanel />
+      <LANPanel />
+      <DHCPReservationsPanel />
+      <LANDNSPanel />
+      <FirewallPanel />
+      <ProxySubscriptionPanel />
 
       {feedback !== "" && (
         <p

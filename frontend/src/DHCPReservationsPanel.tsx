@@ -1,3 +1,5 @@
+import type { ApiRequest } from "./api";
+import { useApi } from "./auth";
 import { useEffect, useState, type FormEvent } from "react";
 
 type Reservation = { mac: string; address: string };
@@ -6,16 +8,16 @@ type List = { managed: boolean; entries: Reservation[] };
 const endpoint = "/api/network/lan/reservations";
 const empty = { mac: "", address: "" };
 
-async function loadReservations(): Promise<List> {
-  const response = await fetch(endpoint, {
-    cache: "no-store",
-    signal: AbortSignal.timeout(8_000),
+async function loadReservations(api: ApiRequest): Promise<List> {
+  const response = await api(endpoint, {
+    timeoutMs: 8_000,
   });
   if (!response.ok) throw new Error("Could not load DHCP reservations.");
   return response.json();
 }
 
 export default function DHCPReservationsPanel() {
+  const api = useApi();
   const [list, setList] = useState<List>();
   const [form, setForm] = useState<Reservation>(empty);
   const [editing, setEditing] = useState<string>();
@@ -24,7 +26,7 @@ export default function DHCPReservationsPanel() {
 
   useEffect(() => {
     let active = true;
-    void loadReservations()
+    void loadReservations(api)
       .then((value) => {
         if (active) setList(value);
       })
@@ -34,13 +36,13 @@ export default function DHCPReservationsPanel() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [api]);
 
   async function refresh() {
     setBusy(true);
     setMessage("");
     try {
-      setList(await loadReservations());
+      setList(await loadReservations(api));
     } catch {
       setMessage("Could not load DHCP reservations.");
     } finally {
@@ -55,9 +57,9 @@ export default function DHCPReservationsPanel() {
     setBusy(true);
     setMessage("");
     try {
-      const response = await fetch(endpoint, {
+      const response = await api(endpoint, {
         method,
-        signal: AbortSignal.timeout(18_000),
+        timeoutMs: 18_000,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           previous_mac: previous,
@@ -86,7 +88,7 @@ export default function DHCPReservationsPanel() {
       setForm(empty);
       setEditing(undefined);
       setList(undefined);
-      setList(await loadReservations());
+      setList(await loadReservations(api));
       setMessage(
         method === "DELETE" ? "Reservation removed." : "Reservation saved.",
       );

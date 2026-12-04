@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { useApi } from "./auth";
 
 import RestoreBackup from "./RestoreBackup";
 import "./dashboard.css";
@@ -38,14 +39,16 @@ type Point = {
   };
 };
 type History = { stale: boolean; points: Point[] };
-type Access = "loading" | "signed-out" | "change-password" | "signed-in";
-
-type SessionUpdates = {
-  sessionRevision?: number;
-  onSessionChange?: () => void;
-};
-
-export default function Dashboard(updates: SessionUpdates) {
+export default function Dashboard({
+  authorized,
+  sessionKey,
+  onSessionRevoked,
+}: {
+  authorized: boolean;
+  sessionKey: number;
+  onSessionRevoked: () => void;
+}) {
+  const [restoreStatus, setRestoreStatus] = useState("");
   const [open, setOpen] = useState(false);
   return (
     <section
@@ -63,22 +66,34 @@ export default function Dashboard(updates: SessionUpdates) {
           {open ? "Close dashboard" : "Open dashboard"}
         </button>
       </div>
-      {open && <DashboardContent {...updates} />}
+      {open && (
+        <div className="dashboard-body">
+          {restoreStatus && <p role="status">{restoreStatus}</p>}
+          {authorized ? (
+            <DashboardContent
+              key={sessionKey}
+              onRestored={(message) => {
+                setRestoreStatus(message);
+                onSessionRevoked();
+              }}
+            />
+          ) : (
+            <p>Sign in as administrator to view the dashboard.</p>
+          )}
+        </div>
+      )}
     </section>
   );
 }
 
 function DashboardContent({
-  sessionRevision,
-  onSessionChange,
-}: SessionUpdates) {
-  const [access, setAccess] = useState<Access>("loading");
+  onRestored,
+}: {
+  onRestored: (message: string) => void;
+}) {
+  const api = useApi();
   const [history, setHistory] = useState<History | null>(null);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [revision, setRevision] = useState(0);
-  const [restoreStatus, setRestoreStatus] = useState("");
-
   useEffect(() => {
     let active = true;
     let pending = false;
@@ -86,21 +101,13 @@ function DashboardContent({
       if (pending) return;
       pending = true;
       try {
-        const response = await fetch("/api/dashboard", {
-          signal: AbortSignal.timeout(8000),
+        const response = await api("/api/dashboard", {
+          timeoutMs: 8_000,
         });
-        if (!active) return;
-        if (response.status === 401 || response.status === 403) {
-          setAccess(response.status === 401 ? "signed-out" : "change-password");
-          setHistory(null);
-          setError("");
-          return;
-        }
         if (!response.ok) throw new Error("Dashboard unavailable");
         const data: History = await response.json();
         if (!active) return;
         setHistory(data);
-        setAccess("signed-in");
         setError("");
       } catch {
         if (active) setError("Dashboard data is unavailable. Retrying…");
@@ -116,144 +123,34 @@ function DashboardContent({
       active = false;
       window.clearInterval(timer);
     };
-  }, [revision, sessionRevision]);
-
-  const authenticate = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const input = new FormData(form);
-    const changing = access === "change-password";
-    const password = input.get("password");
-    setBusy(true);
-    setError("");
-    try {
-      const result = await fetch(
-        changing ? "/api/auth/password" : "/api/auth/login",
-        {
-          method: changing ? "PUT" : "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(
-            changing
-              ? {
-                  current_password: password,
-                  new_password: input.get("replacement"),
-                }
-              : { password },
-          ),
-          signal: AbortSignal.timeout(8000),
-        },
-      );
-      if (!result.ok) {
-        setError(changing ? "Password change failed." : "Sign-in failed.");
-        return;
-      }
-      form.reset();
-      setRevision((value) => value + 1);
-      onSessionChange?.();
-    } catch {
-      setError("Authentication is unavailable.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const signOut = async () => {
-    setBusy(true);
-    try {
-      const result = await fetch("/api/auth/session", {
-        method: "DELETE",
-        signal: AbortSignal.timeout(8000),
-      });
-      if (!result.ok) throw new Error("Sign-out failed");
-      setHistory(null);
-      setAccess("signed-out");
-      setRevision((value) => value + 1);
-      onSessionChange?.();
-    } catch {
-      setError("Sign-out failed.");
-    } finally {
-      setBusy(false);
-    }
-  };
+  }, [api]);
 
   return (
-    <div className="dashboard-body">
+    <>
       {error && <p role="alert">{error}</p>}
-      {restoreStatus && <p role="status">{restoreStatus}</p>}
-      {access === "loading" && !error && (
-        <p role="status">Loading measurements…</p>
-      )}
-      {(access === "signed-out" || access === "change-password") && (
-        <form
-          className="dashboard-login"
-          onSubmit={(event) => void authenticate(event)}
+      {!history && !error && <p role="status">Loading measurements…</p>}
+      <div className="dashboard-actions">
+        <Download
+          label="Download failure report"
+          filename="router-failure-report.json"
+          endpoint="/api/diagnostics/report"
+          errorMessage="The failure report could not be downloaded. Try again."
+        />
+        <Download
+          label="Download backup"
+          filename="router-backup.zip"
+          endpoint="/api/backup"
+          method="POST"
+          errorMessage="The backup could not be downloaded. Try again after pending changes are resolved."
         >
-          <label>
-            Administrator password
-            <input
-              required
-              name="password"
-              type="password"
-              autoComplete="current-password"
-            />
-          </label>
-          {access === "change-password" && (
-            <label>
-              New password
-              <input
-                required
-                name="replacement"
-                type="password"
-                autoComplete="new-password"
-              />
-            </label>
-          )}
-          <button className="refresh-button" type="submit" disabled={busy}>
-            {access === "change-password" ? "Change password" : "Sign in"}
-          </button>
-        </form>
+          The backup can contain credentials. Store it securely.
+        </Download>
+      </div>
+      <RestoreBackup onRestored={onRestored} />
+      {history && (
+        <Measurements history={history} disconnected={Boolean(error)} />
       )}
-      {access === "signed-in" && (
-        <>
-          <div className="dashboard-actions">
-            <Download
-              label="Download failure report"
-              filename="router-failure-report.json"
-              endpoint="/api/diagnostics/report"
-              errorMessage="The failure report could not be downloaded. Try again."
-            />
-            <Download
-              label="Download backup"
-              filename="router-backup.zip"
-              endpoint="/api/backup"
-              method="POST"
-              errorMessage="The backup could not be downloaded. Try again after pending changes are resolved."
-            >
-              The backup can contain credentials. Store it securely.
-            </Download>
-            <button
-              className="refresh-button"
-              type="button"
-              disabled={busy}
-              onClick={() => void signOut()}
-            >
-              Sign out
-            </button>
-          </div>
-          <RestoreBackup
-            onRestored={(message) => {
-              setRestoreStatus(message);
-              setHistory(null);
-              setAccess("signed-out");
-              setRevision((value) => value + 1);
-            }}
-          />
-          {history && (
-            <Measurements history={history} disconnected={Boolean(error)} />
-          )}
-        </>
-      )}
-    </div>
+    </>
   );
 }
 
@@ -270,8 +167,9 @@ function Download({
   endpoint: string;
   method?: "GET" | "POST";
   errorMessage: string;
-  children?: string;
+  children?: ReactNode;
 }) {
+  const api = useApi();
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState("");
 
@@ -279,10 +177,9 @@ function Download({
     setDownloading(true);
     setError("");
     try {
-      const response = await fetch(endpoint, {
+      const response = await api(endpoint, {
         method,
-        cache: "no-store",
-        signal: AbortSignal.timeout(method === "POST" ? 140_000 : 25_000),
+        timeoutMs: method === "POST" ? 140_000 : 25_000,
       });
       if (response.status === 401 || response.status === 403) {
         setError("Sign in as administrator to download this file.");

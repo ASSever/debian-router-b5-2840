@@ -1,92 +1,135 @@
 import { randomBytes } from "node:crypto";
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-async function enterPassword(field: Locator, password: string) {
+function admin(page: Page) {
+  return page.getByRole("region", { name: "Administrator session" });
+}
+
+async function signIn(page: Page, password: string) {
   try {
-    await field.fill(password);
+    await admin(page)
+      .getByLabel("Administrator password", { exact: true })
+      .fill(password);
   } catch {
     throw new Error("Unable to populate the password field");
   }
+  await admin(page)
+    .getByRole("button", { name: "Sign in", exact: true })
+    .click();
 }
 
-test("local HTTPS API enforces login, password change and logout", async ({
+async function replacePassword(
+  page: Page,
+  current: string,
+  replacement: string,
+) {
+  const panel = admin(page);
+  try {
+    await panel.getByLabel("Current administrator password").fill(current);
+    await panel.getByLabel("New password").fill(replacement);
+  } catch {
+    throw new Error("Unable to populate the password change form");
+  }
+  await panel
+    .getByRole("button", { name: "Change password", exact: true })
+    .click();
+}
+
+async function expectProtected(page: Page, visible: boolean) {
+  const dashboard = page.getByRole("region", { name: "Dashboard" });
+  const wizard = page.getByRole("region", { name: "Choose WAN and LAN ports" });
+  await expect(
+    dashboard.getByRole("button", { name: "Download backup" }),
+  ).toHaveCount(visible ? 1 : 0);
+  await expect(
+    wizard.getByRole("button", { name: "Refresh ports" }),
+  ).toHaveCount(visible ? 1 : 0);
+  await expect(
+    page.getByLabel("IPv4 address / prefix", { exact: true }),
+  ).toHaveCount(visible ? 1 : 0);
+  await expect(page.getByLabel("PPPoE password")).toHaveCount(visible ? 1 : 0);
+}
+
+test("one administrator session protects every section across two tabs", async ({
   page,
+  context,
 }) => {
   const initial = process.env.B5_E2E_INITIAL;
   if (!initial)
     throw new Error("The isolated administrator fixture is required");
-  const newPassword = randomBytes(24).toString("base64url");
-  await page.goto("/");
+  const password = randomBytes(24).toString("base64url");
+  const replacement = randomBytes(24).toString("base64url");
+  const peer = await context.newPage();
   const dashboardStatus = () =>
     page.evaluate(async () => (await fetch("/api/dashboard")).status);
-  const wizard = page.getByRole("region", { name: "Choose WAN and LAN ports" });
-  const networkStatuses = () =>
-    page.evaluate(async () =>
-      Promise.all(
-        ["/api/network/interfaces", "/api/network/dhcp?interface=enp1s0"].map(
-          async (path) => (await fetch(path)).status,
-        ),
-      ),
-    );
+  const interfaceStatus = () =>
+    page.evaluate(async () => (await fetch("/api/network/interfaces")).status);
+  for (const tab of [page, peer]) {
+    await tab.goto("/");
+    await tab.getByRole("button", { name: "Open dashboard" }).click();
+    await expect(
+      admin(tab).getByRole("button", { name: "Sign in", exact: true }),
+    ).toBeVisible();
+    await expect(
+      tab.getByLabel("Administrator password", { exact: true }),
+    ).toHaveCount(1);
+    await expectProtected(tab, false);
+  }
   expect(await dashboardStatus()).toBe(401);
-  expect(await networkStatuses()).toEqual([401, 401]);
+  expect(await interfaceStatus()).toBe(401);
+
+  await signIn(page, randomBytes(24).toString("base64url"));
   await expect(
-    wizard.getByText(/Sign in to view network interfaces/),
+    admin(page).getByText("The administrator password is incorrect."),
   ).toBeVisible();
-  await expect(
-    wizard.getByRole("button", { name: "Refresh ports" }),
-  ).toHaveCount(0);
-  await page.getByRole("button", { name: "Open dashboard" }).click();
-  const dashboard = page.getByRole("region", { name: "Dashboard" });
-  const password = dashboard.getByLabel("Administrator password");
-  const signIn = dashboard.getByRole("button", {
-    name: "Sign in",
-    exact: true,
-  });
-
-  await enterPassword(password, randomBytes(24).toString("base64url"));
-  await signIn.click();
-  await expect(dashboard.getByText("Sign-in failed.")).toBeVisible();
   expect(await dashboardStatus()).toBe(401);
-  await expect(
-    dashboard.getByRole("button", { name: "Download backup" }),
-  ).toHaveCount(0);
 
-  await enterPassword(password, initial);
-  await signIn.click();
-  await expect(dashboard.getByLabel("New password")).toBeVisible();
+  await signIn(page, initial);
+  await expect(admin(peer).getByLabel("New password")).toBeVisible();
   expect(await dashboardStatus()).toBe(403);
-  expect(await networkStatuses()).toEqual([403, 403]);
+  expect(await interfaceStatus()).toBe(403);
+  await replacePassword(page, initial, password);
   await expect(
-    wizard.getByText(/Change the initial administrator password/),
+    admin(peer).getByRole("button", { name: "Sign in", exact: true }),
   ).toBeVisible();
-  await enterPassword(password, initial);
-  await enterPassword(dashboard.getByLabel("New password"), newPassword);
-  await dashboard.getByRole("button", { name: "Change password" }).click();
-  await expect(signIn).toBeVisible();
-  expect(await dashboardStatus()).toBe(401);
-  expect(await networkStatuses()).toEqual([401, 401]);
-  await enterPassword(password, newPassword);
-  await signIn.click();
-  const signOut = dashboard.getByRole("button", {
-    name: "Sign out",
-    exact: true,
-  });
-  await expect(signOut).toBeVisible();
+  expect(await interfaceStatus()).toBe(401);
+
+  await signIn(page, password);
+  for (const tab of [page, peer]) await expectProtected(tab, true);
   expect(await dashboardStatus()).toBe(200);
-  // The browser fixture starts the API without the privileged agent.
-  expect(await networkStatuses()).toEqual([200, 503]);
+  expect(await interfaceStatus()).toBe(200);
+  await peer.getByLabel("PPPoE password").fill("unsaved-fixture-input");
+  await admin(page)
+    .getByRole("button", { name: "Change password", exact: true })
+    .click();
+  await replacePassword(page, password, replacement);
   await expect(
-    wizard.getByRole("button", { name: "Refresh ports" }),
-  ).toBeEnabled();
-  await expect(
-    page.getByRole("heading", { name: "Static IPv4 settings" }),
+    admin(peer).getByRole("button", { name: "Sign in", exact: true }),
   ).toBeVisible();
-  await signOut.click();
-  await expect(signIn).toBeVisible();
+  for (const tab of [page, peer]) await expectProtected(tab, false);
   expect(await dashboardStatus()).toBe(401);
-  expect(await networkStatuses()).toEqual([401, 401]);
+
+  await signIn(peer, replacement);
+  for (const tab of [page, peer]) await expectProtected(tab, true);
+  await expect(peer.getByLabel("PPPoE password")).toHaveValue("");
+  await peer.getByRole("button", { name: "Close dashboard" }).click();
+  await peer.getByRole("button", { name: "Open dashboard" }).click();
+  await expectProtected(peer, true);
+
+  for (const tab of [page, peer]) {
+    expect(
+      await tab.evaluate(
+        () => localStorage.length === 0 && sessionStorage.length === 0,
+      ),
+    ).toBe(true);
+  }
+  await admin(page)
+    .getByRole("button", { name: "Sign out", exact: true })
+    .click();
   await expect(
-    wizard.getByText(/Sign in to view network interfaces/),
+    admin(peer).getByRole("button", { name: "Sign in", exact: true }),
   ).toBeVisible();
+  for (const tab of [page, peer]) await expectProtected(tab, false);
+  expect(await dashboardStatus()).toBe(401);
+  expect(await interfaceStatus()).toBe(401);
 });

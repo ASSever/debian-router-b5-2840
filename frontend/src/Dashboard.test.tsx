@@ -36,7 +36,7 @@ it("offers a report download after administrator access and retries an error", a
     download(this.download, this.href);
   });
 
-  render(<Dashboard />);
+  render(<Dashboard authorized sessionKey={0} onSessionRevoked={vi.fn()} />);
   expect(screen.queryByText("Download failure report")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Open dashboard" }));
   const button = await screen.findByRole("button", {
@@ -88,7 +88,7 @@ it("renders stored rates, blanks missing values and identifies stale measurement
         new Response(JSON.stringify({ stale: true, points: samples })),
     ),
   );
-  render(<Dashboard />);
+  render(<Dashboard authorized sessionKey={0} onSessionRevoked={vi.fn()} />);
   fireEvent.click(screen.getByRole("button", { name: "Open dashboard" }));
   const plot = await screen.findByRole("img", {
     name: "Interface traffic saved samples",

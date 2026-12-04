@@ -8,6 +8,23 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import StaticWANPanel from "./StaticWANPanel";
+import AdministratorSession from "./AdministratorSession";
+import AuthProvider from "./AuthProvider";
+import { useAuth } from "./auth";
+
+function TestPage() {
+  return (
+    <AuthProvider>
+      <AdministratorSession />
+      <ProtectedWAN />
+    </AuthProvider>
+  );
+}
+
+function ProtectedWAN() {
+  const { access } = useAuth();
+  return access === "signed-in" ? <StaticWANPanel /> : null;
+}
 
 function response(status: number, value?: unknown): Response {
   return {
@@ -72,7 +89,7 @@ describe("Static WAN controls", () => {
       return Promise.resolve(response(404, { error: "not_found" }));
     });
 
-    render(<StaticWANPanel />);
+    render(<TestPage />);
     fireEvent.change(await screen.findByLabelText("Administrator password"), {
       target: { value: "test-admin-password" },
     });
@@ -133,7 +150,7 @@ describe("Static WAN controls", () => {
       return Promise.resolve(response(404, { error: "not_found" }));
     });
 
-    render(<StaticWANPanel />);
+    render(<TestPage />);
     fireEvent.change(await screen.findByLabelText("Gateway"), {
       target: { value: "192.168.2.1" },
     });
@@ -164,7 +181,7 @@ describe("Static WAN controls", () => {
       return Promise.resolve(response(404, { error: "not_found" }));
     });
 
-    render(<StaticWANPanel />);
+    render(<TestPage />);
     fireEvent.change(await screen.findByLabelText("Administrator password"), {
       target: { value: "initial-admin-password" },
     });
@@ -176,7 +193,7 @@ describe("Static WAN controls", () => {
     fireEvent.change(screen.getByLabelText("New password"), {
       target: { value: "replacement-password" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Update password" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change password" }));
 
     expect(
       await screen.findByText(

@@ -1,3 +1,5 @@
+import type { ApiRequest } from "./api";
+import { useApi } from "./auth";
 import { useEffect, useState, type FormEvent } from "react";
 
 const endpoint = "/api/network/lan/dns";
@@ -10,16 +12,16 @@ type DNSConfig = {
 };
 type DNSStatus = { config: DNSConfig; managed: boolean };
 
-async function readSettings(): Promise<DNSStatus> {
-  const response = await fetch(endpoint, {
-    cache: "no-store",
-    signal: AbortSignal.timeout(8_000),
+async function readSettings(api: ApiRequest): Promise<DNSStatus> {
+  const response = await api(endpoint, {
+    timeoutMs: 8_000,
   });
   if (!response.ok) throw new Error("Could not load LAN DNS settings.");
   return response.json();
 }
 
 export default function LANDNSPanel() {
+  const api = useApi();
   const [managed, setManaged] = useState<boolean>();
   const [primary, setPrimary] = useState("");
   const [backup, setBackup] = useState("");
@@ -42,7 +44,7 @@ export default function LANDNSPanel() {
 
   useEffect(() => {
     let active = true;
-    void readSettings()
+    void readSettings(api)
       .then((value) => {
         if (active) fill(value);
       })
@@ -52,14 +54,14 @@ export default function LANDNSPanel() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [api]);
 
   async function update(action: "reload" | "save" | "clear") {
     setBusy(true);
     setMessage("");
     try {
       if (action === "reload") {
-        fill(await readSettings());
+        fill(await readSettings(api));
         return;
       }
       let body: string | undefined;
@@ -81,11 +83,11 @@ export default function LANDNSPanel() {
           records: entries,
         });
       }
-      const response = await fetch(
+      const response = await api(
         action === "clear" ? endpoint + "/clear-cache" : endpoint,
         {
           method: action === "clear" ? "POST" : "PUT",
-          signal: AbortSignal.timeout(20_000),
+          timeoutMs: 20_000,
           ...(body && {
             body,
             headers: { "Content-Type": "application/json" },
@@ -102,7 +104,7 @@ export default function LANDNSPanel() {
           throw new Error("Finish the pending LAN or WAN change first.");
         throw new Error("Could not apply the DNS operation.");
       }
-      if (action === "save") fill(await readSettings());
+      if (action === "save") fill(await readSettings(api));
       setMessage(
         action === "clear" ? "DNS cache cleared." : "LAN DNS settings saved.",
       );

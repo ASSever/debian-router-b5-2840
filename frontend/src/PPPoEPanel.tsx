@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { jsonBody, type ApiRequest } from "./api";
+import { useApi } from "./auth";
 
 type PPPoEStatus = {
   state:
@@ -27,25 +29,16 @@ function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object";
 }
 
-async function request(path: string, body: unknown): Promise<Response> {
-  return fetch(path, {
-    method: "POST",
-    credentials: "same-origin",
-    cache: "no-store",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify(body),
-  });
+function postJSON(
+  api: ApiRequest,
+  path: string,
+  body: unknown,
+): Promise<Response> {
+  return api(path, { ...jsonBody(body), method: "POST", timeoutMs: 25_000 });
 }
 
-export default function PPPoEPanel({
-  sessionRevision,
-  onSessionChange,
-}: {
-  sessionRevision?: number;
-  onSessionChange?: () => void;
-}) {
-  const [authenticated, setAuthenticated] = useState(false);
-  const [login, setLogin] = useState("");
+export default function PPPoEPanel() {
+  const api = useApi();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [status, setStatus] = useState<PPPoEStatus | null>(null);
@@ -56,40 +49,9 @@ export default function PPPoEPanel({
 
   useEffect(() => {
     let active = true;
-    void fetch("/api/auth/session", {
-      credentials: "same-origin",
-      cache: "no-store",
-    })
-      .then(async (response) => {
-        const value: unknown = await response.json();
-        if (active)
-          setAuthenticated(
-            response.ok &&
-              object(value) &&
-              value.authenticated === true &&
-              value.must_change_password === false,
-          );
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [sessionRevision]);
-
-  useEffect(() => {
-    if (!authenticated) return;
-    let active = true;
     const refresh = () => {
-      void fetch("/api/network/wan/pppoe", {
-        credentials: "same-origin",
-        cache: "no-store",
-      })
+      void api("/api/network/wan/pppoe", {})
         .then(async (response) => {
-          if (active && (response.status === 401 || response.status === 403)) {
-            setAuthenticated(false);
-            setStatus(null);
-            return;
-          }
           const value: unknown = await response.json();
           if (
             active &&
@@ -111,7 +73,7 @@ export default function PPPoEPanel({
       active = false;
       window.clearInterval(timer);
     };
-  }, [authenticated]);
+  }, [api]);
 
   useEffect(() => {
     if (!pending) return;
@@ -133,33 +95,12 @@ export default function PPPoEPanel({
     return () => window.clearInterval(timer);
   }, [pending]);
 
-  async function signIn(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true);
-    setFeedback("");
-    try {
-      const response = await request("/api/auth/login", { password: login });
-      const value: unknown = await response.json();
-      if (response.ok) onSessionChange?.();
-      if (!response.ok || !object(value) || value.must_change_password === true)
-        throw new Error(
-          "Sign in or change the initial administrator password first.",
-        );
-      setLogin("");
-      setAuthenticated(true);
-    } catch (error) {
-      setFeedback(error instanceof Error ? error.message : "Sign-in failed.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setFeedback("");
     try {
-      const response = await request("/api/network/wan/pppoe", {
+      const response = await postJSON(api, "/api/network/wan/pppoe", {
         username,
         password,
       });
@@ -194,7 +135,7 @@ export default function PPPoEPanel({
     setFeedback("");
     try {
       const path = `/api/network/wan/pppoe/${confirm ? "confirm" : "rollback"}`;
-      const response = await request(path, {
+      const response = await postJSON(api, path, {
         transaction_id: pending.transaction_id,
       });
       if (!response.ok)
@@ -222,7 +163,11 @@ export default function PPPoEPanel({
     setBusy(true);
     setFeedback("");
     try {
-      const response = await request("/api/network/wan/pppoe/reconnect", {});
+      const response = await postJSON(
+        api,
+        "/api/network/wan/pppoe/reconnect",
+        {},
+      );
       if (!response.ok) throw new Error("PPPoE reconnect failed.");
       setFeedback("Reconnect requested.");
     } catch (error) {
@@ -241,113 +186,83 @@ export default function PPPoEPanel({
       <p className="port-description">
         Connect the WAN port using your provider's PPPoE account.
       </p>
-      {!authenticated ? (
-        <form
-          className="static-wan-form"
-          onSubmit={(event) => void signIn(event)}
-        >
+      <p className="port-feedback" role="status">
+        Session: {status ? labels[status.state] : "Reading status…"}
+        {status?.state === "connected" ? ` (${status.address})` : ""}
+      </p>
+      <form className="static-wan-form" onSubmit={(event) => void apply(event)}>
+        <div className="static-wan-fields">
           <label className="static-wan-field">
-            Administrator password
+            PPPoE login
             <input
-              type="password"
-              autoComplete="current-password"
-              value={login}
-              onChange={(event) => setLogin(event.target.value)}
+              autoComplete="off"
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+              disabled={busy || pending !== null}
               required
             />
           </label>
+          <label className="static-wan-field">
+            PPPoE password
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              disabled={busy || pending !== null}
+              required
+            />
+          </label>
+        </div>
+        <p className="static-wan-note">
+          Settings affect <strong>enp1s0</strong>. A 120-second rollback timer
+          restores the previous WAN settings unless you confirm a connected
+          session.
+        </p>
+        {pending ? (
+          <div className="static-wan-pending" aria-live="polite">
+            <p>
+              Automatic rollback in{" "}
+              <strong>
+                {Math.floor(remaining / 60)}:
+                {String(remaining % 60).padStart(2, "0")}
+              </strong>
+            </p>
+            <div className="static-wan-actions">
+              <button
+                type="button"
+                className="primary-button"
+                disabled={busy || status?.state !== "connected"}
+                onClick={() => void finish(true)}
+              >
+                Confirm settings
+              </button>
+              <button
+                type="button"
+                className="danger-button"
+                disabled={busy}
+                onClick={() => void finish(false)}
+              >
+                Restore previous settings
+              </button>
+            </div>
+          </div>
+        ) : (
           <div className="static-wan-actions">
             <button className="primary-button" disabled={busy}>
-              Sign in
+              Apply temporarily
             </button>
           </div>
-        </form>
-      ) : (
-        <>
-          <p className="port-feedback" role="status">
-            Session: {status ? labels[status.state] : "Reading status…"}
-            {status?.state === "connected" ? ` (${status.address})` : ""}
-          </p>
-          <form
-            className="static-wan-form"
-            onSubmit={(event) => void apply(event)}
-          >
-            <div className="static-wan-fields">
-              <label className="static-wan-field">
-                PPPoE login
-                <input
-                  autoComplete="off"
-                  value={username}
-                  onChange={(event) => setUsername(event.target.value)}
-                  disabled={busy || pending !== null}
-                  required
-                />
-              </label>
-              <label className="static-wan-field">
-                PPPoE password
-                <input
-                  type="password"
-                  autoComplete="new-password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  disabled={busy || pending !== null}
-                  required
-                />
-              </label>
-            </div>
-            <p className="static-wan-note">
-              Settings affect <strong>enp1s0</strong>. A 120-second rollback
-              timer restores the previous WAN settings unless you confirm a
-              connected session.
-            </p>
-            {pending ? (
-              <div className="static-wan-pending" aria-live="polite">
-                <p>
-                  Automatic rollback in{" "}
-                  <strong>
-                    {Math.floor(remaining / 60)}:
-                    {String(remaining % 60).padStart(2, "0")}
-                  </strong>
-                </p>
-                <div className="static-wan-actions">
-                  <button
-                    type="button"
-                    className="primary-button"
-                    disabled={busy || status?.state !== "connected"}
-                    onClick={() => void finish(true)}
-                  >
-                    Confirm settings
-                  </button>
-                  <button
-                    type="button"
-                    className="danger-button"
-                    disabled={busy}
-                    onClick={() => void finish(false)}
-                  >
-                    Restore previous settings
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="static-wan-actions">
-                <button className="primary-button" disabled={busy}>
-                  Apply temporarily
-                </button>
-              </div>
-            )}
-          </form>
-          <button
-            type="button"
-            className="refresh-button"
-            disabled={
-              busy || pending !== null || status?.state === "disconnected"
-            }
-            onClick={() => void reconnect()}
-          >
-            Reconnect PPPoE
-          </button>
-        </>
-      )}
+        )}
+      </form>
+      <button
+        type="button"
+        className="refresh-button"
+        disabled={busy || pending !== null || status?.state === "disconnected"}
+        onClick={() => void reconnect()}
+      >
+        Reconnect PPPoE
+      </button>
       {feedback && (
         <p className="static-wan-feedback" role="status">
           {feedback}
