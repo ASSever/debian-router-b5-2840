@@ -260,12 +260,12 @@ function RouterApp() {
         />
         <NetworkPortWizard access={access} sessionKey={sessionKey} />
         {authorized ? (
-          <StaticWANPanel key={sessionKey} />
+          <StaticWANPanel key={`static-${sessionKey}`} />
         ) : (
           <LockedPanel title="Static IPv4 settings" />
         )}
         {authorized ? (
-          <PPPoEPanel key={sessionKey} />
+          <PPPoEPanel key={`pppoe-${sessionKey}`} />
         ) : (
           <LockedPanel title="PPPoE" />
         )}
