@@ -1,3 +1,4 @@
+import { knownMessage, useLocale } from "./locale";
 import { useEffect, useState, type FormEvent } from "react";
 import { jsonBody, type ApiRequest } from "./api";
 import { useApi } from "./auth";
@@ -72,6 +73,7 @@ async function postJSON(
 }
 
 export default function StaticWANPanel() {
+  const { t } = useLocale();
   const api = useApi();
   const [address, setAddress] = useState("");
   const [gateway, setGateway] = useState("");
@@ -170,9 +172,7 @@ export default function StaticWANPanel() {
       setFeedbackIsError(false);
     } catch (error) {
       setFeedback(
-        error instanceof Error
-          ? error.message
-          : "Static WAN settings could not be applied.",
+        knownMessage(error, "Static WAN settings could not be applied."),
       );
       setFeedbackIsError(true);
     } finally {
@@ -212,9 +212,7 @@ export default function StaticWANPanel() {
       setFeedbackIsError(false);
     } catch (error) {
       setFeedback(
-        error instanceof Error
-          ? error.message
-          : "The WAN transaction could not be completed.",
+        knownMessage(error, "The WAN transaction could not be completed."),
       );
       setFeedbackIsError(true);
     } finally {
@@ -228,17 +226,19 @@ export default function StaticWANPanel() {
     <section className="static-wan-card" aria-labelledby="static-wan-title">
       <div className="static-wan-heading">
         <div>
-          <p className="eyebrow">WAN CONFIGURATION</p>
-          <h2 id="static-wan-title">Static IPv4 settings</h2>
+          <p className="eyebrow">{t("WAN CONFIGURATION")}</p>
+          <h2 id="static-wan-title">{t("Static IPv4 settings")}</h2>
           <p className="port-description">
-            Configure the WAN port with an address, gateway, and DNS servers.
+            {t(
+              "Configure the WAN port with an address, gateway, and DNS servers.",
+            )}
           </p>
         </div>
       </div>
       <form className="static-wan-form" onSubmit={handleApply}>
         <div className="static-wan-fields">
           <label className="static-wan-field">
-            IPv4 address / prefix
+            {t("IPv4 address / prefix")}
             <input
               type="text"
               inputMode="text"
@@ -254,7 +254,7 @@ export default function StaticWANPanel() {
             />
           </label>
           <label className="static-wan-field">
-            Gateway
+            {t("Gateway")}
             <input
               type="text"
               inputMode="decimal"
@@ -270,7 +270,7 @@ export default function StaticWANPanel() {
             />
           </label>
           <label className="static-wan-field static-wan-field--wide">
-            DNS servers, separated by commas
+            {t("DNS servers, separated by commas")}
             <input
               type="text"
               inputMode="decimal"
@@ -288,22 +288,25 @@ export default function StaticWANPanel() {
         </div>
 
         <p className="static-wan-note">
-          Settings affect <strong>enp1s0</strong> only. Applying starts a
-          120-second rollback window. Confirm only after checking WAN access;
-          otherwise restore now or let the timer restore the previous
-          configuration.
+          {t("Settings affect") + " "}
+          <strong>enp1s0</strong>
+          {" " +
+            t(
+              "only. Applying starts a 120-second rollback window. Confirm only after checking WAN access; otherwise restore now or let the timer restore the previous configuration.",
+            )}
         </p>
 
         {pending === null ? (
           <div className="static-wan-actions">
             <button className="primary-button" type="submit" disabled={isBusy}>
-              {isBusy ? "Applying…" : "Apply temporarily"}
+              {t(isBusy ? "Applying…" : "Apply temporarily")}
             </button>
           </div>
         ) : (
-          <div className="static-wan-pending" aria-live="polite">
+          <div className="pending-banner">
             <p>
-              Automatic rollback in <strong>{countdown}</strong>
+              {t("Automatic rollback in") + " "}
+              <strong role="timer">{countdown}</strong>
             </p>
             <div className="static-wan-actions">
               <button
@@ -312,7 +315,7 @@ export default function StaticWANPanel() {
                 onClick={() => void finishTransaction(true)}
                 disabled={isBusy}
               >
-                Confirm settings
+                {t("Confirm settings")}
               </button>
               <button
                 className="danger-button"
@@ -320,7 +323,7 @@ export default function StaticWANPanel() {
                 onClick={() => void finishTransaction(false)}
                 disabled={isBusy}
               >
-                Restore previous settings
+                {t("Restore previous settings")}
               </button>
             </div>
           </div>
@@ -331,9 +334,8 @@ export default function StaticWANPanel() {
         <p
           className={`static-wan-feedback${feedbackIsError ? " static-wan-feedback--error" : ""}`}
           role={feedbackIsError ? "alert" : "status"}
-          aria-live="polite"
         >
-          {feedback}
+          {t(feedback)}
         </p>
       )}
     </section>

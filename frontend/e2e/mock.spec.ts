@@ -46,6 +46,20 @@ test("session and sign-in failures preserve the distinction between outage and i
   ).toHaveCount(0);
   await expect(password).toHaveValue("");
   expect(loginRequests).toBe(1);
+  await page.getByRole("combobox", { name: "Language" }).selectOption("ru");
+  await expect(page.locator("html")).toHaveAttribute("lang", "ru");
+  await expect(page.getByRole("alert")).toHaveText(
+    "Вход временно недоступен. Повторите попытку.",
+  );
+  await expect(
+    page.getByRole("heading", { name: "Интернет", level: 1 }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("lang", "ru");
+  await expect(page.getByRole("combobox", { name: "Язык" })).toHaveValue("ru");
+  expect(await page.evaluate(() => Object.entries(localStorage))).toEqual([
+    ["debian-router.locale", "ru"],
+  ]);
 
   if (process.env.B5_E2E_PROVE_FAILURE) {
     throw new Error("intentional diagnostic probe");

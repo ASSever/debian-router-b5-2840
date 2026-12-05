@@ -1,15 +1,19 @@
+import { useLocale, type Message } from "./locale";
 import { useState, type FormEvent } from "react";
 
 import { ApiError } from "./api";
 import { useAuth } from "./auth";
 
-function message(error: unknown): string {
+function message(error: unknown): Message {
   if (error instanceof ApiError) {
     if (error.kind === "unavailable")
       return "Authentication is unavailable. Try again.";
     if (error.kind === "rate-limited") {
       return error.retryAfterSeconds
-        ? `Too many attempts. Try again in ${error.retryAfterSeconds} seconds.`
+        ? {
+            text: "Too many attempts. Try again in {seconds} seconds.",
+            values: { seconds: error.retryAfterSeconds },
+          }
         : "Too many attempts. Try again later.";
     }
     if (error.code === "invalid_credentials")
@@ -23,10 +27,11 @@ function message(error: unknown): string {
 }
 
 export default function AdministratorSession() {
+  const { t, message: localize } = useLocale();
   const { access, busy, refresh, signIn, changePassword, signOut, sessionKey } =
     useAuth();
   const [feedback, setFeedback] = useState("");
-  const [error, setError] = useState<{ key: number; text: string }>();
+  const [error, setError] = useState<{ key: number; text: Message }>();
   const [editKey, setEditKey] = useState<number>();
   const editing = access === "signed-in" && editKey === sessionKey;
   const changing = access === "must-change" || editing;
@@ -62,16 +67,19 @@ export default function AdministratorSession() {
   };
 
   return (
-    <section className="status-card" aria-labelledby="administrator-title">
-      <h2 id="administrator-title">Administrator session</h2>
+    <section
+      className="status-card management-card"
+      aria-labelledby="administrator-title"
+    >
+      <h2 id="administrator-title">{t("Administrator session")}</h2>
       {access === "checking" && (
-        <p aria-live="polite">Checking administrator session…</p>
+        <p aria-live="polite">{t("Checking administrator session…")}</p>
       )}
       {access === "unavailable" && (
         <div>
-          <p role="alert">Unable to check the administrator session.</p>
+          <p role="alert">{t("Unable to check the administrator session.")}</p>
           <button type="button" className="refresh-button" onClick={refresh}>
-            Check session
+            {t("Check session")}
           </button>
         </div>
       )}
@@ -83,7 +91,7 @@ export default function AdministratorSession() {
             onClick={() => setEditKey(sessionKey)}
             disabled={busy}
           >
-            Change password
+            {t("Change password")}
           </button>
           <button
             type="button"
@@ -91,7 +99,7 @@ export default function AdministratorSession() {
             onClick={() => void logout()}
             disabled={busy}
           >
-            Sign out
+            {t("Sign out")}
           </button>
         </div>
       )}
@@ -103,8 +111,8 @@ export default function AdministratorSession() {
         >
           <label>
             {changing
-              ? "Current administrator password"
-              : "Administrator password"}
+              ? t("Current administrator password")
+              : t("Administrator password")}
             <input
               required
               name="password"
@@ -114,7 +122,7 @@ export default function AdministratorSession() {
           </label>
           {changing && (
             <label>
-              New password
+              {t("New password")}
               <input
                 required
                 name="replacement"
@@ -124,7 +132,7 @@ export default function AdministratorSession() {
             </label>
           )}
           <button type="submit" className="refresh-button" disabled={busy}>
-            {changing ? "Change password" : "Sign in"}
+            {changing ? t("Change password") : t("Sign in")}
           </button>
           {access === "must-change" && (
             <button
@@ -133,7 +141,7 @@ export default function AdministratorSession() {
               onClick={() => void logout()}
               disabled={busy}
             >
-              Sign out
+              {t("Sign out")}
             </button>
           )}
           {editing && (
@@ -146,13 +154,15 @@ export default function AdministratorSession() {
               }}
               disabled={busy}
             >
-              Cancel
+              {t("Cancel")}
             </button>
           )}
         </form>
       )}
-      {feedback && access === "signed-out" && <p role="status">{feedback}</p>}
-      {error?.key === sessionKey && <p role="alert">{error.text}</p>}
+      {feedback && access === "signed-out" && (
+        <p role="status">{t(feedback)}</p>
+      )}
+      {error?.key === sessionKey && <p role="alert">{localize(error.text)}</p>}
     </section>
   );
 }

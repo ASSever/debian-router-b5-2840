@@ -1,11 +1,13 @@
+import { useLocale } from "./locale";
 import { useState, type ReactNode } from "react";
 import { useApi } from "./auth";
 import RestoreBackup from "./RestoreBackup";
 
 export function FailureReport() {
+  const { t } = useLocale();
   return (
     <Download
-      label="Download failure report"
+      label={t("Download failure report")}
       filename="router-failure-report.json"
       endpoint="/api/diagnostics/report"
       errorMessage="The failure report could not be downloaded. Try again."
@@ -16,20 +18,21 @@ export function FailureReport() {
 export function SystemPanel({
   onRestored,
 }: {
-  onRestored: (message: string) => void;
+  onRestored: (messages: string[]) => void;
 }) {
+  const { t } = useLocale();
   return (
-    <section className="status-card">
-      <h2>System backup</h2>
+    <section className="status-card management-card">
+      <h2>{t("System backup")}</h2>
       <div className="dashboard-actions">
         <Download
-          label="Download backup"
+          label={t("Download backup")}
           filename="router-backup.zip"
           endpoint="/api/backup"
           method="POST"
           errorMessage="The backup could not be downloaded. Try again after pending changes are resolved."
         >
-          The backup can contain credentials. Store it securely.
+          {t("The backup can contain credentials. Store it securely.")}
         </Download>
       </div>
       <RestoreBackup onRestored={onRestored} />
@@ -52,6 +55,7 @@ function Download({
   errorMessage: string;
   children?: ReactNode;
 }) {
+  const { t } = useLocale();
   const api = useApi();
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState("");
@@ -90,10 +94,10 @@ function Download({
         disabled={downloading}
         onClick={() => void download()}
       >
-        {downloading ? "Preparing download…" : label}
+        {downloading ? t("Preparing download…") : label}
       </button>
       {children && <p>{children}</p>}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{t(error)}</p>}
     </div>
   );
 }

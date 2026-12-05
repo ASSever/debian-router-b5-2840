@@ -1,3 +1,4 @@
+import { knownMessage, useLocale } from "./locale";
 import type { ApiRequest } from "./api";
 import { useApi } from "./auth";
 import { useEffect, useState, type FormEvent } from "react";
@@ -21,6 +22,7 @@ async function readSettings(api: ApiRequest): Promise<DNSStatus> {
 }
 
 export default function LANDNSPanel() {
+  const { t } = useLocale();
   const api = useApi();
   const [managed, setManaged] = useState<boolean>();
   const [primary, setPrimary] = useState("");
@@ -109,9 +111,7 @@ export default function LANDNSPanel() {
         action === "clear" ? "DNS cache cleared." : "LAN DNS settings saved.",
       );
     } catch (error) {
-      setMessage(
-        error instanceof Error ? error.message : "Could not update LAN DNS.",
-      );
+      setMessage(knownMessage(error, "Could not update LAN DNS."));
     } finally {
       setBusy(false);
     }
@@ -124,25 +124,25 @@ export default function LANDNSPanel() {
   const disabled = busy || !managed;
   return (
     <form className="static-wan-form" onSubmit={submit}>
-      <h3>LAN DNS</h3>
+      <h3>{t("LAN DNS")}</h3>
       {managed === false && (
         <p className="static-wan-note">
-          Apply and confirm a LAN profile first.
+          {t("Apply and confirm a LAN profile first.")}
         </p>
       )}
       <div className="static-wan-fields">
         <label className="static-wan-field">
-          Primary upstream IP
+          {t("Primary upstream IP")}
           <input
             value={primary}
             disabled={disabled}
-            placeholder="System default"
+            placeholder={t("System default")}
             onChange={(event) => setPrimary(event.target.value)}
             autoComplete="off"
           />
         </label>
         <label className="static-wan-field">
-          Backup upstream IP
+          {t("Backup upstream IP")}
           <input
             value={backup}
             disabled={disabled}
@@ -152,7 +152,7 @@ export default function LANDNSPanel() {
         </label>
       </div>
       <label className="static-wan-field">
-        Local records, one DNS name and IP address per line (up to 24)
+        {t("Local records, one DNS name and IP address per line (up to 24)")}
         <textarea
           rows={4}
           value={records}
@@ -168,11 +168,11 @@ export default function LANDNSPanel() {
           disabled={disabled}
           onChange={(event) => setRouterOnly(event.target.checked)}
         />
-        Use router DNS only for routed TCP and UDP port 53
+        {t("Use router DNS only for routed TCP and UDP port 53")}
       </label>
       <div className="static-wan-actions">
         <button className="primary-button" type="submit" disabled={disabled}>
-          Save DNS settings
+          {t("Save DNS settings")}
         </button>
         <button
           className="refresh-button"
@@ -180,7 +180,7 @@ export default function LANDNSPanel() {
           disabled={disabled}
           onClick={() => void update("clear")}
         >
-          Clear DNS cache
+          {t("Clear DNS cache")}
         </button>
         <button
           className="refresh-button"
@@ -188,12 +188,20 @@ export default function LANDNSPanel() {
           disabled={busy}
           onClick={() => void update("reload")}
         >
-          Refresh DNS settings
+          {t("Refresh DNS settings")}
         </button>
       </div>
       {message && (
-        <p role="status" className="static-wan-feedback">
-          {message}
+        <p
+          className="static-wan-feedback"
+          role={
+            message === "DNS cache cleared." ||
+            message === "LAN DNS settings saved."
+              ? "status"
+              : "alert"
+          }
+        >
+          {t(message)}
         </p>
       )}
     </form>

@@ -1,3 +1,4 @@
+import { knownMessage, useLocale } from "./locale";
 import { useApi } from "./auth";
 import { useState } from "react";
 
@@ -36,6 +37,7 @@ const outcomes: Record<string, string> = {
 };
 
 export default function WANDiagnosticPanel() {
+  const { t } = useLocale();
   const api = useApi();
   const [report, setReport] = useState<Report>();
   const [message, setMessage] = useState("");
@@ -61,51 +63,62 @@ export default function WANDiagnosticPanel() {
       }
       setReport(await response.json());
     } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "WAN diagnostics are unavailable.",
-      );
+      setMessage(knownMessage(error, "WAN diagnostics are unavailable."));
     } finally {
       setRunning(false);
     }
   }
 
   return (
-    <section aria-label="WAN diagnostics">
-      <h3>WAN diagnostics</h3>
-      <p>Checks the configured IPv4 Ethernet WAN.</p>
+    <section aria-label={t("WAN diagnostics")}>
+      <h3>{t("WAN diagnostics")}</h3>
+      <p>{t("Checks the configured IPv4 Ethernet WAN.")}</p>
       <button
         className="refresh-button"
         type="button"
         disabled={running}
         onClick={() => void run()}
       >
-        {running ? "Checking WAN…" : "Run WAN diagnostics"}
+        {running ? t("Checking WAN…") : t("Run WAN diagnostics")}
       </button>
       <div aria-live="polite">
-        {message && <p>{message}</p>}
+        {message && <p role="alert">{t(message)}</p>}
         {report && (
           <>
             <p>
-              <strong>{results[report.result] ?? "WAN checks finished"}</strong>
+              <strong>
+                {t(results[report.result] ?? "WAN checks finished")}
+              </strong>
             </p>
             <p>
-              Interface {report.interface}
+              {t("Interface") + " "}
+              {report.interface}
               {report.address && ` · ${report.address}`}
             </p>
-            <ul>
-              {report.checks.map(({ name, status }) => (
-                <li key={name}>
-                  {labels[name]}
-                  {name === "gateway" &&
-                    report.gateway &&
-                    ` (${report.gateway})`}
-                  {name === "dns" && report.resolver && ` (${report.resolver})`}{" "}
-                  · {outcomes[status]}
-                </li>
-              ))}
-            </ul>
+            <table className="ui-table" aria-label={t("WAN diagnostics")}>
+              <thead>
+                <tr>
+                  <th scope="col">{t("Check")}</th>
+                  <th scope="col">{t("Result")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {report.checks.map(({ name, status }) => (
+                  <tr key={name}>
+                    <th scope="row">
+                      {t(labels[name] ?? "Unverified")}
+                      {name === "gateway" &&
+                        report.gateway &&
+                        ` (${report.gateway})`}
+                      {name === "dns" &&
+                        report.resolver &&
+                        ` (${report.resolver})`}
+                    </th>
+                    <td>{t(outcomes[status] ?? "Unverified")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </>
         )}
       </div>

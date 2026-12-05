@@ -1,14 +1,19 @@
+import { useLocale } from "./locale";
 import { useApi } from "./auth";
-import { useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 
 export default function RestoreBackup({
   onRestored,
 }: {
-  onRestored: (message: string) => void;
+  onRestored: (messages: string[]) => void;
 }) {
+  const { t } = useLocale();
   const api = useApi();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
 
   const restore = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -39,14 +44,19 @@ export default function RestoreBackup({
         );
       } else {
         const result: { network?: boolean } = await response.json();
-        const networkMessage = result.network
-          ? " Network changes take effect after a locally supervised reboot."
-          : "";
         onRestored(
           response.status === 202
-            ? "Settings were saved. The server will finish recovery when the API restarts."
-            : "Backup restored. Sign in with the current administrator password." +
-                networkMessage,
+            ? [
+                "Settings were saved. The server will finish recovery when the API restarts.",
+              ]
+            : [
+                "Backup restored. Sign in with the current administrator password.",
+                ...(result.network
+                  ? [
+                      "Network changes take effect after a locally supervised reboot.",
+                    ]
+                  : []),
+              ],
         );
       }
     } catch {
@@ -59,34 +69,67 @@ export default function RestoreBackup({
   };
 
   return (
-    <details>
-      <summary>Restore from backup</summary>
-      <form
-        className="dashboard-login"
-        onSubmit={(event) => void restore(event)}
+    <>
+      <button
+        ref={opener}
+        type="button"
+        className="refresh-button"
+        onClick={() => dialog.current?.showModal()}
       >
-        <p>
-          Files are restored on disk. Running services load them at their next
-          start.
-        </p>
-        <label>
-          Backup ZIP
-          <input
-            type="file"
-            name="archive"
-            accept=".zip,application/zip"
-            required
-          />
-        </label>
-        <label>
-          <input type="checkbox" required />
-          Replace settings and sign out all sessions
-        </label>
-        <button className="refresh-button" type="submit" disabled={busy}>
-          {busy ? "Restoring…" : "Restore backup"}
-        </button>
-        {error && <p role="alert">{error}</p>}
-      </form>
-    </details>
+        {t("Restore from backup")}
+      </button>
+      <dialog
+        ref={dialog}
+        className="ui-dialog"
+        aria-labelledby={titleId}
+        onClose={() => {
+          setError("");
+          dialog.current?.querySelector("form")?.reset();
+          opener.current?.focus();
+        }}
+        onCancel={(event) => {
+          if (busy) event.preventDefault();
+        }}
+      >
+        <h2 id={titleId}>{t("Restore from backup")}</h2>
+        <form
+          className="dashboard-login"
+          onSubmit={(event) => void restore(event)}
+        >
+          <p>
+            {t(
+              "Files are restored on disk. Running services load them at their next start.",
+            )}
+          </p>
+          <label>
+            {t("Backup ZIP")}
+            <input
+              type="file"
+              name="archive"
+              accept=".zip,application/zip"
+              required
+            />
+          </label>
+          <label>
+            <input type="checkbox" required />
+            {t("Replace settings and sign out all sessions")}
+          </label>
+          <div className="dashboard-actions">
+            <button className="danger-button" type="submit" disabled={busy}>
+              {t(busy ? "Restoring…" : "Restore backup")}
+            </button>
+            <button
+              className="refresh-button"
+              type="button"
+              disabled={busy}
+              onClick={() => dialog.current?.close()}
+            >
+              {t("Cancel")}
+            </button>
+          </div>
+          {error && <p role="alert">{t(error)}</p>}
+        </form>
+      </dialog>
+    </>
   );
 }

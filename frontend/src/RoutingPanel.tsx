@@ -1,3 +1,4 @@
+import { knownMessage, useLocale } from "./locale";
 import type { ApiRequest } from "./api";
 import { useApi } from "./auth";
 import { useEffect, useState, type FormEvent } from "react";
@@ -46,6 +47,7 @@ export default function RoutingPanel({
   readOnly: boolean;
   onPending(value: FirewallTransaction): void;
 }) {
+  const { t } = useLocale();
   const api = useApi();
   const [routes, setRoutes] = useState<Row[]>();
   const [ipv6, setIPv6] = useState(emptyIPv6);
@@ -102,31 +104,34 @@ export default function RoutingPanel({
         }),
       );
     } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "Could not apply routing settings.",
-      );
+      setMessage(knownMessage(error, "Could not apply routing settings."));
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <section aria-label="Static routes and IPv6">
-      <h4>Static routes and IPv6</h4>
-      {!routes && !message && <p role="status">Loading routing settings…</p>}
+    <section aria-label={t("Static routes and IPv6")}>
+      <h4>{t("Static routes and IPv6")}</h4>
+      {!routes && !message && (
+        <p role="status">{t("Loading routing settings…")}</p>
+      )}
       {routes && (
         <form onSubmit={(event) => void apply(event)}>
           <fieldset disabled={readOnly || busy}>
-            <legend>LAN routes via WAN</legend>
-            <p>Enter a destination prefix and a next hop on the WAN link.</p>
+            <legend>{t("LAN routes via WAN")}</legend>
+            <p>
+              {t("Enter a destination prefix and a next hop on the WAN link.")}
+            </p>
             {routes.map((route, index) => (
               <fieldset key={route.id}>
-                <legend>Static route {index + 1}</legend>
+                <legend>
+                  {t("Static route") + " "}
+                  {index + 1}
+                </legend>
                 <div className="static-wan-fields">
                   <label className="static-wan-field">
-                    Destination prefix
+                    {t("Destination prefix")}
                     <input
                       required
                       value={route.destination}
@@ -136,7 +141,7 @@ export default function RoutingPanel({
                     />
                   </label>
                   <label className="static-wan-field">
-                    Next hop
+                    {t("Next hop")}
                     <input
                       required
                       value={route.gateway}
@@ -153,7 +158,7 @@ export default function RoutingPanel({
                     setRoutes(routes.filter((item) => item.id !== route.id))
                   }
                 >
-                  Remove route
+                  {t("Remove route")}
                 </button>
               </fieldset>
             ))}
@@ -172,23 +177,23 @@ export default function RoutingPanel({
                 ])
               }
             >
-              Add static route
+              {t("Add static route")}
             </button>
           </fieldset>
           <fieldset disabled={readOnly || busy}>
-            <legend>Routed IPv6</legend>
+            <legend>{t("Routed IPv6")}</legend>
             <label>
               <input
                 type="checkbox"
                 checked={enabled}
                 onChange={(event) => setEnabled(event.target.checked)}
               />
-              Enable static IPv6
+              {t("Enable static IPv6")}
             </label>
             {enabled && (
               <div className="static-wan-fields">
                 <label className="static-wan-field">
-                  WAN IPv6 address / prefix
+                  {t("WAN IPv6 address / prefix")}
                   <input
                     required
                     value={ipv6.wan_address}
@@ -198,7 +203,7 @@ export default function RoutingPanel({
                   />
                 </label>
                 <label className="static-wan-field">
-                  WAN IPv6 next hop
+                  {t("WAN IPv6 next hop")}
                   <input
                     required
                     value={ipv6.wan_gateway}
@@ -208,7 +213,7 @@ export default function RoutingPanel({
                   />
                 </label>
                 <label className="static-wan-field">
-                  Routed LAN IPv6 prefix /64
+                  {t("Routed LAN IPv6 prefix /64")}
                   <input
                     required
                     value={ipv6.lan_prefix}
@@ -220,23 +225,24 @@ export default function RoutingPanel({
               </div>
             )}
             <p>
-              Provide a LAN prefix routed to this B5 by the upstream router. LAN
-              clients use SLAAC.
+              {t(
+                "Provide a LAN prefix routed to this B5 by the upstream router. LAN clients use SLAAC.",
+              )}
             </p>
           </fieldset>
-          {active && <p>IPv6 forwarding is active.</p>}
+          {active && <p>{t("IPv6 forwarding is active.")}</p>}
           <button
             type="submit"
             className="primary-button"
             disabled={readOnly || busy}
           >
-            Apply routing temporarily
+            {t("Apply routing temporarily")}
           </button>
         </form>
       )}
       {message && (
-        <p className="static-wan-feedback" role="status">
-          {message}
+        <p className="static-wan-feedback" role="alert">
+          {t(message)}
         </p>
       )}
     </section>

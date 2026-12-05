@@ -47,9 +47,9 @@
 .dashboard-chart select {
   max-width: 100%;
   padding: 8px 10px;
-  border: 1px solid #a7b3c5;
+  border: 1px solid var(--color-control-line);
   border-radius: 6px;
-  background: #fff;
+  background: var(--color-surface);
   color: var(--color-ink);
   font: inherit;
 }
@@ -73,7 +73,7 @@
 .dashboard-services li {
   padding: 10px 12px;
   border-radius: 8px;
-  background: #f2f5f9;
+  background: var(--color-bg);
 }
 
 .dashboard-resources dt,
@@ -129,19 +129,23 @@
   height: 0.65em;
   margin-right: 0.35em;
   border-radius: 2px;
-  background: #205aca;
+  background: var(--color-chart-rx);
   content: "";
 }
 
 .dashboard-legend span + span::before {
-  background: #097c62;
+  background: var(--color-chart-tx);
 }
 
 .dashboard-plot {
   position: relative;
   height: 118px;
-  border-bottom: 1px solid #a7b3c5;
-  background: repeating-linear-gradient(to top, #e3e9f1 0 1px, #fbfcfe 1px 25%);
+  border-bottom: 1px solid var(--color-control-line);
+  background: repeating-linear-gradient(
+    to top,
+    var(--color-line) 0 1px,
+    var(--color-inset) 1px 25%
+  );
 }
 
 .dashboard-slot {
@@ -154,11 +158,11 @@
 
 .dashboard-bar {
   width: 39%;
-  background: #205aca;
+  background: var(--color-chart-rx);
 }
 
 .dashboard-bar-1 {
-  background: #097c62;
+  background: var(--color-chart-tx);
 }
 
 .dashboard-axis {

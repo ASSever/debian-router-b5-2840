@@ -1,3 +1,4 @@
+import { useLocale } from "./locale";
 import { useApi } from "./auth";
 import { useState, type FormEvent } from "react";
 
@@ -20,6 +21,7 @@ export default function ProxyRoutingPanel({
 }: {
   subscriptionID: string;
 }) {
+  const { t } = useLocale();
   const api = useApi();
   const [editor, setEditor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -84,7 +86,7 @@ export default function ProxyRoutingPanel({
 
   return (
     <section className="static-wan-form" aria-labelledby="proxy-routing-title">
-      <h3 id="proxy-routing-title">Proxy rules and groups</h3>
+      <h3 id="proxy-routing-title">{t("Proxy rules and groups")}</h3>
       {editor === null ? (
         <div className="static-wan-actions">
           <button
@@ -93,18 +95,23 @@ export default function ProxyRoutingPanel({
             disabled={busy}
             onClick={() => void openProfile()}
           >
-            Edit proxy profile
+            {t("Edit proxy profile")}
           </button>
         </div>
       ) : (
         <form className="static-wan-form" onSubmit={apply}>
           <p className="static-wan-note">
-            Rules are evaluated in order. Use <code>direct</code>,{" "}
-            <code>block</code>, or <code>group:name</code> as a target. A group
-            selects one member by its subscription line number.
+            {t("Rules are evaluated in order. Use") + " "}
+            <code>direct</code>, <code>block</code>
+            {t(", or") + " "}
+            <code>group:name</code>
+            {" " +
+              t(
+                "as a target. A group selects one member by its subscription line number.",
+              )}
           </p>
           <label className="static-wan-field">
-            Proxy profile (JSON)
+            {t("Proxy profile (JSON)")}
             <textarea
               rows={12}
               value={editor}
@@ -120,7 +127,7 @@ export default function ProxyRoutingPanel({
           </label>
           <div className="static-wan-actions">
             <button className="primary-button" type="submit" disabled={busy}>
-              {busy ? "Applying…" : "Apply proxy profile"}
+              {t(busy ? "Applying…" : "Apply proxy profile")}
             </button>
           </div>
         </form>
@@ -130,12 +137,12 @@ export default function ProxyRoutingPanel({
           className="static-wan-feedback static-wan-feedback--error"
           role="alert"
         >
-          {error}
+          {t(error)}
         </p>
       )}
       {applied && (
         <p className="static-wan-feedback" role="status">
-          Proxy profile applied.
+          {t("Proxy profile applied.")}
         </p>
       )}
     </section>
