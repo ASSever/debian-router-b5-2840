@@ -591,12 +591,8 @@ func (m *StaticWANManager) firewallReady(ctx context.Context) bool {
 
 func (m *StaticWANManager) DisableFirewall(ctx context.Context) error {
 	return withFileLock(wanLockPath(m.statePath), func() error {
-		pending, err := m.hasPendingTransaction()
-		if err != nil {
+		if err := requireStableNetwork(m.statePath); err != nil {
 			return err
-		}
-		if pending {
-			return ErrStaticWANPending
 		}
 		return m.restoreFirewall(ctx)
 	})
@@ -669,8 +665,11 @@ func (m *StaticWANManager) MaintainFirewall(ctx context.Context) {
 	for {
 		task, cancel := context.WithTimeout(ctx, 12*time.Second)
 		err := withFileLock(wanLockPath(m.statePath), func() error {
-			if RestoredNetworkHeld() {
-				return nil
+			if err := requireStableNetwork(m.statePath); err != nil {
+				if errors.Is(err, ErrStaticWANPending) {
+					return nil
+				}
+				return err
 			}
 			state, err := m.readFirewall()
 			if err != nil || state == nil {

@@ -33,12 +33,18 @@ func guardRestore(handler http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodGet || r.Method == http.MethodHead:
-		case r.Method == http.MethodPost && r.URL.Path == restoreRoute:
+		case r.Method == http.MethodPost && (r.URL.Path == restoreRoute || r.URL.Path == "/api/backup"):
 			if !writes.TryLock() {
 				writeJSON(w, http.StatusConflict, map[string]string{"error": "restore_busy"})
 				return
 			}
 			defer writes.Unlock()
+			if r.URL.Path != restoreRoute {
+				if _, err := os.Lstat(filepath.Join(proxyStateDirectory(), restoreJournalName)); !errors.Is(err, os.ErrNotExist) {
+					writeJSON(w, http.StatusConflict, map[string]string{"error": "restore_recovery_pending"})
+					return
+				}
+			}
 		default:
 			if !writes.TryRLock() {
 				writeJSON(w, http.StatusConflict, map[string]string{"error": "restore_busy"})

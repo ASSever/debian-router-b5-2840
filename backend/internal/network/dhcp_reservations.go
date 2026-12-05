@@ -123,12 +123,8 @@ func updateReservations(config LANConfig, entries []DHCPReservation, change Rese
 
 func (m *StaticWANManager) ChangeDHCPReservation(ctx context.Context, change ReservationChange) error {
 	return withFileLock(wanLockPath(m.statePath), func() error {
-		pending, err := m.hasPendingTransaction()
-		if err != nil {
+		if err := requireStableNetwork(m.statePath); err != nil {
 			return err
-		}
-		if pending {
-			return ErrStaticWANPending
 		}
 		config, err := ManagedLAN(m.lanPath())
 		if err != nil {

@@ -121,8 +121,16 @@ func TestPPPoEConfirmRequiresLiveSessionAndRecoveryRestores(t *testing.T) {
 	if !errors.Is(manager.Confirm(context.Background(), transaction.ID), ErrPPPoENotConnected) {
 		t.Fatal("confirmation succeeded without a live PPP session")
 	}
+	journal, err := readTransactionJournal(manager.statePath)
+	if err != nil || journal == nil || journal.Kind != "pppoe" || journal.Stage != pending {
+		t.Fatalf("PPPoE journal: %+v %v", journal, err)
+	}
 	if err := manager.RecoverPending(context.Background()); err != nil {
 		t.Fatal(err)
+	}
+	journal, err = readTransactionJournal(manager.statePath)
+	if err != nil || journal == nil || journal.Stage != rolledBack || manager.Rollback(t.Context(), transaction.ID) != nil {
+		t.Fatalf("PPPoE recovery journal: %+v %v", journal, err)
 	}
 	content, err := os.ReadFile(configPath)
 	if err != nil || string(content) != "DHCP=ipv4\n" {
