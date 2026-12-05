@@ -120,6 +120,8 @@ func newAPIWithNetworkOperations(
 	mux.HandleFunc("GET /api/diagnostics/report", a.diagnosticReport(readAgentDiagnostics))
 	mux.HandleFunc("POST /api/backup", a.backupDownload())
 	mux.HandleFunc("POST "+restoreRoute, a.restoreDownload)
+	mux.HandleFunc("GET /api/config/desired", a.administratorRead(a.readDesired))
+	mux.HandleFunc("PUT /api/config/desired", a.saveDesired)
 	mux.HandleFunc("GET /api/network/interfaces", a.administratorRead(a.networkInterfaces))
 	mux.HandleFunc("GET /api/network/dhcp", a.administratorRead(a.networkDHCPStatus))
 	mux.HandleFunc("POST /api/network/wan/static", a.applyStaticWANSettings)

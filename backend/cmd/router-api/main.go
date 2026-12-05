@@ -19,6 +19,12 @@ import (
 const listenAddress = "127.0.0.1:8081"
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "desired-import-preview" {
+		if err := desiredImportPreview(os.Args[2:], os.Stdout); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	dataDir := os.Getenv("STATE_DIRECTORY")
 	if dataDir == "" {
 		dataDir = "."

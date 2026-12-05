@@ -81,6 +81,7 @@ func TestRouteAccessContract(t *testing.T) {
 	}{
 		{"/api/dashboard", 503},
 		{"/api/diagnostics/report", 503},
+		{"/api/config/desired", 200},
 		{"/api/network/interfaces", 200},
 		{"/api/network/dhcp?interface=enp1s0", 200},
 		{"/api/network/wan/line", 503},
@@ -101,6 +102,7 @@ func TestRouteAccessContract(t *testing.T) {
 	}{
 		{"POST", "/api/backup", 503},
 		{"POST", "/api/backup/restore", 415},
+		{"PUT", "/api/config/desired", 428},
 		{"POST", "/api/network/wan/static", 400},
 		{"POST", "/api/network/wan/static/confirm", 400},
 		{"POST", "/api/network/wan/static/rollback", 400},

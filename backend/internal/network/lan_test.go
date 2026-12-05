@@ -53,7 +53,7 @@ func TestLANReportsBothOverlapsAndChecksSuggestion(t *testing.T) {
 func TestLANRenderChangesFirewallDestinationAndSource(t *testing.T) {
 	config := LANConfig{"172.19.16.33/27", "172.19.16.34", "172.19.16.62"}
 	data := renderLANNetwork(config)
-	got, err := parseLANNetwork(data)
+	got, err := ParseManagedLAN(data)
 	if err != nil || got == nil || *got != config {
 		t.Fatalf("network round trip = %+v, %v", got, err)
 	}

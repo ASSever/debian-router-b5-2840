@@ -11,6 +11,10 @@ import (
 
 const restoreKey = "restore.commit_id"
 
+// DesiredSettingKey identifies a local draft, independent of legacy restore.
+// Preserving it also prevents restore from reviving a stale API revision.
+const DesiredSettingKey = "desired.config"
+
 // ReadRestoreSettings opens the uploaded snapshot read-only. Its SQL objects
 // are never attached to the live database.
 func ReadRestoreSettings(ctx context.Context, path string) (map[string]string, error) {
@@ -94,11 +98,11 @@ func ReadRestoreSettings(ctx context.Context, path string) (map[string]string, e
 // WriteRestoredSettings replaces application settings in the caller's
 // transaction, preserving local credentials and revoking all live sessions.
 func WriteRestoredSettings(ctx context.Context, tx *sql.Tx, settings map[string]string, id string) error {
-	if _, err := tx.ExecContext(ctx, "DELETE FROM settings WHERE key NOT GLOB 'admin.*'"); err != nil {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM settings WHERE key NOT GLOB 'admin.*' AND key != ?", DesiredSettingKey); err != nil {
 		return err
 	}
 	for key, value := range settings {
-		if strings.HasPrefix(key, "admin.") || strings.HasPrefix(key, "restore.") {
+		if strings.HasPrefix(key, "admin.") || strings.HasPrefix(key, "restore.") || key == DesiredSettingKey {
 			continue
 		}
 		if _, err := tx.ExecContext(ctx, "INSERT INTO settings(key,value) VALUES (?,?)", key, value); err != nil {
