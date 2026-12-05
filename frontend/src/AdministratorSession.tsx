@@ -26,7 +26,11 @@ function message(error: unknown): Message {
   return "The authentication request could not be completed. Try again.";
 }
 
-export default function AdministratorSession() {
+export default function AdministratorSession({
+  onSignedIn,
+}: {
+  onSignedIn?: () => void;
+}) {
   const { t, message: localize } = useLocale();
   const { access, busy, refresh, signIn, changePassword, signOut, sessionKey } =
     useAuth();
@@ -50,6 +54,7 @@ export default function AdministratorSession() {
         setFeedback("Password updated. Sign in again with the new password.");
       } else {
         await signIn(password);
+        onSignedIn?.();
       }
     } catch (reason) {
       setError({ key: sessionKey, text: message(reason) });

@@ -159,6 +159,13 @@ test("one administrator session protects every section across two tabs", async (
   expect(await interfaceStatus()).toBe(401);
 
   await signIn(page, password);
+  await expect(
+    page.getByRole("heading", { name: "Overview", level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByRole("region", { name: "Dashboard" })).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Router availability" }),
+  ).toBeVisible();
   for (const tab of [page, peer]) await expectProtected(tab, true);
   expect(await dashboardStatus()).toBe(200);
   expect(await interfaceStatus()).toBe(200);
@@ -177,7 +184,6 @@ test("one administrator session protects every section across two tabs", async (
   for (const tab of [page, peer]) await expectProtected(tab, true);
   await expect(peer.getByLabel("PPPoE password")).toHaveValue("");
   await peer.getByRole("link", { name: "Monitoring", exact: true }).click();
-  await peer.getByRole("button", { name: "Open dashboard" }).click();
   await expect(peer.getByRole("region", { name: "Dashboard" })).toBeVisible();
   await expectProtected(peer, true);
 

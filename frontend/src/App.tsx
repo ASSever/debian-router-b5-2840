@@ -8,6 +8,7 @@ import {
   matchRoutes,
   NavLink,
   useLocation,
+  useNavigate,
 } from "react-router";
 import { FailureReport, SystemPanel } from "./AdministrationPanels";
 import WANLinePanel from "./WANLinePanel";
@@ -23,7 +24,7 @@ import { useApi, useAuth, type Access } from "./auth";
 import StaticWANPanel from "./StaticWANPanel";
 import Dashboard from "./Dashboard";
 import PPPoEPanel from "./PPPoEPanel";
-import WANDiagnosticPanel from "./WANDiagnosticPanel";
+import WANDiagnosticPanel, { type InternetCheck } from "./WANDiagnosticPanel";
 
 const CHECK_INTERVAL_MS = 5_000;
 const REQUEST_TIMEOUT_MS = 4_000;
@@ -175,9 +176,14 @@ function RouterApp() {
   const { access, sessionKey, sessionRevoked } = useAuth();
   const authorized = access === "signed-in";
   const location = useLocation();
+  const navigate = useNavigate();
   const currentPage = matchRoutes(pages, location)?.at(-1)?.route;
   const path = currentPage?.path;
   const [restoreStatus, setRestoreStatus] = useState<string[]>([]);
+  const [internetCheck, setInternetCheck] = useState<{
+    sessionKey: number;
+    result: InternetCheck;
+  }>();
   const heading = useRef<HTMLHeadingElement>(null);
   const previousPath = useRef(path);
   useEffect(() => {
@@ -266,13 +272,15 @@ function RouterApp() {
         <h1 ref={heading} tabIndex={-1}>
           {t(currentPage?.title ?? "Page not found")}
         </h1>
-        <AdministratorSession />
+        <AdministratorSession
+          onSignedIn={() => void navigate("/", { replace: true })}
+        />
         {path === undefined && (
           <p>
             <Link to="/">{t("Return to overview")}</Link>
           </p>
         )}
-        <div hidden={path !== "/"}>
+        <div hidden={path !== "/" || authorized}>
           <section className="status-card" aria-labelledby="api-status-title">
             <div className="card-heading">
               <div>
@@ -355,7 +363,9 @@ function RouterApp() {
               <ProxySubscriptionPanel />
             </div>
             <div className="ui-page" hidden={path !== "/diagnostics"}>
-              <WANDiagnosticPanel />
+              <WANDiagnosticPanel
+                onChecked={(result) => setInternetCheck({ sessionKey, result })}
+              />
               <FailureReport />
             </div>
             <div className="ui-page" hidden={path !== "/system"}>
@@ -374,16 +384,28 @@ function RouterApp() {
           path !== "/services" ? (
           <p>{t("Sign in as administrator to view this section.")}</p>
         ) : null}
-        <div
-          className="ui-page"
-          hidden={path !== "/monitoring" && path !== "/services"}
-        >
+        {((path === "/" && authorized) ||
+          path === "/monitoring" ||
+          path === "/services") && (
           <Dashboard
             authorized={authorized}
             sessionKey={sessionKey}
-            servicesOnly={path === "/services"}
+            view={
+              path === "/"
+                ? "overview"
+                : path === "/services"
+                  ? "services"
+                  : "monitoring"
+            }
+            health={health.status}
+            checkedAt={health.checkedAt ?? undefined}
+            internetCheck={
+              internetCheck?.sessionKey === sessionKey
+                ? internetCheck.result
+                : undefined
+            }
           />
-        </div>
+        )}
         {path === "/system" && restoreStatus.length > 0 && (
           <p role="status">
             {restoreStatus.map((message) => t(message)).join(" ")}

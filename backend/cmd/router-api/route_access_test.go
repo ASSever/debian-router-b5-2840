@@ -37,7 +37,7 @@ func TestRouteAccessContract(t *testing.T) {
 	handler := withDashboard(newAPIWithNetworkReaders(db, webDir,
 		func() ([]networkinventory.Interface, error) { return []networkinventory.Interface{}, nil },
 		func(string) (networkinventory.DHCPStatus, error) { return networkinventory.DHCPStatus{}, nil },
-	), db, nil)
+	), db, nil, "")
 
 	request := func(method, path, body string, cookie *http.Cookie, from string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, origin+path, strings.NewReader(body))

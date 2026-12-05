@@ -94,6 +94,19 @@
   font-weight: 600;
 }
 
+.dashboard-resources a {
+  color: var(--color-blue);
+  text-decoration: underline;
+}
+
+.dashboard-resources [data-state="online"] dd {
+  color: var(--color-green);
+}
+
+.dashboard-resources [data-state="offline"] dd {
+  color: var(--color-red);
+}
+
 .dashboard-services li {
   display: flex;
   flex-wrap: wrap;

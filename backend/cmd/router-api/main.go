@@ -72,7 +72,11 @@ func main() {
 			history.Close()
 		}()
 	}
-	server := newHTTPServer(listenAddress, withDashboard(newAPI(db), db, history))
+	var version string
+	if executable, err := os.Executable(); err == nil {
+		version = readPackageVersion(executable)
+	}
+	server := newHTTPServer(listenAddress, withDashboard(newAPI(db), db, history, version))
 
 	if os.Getenv("ROUTER_LAN_HTTPS") == "yes" {
 		if err := serveLAN(stop, dataDir, server.Handler); err != nil {

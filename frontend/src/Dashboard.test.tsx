@@ -6,6 +6,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router";
 
 import { FailureReport } from "./AdministrationPanels";
 import Dashboard from "./Dashboard";
@@ -71,7 +72,13 @@ it("renders stored rates, blanks missing values and identifies stale measurement
       memory: null,
       disk: null,
       uptime_seconds: 90,
-      wan: null,
+      wan: {
+        name: "enp2s0",
+        operational_state: "down",
+        carrier: false,
+        speed_mbps: null,
+        addresses: [],
+      },
       lan: null,
       wan_gateway: null,
       wan_dns: null,
@@ -81,17 +88,30 @@ it("renders stored rates, blanks missing values and identifies stale measurement
   }));
   vi.stubGlobal(
     "fetch",
-    vi.fn(
-      async () =>
-        new Response(JSON.stringify({ stale: true, points: samples })),
-    ),
+    vi.fn(async (path) => {
+      if (path === "/api/network/wan/line")
+        return Response.json({
+          interface: "enp2s0",
+          lease_state: "link_down",
+          addresses: [],
+        });
+      if (path === "/api/network/wan/pppoe")
+        return Response.json({ interface: "ppp0", state: "disconnected" });
+      return Response.json({ stale: true, points: samples, version: "0.1.0" });
+    }),
   );
-  render(<Dashboard authorized sessionKey={0} />);
-  fireEvent.click(screen.getByRole("button", { name: "Open dashboard" }));
+  render(
+    <MemoryRouter>
+      <Dashboard authorized sessionKey={0} health="online" />
+    </MemoryRouter>,
+  );
   const plot = await screen.findByRole("img", {
     name: "Interface traffic saved samples",
   });
   expect(plot.querySelectorAll(".dashboard-bar")).toHaveLength(2);
+  expect(plot.querySelector('[data-rate="zero"]')).toHaveStyle({
+    height: "2px",
+  });
   expect(
     within(plot).getByTitle(/RX 0 B\/s.*TX Unavailable/),
   ).toBeInTheDocument();
@@ -100,4 +120,20 @@ it("renders stored rates, blanks missing values and identifies stale measurement
   ).toBeEmptyDOMElement();
   expect(screen.getByText(/Stale measurement/)).toBeInTheDocument();
   expect(screen.getByText("0 %")).toBeInTheDocument();
+  const availability = screen.getByRole("region", {
+    name: "Router availability",
+  });
+  expect(within(availability).getByText("API online")).toBeInTheDocument();
+  expect(
+    within(availability).getByText("No link · stale sample"),
+  ).toBeInTheDocument();
+  expect(
+    within(availability).getByText("WAN link is down"),
+  ).toBeInTheDocument();
+  expect(within(availability).getByText("Disconnected")).toBeInTheDocument();
+  expect(within(availability).getByText("Not checked")).toBeInTheDocument();
+  expect(
+    within(availability).getByText("Current session reachable"),
+  ).toBeInTheDocument();
+  expect(within(availability).getByText("0.1.0")).toBeInTheDocument();
 });

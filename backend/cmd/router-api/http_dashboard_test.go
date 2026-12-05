@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -21,7 +22,8 @@ func TestDashboardServesStoredMeasurementsToAdministrator(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	handler := withDashboard(newAPI(db), db, store)
+	const version = "0.1.0-step59-20261205-1200-r67"
+	handler := withDashboard(newAPI(db), db, store, version)
 
 	request := func(token string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodGet, "/api/dashboard", nil)
@@ -51,14 +53,34 @@ func TestDashboardServesStoredMeasurementsToAdministrator(t *testing.T) {
 	}
 	got := request(token)
 	var data struct {
-		Stale  bool
-		Points []metrics.Point
+		Version string
+		Stale   bool
+		Points  []metrics.Point
 	}
-	if got.Code != http.StatusOK || json.Unmarshal(got.Body.Bytes(), &data) != nil || !data.Stale || len(data.Points) != 1 {
+	if got.Code != http.StatusOK || json.Unmarshal(got.Body.Bytes(), &data) != nil || data.Version != version || !data.Stale || len(data.Points) != 1 {
 		t.Fatalf("unexpected dashboard response: %d %s", got.Code, got.Body)
 	}
 	rate := data.Points[0].Interfaces[0]
 	if rate.Name != "enp2s0" || rate.RX == nil || *rate.RX != 0 || rate.TX != nil {
 		t.Fatalf("unexpected stored rate: %+v", rate)
+	}
+}
+
+func TestReadPackageVersion(t *testing.T) {
+	dir := t.TempDir()
+	executable := filepath.Join(dir, "router-api")
+	if got := readPackageVersion(executable); got != "" {
+		t.Fatalf("missing version: %q", got)
+	}
+	for _, test := range []struct{ input, want string }{
+		{"0.1.0-step59-20261205-1200-r67\n", "0.1.0-step59-20261205-1200-r67"},
+		{"unrecognized\n", ""},
+	} {
+		if err := os.WriteFile(filepath.Join(dir, "VERSION"), []byte(test.input), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if got := readPackageVersion(executable); got != test.want {
+			t.Errorf("version %q = %q, want %q", test.input, got, test.want)
+		}
 	}
 }

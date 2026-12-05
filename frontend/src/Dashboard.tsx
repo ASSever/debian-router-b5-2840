@@ -1,6 +1,9 @@
 import { useLocale } from "./locale";
 import { useEffect, useState } from "react";
+import { Link as PageLink } from "react-router";
+import type { ApiRequest } from "./api";
 import { useApi } from "./auth";
+import type { InternetCheck } from "./WANDiagnosticPanel";
 
 import "./dashboard.css";
 
@@ -14,6 +17,7 @@ type Space = { used_bytes: number; total_bytes: number };
 type Link = {
   name: string;
   operational_state: string;
+  carrier?: boolean | null;
   speed_mbps: number | null;
   addresses: string[];
 };
@@ -38,18 +42,31 @@ type Point = {
     services: { unit: string; state: string }[];
   };
 };
-type History = { stale: boolean; points: Point[] };
+type History = { stale: boolean; points: Point[]; version?: string };
+type View = "overview" | "monitoring" | "services";
+type Readiness = "online" | "offline" | "checking";
+type WANLine = { interface: string; lease_state: string; addresses: string[] };
+type PPPoE = { state: string; interface: string; address?: string };
+type WANStatus = { line: WANLine | null; pppoe: PPPoE | null };
+const emptyWAN: WANStatus = { line: null, pppoe: null };
+const refreshInterval = 30_000;
+
 export default function Dashboard({
   authorized,
   sessionKey,
-  servicesOnly = false,
+  view = "overview",
+  health = "checking",
+  checkedAt,
+  internetCheck,
 }: {
   authorized: boolean;
   sessionKey: number;
-  servicesOnly?: boolean;
+  view?: View;
+  health?: Readiness;
+  checkedAt?: Date;
+  internetCheck?: InternetCheck;
 }) {
   const { t } = useLocale();
-  const [open, setOpen] = useState(false);
   return (
     <section
       className="dashboard status-card"
@@ -57,87 +74,299 @@ export default function Dashboard({
     >
       <div className="dashboard-heading">
         <h2 id="dashboard-title">{t("Dashboard")}</h2>
-        <button
-          className="refresh-button"
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-        >
-          {open ? t("Close dashboard") : t("Open dashboard")}
-        </button>
       </div>
-      {open && (
-        <div className="dashboard-body">
-          {authorized ? (
-            <DashboardContent key={sessionKey} servicesOnly={servicesOnly} />
-          ) : (
-            <p>{t("Sign in as administrator to view the dashboard.")}</p>
-          )}
-        </div>
-      )}
+      <div className="dashboard-body">
+        {authorized ? (
+          <DashboardContent
+            key={sessionKey}
+            view={view}
+            health={health}
+            checkedAt={checkedAt}
+            internetCheck={internetCheck}
+          />
+        ) : (
+          <p>{t("Sign in as administrator to view the dashboard.")}</p>
+        )}
+      </div>
     </section>
   );
 }
 
-function DashboardContent({ servicesOnly }: { servicesOnly: boolean }) {
+async function readStatus<T>(
+  api: ApiRequest,
+  path: string,
+  signal: AbortSignal,
+): Promise<T | null> {
+  try {
+    const response = await api(path, { signal, timeoutMs: 8_000 });
+    return response.ok ? ((await response.json()) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function DashboardContent({
+  view,
+  health,
+  checkedAt,
+  internetCheck,
+}: {
+  view: View;
+  health: Readiness;
+  checkedAt?: Date;
+  internetCheck?: InternetCheck;
+}) {
   const { t } = useLocale();
   const api = useApi();
+  const overview = view === "overview";
   const [history, setHistory] = useState<History | null>(null);
-  const [error, setError] = useState("");
+  const [unavailable, setUnavailable] = useState(false);
+  const [wanStatus, setWANStatus] = useState<WANStatus>(emptyWAN);
   useEffect(() => {
-    let active = true;
+    const scope = new AbortController();
     let pending = false;
     const refresh = async () => {
       if (pending) return;
       pending = true;
-      try {
-        const response = await api("/api/dashboard", {
-          timeoutMs: 8_000,
-        });
-        if (!response.ok) throw new Error("Dashboard unavailable");
-        const data: History = await response.json();
-        if (!active) return;
-        setHistory(data);
-        setError("");
-      } catch {
-        if (active) setError("Dashboard data is unavailable. Retrying…");
-      } finally {
-        pending = false;
+      const { signal } = scope;
+      const [data, line, pppoe] = await Promise.all([
+        readStatus<History>(api, "/api/dashboard", signal),
+        overview
+          ? readStatus<WANLine>(api, "/api/network/wan/line", signal)
+          : null,
+        overview
+          ? readStatus<PPPoE>(api, "/api/network/wan/pppoe", signal)
+          : null,
+      ]);
+      if (!signal.aborted) {
+        const valid = data !== null && Array.isArray(data.points);
+        if (valid) setHistory(data);
+        setUnavailable(!valid);
+        setWANStatus({ line, pppoe });
       }
+      pending = false;
     };
     void refresh();
     const timer = window.setInterval(() => {
       if (!document.hidden) void refresh();
-    }, 30_000);
+    }, refreshInterval);
     return () => {
-      active = false;
+      scope.abort();
       window.clearInterval(timer);
     };
-  }, [api]);
+  }, [api, overview]);
 
+  const stale = Boolean(unavailable || history?.stale);
   return (
     <>
-      {error && <p role="alert">{t(error)}</p>}
-      {!history && !error && <p role="status">{t("Loading measurements…")}</p>}
-      {history && (
-        <Measurements
-          history={history}
-          disconnected={Boolean(error)}
-          servicesOnly={servicesOnly}
+      {overview && (
+        <RouterAvailability
+          health={health}
+          checkedAt={checkedAt}
+          sample={history?.points.at(-1)}
+          wanStatus={wanStatus}
+          version={history?.version}
+          stale={stale}
+          internetCheck={internetCheck}
         />
       )}
+      {unavailable && (
+        <p role="alert">{t("Dashboard data is unavailable. Retrying…")}</p>
+      )}
+      {!history && !unavailable && (
+        <p role="status">{t("Loading measurements…")}</p>
+      )}
+      {history && <Measurements history={history} stale={stale} view={view} />}
     </>
+  );
+}
+
+const apiStates: Record<Readiness, string> = {
+  online: "API online",
+  offline: "Connection lost",
+  checking: "Checking connection",
+};
+const checkStates: Record<string, string> = {
+  ok: "External TCP check passed",
+  failed: "External TCP check failed",
+  unverified: "External TCP was not verified",
+};
+const leaseStates: Record<string, string> = {
+  leased: "DHCP lease acquired",
+  link_down: "WAN link is down",
+  waiting: "Waiting for a DHCP lease",
+};
+const pppoeStates: Record<string, string> = {
+  connected: "Connected",
+  disconnected: "Disconnected",
+  connecting: "Connecting…",
+  reconnecting: "Reconnecting…",
+  auth_failed: "Authentication failed. Check the PPPoE login and password.",
+  no_peer: "No PPPoE server answered on the WAN cable.",
+};
+
+function RouterAvailability({
+  health,
+  checkedAt,
+  sample,
+  wanStatus,
+  version,
+  stale,
+  internetCheck,
+}: {
+  health: Readiness;
+  checkedAt?: Date;
+  sample?: Point;
+  wanStatus: WANStatus;
+  version?: string;
+  stale: boolean;
+  internetCheck?: InternetCheck;
+}) {
+  const { t, language, measure } = useLocale();
+  const system = sample?.system;
+  const carrier = system?.wan?.carrier;
+  const { line, pppoe } = wanStatus;
+  const addresses =
+    system?.wan || line || pppoe?.address
+      ? [
+          ...new Set([
+            ...(system?.wan?.addresses ?? []),
+            ...(line?.addresses ?? []),
+            ...(pppoe?.address ? [pppoe.address] : []),
+          ]),
+        ]
+      : null;
+  const ipAddresses = (ipv6: boolean) =>
+    addresses?.filter((address) => address.includes(":") === ipv6).join(", ") ||
+    t(addresses === null ? "Unavailable" : "None");
+  const lastCheck =
+    internetCheck &&
+    ((checkedAt !== undefined &&
+      checkedAt.getTime() - internetCheck.checkedAt.getTime() >
+        3 * refreshInterval) ||
+      (internetCheck.status === "ok" && carrier === false));
+  const sampleState = (text: string) =>
+    stale && sample ? t("{value} · stale sample", { value: text }) : text;
+  const sampleStateForCheck = (text: string) =>
+    lastCheck ? t("{value} · stale sample", { value: text }) : text;
+
+  return (
+    <section aria-labelledby="availability-heading">
+      <h3 id="availability-heading">{t("Router availability")}</h3>
+      <dl className="dashboard-resources">
+        <div data-state={health}>
+          <dt>{t("API readiness")}</dt>
+          <dd>{t(apiStates[health])}</dd>
+        </div>
+        <div>
+          <dt>{t("WAN carrier")}</dt>
+          <dd>
+            {sampleState(
+              t(
+                carrier === true
+                  ? "Link detected"
+                  : carrier === false
+                    ? "No link"
+                    : "Link unknown",
+              ),
+            )}
+            {system?.wan?.speed_mbps != null &&
+              " · " + measure(system.wan.speed_mbps, "Mbps")}
+          </dd>
+        </div>
+        <div>
+          <dt>WAN IPv4</dt>
+          <dd>{sampleState(ipAddresses(false))}</dd>
+        </div>
+        <div>
+          <dt>WAN IPv6</dt>
+          <dd>{sampleState(ipAddresses(true))}</dd>
+        </div>
+        <div>
+          <dt>{t("WAN DHCP status")}</dt>
+          <dd>
+            {t(
+              line
+                ? (leaseStates[line.lease_state] ?? "Unavailable")
+                : "Unavailable",
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>{t("PPPoE session")}</dt>
+          <dd>
+            {t(
+              pppoe
+                ? (pppoeStates[pppoe.state] ?? "Unavailable")
+                : "Unavailable",
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>{t("Internet check")}</dt>
+          <dd>
+            {internetCheck ? (
+              <>
+                {sampleStateForCheck(
+                  t(checkStates[internetCheck.status] ?? "Unverified"),
+                )}
+                {" · "}
+                <time dateTime={internetCheck.checkedAt.toISOString()}>
+                  {internetCheck.checkedAt.toLocaleTimeString(language)}
+                </time>
+              </>
+            ) : (
+              t("Not checked")
+            )}
+            <br />
+            <PageLink to="/diagnostics">{t("WAN diagnostics")}</PageLink>
+          </dd>
+        </div>
+        <div>
+          <dt>{t("Router firewall")}</dt>
+          <dd>
+            {sampleState(
+              t(
+                system?.firewall_enabled == null
+                  ? "Unavailable"
+                  : system.firewall_enabled
+                    ? "Enabled"
+                    : "Disabled",
+              ),
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>{t("HTTPS management")}</dt>
+          <dd>
+            {t(
+              health === "online"
+                ? "Current session reachable"
+                : health === "offline"
+                  ? "Connection lost"
+                  : "Checking connection",
+            )}
+          </dd>
+        </div>
+        {version && (
+          <div>
+            <dt>{t("Installed version")}</dt>
+            <dd>{version}</dd>
+          </div>
+        )}
+      </dl>
+    </section>
   );
 }
 
 function Measurements({
   history,
-  disconnected,
-  servicesOnly,
+  stale,
+  view,
 }: {
   history: History;
-  disconnected: boolean;
-  servicesOnly: boolean;
+  stale: boolean;
+  view: View;
 }) {
   const { t, measure, language, number } = useLocale();
   const formatSpace = (space: Space | null) =>
@@ -162,14 +391,12 @@ function Measurements({
   return (
     <>
       <p className="dashboard-timestamp">
-        {history.stale || disconnected
-          ? t("Stale measurement")
-          : t("Last measurement")}{" "}
+        {stale ? t("Stale measurement") : t("Last measurement")}{" "}
         <time dateTime={latest.sampled_at}>
           {new Date(latest.sampled_at).toLocaleString(language)}
         </time>
       </p>
-      {servicesOnly ? (
+      {view === "services" ? (
         <>
           <h3>{t("Services")}</h3>
           <ul className="dashboard-services">
@@ -190,10 +417,12 @@ function Measurements({
       ) : (
         <>
           <dl className="dashboard-resources">
-            <div>
-              <dt>{t("WAN link")}</dt>
-              <dd>{formatLink(system.wan)}</dd>
-            </div>
+            {view !== "overview" && (
+              <div>
+                <dt>{t("WAN link")}</dt>
+                <dd>{formatLink(system.wan)}</dd>
+              </div>
+            )}
             <div>
               <dt>{t("LAN link")}</dt>
               <dd>{formatLink(system.lan)}</dd>
@@ -214,16 +443,18 @@ function Measurements({
                   : system.wan_dns.join(", ") || t("None")}
               </dd>
             </div>
-            <div>
-              <dt>{t("Router firewall")}</dt>
-              <dd>
-                {system.firewall_enabled === null
-                  ? t("Unavailable")
-                  : system.firewall_enabled
-                    ? t("Enabled")
-                    : t("Disabled")}
-              </dd>
-            </div>
+            {view !== "overview" && (
+              <div>
+                <dt>{t("Router firewall")}</dt>
+                <dd>
+                  {system.firewall_enabled === null
+                    ? t("Unavailable")
+                    : system.firewall_enabled
+                      ? t("Enabled")
+                      : t("Disabled")}
+                </dd>
+              </div>
+            )}
             <div>
               <dt>{t("LAN IPs with counters")}</dt>
               <dd>
@@ -270,6 +501,7 @@ function Measurements({
             points={history.points}
             kind="interfaces"
             labels={["RX", "TX"]}
+            preferred={view === "overview" ? system.wan?.name : undefined}
           />
           <TrafficChart
             title={t("LAN client traffic")}
@@ -288,11 +520,13 @@ function TrafficChart({
   points,
   kind,
   labels,
+  preferred,
 }: {
   title: string;
   points: Point[];
   kind: "interfaces" | "clients";
   labels: [string, string];
+  preferred?: string;
 }) {
   const { t, measure, language } = useLocale();
   const [selected, setSelected] = useState("");
@@ -303,7 +537,9 @@ function TrafficChart({
   ].sort();
   const name = names.includes(selected)
     ? selected
-    : (names.find((item) => item !== "lo") ?? names[0]);
+    : preferred && names.includes(preferred)
+      ? preferred
+      : (names.find((item) => item !== "lo") ?? names[0]);
   const data = points.map((point) => {
     const value = point[kind].find((row) => row.name === name);
     return {
@@ -371,8 +607,12 @@ function TrafficChart({
                       <span
                         key={direction}
                         className={`dashboard-bar dashboard-bar-${direction}`}
+                        data-rate={value === 0 ? "zero" : undefined}
                         style={{
-                          height: `${Math.max(2, (value / max) * 100)}%`,
+                          height:
+                            value === 0
+                              ? "2px"
+                              : `${Math.max(2, (value / max) * 100)}%`,
                         }}
                       />
                     ),
