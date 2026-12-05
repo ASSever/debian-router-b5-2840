@@ -166,6 +166,13 @@ func newAPIWithNetworkOperations(
 	mux.HandleFunc("PUT /api/auth/password", a.changePassword)
 	ui := newUIHandler(uiDirectory)
 	mux.Handle("GET /{$}", ui)
+	for _, path := range []string{
+		"/internet", "/lan", "/devices", "/firewall", "/routing", "/proxy",
+		"/monitoring", "/services", "/diagnostics", "/system",
+	} {
+		mux.Handle("GET "+path, ui)
+		mux.Handle("GET "+path+"/{$}", ui)
+	}
 	mux.Handle("GET /assets/", ui)
 	return requireHTTPS(securityHeaders(guardRestore(mux)))
 }
@@ -371,7 +378,8 @@ func newUIHandler(directory string) http.Handler {
 	files := http.FileServer(http.Dir(directory))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; connect-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
-		if r.URL.Path == "/" {
+		// The API mux only sends the registered UI pages and the assets tree here.
+		if !strings.HasPrefix(r.URL.Path, "/assets/") {
 			http.ServeFile(w, r, filepath.Join(directory, "index.html"))
 			return
 		}

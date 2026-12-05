@@ -1,7 +1,6 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { useApi } from "./auth";
 
-import RestoreBackup from "./RestoreBackup";
 import "./dashboard.css";
 
 type Rate = {
@@ -42,13 +41,12 @@ type History = { stale: boolean; points: Point[] };
 export default function Dashboard({
   authorized,
   sessionKey,
-  onSessionRevoked,
+  servicesOnly = false,
 }: {
   authorized: boolean;
   sessionKey: number;
-  onSessionRevoked: () => void;
+  servicesOnly?: boolean;
 }) {
-  const [restoreStatus, setRestoreStatus] = useState("");
   const [open, setOpen] = useState(false);
   return (
     <section
@@ -68,15 +66,8 @@ export default function Dashboard({
       </div>
       {open && (
         <div className="dashboard-body">
-          {restoreStatus && <p role="status">{restoreStatus}</p>}
           {authorized ? (
-            <DashboardContent
-              key={sessionKey}
-              onRestored={(message) => {
-                setRestoreStatus(message);
-                onSessionRevoked();
-              }}
-            />
+            <DashboardContent key={sessionKey} servicesOnly={servicesOnly} />
           ) : (
             <p>Sign in as administrator to view the dashboard.</p>
           )}
@@ -86,11 +77,7 @@ export default function Dashboard({
   );
 }
 
-function DashboardContent({
-  onRestored,
-}: {
-  onRestored: (message: string) => void;
-}) {
+function DashboardContent({ servicesOnly }: { servicesOnly: boolean }) {
   const api = useApi();
   const [history, setHistory] = useState<History | null>(null);
   const [error, setError] = useState("");
@@ -129,89 +116,14 @@ function DashboardContent({
     <>
       {error && <p role="alert">{error}</p>}
       {!history && !error && <p role="status">Loading measurements…</p>}
-      <div className="dashboard-actions">
-        <Download
-          label="Download failure report"
-          filename="router-failure-report.json"
-          endpoint="/api/diagnostics/report"
-          errorMessage="The failure report could not be downloaded. Try again."
-        />
-        <Download
-          label="Download backup"
-          filename="router-backup.zip"
-          endpoint="/api/backup"
-          method="POST"
-          errorMessage="The backup could not be downloaded. Try again after pending changes are resolved."
-        >
-          The backup can contain credentials. Store it securely.
-        </Download>
-      </div>
-      <RestoreBackup onRestored={onRestored} />
       {history && (
-        <Measurements history={history} disconnected={Boolean(error)} />
+        <Measurements
+          history={history}
+          disconnected={Boolean(error)}
+          servicesOnly={servicesOnly}
+        />
       )}
     </>
-  );
-}
-
-function Download({
-  label,
-  filename,
-  endpoint,
-  method = "GET",
-  errorMessage,
-  children,
-}: {
-  label: string;
-  filename: string;
-  endpoint: string;
-  method?: "GET" | "POST";
-  errorMessage: string;
-  children?: ReactNode;
-}) {
-  const api = useApi();
-  const [downloading, setDownloading] = useState(false);
-  const [error, setError] = useState("");
-
-  const download = async () => {
-    setDownloading(true);
-    setError("");
-    try {
-      const response = await api(endpoint, {
-        method,
-        timeoutMs: method === "POST" ? 140_000 : 25_000,
-      });
-      if (response.status === 401 || response.status === 403) {
-        setError("Sign in as administrator to download this file.");
-        return;
-      }
-      if (!response.ok) throw new Error("Download unavailable");
-      const url = URL.createObjectURL(await response.blob());
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = filename;
-      link.click();
-      window.setTimeout(URL.revokeObjectURL, 1000, url);
-    } catch {
-      setError(errorMessage);
-    } finally {
-      setDownloading(false);
-    }
-  };
-
-  return (
-    <div>
-      <button
-        className="refresh-button"
-        type="button"
-        disabled={downloading}
-        onClick={() => void download()}
-      >
-        {downloading ? "Preparing download…" : label}
-      </button>
-      {children && <p>{children}</p>}
-      {error && <p role="alert">{error}</p>}
-    </div>
   );
 }
 
@@ -243,9 +155,11 @@ function formatLink(link: Link | null) {
 function Measurements({
   history,
   disconnected,
+  servicesOnly,
 }: {
   history: History;
   disconnected: boolean;
+  servicesOnly: boolean;
 }) {
   const latest = history.points.at(-1);
   if (!latest)
@@ -261,105 +175,114 @@ function Measurements({
           {new Date(latest.sampled_at).toLocaleString()}
         </time>
       </p>
-      <dl className="dashboard-resources">
-        <div>
-          <dt>WAN link</dt>
-          <dd>{formatLink(system.wan)}</dd>
-        </div>
-        <div>
-          <dt>LAN link</dt>
-          <dd>{formatLink(system.lan)}</dd>
-        </div>
-        <div>
-          <dt>WAN gateway</dt>
-          <dd>
-            {system.wan_gateway === null
-              ? "Unavailable"
-              : system.wan_gateway || "None"}
-          </dd>
-        </div>
-        <div>
-          <dt>WAN DNS</dt>
-          <dd>
-            {system.wan_dns === null
-              ? "Unavailable"
-              : system.wan_dns.join(", ") || "None"}
-          </dd>
-        </div>
-        <div>
-          <dt>Router firewall</dt>
-          <dd>
-            {system.firewall_enabled === null
-              ? "Unavailable"
-              : system.firewall_enabled
-                ? "Enabled"
-                : "Disabled"}
-          </dd>
-        </div>
-        <div>
-          <dt>LAN IPs with counters</dt>
-          <dd>
-            {latest.traffic_available ? latest.clients.length : "Unavailable"}
-          </dd>
-        </div>
-        <div>
-          <dt>CPU</dt>
-          <dd>{formatValue(system.cpu_percent, "%")}</dd>
-        </div>
-        <div>
-          <dt>CPU temperature</dt>
-          <dd>{formatValue(system.temperature_c, "°C")}</dd>
-        </div>
-        <div>
-          <dt>RAM used</dt>
-          <dd>{formatSpace(system.memory)}</dd>
-        </div>
-        <div>
-          <dt>Storage used</dt>
-          <dd>{formatSpace(system.disk)}</dd>
-        </div>
-        <div>
-          <dt>System uptime</dt>
-          <dd>
-            {formatValue(
-              system.uptime_seconds === null
-                ? null
-                : Math.floor(system.uptime_seconds / 60),
-              "min",
-            )}
-          </dd>
-        </div>
-      </dl>
-      <h3>Services</h3>
-      <ul className="dashboard-services">
-        {system.services.map((service) => (
-          <li key={service.unit}>
-            <span>
-              {service.unit
-                .replace(/^debian-router-/, "")
-                .replace(/\.service$/, "")}
-            </span>
-            <strong data-state={service.state}>
-              {service.state.replaceAll("_", " ")}
-            </strong>
-          </li>
-        ))}
-      </ul>
-      {!latest.traffic_available && (
-        <p role="status">Current traffic counters are unavailable.</p>
+      {servicesOnly ? (
+        <>
+          <h3>Services</h3>
+          <ul className="dashboard-services">
+            {system.services.map((service) => (
+              <li key={service.unit}>
+                <span>
+                  {service.unit
+                    .replace(/^debian-router-/, "")
+                    .replace(/\.service$/, "")}
+                </span>
+                <strong data-state={service.state}>
+                  {service.state.replaceAll("_", " ")}
+                </strong>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <>
+          <dl className="dashboard-resources">
+            <div>
+              <dt>WAN link</dt>
+              <dd>{formatLink(system.wan)}</dd>
+            </div>
+            <div>
+              <dt>LAN link</dt>
+              <dd>{formatLink(system.lan)}</dd>
+            </div>
+            <div>
+              <dt>WAN gateway</dt>
+              <dd>
+                {system.wan_gateway === null
+                  ? "Unavailable"
+                  : system.wan_gateway || "None"}
+              </dd>
+            </div>
+            <div>
+              <dt>WAN DNS</dt>
+              <dd>
+                {system.wan_dns === null
+                  ? "Unavailable"
+                  : system.wan_dns.join(", ") || "None"}
+              </dd>
+            </div>
+            <div>
+              <dt>Router firewall</dt>
+              <dd>
+                {system.firewall_enabled === null
+                  ? "Unavailable"
+                  : system.firewall_enabled
+                    ? "Enabled"
+                    : "Disabled"}
+              </dd>
+            </div>
+            <div>
+              <dt>LAN IPs with counters</dt>
+              <dd>
+                {latest.traffic_available
+                  ? latest.clients.length
+                  : "Unavailable"}
+              </dd>
+            </div>
+            <div>
+              <dt>CPU</dt>
+              <dd>{formatValue(system.cpu_percent, "%")}</dd>
+            </div>
+            <div>
+              <dt>CPU temperature</dt>
+              <dd>{formatValue(system.temperature_c, "°C")}</dd>
+            </div>
+            <div>
+              <dt>RAM used</dt>
+              <dd>{formatSpace(system.memory)}</dd>
+            </div>
+            <div>
+              <dt>Storage used</dt>
+              <dd>{formatSpace(system.disk)}</dd>
+            </div>
+            <div>
+              <dt>System uptime</dt>
+              <dd>
+                {formatValue(
+                  system.uptime_seconds === null
+                    ? null
+                    : Math.floor(system.uptime_seconds / 60),
+                  "min",
+                )}
+              </dd>
+            </div>
+          </dl>
+          {!latest.traffic_available && (
+            <p role="status">Current traffic counters are unavailable.</p>
+          )}
+          <TrafficChart
+            title="Interface traffic"
+            points={history.points}
+            kind="interfaces"
+            labels={["RX", "TX"]}
+          />
+          <TrafficChart
+            title="LAN client traffic"
+            points={history.points}
+            kind="clients"
+            labels={["Download", "Upload"]}
+          />
+        </>
       )}
-      <TrafficChart
-        title="Interface traffic"
-        points={history.points}
-        kind="interfaces"
-        labels={["RX", "TX"]}
-      />
-      <TrafficChart
-        title="LAN client traffic"
-        points={history.points}
-        kind="clients"
-        labels={["Download", "Upload"]}
-      />
     </>
   );
 }

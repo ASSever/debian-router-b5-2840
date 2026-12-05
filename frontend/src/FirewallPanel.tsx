@@ -39,7 +39,11 @@ async function request<T>(
   return data;
 }
 
-export default function FirewallPanel() {
+export default function FirewallPanel({
+  routing = false,
+}: {
+  routing?: boolean;
+}) {
   const api = useApi();
   const [status, setStatus] = useState<Status>();
   const [message, setMessage] = useState("");
@@ -124,57 +128,65 @@ export default function FirewallPanel() {
   }
 
   return (
-    <section className="static-wan-form" aria-label="Firewall and NAT">
-      <h3>Firewall and NAT</h3>
-      {status?.wan && <p>WAN {status.wan}</p>}
-      {pending ? (
-        <>
-          <p>
-            Verify traffic and management access over Wi-Fi before confirming.
-            Automatic rollback in {seconds}s.
-          </p>
+    <section
+      className="static-wan-form"
+      aria-label={routing && !pending ? "Routing settings" : "Firewall and NAT"}
+    >
+      <div hidden={routing && !pending}>
+        <h3>Firewall and NAT</h3>
+        {status?.wan && <p>WAN {status.wan}</p>}
+        {pending ? (
+          <>
+            <p>
+              Verify traffic and management access over Wi-Fi before confirming.
+              Automatic rollback in {seconds}s.
+            </p>
+            <div className="static-wan-actions">
+              <button
+                type="button"
+                className="primary-button"
+                disabled={busy || !seconds}
+                onClick={() => void update("confirm")}
+              >
+                Confirm firewall
+              </button>
+              <button
+                type="button"
+                className="danger-button"
+                disabled={busy}
+                onClick={() => void update("rollback")}
+              >
+                Restore previous firewall
+              </button>
+            </div>
+          </>
+        ) : (
           <div className="static-wan-actions">
+            {status?.enabled ? (
+              <p>Firewall and IPv4 NAT are configured.</p>
+            ) : (
+              <button
+                type="button"
+                className="primary-button"
+                disabled={busy || !status?.wan}
+                onClick={() => void update("apply")}
+              >
+                Apply firewall and NAT temporarily
+              </button>
+            )}
             <button
               type="button"
-              className="primary-button"
-              disabled={busy || !seconds}
-              onClick={() => void update("confirm")}
-            >
-              Confirm firewall
-            </button>
-            <button
-              type="button"
-              className="danger-button"
+              className="refresh-button"
               disabled={busy}
-              onClick={() => void update("rollback")}
+              onClick={() => void update("refresh")}
             >
-              Restore previous firewall
+              Refresh firewall status
             </button>
           </div>
-        </>
-      ) : (
-        <div className="static-wan-actions">
-          {status?.enabled ? (
-            <p>Firewall and IPv4 NAT are configured.</p>
-          ) : (
-            <button
-              type="button"
-              className="primary-button"
-              disabled={busy || !status?.wan}
-              onClick={() => void update("apply")}
-            >
-              Apply firewall and NAT temporarily
-            </button>
-          )}
-          <button
-            type="button"
-            className="refresh-button"
-            disabled={busy}
-            onClick={() => void update("refresh")}
-          >
-            Refresh firewall status
-          </button>
-        </div>
+        )}
+      </div>
+      {routing && !status?.enabled && !message && (
+        <p>Enable Firewall and NAT before editing routing.</p>
       )}
       {message && (
         <p role="status" className="static-wan-feedback">
@@ -183,14 +195,18 @@ export default function FirewallPanel() {
       )}
       {status?.enabled && (
         <Fragment key={pending?.transaction_id ?? "confirmed"}>
-          <FirewallRulesPanel
-            readOnly={busy || Boolean(pending)}
-            onPending={showPending}
-          />
-          <RoutingPanel
-            readOnly={busy || Boolean(pending)}
-            onPending={showPending}
-          />
+          <div hidden={routing}>
+            <FirewallRulesPanel
+              readOnly={busy || Boolean(pending)}
+              onPending={showPending}
+            />
+          </div>
+          <div hidden={!routing}>
+            <RoutingPanel
+              readOnly={busy || Boolean(pending)}
+              onPending={showPending}
+            />
+          </div>
         </Fragment>
       )}
     </section>

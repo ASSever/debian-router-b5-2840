@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { FailureReport } from "./AdministrationPanels";
 import Dashboard from "./Dashboard";
 
 afterEach(() => {
@@ -18,7 +19,6 @@ afterEach(() => {
 it("offers a report download after administrator access and retries an error", async () => {
   const fetcher = vi
     .fn()
-    .mockResolvedValueOnce(new Response(JSON.stringify({ points: [] })))
     .mockResolvedValueOnce(new Response(null, { status: 503 }))
     .mockResolvedValueOnce(new Response('{"events":[]}'));
   vi.stubGlobal("fetch", fetcher);
@@ -36,9 +36,7 @@ it("offers a report download after administrator access and retries an error", a
     download(this.download, this.href);
   });
 
-  render(<Dashboard authorized sessionKey={0} onSessionRevoked={vi.fn()} />);
-  expect(screen.queryByText("Download failure report")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Open dashboard" }));
+  render(<FailureReport />);
   const button = await screen.findByRole("button", {
     name: "Download failure report",
   });
@@ -49,7 +47,7 @@ it("offers a report download after administrator access and retries an error", a
   expect(download).not.toHaveBeenCalled();
   fireEvent.click(button);
   await screen.findByRole("button", { name: "Download failure report" });
-  expect(fetcher.mock.calls[2][0]).toBe("/api/diagnostics/report");
+  expect(fetcher.mock.calls[1][0]).toBe("/api/diagnostics/report");
   expect(download).toHaveBeenCalledWith(
     "router-failure-report.json",
     "blob:report",
@@ -88,7 +86,7 @@ it("renders stored rates, blanks missing values and identifies stale measurement
         new Response(JSON.stringify({ stale: true, points: samples })),
     ),
   );
-  render(<Dashboard authorized sessionKey={0} onSessionRevoked={vi.fn()} />);
+  render(<Dashboard authorized sessionKey={0} />);
   fireEvent.click(screen.getByRole("button", { name: "Open dashboard" }));
   const plot = await screen.findByRole("img", {
     name: "Interface traffic saved samples",
@@ -101,6 +99,5 @@ it("renders stored rates, blanks missing values and identifies stale measurement
     within(plot).getByTitle(/RX Unavailable.*TX Unavailable/),
   ).toBeEmptyDOMElement();
   expect(screen.getByText(/Stale measurement/)).toBeInTheDocument();
-  expect(screen.getByText("active")).toBeInTheDocument();
   expect(screen.getByText("0 %")).toBeInTheDocument();
 });

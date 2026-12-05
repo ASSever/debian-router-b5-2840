@@ -18,7 +18,7 @@ test("session and sign-in failures preserve the distinction between outage and i
       json: { error: "service_unavailable" },
     });
   });
-  await page.goto("/");
+  await page.goto("/internet");
   await expect(
     page.getByRole("heading", { name: "Static IPv4 settings" }),
   ).toBeVisible();

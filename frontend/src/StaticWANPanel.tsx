@@ -1,12 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { jsonBody, type ApiRequest } from "./api";
 import { useApi } from "./auth";
-import ProxySubscriptionPanel from "./ProxySubscriptionPanel";
-import WANLinePanel from "./WANLinePanel";
-import LANPanel from "./LANPanel";
-import DHCPReservationsPanel from "./DHCPReservationsPanel";
-import LANDNSPanel from "./LANDNSPanel";
-import FirewallPanel from "./FirewallPanel";
 
 const REQUEST_TIMEOUT_MS = 25_000;
 
@@ -332,12 +326,6 @@ export default function StaticWANPanel() {
           </div>
         )}
       </form>
-      <WANLinePanel />
-      <LANPanel />
-      <DHCPReservationsPanel />
-      <LANDNSPanel />
-      <FirewallPanel />
-      <ProxySubscriptionPanel />
 
       {feedback !== "" && (
         <p
