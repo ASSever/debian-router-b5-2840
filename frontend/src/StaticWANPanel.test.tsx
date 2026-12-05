@@ -151,7 +151,16 @@ describe("Static WAN controls", () => {
     });
 
     render(<TestPage />);
-    fireEvent.change(await screen.findByLabelText("Gateway"), {
+    const gateway = await screen.findByLabelText("Gateway");
+    await waitFor(() => {
+      expect(screen.getByLabelText("IPv4 address / prefix")).toHaveValue(
+        "192.168.1.104/24",
+      );
+      expect(
+        screen.getByLabelText("DNS servers, separated by commas"),
+      ).toHaveValue("192.168.1.1, 1.1.1.1");
+    });
+    fireEvent.change(gateway, {
       target: { value: "192.168.2.1" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Apply temporarily" }));
