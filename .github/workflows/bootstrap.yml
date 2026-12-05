@@ -9,6 +9,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Check roadmap selection and registry
         run: python3 -m unittest discover -s tests -p test_roadmap.py
+      - name: Check configuration ownership registry
+        run: python3 -m unittest discover -s tests -p test_config_inventory.py
       - name: Check entry point on an unsupported Linux distribution
         run: sh tests/bootstrap.sh
       - name: Check entry point as an unprivileged user on minimal Debian 13
