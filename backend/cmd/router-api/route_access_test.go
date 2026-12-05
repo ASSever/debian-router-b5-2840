@@ -103,6 +103,7 @@ func TestRouteAccessContract(t *testing.T) {
 		{"POST", "/api/backup", 503},
 		{"POST", "/api/backup/restore", 415},
 		{"PUT", "/api/config/desired", 428},
+		{"POST", "/api/config/plan", 400},
 		{"POST", "/api/network/wan/static", 400},
 		{"POST", "/api/network/wan/static/confirm", 400},
 		{"POST", "/api/network/wan/static/rollback", 400},
