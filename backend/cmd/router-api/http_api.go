@@ -17,6 +17,7 @@ import (
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/admin"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/authsession"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/configplan"
 	networkinventory "github.com/ASSever/debian-router-b5-2840/backend/internal/network"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/privilegedagent"
 )
@@ -25,6 +26,7 @@ const sessionCookieName = "__Host-router_session"
 
 type api struct {
 	db                    *sql.DB
+	plans                 *configplan.Planner
 	passwords             passwordLimiter
 	proxyImportLock       sync.Mutex
 	now                   func() time.Time
@@ -103,6 +105,7 @@ func newAPIWithNetworkOperations(
 ) http.Handler {
 	a := &api{
 		db:                    db,
+		plans:                 configplan.New(configplan.Observe),
 		now:                   time.Now,
 		readNetworkInterfaces: readNetworkInterfaces,
 		readNetworkDHCPStatus: readNetworkDHCPStatus,
@@ -122,6 +125,7 @@ func newAPIWithNetworkOperations(
 	mux.HandleFunc("POST "+restoreRoute, a.restoreDownload)
 	mux.HandleFunc("GET /api/config/desired", a.administratorRead(a.readDesired))
 	mux.HandleFunc("PUT /api/config/desired", a.saveDesired)
+	mux.HandleFunc("POST /api/config/plan", a.previewConfigPlan)
 	mux.HandleFunc("GET /api/network/interfaces", a.administratorRead(a.networkInterfaces))
 	mux.HandleFunc("GET /api/network/dhcp", a.administratorRead(a.networkDHCPStatus))
 	mux.HandleFunc("POST /api/network/wan/static", a.applyStaticWANSettings)
