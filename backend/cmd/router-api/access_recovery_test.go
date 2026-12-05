@@ -23,7 +23,7 @@ func TestLocalAdminResetRevokesExistingHTTPSAccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	server := httptest.NewTLSServer(withDashboard(newAPI(db), db, store))
+	server := httptest.NewTLSServer(withDashboard(newAPI(db), db, store, ""))
 	defer server.Close()
 	client := server.Client()
 

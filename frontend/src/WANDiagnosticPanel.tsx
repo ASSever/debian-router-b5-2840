@@ -36,7 +36,13 @@ const outcomes: Record<string, string> = {
   unverified: "Unverified",
 };
 
-export default function WANDiagnosticPanel() {
+export type InternetCheck = { status: string; checkedAt: Date };
+
+export default function WANDiagnosticPanel({
+  onChecked,
+}: {
+  onChecked: (check: InternetCheck) => void;
+}) {
   const { t } = useLocale();
   const api = useApi();
   const [report, setReport] = useState<Report>();
@@ -61,7 +67,14 @@ export default function WANDiagnosticPanel() {
               : "WAN diagnostics are unavailable.";
         throw new Error(message);
       }
-      setReport(await response.json());
+      const report: Report = await response.json();
+      setReport(report);
+      onChecked({
+        status:
+          report.checks.find(({ name }) => name === "external")?.status ??
+          "unverified",
+        checkedAt: new Date(),
+      });
     } catch (error) {
       setMessage(knownMessage(error, "WAN diagnostics are unavailable."));
     } finally {

@@ -1,5 +1,18 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Router availability": "Доступность маршрутизатора",
+  "API readiness": "Готовность API",
+  "WAN carrier": "Физическое соединение WAN",
+  "PPPoE session": "Сеанс PPPoE",
+  "Internet check": "Проверка интернета",
+  "External TCP check passed": "Проверка внешнего TCP пройдена",
+  "External TCP check failed": "Проверка внешнего TCP завершилась ошибкой",
+  "External TCP was not verified": "Внешнее соединение TCP не проверено",
+  "Not checked": "Проверка не запускалась",
+  "HTTPS management": "Управление по HTTPS",
+  "Current session reachable": "Текущий сеанс доступен",
+  "Installed version": "Установленная версия",
+  "{value} · stale sample": "{value} · устаревшие данные",
   up: "работает",
   down: "выключен",
   ", or": " или",
@@ -95,7 +108,6 @@ export const russian: Readonly<Record<string, string>> = {
   "Choose WAN and LAN ports": "Выбор портов WAN и LAN",
   "Clear DNS cache": "Очистить кэш DNS",
   "Client MAC address": "MAC-адрес клиента",
-  "Close dashboard": "Закрыть панель",
   "Configure the WAN port with an address, gateway, and DNS servers.":
     "Укажите адрес, шлюз и серверы DNS для порта WAN.",
   configured: "настроен",
@@ -322,7 +334,6 @@ export const russian: Readonly<Record<string, string>> = {
   off: "выключен",
   "only. Applying starts a 120-second rollback window. Confirm only after checking WAN access; otherwise restore now or let the timer restore the previous configuration.":
     ". После применения у вас 120 секунд на подтверждение. Сначала проверьте доступ через WAN. При сбое верните прежние настройки вручную или дождитесь отката.",
-  "Open dashboard": "Открыть панель",
   "Original address": "Исходный адрес",
   "Outside allow list ·": "Вне списка разрешённых ·",
   Overview: "Обзор",
