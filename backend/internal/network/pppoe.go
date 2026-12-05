@@ -170,23 +170,49 @@ func (m *PPPoEManager) startTransaction(ctx context.Context, config PPPoEConfig)
 	if err != nil {
 		return PPPoETransaction{}, errors.New("create PPPoE transaction")
 	}
-	directory := filepath.Join(m.statePath, id)
-	if err := os.Mkdir(directory, 0700); err != nil {
-		return PPPoETransaction{}, errors.New("create PPPoE transaction directory")
-	}
-	cleanup := true
-	defer func() {
-		if cleanup {
-			_ = m.removeTransaction(directory)
-		}
-	}()
-	original, exists, mode, err := readStaticWANFile(m.configPath)
+	deadline := m.now().Add(pppoeDelay)
+	journal, err := beginTransactionJournal(m.statePath, id, "pppoe", deadline)
 	if err != nil {
 		return PPPoETransaction{}, err
 	}
+	directory := filepath.Join(m.statePath, id)
+	err = m.prepareSnapshot(directory)
+	if err == nil {
+		err = m.startRollback(ctx, id)
+	}
+	if err == nil {
+		err = journal.set(m.statePath, applying)
+	}
+	if err == nil {
+		err = m.applyProfile(ctx, config)
+	}
+	if err == nil {
+		err = journal.set(m.statePath, pending)
+	}
+	if err != nil {
+		saved, readErr := matchingJournal(m.statePath, id, true)
+		if readErr != nil || saved == nil {
+			return PPPoETransaction{}, errors.Join(err, readErr)
+		}
+		restoreErr := completeRollback(m.statePath, saved, func() error {
+			return m.restore(ctx, directory)
+		}, func() error { return m.finishRollback(ctx, id, false) })
+		return PPPoETransaction{}, errors.Join(err, restoreErr)
+	}
+	return PPPoETransaction{ID: id, ExpiresAt: deadline}, nil
+}
+
+func (m *PPPoEManager) prepareSnapshot(directory string) error {
+	if err := os.Mkdir(directory, 0700); err != nil {
+		return errors.New("create PPPoE transaction directory")
+	}
+	original, exists, mode, err := readStaticWANFile(m.configPath)
+	if err != nil {
+		return err
+	}
 	if exists {
 		if err := writeSecureFile(filepath.Join(directory, "original"), original, 0600); err != nil {
-			return PPPoETransaction{}, err
+			return err
 		}
 	}
 	backup := staticWANBackup{OriginalExists: exists}
@@ -194,20 +220,19 @@ func (m *PPPoEManager) startTransaction(ctx context.Context, config PPPoEConfig)
 		backup.OriginalMode = uint32(mode.Mode().Perm())
 	}
 	if err := writeJSONFile(filepath.Join(directory, "backup.json"), backup); err != nil {
-		return PPPoETransaction{}, err
+		return err
 	}
-	if err := m.startRollback(ctx, id); err != nil {
-		return PPPoETransaction{}, err
-	}
+	return syncTransactionSnapshot(m.statePath, directory)
+}
+
+func (m *PPPoEManager) applyProfile(ctx context.Context, config PPPoEConfig) error {
 	// The only password copy is root-readable options; the timer was armed first.
 	if err := writeSecureFile(filepath.Join(m.activePath, "options"), []byte(renderPPPoEOptions(config)), 0600); err != nil {
-		if m.stopRollback(ctx, id, false) != nil {
-			cleanup = false
-		}
-		return PPPoETransaction{}, errors.New("write PPPoE credentials")
+		return errors.New("write PPPoE credentials")
 	}
 	profile := []byte("[Match]\nName=enp1s0\n\n[Network]\nDHCP=no\nIPv6AcceptRA=no\nLinkLocalAddressing=no\n")
-	if err := ensureRegularParent(m.configPath); err == nil {
+	err := ensureRegularParent(m.configPath)
+	if err == nil {
 		err = writeAtomicFile(m.configPath, profile, 0644)
 	}
 	if err == nil {
@@ -220,17 +245,9 @@ func (m *PPPoEManager) startTransaction(ctx context.Context, config PPPoEConfig)
 		_, err = m.run(ctx, "/usr/bin/systemctl", "--system", "start", pppoeService)
 	}
 	if err != nil {
-		// Keep the independent timer and snapshot unless full restoration succeeds.
-		cleanup = false
-		if restoreErr := m.restore(ctx, directory); restoreErr == nil {
-			if stopErr := m.stopRollback(ctx, id, false); stopErr == nil {
-				_ = m.removeTransaction(directory)
-			}
-		}
-		return PPPoETransaction{}, errors.New("start PPPoE connection")
+		return errors.New("start PPPoE connection")
 	}
-	cleanup = false
-	return PPPoETransaction{ID: id, ExpiresAt: m.now().Add(pppoeDelay)}, nil
+	return nil
 }
 
 func renderPPPoEOptions(config PPPoEConfig) string {
@@ -267,6 +284,18 @@ func (m *PPPoEManager) Confirm(ctx context.Context, id string) error {
 		return ErrPPPoETransaction
 	}
 	return withFileLock(wanLockPath(m.statePath), func() error {
+		journal, err := matchingJournal(m.statePath, id, true)
+		if err != nil {
+			return err
+		}
+		if journal != nil {
+			if journal.Stage == confirmed {
+				return m.finishRollback(ctx, id, false)
+			}
+			if journal.Stage != pending || !m.now().Before(journal.Deadline) {
+				return ErrPPPoETransaction
+			}
+		}
 		directory, err := m.transactionDirectory(id)
 		if err != nil {
 			return err
@@ -279,6 +308,15 @@ func (m *PPPoEManager) Confirm(ctx context.Context, id string) error {
 		if err != nil || strings.TrimSpace(service) != "active" {
 			return ErrPPPoENotConnected
 		}
+		if journal != nil {
+			if !m.now().Before(journal.Deadline) {
+				return ErrPPPoETransaction
+			}
+			if err := journal.set(m.statePath, confirmed); err != nil {
+				return err
+			}
+			return m.finishRollback(ctx, id, false)
+		}
 		if err := m.stopRollback(ctx, id, true); err != nil {
 			return err
 		}
@@ -287,18 +325,43 @@ func (m *PPPoEManager) Confirm(ctx context.Context, id string) error {
 }
 
 func (m *PPPoEManager) Rollback(ctx context.Context, id string) error {
-	return m.rollback(ctx, id, false)
+	return m.rollback(ctx, id, false, false)
 }
 
 func (m *PPPoEManager) RollbackFromTimer(ctx context.Context, id string) error {
-	return m.rollback(ctx, id, true)
+	return m.rollback(ctx, id, true, true)
 }
 
-func (m *PPPoEManager) rollback(ctx context.Context, id string, fromTimer bool) error {
+func (m *PPPoEManager) finishRollback(ctx context.Context, id string, fromTimer bool) error {
+	if !fromTimer {
+		if err := m.stopRollback(ctx, id, false); err != nil {
+			return err
+		}
+	}
+	return m.removeTransaction(filepath.Join(m.statePath, id))
+}
+
+func (m *PPPoEManager) rollback(ctx context.Context, id string, fromTimer, allowConfirmed bool) error {
 	if !validStaticWANTransactionID(id) {
 		return ErrPPPoETransaction
 	}
 	return withFileLock(wanLockPath(m.statePath), func() error {
+		journal, err := matchingJournal(m.statePath, id, true)
+		if err != nil {
+			return err
+		}
+		if journal != nil {
+			if journal.Stage == confirmed && !allowConfirmed {
+				return ErrPPPoETransaction
+			}
+			return completeRollback(m.statePath, journal, func() error {
+				directory, err := m.transactionDirectory(id)
+				if err != nil {
+					return err
+				}
+				return m.restore(ctx, directory)
+			}, func() error { return m.finishRollback(ctx, id, fromTimer) })
+		}
 		directory, err := m.transactionDirectory(id)
 		if err != nil {
 			return err
@@ -357,13 +420,18 @@ func (m *PPPoEManager) RecoverPending(ctx context.Context) error {
 	if err := m.ensureDirs(); err != nil {
 		return err
 	}
+	if err := recoverTransactionJournal(ctx, m.statePath, true, func(ctx context.Context, id string) error {
+		return m.rollback(ctx, id, false, true)
+	}); err != nil {
+		return err
+	}
 	entries, err := os.ReadDir(m.statePath)
 	if err != nil {
 		return err
 	}
 	for _, entry := range entries {
 		if entry.IsDir() && validStaticWANTransactionID(entry.Name()) {
-			if err := m.Rollback(ctx, entry.Name()); err != nil {
+			if err := m.rollback(ctx, entry.Name(), false, true); err != nil {
 				return fmt.Errorf("recover PPPoE transaction %s: %w", entry.Name(), err)
 			}
 		}
@@ -373,6 +441,9 @@ func (m *PPPoEManager) RecoverPending(ctx context.Context) error {
 
 func (m *PPPoEManager) Reconnect(ctx context.Context) error {
 	return withFileLock(wanLockPath(m.statePath), func() error {
+		if err := requireStableNetwork(m.statePath); err != nil {
+			return err
+		}
 		info, err := os.Lstat(filepath.Join(m.activePath, "options"))
 		if errors.Is(err, fs.ErrNotExist) {
 			return ErrPPPoENotConnected
@@ -472,15 +543,7 @@ func (m *PPPoEManager) transactionDirectory(id string) (string, error) {
 }
 
 func (m *PPPoEManager) removeTransaction(directory string) error {
-	for _, name := range []string{"original", "backup.json"} {
-		if err := removeRegularFile(filepath.Join(directory, name)); err != nil {
-			return err
-		}
-	}
-	if err := os.Remove(directory); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	return nil
+	return removeTransactionSnapshot(directory, "original", "backup.json")
 }
 
 func (m *PPPoEManager) startRollback(ctx context.Context, id string) error {
@@ -506,7 +569,10 @@ func (m *PPPoEManager) startRollback(ctx context.Context, id string) error {
 func (m *PPPoEManager) stopRollback(ctx context.Context, id string, required bool) error {
 	unit := pppoeUnitPrefix + id
 	state, err := m.run(ctx, "/usr/bin/systemctl", "--system", "show", "--property=LoadState", "--value", unit+".timer")
-	if err != nil || strings.TrimSpace(state) != "loaded" {
+	if err != nil {
+		return errors.New("inspect PPPoE rollback timer")
+	}
+	if strings.TrimSpace(state) != "loaded" {
 		if required {
 			return ErrPPPoETransaction
 		}
@@ -516,7 +582,7 @@ func (m *PPPoEManager) stopRollback(ctx context.Context, id string, required boo
 		return errors.New("stop PPPoE rollback timer")
 	}
 	state, err = m.run(ctx, "/usr/bin/systemctl", "--system", "show", "--property=ActiveState", "--value", unit+".timer")
-	if err != nil || state == "active" || state == "activating" {
+	if active := strings.TrimSpace(state); err != nil || active == "active" || active == "activating" {
 		return errors.New("PPPoE rollback timer is still active")
 	}
 	return nil

@@ -99,17 +99,17 @@ func Serve(ctx context.Context, socketPath string, allowedGID uint32) error {
 	if err := manager.RecoverPending(ctx); err != nil {
 		return fmt.Errorf("recover pending WAN configuration: %w", err)
 	}
-	if !networkinventory.RestoredNetworkHeld() {
-		if err := manager.RecoverLAN(ctx); err != nil {
-			log.Printf("restore LAN services: %v", err)
-		}
-	}
 	pppoe, err := networkinventory.NewPPPoEManager()
 	if err != nil {
 		return err
 	}
 	if err := pppoe.RecoverPending(ctx); err != nil {
 		return fmt.Errorf("recover pending PPPoE configuration: %w", err)
+	}
+	if !networkinventory.RestoredNetworkHeld() {
+		if err := manager.RecoverLAN(ctx); err != nil {
+			log.Printf("restore LAN services: %v", err)
+		}
 	}
 	if err := proxyProfiles.Recover(ctx); err != nil {
 		log.Printf("restore proxy profile: %v", err)
@@ -459,6 +459,9 @@ func handleConnectionWithAllOperations(
 			}
 			var configs []BackupConfig
 			err := manager.WithStableBackupConfig(func() error {
+				if networkinventory.RestoredNetworkHeld() {
+					return networkinventory.ErrStaticWANPending
+				}
 				var readErr error
 				configs, readErr = readBackupConfigs("/")
 				return readErr

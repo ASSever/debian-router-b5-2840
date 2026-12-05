@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 )
@@ -115,12 +116,8 @@ func (m *StaticWANManager) LANDNSStatus() (LANDNSStatus, error) {
 
 func (m *StaticWANManager) withManagedDNS(update func(*LANConfig) error) error {
 	return withFileLock(wanLockPath(m.statePath), func() error {
-		pending, err := m.hasPendingTransaction()
-		if err != nil {
+		if err := requireStableNetwork(m.statePath); err != nil {
 			return err
-		}
-		if pending {
-			return ErrStaticWANPending
 		}
 		lan, err := ManagedLAN(m.lanPath())
 		if err != nil {
@@ -158,10 +155,22 @@ func (m *StaticWANManager) ApplyLANDNS(ctx context.Context, config LANDNSConfig)
 		if err != nil {
 			return err
 		}
-		if err := m.stopRollback(ctx, txn.ID, true); err != nil {
+		journal, err := matchingJournal(m.statePath, txn.ID, false)
+		if err != nil {
 			return err
 		}
-		return m.removeTransaction(filepath.Join(m.statePath, txn.ID))
+		saved, readErr := m.readLANDNS()
+		if journal == nil || journal.Stage != pending || readErr != nil || !reflect.DeepEqual(saved, config) {
+			return ErrStaticWANNotConfirmed
+		}
+		active, err := m.run(ctx, "/usr/bin/systemctl", "--system", "is-active", lanDNSUnit)
+		if err != nil || strings.TrimSpace(active) != "active" || !m.now().Before(journal.Deadline) {
+			return ErrStaticWANNotConfirmed
+		}
+		if err := journal.set(m.statePath, confirmed); err != nil {
+			return err
+		}
+		return m.finishRollback(ctx, txn.ID, false)
 	})
 }
 

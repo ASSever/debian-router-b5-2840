@@ -171,6 +171,18 @@ func (m *StaticWANManager) confirmNetworkChange(ctx context.Context, id, destina
 		return ErrStaticWANTransaction
 	}
 	return withFileLock(wanLockPath(m.statePath), func() error {
+		journal, err := matchingJournal(m.statePath, id, false)
+		if err != nil {
+			return err
+		}
+		if journal != nil {
+			if journal.Stage == confirmed {
+				return m.finishRollback(ctx, id, false)
+			}
+			if journal.Stage != pending || !m.now().Before(journal.Deadline) {
+				return ErrStaticWANNotConfirmed
+			}
+		}
 		directory, record, err := m.loadTransaction(id)
 		if err != nil {
 			return err
@@ -191,6 +203,15 @@ func (m *StaticWANManager) confirmNetworkChange(ctx context.Context, id, destina
 		if !matches || record.LANExpiry != nil && !m.now().Before(*record.LANExpiry) {
 			return ErrStaticWANNotConfirmed
 		}
+		if journal != nil {
+			if !m.now().Before(journal.Deadline) {
+				return ErrStaticWANNotConfirmed
+			}
+			if err := journal.set(m.statePath, confirmed); err != nil {
+				return err
+			}
+			return m.finishRollback(ctx, id, false)
+		}
 		if err := m.stopRollback(ctx, id, true); err != nil {
 			return err
 		}
@@ -203,7 +224,7 @@ func (m *StaticWANManager) Rollback(ctx context.Context, id string) error {
 	if !validStaticWANTransactionID(id) {
 		return ErrStaticWANTransaction
 	}
-	return m.rollback(ctx, id, false)
+	return m.rollback(ctx, id, false, false)
 }
 
 // RollbackFromTimer is the root-only command used by the system-manager timer.
@@ -211,12 +232,17 @@ func (m *StaticWANManager) RollbackFromTimer(ctx context.Context, id string) err
 	if !validStaticWANTransactionID(id) {
 		return ErrStaticWANTransaction
 	}
-	return m.rollback(ctx, id, true)
+	return m.rollback(ctx, id, true, true)
 }
 
 // RecoverPending restores an unconfirmed transaction after a reboot or agent restart.
 func (m *StaticWANManager) RecoverPending(ctx context.Context) error {
 	if err := m.ensureStateDirectory(); err != nil {
+		return err
+	}
+	if err := recoverTransactionJournal(ctx, m.statePath, false, func(ctx context.Context, id string) error {
+		return m.rollback(ctx, id, false, true)
+	}); err != nil {
 		return err
 	}
 	entries, err := os.ReadDir(m.statePath)
@@ -227,7 +253,7 @@ func (m *StaticWANManager) RecoverPending(ctx context.Context) error {
 		if !entry.IsDir() || !validStaticWANTransactionID(entry.Name()) {
 			continue
 		}
-		if err := m.rollback(ctx, entry.Name(), false); err != nil {
+		if err := m.rollback(ctx, entry.Name(), false, true); err != nil {
 			if errors.Is(err, ErrStaticWANTransaction) {
 				if _, statErr := os.Lstat(filepath.Join(m.statePath, entry.Name())); errors.Is(statErr, fs.ErrNotExist) {
 					continue
@@ -252,29 +278,6 @@ func (m *StaticWANManager) startTransaction(ctx context.Context, record staticWA
 	if err != nil {
 		return StaticWANTransaction{}, errors.New("create static WAN transaction")
 	}
-	directory := filepath.Join(m.statePath, id)
-	if err := os.Mkdir(directory, 0700); err != nil {
-		return StaticWANTransaction{}, errors.New("create static WAN transaction directory")
-	}
-	cleanup := true
-	defer func() {
-		if cleanup {
-			for _, name := range []string{"original", "backup.json", "transaction.json"} {
-				_ = os.Remove(filepath.Join(directory, name))
-			}
-			_ = os.Remove(directory)
-		}
-	}()
-
-	original, originalExists, originalMode, err := readStaticWANFile(originalPath)
-	if err != nil {
-		return StaticWANTransaction{}, err
-	}
-	if originalExists {
-		if err := writeSecureFile(filepath.Join(directory, "original"), original, 0600); err != nil {
-			return StaticWANTransaction{}, err
-		}
-	}
 	expiresAt := m.now().Add(staticWANDelay)
 	if record.FirewallExpiry != nil {
 		record.FirewallExpiry = &expiresAt
@@ -282,6 +285,52 @@ func (m *StaticWANManager) startTransaction(ctx context.Context, record staticWA
 	if record.LAN != nil {
 		expiresAt = m.now().Add(300 * time.Second)
 		record.LANExpiry = &expiresAt
+	}
+	journal, err := beginTransactionJournal(m.statePath, id, record.kind(), expiresAt)
+	if err != nil {
+		return StaticWANTransaction{}, err
+	}
+	directory := filepath.Join(m.statePath, id)
+	err = m.prepareSnapshot(directory, record, originalPath)
+	if err == nil {
+		err = m.startRollback(ctx, id, expiresAt.Sub(m.now()).Round(time.Second))
+	}
+	if err == nil {
+		err = journal.set(m.statePath, applying)
+	}
+	if err == nil {
+		err = apply()
+	}
+	if err == nil {
+		err = journal.set(m.statePath, pending)
+	}
+	if err != nil {
+		// If a journal update failed after rename, recovery uses the on-disk
+		// decision. Do not clean up based on a possibly outdated memory copy.
+		saved, readErr := matchingJournal(m.statePath, id, false)
+		if readErr != nil || saved == nil {
+			return StaticWANTransaction{}, errors.Join(err, readErr)
+		}
+		restoreErr := completeRollback(m.statePath, saved, func() error {
+			return m.restoreOriginal(ctx, directory)
+		}, func() error { return m.finishRollback(ctx, id, false) })
+		return StaticWANTransaction{}, errors.Join(err, restoreErr)
+	}
+	return StaticWANTransaction{ID: id, ExpiresAt: expiresAt}, nil
+}
+
+func (m *StaticWANManager) prepareSnapshot(directory string, record staticWANRecord, originalPath string) error {
+	if err := os.Mkdir(directory, 0700); err != nil {
+		return errors.New("create static WAN transaction directory")
+	}
+	original, originalExists, originalMode, err := readStaticWANFile(originalPath)
+	if err != nil {
+		return err
+	}
+	if originalExists {
+		if err := writeSecureFile(filepath.Join(directory, "original"), original, 0600); err != nil {
+			return err
+		}
 	}
 	originalPermissions := uint32(0)
 	if originalExists {
@@ -298,31 +347,41 @@ func (m *StaticWANManager) startTransaction(ctx context.Context, record staticWA
 		LAN:            record.LAN,
 	}
 	if err := writeJSONFile(filepath.Join(directory, "backup.json"), backup); err != nil {
-		return StaticWANTransaction{}, err
+		return err
 	}
 	if err := writeJSONFile(filepath.Join(directory, "transaction.json"), record); err != nil {
-		return StaticWANTransaction{}, err
+		return err
 	}
-	if err := m.startRollback(ctx, id, expiresAt.Sub(m.now()).Round(time.Second)); err != nil {
-		return StaticWANTransaction{}, err
-	}
-	if err := apply(); err != nil {
-		if restoreErr := m.restoreOriginal(ctx, directory); restoreErr == nil {
-			if stopErr := m.stopRollback(ctx, id, false); stopErr == nil {
-				return StaticWANTransaction{}, err
-			}
-		}
-		// Keep the rollback snapshot and timer when immediate restoration is not
-		// fully confirmed. The independent timer can retry after this request ends.
-		cleanup = false
-		return StaticWANTransaction{}, err
-	}
-	cleanup = false
-	return StaticWANTransaction{ID: id, ExpiresAt: expiresAt}, nil
+	return syncTransactionSnapshot(m.statePath, directory)
 }
 
-func (m *StaticWANManager) rollback(ctx context.Context, id string, fromTimer bool) error {
+func (m *StaticWANManager) finishRollback(ctx context.Context, id string, fromTimer bool) error {
+	if !fromTimer {
+		if err := m.stopRollback(ctx, id, false); err != nil {
+			return err
+		}
+	}
+	return m.removeTransaction(filepath.Join(m.statePath, id))
+}
+
+func (m *StaticWANManager) rollback(ctx context.Context, id string, fromTimer, allowConfirmed bool) error {
 	return withFileLock(wanLockPath(m.statePath), func() error {
+		journal, err := matchingJournal(m.statePath, id, false)
+		if err != nil {
+			return err
+		}
+		if journal != nil {
+			if journal.Stage == confirmed && !allowConfirmed {
+				return ErrStaticWANTransaction
+			}
+			return completeRollback(m.statePath, journal, func() error {
+				directory, err := m.transactionDirectory(id)
+				if err != nil {
+					return err
+				}
+				return m.restoreOriginal(ctx, directory)
+			}, func() error { return m.finishRollback(ctx, id, fromTimer) })
+		}
 		directory, err := m.transactionDirectory(id)
 		if err != nil {
 			return err
@@ -421,10 +480,7 @@ func (m *StaticWANManager) stopRollback(ctx context.Context, id string, requireL
 	unit := staticWANUnitPrefix + id
 	state, err := m.run(ctx, "/usr/bin/systemctl", "--system", "show", "--property=LoadState", "--value", unit+".timer")
 	if err != nil {
-		if requireLoaded {
-			return ErrStaticWANTransaction
-		}
-		return nil
+		return errors.New("inspect static WAN rollback timer")
 	}
 	if strings.TrimSpace(state) != "loaded" {
 		if requireLoaded {
@@ -499,26 +555,24 @@ func (m *StaticWANManager) ensureStateDirectory() error {
 // WithStableBackupConfig excludes tentative network settings and their rollback.
 func (m *StaticWANManager) WithStableBackupConfig(read func() error) error {
 	return withFileLock(wanLockPath(m.statePath), func() error {
-		for _, path := range []string{m.statePath, pppoeStatePath} {
-			pending, err := (&StaticWANManager{statePath: path}).hasPendingTransaction()
-			if err != nil && !errors.Is(err, os.ErrNotExist) {
-				return err
-			}
-			if pending {
-				return ErrStaticWANPending
-			}
+		if err := requireIdleTransactions(m.statePath); err != nil {
+			return err
 		}
 		return read()
 	})
 }
 
 func (m *StaticWANManager) hasPendingTransaction() (bool, error) {
+	journal, err := readTransactionJournal(m.statePath)
+	if err != nil || journal != nil && !journal.terminal() {
+		return journal != nil, err
+	}
 	entries, err := os.ReadDir(m.statePath)
 	if err != nil {
 		return false, err
 	}
 	for _, entry := range entries {
-		if entry.IsDir() && validStaticWANTransactionID(entry.Name()) {
+		if validStaticWANTransactionID(entry.Name()) {
 			return true, nil
 		}
 	}
@@ -564,15 +618,7 @@ func (m *StaticWANManager) transactionDirectory(id string) (string, error) {
 }
 
 func (m *StaticWANManager) removeTransaction(directory string) error {
-	for _, name := range []string{"original", "backup.json", "transaction.json"} {
-		if err := removeRegularFile(filepath.Join(directory, name)); err != nil {
-			return err
-		}
-	}
-	if err := os.Remove(directory); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	return nil
+	return removeTransactionSnapshot(directory, "original", "backup.json", "transaction.json")
 }
 
 func readStaticWANFile(path string) ([]byte, bool, fs.FileInfo, error) {
@@ -631,12 +677,7 @@ func writeAtomicFile(path string, data []byte, mode os.FileMode) error {
 	if err := os.Rename(temporaryPath, path); err != nil {
 		return err
 	}
-	dir, err := os.Open(directory)
-	if err == nil {
-		_ = dir.Sync()
-		_ = dir.Close()
-	}
-	return nil
+	return syncTransactionDirectory(directory)
 }
 
 func removeRegularFile(path string) error {
@@ -650,7 +691,7 @@ func removeRegularFile(path string) error {
 	if err := os.Remove(path); err != nil {
 		return err
 	}
-	return nil
+	return syncTransactionDirectory(filepath.Dir(path))
 }
 
 func ensureRegularParent(path string) error {
