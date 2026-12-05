@@ -1,5 +1,19 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
+import {
+  BrowserRouter,
+  Link,
+  matchRoutes,
+  NavLink,
+  useLocation,
+} from "react-router";
+import { FailureReport, SystemPanel } from "./AdministrationPanels";
+import WANLinePanel from "./WANLinePanel";
+import LANPanel from "./LANPanel";
+import LANDNSPanel from "./LANDNSPanel";
+import DHCPReservationsPanel from "./DHCPReservationsPanel";
+import FirewallPanel from "./FirewallPanel";
+import ProxySubscriptionPanel from "./ProxySubscriptionPanel";
 import AdministratorSession from "./AdministratorSession";
 import AuthProvider from "./AuthProvider";
 import { apiFetch } from "./api";
@@ -128,17 +142,44 @@ async function requestHealth(): Promise<
   }
 }
 
+const pages = [
+  { path: "/", title: "Overview" },
+  { path: "/internet", title: "Internet" },
+  { path: "/lan", title: "LAN" },
+  { path: "/devices", title: "Devices" },
+  { path: "/firewall", title: "Firewall" },
+  { path: "/routing", title: "Routing" },
+  { path: "/proxy", title: "Proxy / VPN" },
+  { path: "/monitoring", title: "Monitoring" },
+  { path: "/services", title: "Services" },
+  { path: "/diagnostics", title: "Diagnostics" },
+  { path: "/system", title: "System" },
+].map((page) => ({ ...page, caseSensitive: true }));
+
 export default function App() {
   return (
-    <AuthProvider>
-      <RouterApp />
-    </AuthProvider>
+    <BrowserRouter>
+      <AuthProvider>
+        <RouterApp />
+      </AuthProvider>
+    </BrowserRouter>
   );
 }
 
 function RouterApp() {
   const { access, sessionKey, sessionRevoked } = useAuth();
   const authorized = access === "signed-in";
+  const location = useLocation();
+  const currentPage = matchRoutes(pages, location)?.at(-1)?.route;
+  const path = currentPage?.path;
+  const [restoreStatus, setRestoreStatus] = useState("");
+  const heading = useRef<HTMLHeadingElement>(null);
+  const previousPath = useRef(path);
+  useEffect(() => {
+    if (previousPath.current !== path) heading.current?.focus();
+    previousPath.current = path;
+  }, [path]);
+
   const [health, setHealth] = useState<HealthState>({
     status: "checking",
     checkedAt: null,
@@ -189,97 +230,186 @@ function RouterApp() {
   return (
     <div className="page-shell">
       <header className="topbar">
-        <a className="brand" href="/" aria-label="Debian Router home">
+        <Link className="brand" to="/" aria-label="Debian Router home">
           <span className="brand-mark" aria-hidden="true">
             <span />
             <span />
             <span />
           </span>
           <span className="brand-name">Debian Router</span>
-        </a>
+        </Link>
         <span className="local-label">LOCAL ADMINISTRATION</span>
       </header>
 
+      <PageNavigation key={location.key} />
       <main className="main-content">
-        <div className="page-heading">
-          <p className="eyebrow">OVERVIEW</p>
-          <h1>Router status</h1>
-          <p className="page-description">
-            Check whether the router API is available on this device.
+        <h1 ref={heading} tabIndex={-1}>
+          {currentPage?.title ?? "Page not found"}
+        </h1>
+        <AdministratorSession />
+        {path === undefined && (
+          <p>
+            <Link to="/">Return to overview</Link>
+          </p>
+        )}
+        <div hidden={path !== "/"}>
+          <section className="status-card" aria-labelledby="api-status-title">
+            <div className="card-heading">
+              <div>
+                <p className="eyebrow">SYSTEM SERVICE</p>
+                <h2 id="api-status-title">Router API</h2>
+              </div>
+              <div
+                className={`status-badge status-badge--${health.status}`}
+                role="status"
+                aria-live="polite"
+              >
+                <span className="status-dot" aria-hidden="true" />
+                <span>{statusLabel}</span>
+              </div>
+            </div>
+
+            <div className={`status-message status-message--${health.status}`}>
+              <span className="message-indicator" aria-hidden="true" />
+              <p>{statusMessage}</p>
+            </div>
+
+            <div className="card-footer">
+              <p className="last-checked">
+                {health.checkedAt ? (
+                  <>
+                    Last checked <time>{formatTime(health.checkedAt)}</time>
+                  </>
+                ) : (
+                  "Waiting for the first response…"
+                )}
+              </p>
+              <button
+                className="refresh-button"
+                type="button"
+                onClick={() => void checkHealth()}
+                disabled={isChecking}
+              >
+                <span aria-hidden="true">↻</span>
+                {isChecking ? "Checking…" : "Check now"}
+              </button>
+            </div>
+          </section>
+
+          <p className="polling-note">
+            Status refreshes automatically every {CHECK_INTERVAL_MS / 1_000}{" "}
+            seconds.
           </p>
         </div>
 
-        <section className="status-card" aria-labelledby="api-status-title">
-          <div className="card-heading">
-            <div>
-              <p className="eyebrow">SYSTEM SERVICE</p>
-              <h2 id="api-status-title">Router API</h2>
+        <div className="ui-page" hidden={path !== "/internet"}>
+          <NetworkPortWizard access={access} sessionKey={sessionKey} />
+          {authorized ? (
+            <div className="ui-page" key={sessionKey}>
+              <StaticWANPanel />
+              <WANLinePanel />
+              <PPPoEPanel />
+            </div>
+          ) : (
+            <LockedPanel title="Static IPv4 settings" />
+          )}
+        </div>
+        {authorized ? (
+          <div key={sessionKey}>
+            <div className="ui-page" hidden={path !== "/lan"}>
+              <LANPanel />
+              <LANDNSPanel />
+            </div>
+            <div className="ui-page" hidden={path !== "/devices"}>
+              <DHCPReservationsPanel />
             </div>
             <div
-              className={`status-badge status-badge--${health.status}`}
-              role="status"
-              aria-live="polite"
+              className="ui-page"
+              hidden={path !== "/firewall" && path !== "/routing"}
             >
-              <span className="status-dot" aria-hidden="true" />
-              <span>{statusLabel}</span>
+              <FirewallPanel routing={path === "/routing"} />
+            </div>
+            <div className="ui-page" hidden={path !== "/proxy"}>
+              <ProxySubscriptionPanel />
+            </div>
+            <div className="ui-page" hidden={path !== "/diagnostics"}>
+              <WANDiagnosticPanel />
+              <FailureReport />
+            </div>
+            <div className="ui-page" hidden={path !== "/system"}>
+              <SystemPanel
+                onRestored={(message) => {
+                  setRestoreStatus(message);
+                  sessionRevoked();
+                }}
+              />
             </div>
           </div>
-
-          <div className={`status-message status-message--${health.status}`}>
-            <span className="message-indicator" aria-hidden="true" />
-            <p>{statusMessage}</p>
-          </div>
-
-          <div className="card-footer">
-            <p className="last-checked">
-              {health.checkedAt ? (
-                <>
-                  Last checked <time>{formatTime(health.checkedAt)}</time>
-                </>
-              ) : (
-                "Waiting for the first response…"
-              )}
-            </p>
-            <button
-              className="refresh-button"
-              type="button"
-              onClick={() => void checkHealth()}
-              disabled={isChecking}
-            >
-              <span aria-hidden="true">↻</span>
-              {isChecking ? "Checking…" : "Check now"}
-            </button>
-          </div>
-        </section>
-
-        <AdministratorSession />
-        <Dashboard
-          authorized={authorized}
-          sessionKey={sessionKey}
-          onSessionRevoked={sessionRevoked}
-        />
-        <NetworkPortWizard access={access} sessionKey={sessionKey} />
-        {authorized ? (
-          <StaticWANPanel key={`static-${sessionKey}`} />
-        ) : (
-          <LockedPanel title="Static IPv4 settings" />
+        ) : path &&
+          path !== "/" &&
+          path !== "/internet" &&
+          path !== "/monitoring" &&
+          path !== "/services" ? (
+          <p>Sign in as administrator to view this section.</p>
+        ) : null}
+        <div
+          className="ui-page"
+          hidden={path !== "/monitoring" && path !== "/services"}
+        >
+          <Dashboard
+            authorized={authorized}
+            sessionKey={sessionKey}
+            servicesOnly={path === "/services"}
+          />
+        </div>
+        {path === "/system" && restoreStatus && (
+          <p role="status">{restoreStatus}</p>
         )}
-        {authorized ? (
-          <PPPoEPanel key={`pppoe-${sessionKey}`} />
-        ) : (
-          <LockedPanel title="PPPoE" />
-        )}
-
-        <p className="polling-note">
-          Status refreshes automatically every {CHECK_INTERVAL_MS / 1_000}{" "}
-          seconds.
-        </p>
       </main>
 
       <footer className="page-footer">
         <span>Debian Router</span>
         <span>Local device status</span>
       </footer>
+    </div>
+  );
+}
+
+function PageNavigation() {
+  const [open, setOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  return (
+    <div
+      className="navigation-shell"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && open) {
+          setOpen(false);
+          toggle.current?.focus();
+        }
+      }}
+    >
+      <button
+        ref={toggle}
+        type="button"
+        className="refresh-button navigation-toggle"
+        aria-controls="page-navigation"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        Menu
+      </button>
+      <nav
+        className="page-navigation"
+        id="page-navigation"
+        aria-label="Sections"
+        data-open={open}
+      >
+        {pages.map(({ path, title }) => (
+          <NavLink key={path} to={path} end caseSensitive>
+            {title}
+          </NavLink>
+        ))}
+      </nav>
     </div>
   );
 }
@@ -630,7 +760,6 @@ function NetworkPortSelection() {
                   or change network settings.
                 </p>
               </section>
-              <WANDiagnosticPanel />
             </>
           )}
         </>

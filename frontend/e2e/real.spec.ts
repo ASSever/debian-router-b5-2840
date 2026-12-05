@@ -36,11 +36,12 @@ async function replacePassword(
 }
 
 async function expectProtected(page: Page, visible: boolean) {
-  const dashboard = page.getByRole("region", { name: "Dashboard" });
-  const wizard = page.getByRole("region", { name: "Choose WAN and LAN ports" });
+  await page.getByRole("link", { name: "System", exact: true }).click();
   await expect(
-    dashboard.getByRole("button", { name: "Download backup" }),
+    page.getByRole("button", { name: "Download backup" }),
   ).toHaveCount(visible ? 1 : 0);
+  await page.getByRole("link", { name: "Internet", exact: true }).click();
+  const wizard = page.getByRole("region", { name: "Choose WAN and LAN ports" });
   await expect(
     wizard.getByRole("button", { name: "Refresh ports" }),
   ).toHaveCount(visible ? 1 : 0);
@@ -54,6 +55,7 @@ test("one administrator session protects every section across two tabs", async (
   page,
   context,
 }) => {
+  test.setTimeout(60_000);
   const initial = process.env.B5_E2E_INITIAL;
   if (!initial)
     throw new Error("The isolated administrator fixture is required");
@@ -66,7 +68,6 @@ test("one administrator session protects every section across two tabs", async (
     page.evaluate(async () => (await fetch("/api/network/interfaces")).status);
   for (const tab of [page, peer]) {
     await tab.goto("/");
-    await tab.getByRole("button", { name: "Open dashboard" }).click();
     await expect(
       admin(tab).getByRole("button", { name: "Sign in", exact: true }),
     ).toBeVisible();
@@ -112,8 +113,9 @@ test("one administrator session protects every section across two tabs", async (
   await signIn(peer, replacement);
   for (const tab of [page, peer]) await expectProtected(tab, true);
   await expect(peer.getByLabel("PPPoE password")).toHaveValue("");
-  await peer.getByRole("button", { name: "Close dashboard" }).click();
+  await peer.getByRole("link", { name: "Monitoring", exact: true }).click();
   await peer.getByRole("button", { name: "Open dashboard" }).click();
+  await expect(peer.getByRole("region", { name: "Dashboard" })).toBeVisible();
   await expectProtected(peer, true);
 
   for (const tab of [page, peer]) {
@@ -132,4 +134,65 @@ test("one administrator session protects every section across two tabs", async (
   for (const tab of [page, peer]) await expectProtected(tab, false);
   expect(await dashboardStatus()).toBe(401);
   expect(await interfaceStatus()).toBe(401);
+});
+
+test("known pages reload and mobile navigation works by keyboard and browser history", async ({
+  page,
+}) => {
+  for (const [path, title] of [
+    ["/", "Overview"],
+    ["/internet", "Internet"],
+    ["/lan", "LAN"],
+    ["/devices", "Devices"],
+    ["/firewall", "Firewall"],
+    ["/routing", "Routing"],
+    ["/proxy", "Proxy / VPN"],
+    ["/monitoring", "Monitoring"],
+    ["/services", "Services"],
+    ["/diagnostics", "Diagnostics"],
+    ["/system", "System"],
+  ]) {
+    expect((await page.goto(path))?.status()).toBe(200);
+    await expect(
+      page.getByRole("heading", { name: title, level: 1 }),
+    ).toBeVisible();
+  }
+  expect((await page.reload())?.status()).toBe(200);
+  for (const path of ["/api/unknown", "/assets/missing.js", "/lan/unknown"]) {
+    const reply = await page.evaluate(async (url) => {
+      const response = await fetch(url);
+      return {
+        status: response.status,
+        type: response.headers.get("content-type"),
+      };
+    }, path);
+    expect(reply.status).toBe(404);
+    expect(reply.type).not.toContain("text/html");
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const button = page.getByRole("button", { name: "Menu" });
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("link", { name: "Overview", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(button).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("heading", { name: "Overview", level: 1 }),
+  ).toBeFocused();
+  await page.goBack();
+  await expect(
+    page.getByRole("heading", { name: "System", level: 1 }),
+  ).toBeVisible();
+  await page.goForward();
+  await expect(
+    page.getByRole("heading", { name: "Overview", level: 1 }),
+  ).toBeVisible();
 });

@@ -734,3 +734,57 @@ h2 {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Page navigation uses native links and a disclosure button on narrow screens. */
+.navigation-shell {
+  width: min(100% - 2rem, 72rem);
+  margin: 0.75rem auto;
+}
+
+.page-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.page-navigation a {
+  color: inherit;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.375rem;
+}
+
+.page-navigation a[aria-current="page"] {
+  background: #dce8f6;
+  color: #172f4a;
+  font-weight: 600;
+}
+
+.page-navigation a:focus-visible,
+.navigation-toggle:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.navigation-toggle {
+  display: none;
+}
+
+.ui-page:not([hidden]) {
+  display: grid;
+  gap: 1rem;
+}
+
+@media (max-width: 760px) {
+  .navigation-toggle {
+    display: inline-flex;
+  }
+
+  .page-navigation[data-open="false"] {
+    display: none;
+  }
+
+  .page-navigation {
+    flex-direction: column;
+    margin-top: 0.5rem;
+  }
+}

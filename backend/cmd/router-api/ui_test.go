@@ -55,6 +55,30 @@ func TestUIAssetsAreServedOverHTTPS(t *testing.T) {
 			t.Errorf("GET %s Content-Security-Policy = %q", path, policy)
 		}
 	}
+
+	for _, path := range []string{"/lan", "/routing/", "/system", "/services"} {
+		response, err := server.Client().Get(server.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(response.Body)
+		response.Body.Close()
+		if err != nil || response.StatusCode != http.StatusOK || string(body) != files["index.html"] {
+			t.Errorf("GET %s did not serve the application shell (status %d, error %v)", path, response.StatusCode, err)
+		}
+	}
+
+	for _, path := range []string{"/api/unknown", "/assets/missing.js", "/lan/unknown", "/unknown"} {
+		response, err := server.Client().Get(server.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(response.Body)
+		response.Body.Close()
+		if err != nil || response.StatusCode != http.StatusNotFound || strings.Contains(string(body), files["index.html"]) {
+			t.Errorf("GET %s did not return a regular 404 (status %d, error %v)", path, response.StatusCode, err)
+		}
+	}
 }
 
 func TestUIIsUnavailableWhenNoDirectoryIsConfigured(t *testing.T) {

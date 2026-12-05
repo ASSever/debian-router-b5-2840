@@ -81,6 +81,7 @@ describe("router API health indicator", () => {
   const fetchMock = vi.fn<typeof fetch>();
 
   beforeEach(() => {
+    window.history.replaceState(null, "", "/");
     vi.stubGlobal("fetch", fetchMock);
   });
 
@@ -119,6 +120,7 @@ describe("router API health indicator", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Check now" }));
     expect(await screen.findByRole("status")).toHaveTextContent("API online");
+    fireEvent.click(screen.getByRole("link", { name: "Internet" }));
     expect(
       screen.getByText("Sign in to view network interfaces and DHCP status."),
     ).toBeInTheDocument();
@@ -141,6 +143,7 @@ describe("router API health indicator", () => {
 
     render(<App />);
 
+    fireEvent.click(screen.getByRole("link", { name: "Internet" }));
     expect(await screen.findByText("1000 Mbps")).toBeInTheDocument();
     expect(screen.getByText("No link")).toBeInTheDocument();
     expect(screen.getByText("No negotiated speed")).toBeInTheDocument();
@@ -193,6 +196,7 @@ describe("router API health indicator", () => {
     });
 
     render(<App />);
+    fireEvent.click(screen.getByRole("link", { name: "Internet" }));
     expect(await screen.findByText("1000 Mbps")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("WAN interface"), {
       target: { value: "enp1s0" },
