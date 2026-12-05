@@ -128,10 +128,10 @@ func (p *Plan) build(doc desiredstate.Document, options Options, seen Observed) 
 		return ErrInterface
 	}
 	applied := seen.Config.Document
-	if seen.WANProfile.File != "/etc/systemd/network/10-wan.network" || len(seen.WANProfile.DropIns) != 0 {
+	if seen.WANProfile.File != "/etc/systemd/network/10-wan.network" || seen.WANProfile.DropIns {
 		applied.WAN = desiredstate.WAN{Mode: desiredstate.WANUnknown}
 	}
-	if seen.LANProfile.File != network.LANProfilePath || len(seen.LANProfile.DropIns) != 0 {
+	if seen.LANProfile.File != network.LANProfilePath || seen.LANProfile.DropIns {
 		applied.LAN = nil
 	}
 	if needWAN && applied.WAN.Mode == desiredstate.WANUnknown {

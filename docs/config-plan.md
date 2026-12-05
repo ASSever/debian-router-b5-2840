@@ -16,7 +16,7 @@
 
 Сгенерированные профили Static WAN, IPv4 DHCP WAN и LAN читаются обратно из временного каталога и сверяются с типизированным запросом. Файлы временного каталога удаляются после проверки. Предпросмотр читает настройки и маршруты, не вызывает агент и не пишет в SQLite, networkd, nftables или systemd. План не выполняется через этот API. В стенде допустима отдельная проверка распознанного действия через существующую транзакцию с независимым таймером отката. На рабочем B5 для этого шага используются только чтение и сравнение.
 
-Выбор профиля и фрагментов основан на данных networkd. Для правил firewall проверяется грамматика текущей модели. Пакетный NAT и доступность управления проверяются отдельно в изолированных сегментах. [systemd.network Debian 13](https://manpages.debian.org/trixie/systemd/systemd.network.5.en.html) · [nftables NAT](https://wiki.nftables.org/wiki-nftables/index.php/Performing_Network_Address_Translation_%28NAT%29)
+Выбранный профиль берётся из файла состояния networkd по индексу интерфейса. API читает его с обычными правами службы и отдельно проверяет известные пути drop-in. Для правил firewall проверяется грамматика текущей модели. Пакетный NAT и доступность управления проверяются отдельно в изолированных сегментах. [systemd.network Debian 13](https://manpages.debian.org/trixie/systemd/systemd.network.5.en.html) · [nftables NAT](https://wiki.nftables.org/wiki-nftables/index.php/Performing_Network_Address_Translation_%28NAT%29)
 
 ## Возврат
 

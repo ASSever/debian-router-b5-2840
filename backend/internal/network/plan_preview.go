@@ -1,31 +1,8 @@
 package network
 
 import (
-	"context"
-	"encoding/json"
-	"errors"
 	"net/netip"
 )
-
-// SelectedProfile is the profile actually selected by systemd-networkd.
-// An empty File indicates that the link has no selected networkd profile.
-type SelectedProfile struct {
-	File    string   `json:"NetworkFile"`
-	DropIns []string `json:"NetworkFileDropins"`
-}
-
-func ReadSelectedProfile(ctx context.Context, name string) (SelectedProfile, error) {
-	var selected SelectedProfile
-	if !ValidInterfaceName(name) {
-		return selected, errors.New("invalid interface name")
-	}
-	data, err := runNetworkctl(ctx, name)
-	if err != nil {
-		return selected, err
-	}
-	err = json.Unmarshal(data, &selected)
-	return selected, err
-}
 
 // PreviewLAN renders the same complete profile used by the LAN manager.
 func PreviewLAN(config LANConfig) ([]byte, error) {

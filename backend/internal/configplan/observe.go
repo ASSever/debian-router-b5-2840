@@ -1,12 +1,20 @@
 package configplan
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
+	"io/fs"
 	"net"
 	"net/netip"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/desiredstate"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/network"
@@ -21,9 +29,44 @@ type Link struct {
 type Observed struct {
 	Links      []Link
 	Config     desiredstate.ImportReport
-	WANProfile network.SelectedProfile
-	LANProfile network.SelectedProfile
+	WANProfile selectedProfile
+	LANProfile selectedProfile
 	Routes     []route
+}
+
+type selectedProfile struct {
+	File    string
+	DropIns bool
+}
+
+// networkd stores NETWORK_FILE by ifindex in its readable per-link state.
+// Full networkctl status can also query DHCP details restricted to root.
+func readSelectedProfile(directory string, index int) (selectedProfile, error) {
+	var selected selectedProfile
+	file, err := os.Open(filepath.Join(directory, strconv.Itoa(index)))
+	if errors.Is(err, fs.ErrNotExist) {
+		return selected, nil
+	}
+	if err != nil {
+		return selected, err
+	}
+	defer file.Close()
+	const maxState = 64 << 10
+	reader := &io.LimitedReader{R: file, N: maxState + 1}
+	scanner := bufio.NewScanner(reader)
+	for scanner.Scan() {
+		key, value, _ := strings.Cut(scanner.Text(), "=")
+		switch key {
+		case "NETWORK_FILE":
+			selected.File = value
+		case "NETWORK_FILE_DROPINS":
+			selected.DropIns = value != "" && value != `""`
+		}
+	}
+	if reader.N == 0 {
+		return selectedProfile{}, errors.New("networkd state exceeds read limit")
+	}
+	return selected, scanner.Err()
 }
 
 type route struct {
@@ -99,14 +142,15 @@ func Observe(ctx context.Context) (Observed, error) {
 		slices.Sort(prefixes)
 		snapshot.Links[i].Prefixes = slices.Compact(prefixes)
 	}
-	if snapshot.link(network.StaticWANInterface) != nil {
-		snapshot.WANProfile, err = network.ReadSelectedProfile(ctx, network.StaticWANInterface)
+	const links = "/run/systemd/netif/links"
+	if link := snapshot.link(network.StaticWANInterface); link != nil {
+		snapshot.WANProfile, err = readSelectedProfile(links, link.Index)
 		if err != nil {
 			return Observed{}, err
 		}
 	}
-	if snapshot.link(network.LANInterface) != nil {
-		snapshot.LANProfile, err = network.ReadSelectedProfile(ctx, network.LANInterface)
+	if link := snapshot.link(network.LANInterface); link != nil {
+		snapshot.LANProfile, err = readSelectedProfile(links, link.Index)
 		if err != nil {
 			return Observed{}, err
 		}
