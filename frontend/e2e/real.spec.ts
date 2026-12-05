@@ -51,11 +51,74 @@ async function expectProtected(page: Page, visible: boolean) {
   await expect(page.getByLabel("PPPoE password")).toHaveCount(visible ? 1 : 0);
 }
 
+async function checkLocalizedLayout(page: Page) {
+  const paths = [
+    "/",
+    "/internet",
+    "/lan",
+    "/devices",
+    "/firewall",
+    "/routing",
+    "/proxy",
+    "/monitoring",
+    "/services",
+    "/diagnostics",
+    "/system",
+  ];
+  for (const locale of ["ru", "en"]) {
+    const language = page.getByRole("combobox", { name: /^(Language|Язык)$/ });
+    await language.selectOption(locale);
+    for (const path of paths) {
+      await page.goto(path);
+      await expect(page.locator("html")).toHaveAttribute("lang", locale);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(
+        page.getByRole("button", {
+          name: locale === "ru" ? "Выйти" : "Sign out",
+          exact: true,
+        }),
+      ).toBeVisible();
+      for (const width of [320, 390, 768, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        const widthExcess = await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth -
+            document.documentElement.clientWidth,
+        );
+        expect(
+          widthExcess,
+          `${locale} ${path} at ${width}px`,
+        ).toBeLessThanOrEqual(0);
+      }
+    }
+    await page.setViewportSize({ width: 320, height: 720 });
+    const name =
+      locale === "ru"
+        ? "Восстановить из резервной копии"
+        : "Restore from backup";
+    const open = page.getByRole("button", { name, exact: true });
+    await open.focus();
+    expect(await open.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe(
+      "solid",
+    );
+    await page.keyboard.press("Enter");
+    const modal = page.getByRole("dialog", { name });
+    await expect(modal).toBeVisible();
+    expect(
+      await modal.evaluate((el) => el.getBoundingClientRect().width),
+    ).toBeLessThan(320);
+    await page.keyboard.press("Escape");
+    await expect(modal).toBeHidden();
+    await expect(open).toBeFocused();
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+}
+
 test("one administrator session protects every section across two tabs", async ({
   page,
   context,
 }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(120_000);
   const initial = process.env.B5_E2E_INITIAL;
   if (!initial)
     throw new Error("The isolated administrator fixture is required");
@@ -125,6 +188,13 @@ test("one administrator session protects every section across two tabs", async (
       ),
     ).toBe(true);
   }
+  await checkLocalizedLayout(page);
+  expect(
+    await page.evaluate(() => ({
+      local: Object.entries(localStorage),
+      session: Object.entries(sessionStorage),
+    })),
+  ).toEqual({ local: [["debian-router.locale", "en"]], session: [] });
   await admin(page)
     .getByRole("button", { name: "Sign out", exact: true })
     .click();

@@ -1,3 +1,4 @@
+import { knownMessage, useLocale } from "./locale";
 import type { ApiRequest } from "./api";
 import { useApi } from "./auth";
 import { useEffect, useState, type FormEvent } from "react";
@@ -17,6 +18,7 @@ async function loadReservations(api: ApiRequest): Promise<List> {
 }
 
 export default function DHCPReservationsPanel() {
+  const { t } = useLocale();
   const api = useApi();
   const [list, setList] = useState<List>();
   const [form, setForm] = useState<Reservation>(empty);
@@ -93,11 +95,7 @@ export default function DHCPReservationsPanel() {
         method === "DELETE" ? "Reservation removed." : "Reservation saved.",
       );
     } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "Could not update DHCP reservations.",
-      );
+      setMessage(knownMessage(error, "Could not update DHCP reservations."));
     } finally {
       setBusy(false);
     }
@@ -110,12 +108,12 @@ export default function DHCPReservationsPanel() {
 
   const disabled = busy || !list?.managed;
   return (
-    <section className="static-wan-form" aria-label="DHCP reservations">
-      <h3>DHCP reservations</h3>
+    <section className="static-wan-form" aria-label={t("DHCP reservations")}>
+      <h3>{t("DHCP reservations")}</h3>
       <p className="static-wan-note">
         {list?.managed === false
-          ? "Apply and confirm a LAN profile before managing reservations."
-          : "Renew the client’s DHCP lease after changing its reservation."}
+          ? t("Apply and confirm a LAN profile before managing reservations.")
+          : t("Renew the client’s DHCP lease after changing its reservation.")}
       </p>
       <button
         className="refresh-button"
@@ -123,9 +121,9 @@ export default function DHCPReservationsPanel() {
         disabled={busy}
         onClick={() => void refresh()}
       >
-        Refresh reservations
+        {t("Refresh reservations")}
       </button>
-      {list && list.entries.length === 0 && <p>No reservations.</p>}
+      {list && list.entries.length === 0 && <p>{t("No reservations.")}</p>}
       {list && list.entries.length > 0 && (
         <ul>
           {list.entries.map((entry) => (
@@ -134,21 +132,21 @@ export default function DHCPReservationsPanel() {
               <button
                 type="button"
                 disabled={disabled}
-                aria-label={`Edit ${entry.mac}`}
+                aria-label={t("Edit {mac}", { mac: entry.mac })}
                 onClick={() => {
                   setEditing(entry.mac);
                   setForm(entry);
                 }}
               >
-                Edit
+                {t("Edit")}
               </button>{" "}
               <button
                 type="button"
                 disabled={disabled}
-                aria-label={`Delete ${entry.mac}`}
+                aria-label={t("Delete {mac}", { mac: entry.mac })}
                 onClick={() => void change("DELETE", entry.mac)}
               >
-                Delete
+                {t("Delete")}
               </button>
             </li>
           ))}
@@ -157,7 +155,7 @@ export default function DHCPReservationsPanel() {
       <form onSubmit={submit}>
         <div className="static-wan-fields">
           <label className="static-wan-field">
-            Client MAC address
+            {t("Client MAC address")}
             <input
               required
               autoComplete="off"
@@ -169,7 +167,7 @@ export default function DHCPReservationsPanel() {
             />
           </label>
           <label className="static-wan-field">
-            Reserved IPv4 address
+            {t("Reserved IPv4 address")}
             <input
               required
               autoComplete="off"
@@ -183,7 +181,7 @@ export default function DHCPReservationsPanel() {
         </div>
         <div className="static-wan-actions">
           <button className="primary-button" type="submit" disabled={disabled}>
-            {editing ? "Save reservation" : "Add reservation"}
+            {editing ? t("Save reservation") : t("Add reservation")}
           </button>
           {editing && (
             <button
@@ -194,14 +192,22 @@ export default function DHCPReservationsPanel() {
                 setEditing(undefined);
               }}
             >
-              Cancel edit
+              {t("Cancel edit")}
             </button>
           )}
         </div>
       </form>
       {message && (
-        <p className="static-wan-feedback" role="status">
-          {message}
+        <p
+          className="static-wan-feedback"
+          role={
+            message === "Reservation saved." ||
+            message === "Reservation removed."
+              ? "status"
+              : "alert"
+          }
+        >
+          {t(message)}
         </p>
       )}
     </section>

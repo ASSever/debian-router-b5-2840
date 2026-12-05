@@ -1,3 +1,4 @@
+import { knownMessage, useLocale } from "./locale";
 import { useEffect, useState, type FormEvent } from "react";
 import { jsonBody, type ApiRequest } from "./api";
 import { useApi } from "./auth";
@@ -38,6 +39,7 @@ function postJSON(
 }
 
 export default function PPPoEPanel() {
+  const { t } = useLocale();
   const api = useApi();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -121,9 +123,7 @@ export default function PPPoEPanel() {
         "PPPoE is temporary. Confirm only after the session connects; otherwise restore WAN.",
       );
     } catch (error) {
-      setFeedback(
-        error instanceof Error ? error.message : "PPPoE could not be applied.",
-      );
+      setFeedback(knownMessage(error, "PPPoE could not be applied."));
     } finally {
       setBusy(false);
     }
@@ -151,9 +151,7 @@ export default function PPPoEPanel() {
           : "Previous WAN configuration restored.",
       );
     } catch (error) {
-      setFeedback(
-        error instanceof Error ? error.message : "WAN transaction failed.",
-      );
+      setFeedback(knownMessage(error, "WAN transaction failed."));
     } finally {
       setBusy(false);
     }
@@ -171,9 +169,7 @@ export default function PPPoEPanel() {
       if (!response.ok) throw new Error("PPPoE reconnect failed.");
       setFeedback("Reconnect requested.");
     } catch (error) {
-      setFeedback(
-        error instanceof Error ? error.message : "PPPoE reconnect failed.",
-      );
+      setFeedback(knownMessage(error, "PPPoE reconnect failed."));
     } finally {
       setBusy(false);
     }
@@ -181,19 +177,20 @@ export default function PPPoEPanel() {
 
   return (
     <section className="static-wan-card" aria-labelledby="pppoe-title">
-      <p className="eyebrow">WAN CONFIGURATION</p>
+      <p className="eyebrow">{t("WAN CONFIGURATION")}</p>
       <h2 id="pppoe-title">PPPoE</h2>
       <p className="port-description">
-        Connect the WAN port using your provider's PPPoE account.
+        {t("Connect the WAN port using your provider's PPPoE account.")}
       </p>
       <p className="port-feedback" role="status">
-        Session: {status ? labels[status.state] : "Reading status…"}
+        {t("Session:") + " "}
+        {t(status ? labels[status.state] : "Reading status…")}
         {status?.state === "connected" ? ` (${status.address})` : ""}
       </p>
       <form className="static-wan-form" onSubmit={(event) => void apply(event)}>
         <div className="static-wan-fields">
           <label className="static-wan-field">
-            PPPoE login
+            {t("PPPoE login")}
             <input
               autoComplete="off"
               value={username}
@@ -203,7 +200,7 @@ export default function PPPoEPanel() {
             />
           </label>
           <label className="static-wan-field">
-            PPPoE password
+            {t("PPPoE password")}
             <input
               type="password"
               autoComplete="new-password"
@@ -215,15 +212,17 @@ export default function PPPoEPanel() {
           </label>
         </div>
         <p className="static-wan-note">
-          Settings affect <strong>enp1s0</strong>. A 120-second rollback timer
-          restores the previous WAN settings unless you confirm a connected
-          session.
+          {t("Settings affect") + " "}
+          <strong>enp1s0</strong>
+          {t(
+            ". A 120-second rollback timer restores the previous WAN settings unless you confirm a connected session.",
+          )}
         </p>
         {pending ? (
-          <div className="static-wan-pending" aria-live="polite">
+          <div className="pending-banner">
             <p>
-              Automatic rollback in{" "}
-              <strong>
+              {t("Automatic rollback in")}{" "}
+              <strong role="timer">
                 {Math.floor(remaining / 60)}:
                 {String(remaining % 60).padStart(2, "0")}
               </strong>
@@ -235,7 +234,7 @@ export default function PPPoEPanel() {
                 disabled={busy || status?.state !== "connected"}
                 onClick={() => void finish(true)}
               >
-                Confirm settings
+                {t("Confirm settings")}
               </button>
               <button
                 type="button"
@@ -243,14 +242,14 @@ export default function PPPoEPanel() {
                 disabled={busy}
                 onClick={() => void finish(false)}
               >
-                Restore previous settings
+                {t("Restore previous settings")}
               </button>
             </div>
           </div>
         ) : (
           <div className="static-wan-actions">
             <button className="primary-button" disabled={busy}>
-              Apply temporarily
+              {t("Apply temporarily")}
             </button>
           </div>
         )}
@@ -261,11 +260,22 @@ export default function PPPoEPanel() {
         disabled={busy || pending !== null || status?.state === "disconnected"}
         onClick={() => void reconnect()}
       >
-        Reconnect PPPoE
+        {t("Reconnect PPPoE")}
       </button>
       {feedback && (
-        <p className="static-wan-feedback" role="status">
-          {feedback}
+        <p
+          className="static-wan-feedback"
+          role={
+            feedback === "PPPoE settings confirmed." ||
+            feedback === "Previous WAN configuration restored." ||
+            feedback === "Reconnect requested." ||
+            feedback ===
+              "PPPoE is temporary. Confirm only after the session connects; otherwise restore WAN."
+              ? "status"
+              : "alert"
+          }
+        >
+          {t(feedback)}
         </p>
       )}
     </section>

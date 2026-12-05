@@ -7,24 +7,45 @@
     BlinkMacSystemFont,
     "Segoe UI",
     sans-serif;
-  color: #14243b;
-  background: #f2f5f9;
+  color: var(--color-ink);
+  background: var(--color-bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
-  --color-ink: #14243b;
-  --color-muted: #68778d;
-  --color-line: #e3e9f1;
-  --color-blue: #2463eb;
-  --color-blue-dark: #1748b5;
-  --color-green: #16794b;
-  --color-green-bg: #eaf7f0;
-  --color-red: #a92b39;
-  --color-red-bg: #fff0f1;
-  --color-amber: #93610d;
-  --color-amber-bg: #fff7e6;
+  color-scheme: dark;
+  --color-bg: #101620;
+  --color-surface: #1b2533;
+  --color-inset: #141d29;
+  --color-ink: #edf3fa;
+  --color-muted: #aebdd0;
+  --color-line: #34445a;
+  --color-control-line: #6b819d;
+  --color-selected: #294265;
+  --color-blue: #88b8ff;
+  --color-blue-dark: #abcaff;
+  --color-on-accent: #102342;
+  --color-focus: #facb72;
+  --color-green: #8be2b8;
+  --color-green-bg: #19382e;
+  --color-red: #ffafb7;
+  --color-red-bg: #462831;
+  --color-danger-line: #aa6779;
+  --color-amber: #ffda92;
+  --color-amber-bg: #3c3323;
+  --color-warning-line: #99793e;
+  --color-chart-rx: #88b8ff;
+  --color-chart-tx: #75d7b6;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --control-height: 2.75rem;
+  --radius-control: 0.5625rem;
+  --radius-card: 1.125rem;
+  --radius-notice: 0.6875rem;
+  --shadow-card: 0 0.75rem 2rem rgb(0 0 0 / 18%);
 }
 
 * {
@@ -32,14 +53,42 @@
 }
 
 body {
-  min-width: 320px;
   min-height: 100vh;
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 button,
-a {
+a,
+input,
+select,
+textarea {
   font: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
+.locale-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.locale-control select,
+.static-wan-field select {
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--control-height);
+  padding: var(--space-2);
+  border: 1px solid var(--color-control-line);
+  border-radius: var(--radius-control);
+  color: var(--color-ink);
+  background: var(--color-inset);
 }
 
 a {
@@ -58,9 +107,11 @@ a {
   min-height: 76px;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
   padding: 0 clamp(20px, 5vw, 72px);
-  border-bottom: 1px solid #e6ebf2;
-  background: #fff;
+  border-bottom: 1px solid var(--color-line);
+  background: var(--color-surface);
 }
 
 .brand {
@@ -76,11 +127,12 @@ a {
   display: flex;
   width: 34px;
   height: 34px;
+  flex: 0 0 34px;
   align-items: center;
   justify-content: center;
   gap: 3px;
   border-radius: 10px;
-  background: #eaf0ff;
+  background: var(--color-selected);
 }
 
 .brand-mark span {
@@ -101,9 +153,8 @@ a {
   height: 13px;
 }
 
-.local-label,
 .eyebrow {
-  color: #75839a;
+  color: var(--color-muted);
   font-size: 0.69rem;
   font-weight: 750;
   letter-spacing: 0.12em;
@@ -145,20 +196,95 @@ h1 {
 }
 
 .status-card {
-  overflow: hidden;
+  min-width: 0;
   border: 1px solid var(--color-line);
-  border-radius: 18px;
-  background: #fff;
-  box-shadow: 0 14px 38px rgb(26 48 82 / 6%);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.management-card {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  padding: var(--space-6);
+  margin-bottom: var(--space-4);
+}
+
+.main-content > div,
+.ui-page > *,
+.dashboard-login > *,
+.static-wan-form > *,
+.port-selection > *,
+.static-wan-fields > * {
+  min-width: 0;
+}
+
+.main-content fieldset {
+  min-inline-size: 0;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+}
+
+.main-content summary {
+  cursor: pointer;
+}
+
+.main-content p a {
+  color: var(--color-blue);
+  text-decoration: underline;
+}
+
+[role="alert"] {
+  width: 100%;
+  margin-block: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-danger-line);
+  border-radius: var(--radius-notice);
+  color: var(--color-red);
+  background: var(--color-red-bg);
+}
+
+.ui-dialog {
+  width: min(100% - 2rem, 34rem);
+  max-height: calc(100% - 2rem);
+  padding: var(--space-6);
+  border: 1px solid var(--color-control-line);
+  border-radius: var(--radius-card);
+  color: var(--color-ink);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.ui-dialog::backdrop {
+  background: rgb(0 0 0 / 65%);
+}
+
+.ui-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.ui-table th,
+.ui-table td {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-line);
+  text-align: start;
+  vertical-align: top;
+}
+
+.ui-table thead {
+  background: var(--color-inset);
 }
 
 .port-card {
   margin-top: 24px;
   padding: 26px 30px 24px;
   border: 1px solid var(--color-line);
-  border-radius: 18px;
-  background: #fff;
-  box-shadow: 0 14px 38px rgb(26 48 82 / 6%);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
 }
 
 .port-card-heading,
@@ -190,8 +316,8 @@ h1 {
   min-height: 64px;
   padding: 12px 14px;
   border: 1px solid var(--color-line);
-  border-radius: 11px;
-  background: #fbfcfe;
+  border-radius: var(--radius-notice);
+  background: var(--color-inset);
 }
 
 .interface-name {
@@ -253,25 +379,25 @@ h1 {
 .port-field {
   display: grid;
   gap: 8px;
-  color: #34445d;
+  color: var(--color-ink);
   font-size: 0.84rem;
   font-weight: 650;
 }
 
 .port-field select {
   width: 100%;
-  min-height: 44px;
+  min-height: var(--control-height);
   padding: 0 12px;
-  border: 1px solid #dce5f3;
-  border-radius: 9px;
+  border: 1px solid var(--color-control-line);
+  border-radius: var(--radius-control);
   color: var(--color-ink);
-  background: #fff;
+  background: var(--color-surface);
   font: inherit;
   font-weight: 500;
 }
 
 .port-field select:focus-visible {
-  outline: 3px solid rgb(36 99 235 / 25%);
+  outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
 
@@ -307,9 +433,9 @@ h1 {
   margin-top: 24px;
   padding: 26px 30px 24px;
   border: 1px solid var(--color-line);
-  border-radius: 18px;
-  background: #fff;
-  box-shadow: 0 14px 38px rgb(26 48 82 / 6%);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
 }
 
 .static-wan-heading {
@@ -338,7 +464,7 @@ h1 {
 .static-wan-field {
   display: grid;
   gap: 8px;
-  color: #34445d;
+  color: var(--color-ink);
   font-size: 0.84rem;
   font-weight: 650;
 }
@@ -350,14 +476,23 @@ h1 {
 .static-wan-field input,
 .static-wan-field textarea {
   width: 100%;
-  min-height: 44px;
+  min-height: var(--control-height);
   padding: 0 12px;
-  border: 1px solid #dce5f3;
-  border-radius: 9px;
+  border: 1px solid var(--color-control-line);
+  border-radius: var(--radius-control);
   color: var(--color-ink);
-  background: #fff;
+  background: var(--color-surface);
   font: inherit;
   font-weight: 500;
+}
+
+.static-wan-field input[type="checkbox"],
+.dashboard-login input[type="checkbox"] {
+  display: inline-block;
+  width: auto;
+  min-height: auto;
+  margin-inline: 0 var(--space-2);
+  accent-color: var(--color-blue);
 }
 
 .static-wan-field textarea {
@@ -367,13 +502,13 @@ h1 {
 
 .static-wan-field input:focus-visible,
 .static-wan-field textarea:focus-visible {
-  outline: 3px solid rgb(36 99 235 / 25%);
+  outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
 
 .static-wan-field input:disabled {
-  color: #718097;
-  background: #f4f6f9;
+  color: var(--color-muted);
+  background: var(--color-inset);
 }
 
 .static-wan-note {
@@ -392,12 +527,12 @@ h1 {
 .primary-button,
 .danger-button {
   display: inline-flex;
-  min-height: 42px;
+  min-height: var(--control-height);
   align-items: center;
   justify-content: center;
   padding: 0 16px;
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: var(--radius-control);
   cursor: pointer;
   font: inherit;
   font-size: 0.85rem;
@@ -405,7 +540,7 @@ h1 {
 }
 
 .primary-button {
-  color: #fff;
+  color: var(--color-on-accent);
   background: var(--color-blue);
 }
 
@@ -414,9 +549,9 @@ h1 {
 }
 
 .danger-button {
-  border-color: #f0cdd1;
+  border-color: var(--color-danger-line);
   color: var(--color-red);
-  background: #fff;
+  background: var(--color-surface);
 }
 
 .danger-button:hover:not(:disabled) {
@@ -425,7 +560,7 @@ h1 {
 
 .primary-button:focus-visible,
 .danger-button:focus-visible {
-  outline: 3px solid rgb(36 99 235 / 25%);
+  outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
 
@@ -435,17 +570,17 @@ h1 {
   opacity: 0.65;
 }
 
-.static-wan-pending {
+.pending-banner {
   display: grid;
   gap: 12px;
   padding: 14px;
-  border: 1px solid #f0d39a;
-  border-radius: 11px;
-  color: #715313;
-  background: #fff9eb;
+  border: 1px solid var(--color-warning-line);
+  border-radius: var(--radius-notice);
+  color: var(--color-amber);
+  background: var(--color-amber-bg);
 }
 
-.static-wan-pending p {
+.pending-banner p {
   margin: 0;
   font-size: 0.88rem;
 }
@@ -545,18 +680,18 @@ h2 {
 }
 
 .status-message--checking {
-  color: #715313;
-  background: #fff9eb;
+  color: var(--color-amber);
+  background: var(--color-amber-bg);
 }
 
 .status-message--online {
-  color: #195f40;
-  background: #f0faf4;
+  color: var(--color-green);
+  background: var(--color-green-bg);
 }
 
 .status-message--offline {
-  color: #8e2430;
-  background: #fff4f4;
+  color: var(--color-red);
+  background: var(--color-red-bg);
 }
 
 .card-footer {
@@ -577,15 +712,15 @@ h2 {
 
 .refresh-button {
   display: inline-flex;
-  min-height: 40px;
+  min-height: var(--control-height);
   align-items: center;
   justify-content: center;
   gap: 8px;
   padding: 0 14px;
-  border: 1px solid #dce5f3;
-  border-radius: 9px;
+  border: 1px solid var(--color-control-line);
+  border-radius: var(--radius-control);
   color: var(--color-blue-dark);
-  background: #fff;
+  background: var(--color-surface);
   cursor: pointer;
   font-size: 0.85rem;
   font-weight: 650;
@@ -596,17 +731,17 @@ h2 {
 }
 
 .refresh-button:hover:not(:disabled) {
-  border-color: #b8c9e8;
-  background: #f7f9ff;
+  border-color: var(--color-focus);
+  background: var(--color-selected);
 }
 
 .refresh-button:focus-visible {
-  outline: 3px solid rgb(36 99 235 / 25%);
+  outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
 
 .refresh-button:disabled {
-  color: #8a97aa;
+  color: var(--color-muted);
   cursor: wait;
 }
 
@@ -617,7 +752,7 @@ h2 {
 
 .polling-note {
   margin: 16px 2px 0;
-  color: #7b8799;
+  color: var(--color-muted);
   font-size: 0.8rem;
 }
 
@@ -627,9 +762,9 @@ h2 {
   align-items: center;
   justify-content: space-between;
   padding: 0 clamp(20px, 5vw, 72px);
-  border-top: 1px solid #e6ebf2;
-  color: #8190a4;
-  background: #fff;
+  border-top: 1px solid var(--color-line);
+  color: var(--color-muted);
+  background: var(--color-surface);
   font-size: 0.75rem;
 }
 
@@ -642,11 +777,6 @@ h2 {
 @media (max-width: 600px) {
   .topbar {
     min-height: 66px;
-  }
-
-  .local-label {
-    font-size: 0.58rem;
-    letter-spacing: 0.08em;
   }
 
   .main-content {
@@ -754,14 +884,14 @@ h2 {
 }
 
 .page-navigation a[aria-current="page"] {
-  background: #dce8f6;
-  color: #172f4a;
+  background: var(--color-selected);
+  color: var(--color-ink);
   font-weight: 600;
 }
 
 .page-navigation a:focus-visible,
 .navigation-toggle:focus-visible {
-  outline: 2px solid currentColor;
+  outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
 

@@ -82,6 +82,7 @@ describe("router API health indicator", () => {
 
   beforeEach(() => {
     window.history.replaceState(null, "", "/");
+    window.localStorage.clear();
     vi.stubGlobal("fetch", fetchMock);
   });
 
@@ -144,7 +145,7 @@ describe("router API health indicator", () => {
     render(<App />);
 
     fireEvent.click(screen.getByRole("link", { name: "Internet" }));
-    expect(await screen.findByText("1000 Mbps")).toBeInTheDocument();
+    expect(await screen.findByText("1,000 Mbps")).toBeInTheDocument();
     expect(screen.getByText("No link")).toBeInTheDocument();
     expect(screen.getByText("No negotiated speed")).toBeInTheDocument();
     expect(screen.getByText("Speed unknown")).toBeInTheDocument();
@@ -197,7 +198,7 @@ describe("router API health indicator", () => {
 
     render(<App />);
     fireEvent.click(screen.getByRole("link", { name: "Internet" }));
-    expect(await screen.findByText("1000 Mbps")).toBeInTheDocument();
+    expect(await screen.findByText("1,000 Mbps")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("WAN interface"), {
       target: { value: "enp1s0" },
     });

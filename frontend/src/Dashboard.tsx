@@ -1,3 +1,4 @@
+import { useLocale } from "./locale";
 import { useEffect, useState } from "react";
 import { useApi } from "./auth";
 
@@ -47,6 +48,7 @@ export default function Dashboard({
   sessionKey: number;
   servicesOnly?: boolean;
 }) {
+  const { t } = useLocale();
   const [open, setOpen] = useState(false);
   return (
     <section
@@ -54,14 +56,14 @@ export default function Dashboard({
       aria-labelledby="dashboard-title"
     >
       <div className="dashboard-heading">
-        <h2 id="dashboard-title">Dashboard</h2>
+        <h2 id="dashboard-title">{t("Dashboard")}</h2>
         <button
           className="refresh-button"
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
         >
-          {open ? "Close dashboard" : "Open dashboard"}
+          {open ? t("Close dashboard") : t("Open dashboard")}
         </button>
       </div>
       {open && (
@@ -69,7 +71,7 @@ export default function Dashboard({
           {authorized ? (
             <DashboardContent key={sessionKey} servicesOnly={servicesOnly} />
           ) : (
-            <p>Sign in as administrator to view the dashboard.</p>
+            <p>{t("Sign in as administrator to view the dashboard.")}</p>
           )}
         </div>
       )}
@@ -78,6 +80,7 @@ export default function Dashboard({
 }
 
 function DashboardContent({ servicesOnly }: { servicesOnly: boolean }) {
+  const { t } = useLocale();
   const api = useApi();
   const [history, setHistory] = useState<History | null>(null);
   const [error, setError] = useState("");
@@ -114,8 +117,8 @@ function DashboardContent({ servicesOnly }: { servicesOnly: boolean }) {
 
   return (
     <>
-      {error && <p role="alert">{error}</p>}
-      {!history && !error && <p role="status">Loading measurements…</p>}
+      {error && <p role="alert">{t(error)}</p>}
+      {!history && !error && <p role="status">{t("Loading measurements…")}</p>}
       {history && (
         <Measurements
           history={history}
@@ -127,31 +130,6 @@ function DashboardContent({ servicesOnly }: { servicesOnly: boolean }) {
   );
 }
 
-function formatValue(value: number | null, unit: string) {
-  return value === null
-    ? "Unavailable"
-    : `${value.toLocaleString(undefined, { maximumFractionDigits: 1 })} ${unit}`;
-}
-
-function formatSpace(space: Space | null) {
-  return space
-    ? `${formatValue(space.used_bytes / 2 ** 30, "GiB")} / ${formatValue(space.total_bytes / 2 ** 30, "GiB")}`
-    : "Unavailable";
-}
-
-function formatLink(link: Link | null) {
-  return link
-    ? [
-        link.name,
-        link.operational_state,
-        ...link.addresses,
-        link.speed_mbps === null ? null : `${link.speed_mbps} Mb/s`,
-      ]
-        .filter(Boolean)
-        .join(" · ")
-    : "Unavailable";
-}
-
 function Measurements({
   history,
   disconnected,
@@ -161,23 +139,39 @@ function Measurements({
   disconnected: boolean;
   servicesOnly: boolean;
 }) {
+  const { t, measure, language, number } = useLocale();
+  const formatSpace = (space: Space | null) =>
+    space
+      ? `${measure(space.used_bytes / 2 ** 30, "GiB")} / ${measure(space.total_bytes / 2 ** 30, "GiB")}`
+      : t("Unavailable");
+  const formatLink = (link: Link | null) =>
+    link
+      ? [
+          link.name,
+          t(link.operational_state),
+          ...link.addresses,
+          link.speed_mbps === null ? null : measure(link.speed_mbps, "Mbps"),
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : t("Unavailable");
   const latest = history.points.at(-1);
   if (!latest)
-    return <p role="status">Waiting for the first saved measurement.</p>;
+    return <p role="status">{t("Waiting for the first saved measurement.")}</p>;
   const system = latest.system;
   return (
     <>
       <p className="dashboard-timestamp">
         {history.stale || disconnected
-          ? "Stale measurement"
-          : "Last measurement"}{" "}
+          ? t("Stale measurement")
+          : t("Last measurement")}{" "}
         <time dateTime={latest.sampled_at}>
-          {new Date(latest.sampled_at).toLocaleString()}
+          {new Date(latest.sampled_at).toLocaleString(language)}
         </time>
       </p>
       {servicesOnly ? (
         <>
-          <h3>Services</h3>
+          <h3>{t("Services")}</h3>
           <ul className="dashboard-services">
             {system.services.map((service) => (
               <li key={service.unit}>
@@ -187,7 +181,7 @@ function Measurements({
                     .replace(/\.service$/, "")}
                 </span>
                 <strong data-state={service.state}>
-                  {service.state.replaceAll("_", " ")}
+                  {t(service.state.replaceAll("_", " "))}
                 </strong>
               </li>
             ))}
@@ -197,67 +191,67 @@ function Measurements({
         <>
           <dl className="dashboard-resources">
             <div>
-              <dt>WAN link</dt>
+              <dt>{t("WAN link")}</dt>
               <dd>{formatLink(system.wan)}</dd>
             </div>
             <div>
-              <dt>LAN link</dt>
+              <dt>{t("LAN link")}</dt>
               <dd>{formatLink(system.lan)}</dd>
             </div>
             <div>
-              <dt>WAN gateway</dt>
+              <dt>{t("WAN gateway")}</dt>
               <dd>
                 {system.wan_gateway === null
-                  ? "Unavailable"
-                  : system.wan_gateway || "None"}
+                  ? t("Unavailable")
+                  : system.wan_gateway || t("None")}
               </dd>
             </div>
             <div>
-              <dt>WAN DNS</dt>
+              <dt>{t("WAN DNS")}</dt>
               <dd>
                 {system.wan_dns === null
-                  ? "Unavailable"
-                  : system.wan_dns.join(", ") || "None"}
+                  ? t("Unavailable")
+                  : system.wan_dns.join(", ") || t("None")}
               </dd>
             </div>
             <div>
-              <dt>Router firewall</dt>
+              <dt>{t("Router firewall")}</dt>
               <dd>
                 {system.firewall_enabled === null
-                  ? "Unavailable"
+                  ? t("Unavailable")
                   : system.firewall_enabled
-                    ? "Enabled"
-                    : "Disabled"}
+                    ? t("Enabled")
+                    : t("Disabled")}
               </dd>
             </div>
             <div>
-              <dt>LAN IPs with counters</dt>
+              <dt>{t("LAN IPs with counters")}</dt>
               <dd>
                 {latest.traffic_available
-                  ? latest.clients.length
-                  : "Unavailable"}
+                  ? number(latest.clients.length)
+                  : t("Unavailable")}
               </dd>
             </div>
             <div>
-              <dt>CPU</dt>
-              <dd>{formatValue(system.cpu_percent, "%")}</dd>
+              <dt>{t("CPU")}</dt>
+              <dd>{measure(system.cpu_percent, "%")}</dd>
             </div>
             <div>
-              <dt>CPU temperature</dt>
-              <dd>{formatValue(system.temperature_c, "°C")}</dd>
+              <dt>{t("CPU temperature")}</dt>
+              <dd>{measure(system.temperature_c, "°C")}</dd>
             </div>
             <div>
-              <dt>RAM used</dt>
+              <dt>{t("RAM used")}</dt>
               <dd>{formatSpace(system.memory)}</dd>
             </div>
             <div>
-              <dt>Storage used</dt>
+              <dt>{t("Storage used")}</dt>
               <dd>{formatSpace(system.disk)}</dd>
             </div>
             <div>
-              <dt>System uptime</dt>
+              <dt>{t("System uptime")}</dt>
               <dd>
-                {formatValue(
+                {measure(
                   system.uptime_seconds === null
                     ? null
                     : Math.floor(system.uptime_seconds / 60),
@@ -267,19 +261,21 @@ function Measurements({
             </div>
           </dl>
           {!latest.traffic_available && (
-            <p role="status">Current traffic counters are unavailable.</p>
+            <p role="status">
+              {t("Current traffic counters are unavailable.")}
+            </p>
           )}
           <TrafficChart
-            title="Interface traffic"
+            title={t("Interface traffic")}
             points={history.points}
             kind="interfaces"
             labels={["RX", "TX"]}
           />
           <TrafficChart
-            title="LAN client traffic"
+            title={t("LAN client traffic")}
             points={history.points}
             kind="clients"
-            labels={["Download", "Upload"]}
+            labels={[t("Download"), t("Upload")]}
           />
         </>
       )}
@@ -298,6 +294,7 @@ function TrafficChart({
   kind: "interfaces" | "clients";
   labels: [string, string];
 }) {
+  const { t, measure, language } = useLocale();
   const [selected, setSelected] = useState("");
   const names = [
     ...new Set(
@@ -343,16 +340,19 @@ function TrafficChart({
         <>
           <p className="dashboard-legend">
             <span>
-              {labels[0]} {formatValue(latest.rx, "B/s")}
+              {labels[0]} {measure(latest.rx, "B/s")}
             </span>
             <span>
-              {labels[1]} {formatValue(latest.tx, "B/s")}
+              {labels[1]} {measure(latest.tx, "B/s")}
             </span>
           </p>
-          <p className="dashboard-scale">Scale 0–{formatValue(max, "B/s")}</p>
+          <p className="dashboard-scale">
+            {t("Scale 0–")}
+            {measure(max, "B/s")}
+          </p>
           <div
             className="dashboard-plot"
-            aria-label={`${title} saved samples`}
+            aria-label={t("{title} saved samples", { title })}
             role="img"
           >
             {data.map(({ time, rx, tx }, index) => (
@@ -363,7 +363,7 @@ function TrafficChart({
                   left: `${((Date.parse(time) - first) / span) * (100 - tickWidth)}%`,
                   width: `${tickWidth}%`,
                 }}
-                title={`${new Date(time).toLocaleTimeString()} · ${labels[0]} ${formatValue(rx, "B/s")} · ${labels[1]} ${formatValue(tx, "B/s")}`}
+                title={`${new Date(time).toLocaleTimeString(language)} · ${labels[0]} ${measure(rx, "B/s")} · ${labels[1]} ${measure(tx, "B/s")}`}
               >
                 {[rx, tx].map(
                   (value, direction) =>
@@ -381,12 +381,12 @@ function TrafficChart({
             ))}
           </div>
           <p className="dashboard-axis">
-            <time>{new Date(first).toLocaleTimeString()}</time>
-            <time>{new Date(last).toLocaleTimeString()}</time>
+            <time>{new Date(first).toLocaleTimeString(language)}</time>
+            <time>{new Date(last).toLocaleTimeString(language)}</time>
           </p>
         </>
       ) : (
-        <p>No rate measurements for this series yet.</p>
+        <p>{t("No rate measurements for this series yet.")}</p>
       )}
     </figure>
   );

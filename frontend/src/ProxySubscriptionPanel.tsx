@@ -1,3 +1,4 @@
+import { useLocale } from "./locale";
 import { useApi } from "./auth";
 import { useEffect, useState, type FormEvent } from "react";
 import ProxyRoutingPanel from "./ProxyRoutingPanel";
@@ -57,6 +58,7 @@ const protocolNames: Record<string, string> = {
 };
 
 export default function ProxySubscriptionPanel() {
+  const { t, measure, number } = useLocale();
   const api = useApi();
   const [source, setSource] = useState("");
   const [report, setReport] = useState<Report | null>(null);
@@ -64,7 +66,9 @@ export default function ProxySubscriptionPanel() {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [checking, setChecking] = useState<number | null>(null);
-  const [checks, setChecks] = useState<Record<number, string>>({});
+  const [checks, setChecks] = useState<Record<number, string | CheckResult>>(
+    {},
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -130,7 +134,7 @@ export default function ProxySubscriptionPanel() {
       });
       const result = await response.json();
       const message = response.ok
-        ? describeCheck(result as CheckResult)
+        ? (result as CheckResult)
         : (reasons[result.error as string] ?? "Unable to check this server.");
       setChecks((previous) => ({ ...previous, [line]: message }));
     } catch {
@@ -148,10 +152,10 @@ export default function ProxySubscriptionPanel() {
       className="static-wan-form"
       aria-labelledby="proxy-subscription-title"
     >
-      <h3 id="proxy-subscription-title">Proxy subscription</h3>
+      <h3 id="proxy-subscription-title">{t("Proxy subscription")}</h3>
       <form className="static-wan-form" onSubmit={importSubscription}>
         <label className="static-wan-field">
-          Subscription URL or contents
+          {t("Subscription URL or contents")}
           <textarea
             value={source}
             onChange={(event) => setSource(event.target.value)}
@@ -165,8 +169,9 @@ export default function ProxySubscriptionPanel() {
           />
         </label>
         <p className="static-wan-note">
-          Paste a public HTTPS URL, a list of server links, or Base64 text. An
-          import with valid entries replaces the saved subscription.
+          {t(
+            "Paste a public HTTPS URL, a list of server links, or Base64 text. An import with valid entries replaces the saved subscription.",
+          )}
         </p>
         <div className="static-wan-actions">
           <button
@@ -176,7 +181,7 @@ export default function ProxySubscriptionPanel() {
               busy || loading || checking !== null || source.trim() === ""
             }
           >
-            {busy ? "Importing…" : "Import subscription"}
+            {t(busy ? "Importing…" : "Import subscription")}
           </button>
         </div>
       </form>
@@ -185,59 +190,73 @@ export default function ProxySubscriptionPanel() {
           role="alert"
           className="static-wan-feedback static-wan-feedback--error"
         >
-          {error}
+          {t(error)}
         </p>
       )}
       {report && report.rows.length > 0 && (
         <div>
           <p role="status">
-            {report.imported} imported · {report.rejected} rejected
+            {t("{imported} imported · {rejected} rejected", {
+              imported: number(report.imported),
+              rejected: number(report.rejected),
+            })}
           </p>
           <ul
-            aria-label="Subscription import results"
+            aria-label={t("Subscription import results")}
             className="interface-list"
           >
-            {report.rows.map((row) => (
-              <li key={row.line}>
-                Line {row.line}
-                {row.protocol ? ` · ${protocolNames[row.protocol]}` : ""}
-                {" · "}
-                {row.error ? (
-                  (reasons[row.error] ?? "Invalid entry.")
-                ) : (
-                  <span aria-live="polite">
-                    {checks[row.line] ?? "Connectivity unchecked."}
-                  </span>
-                )}
-                {row.warning &&
-                  ` ${reasons[row.warning] ?? "Review this entry before use."}`}
-                {!row.error && (
-                  <>
-                    {" "}
-                    <button
-                      className="refresh-button"
-                      type="button"
-                      aria-label={`Check server on line ${row.line}`}
-                      disabled={busy || checking !== null}
-                      onClick={() => void checkServer(row.line)}
-                    >
-                      Check server
-                    </button>
-                  </>
-                )}
-              </li>
-            ))}
+            {report.rows.map((row) => {
+              const check = checks[row.line];
+              return (
+                <li key={row.line}>
+                  {t("Line") + " "}
+                  {row.line}
+                  {row.protocol ? ` · ${protocolNames[row.protocol]}` : ""}
+                  {" · "}
+                  {row.error ? (
+                    t(reasons[row.error] ?? "Invalid entry.")
+                  ) : (
+                    <span aria-live="polite">
+                      {typeof check === "string" || !check
+                        ? t(check ?? "Connectivity unchecked.")
+                        : check.status === "passed"
+                          ? t("HTTPS check passed in {elapsed}.", {
+                              elapsed: measure(check.elapsed_ms, "ms"),
+                            })
+                          : t(
+                              reasons[check.reason ?? ""] ??
+                                "The HTTPS check failed.",
+                            )}
+                    </span>
+                  )}
+                  {row.warning &&
+                    " " +
+                      t(
+                        reasons[row.warning] ?? "Review this entry before use.",
+                      )}
+                  {!row.error && (
+                    <>
+                      {" "}
+                      <button
+                        className="refresh-button"
+                        type="button"
+                        aria-label={t("Check server on line {line}", {
+                          line: number(row.line),
+                        })}
+                        disabled={busy || checking !== null}
+                        onClick={() => void checkServer(row.line)}
+                      >
+                        {t("Check server")}
+                      </button>
+                    </>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}
       <ProxyRoutingPanel subscriptionID={report?.id ?? ""} />
     </section>
   );
-}
-
-function describeCheck(result: CheckResult): string {
-  if (result.status === "passed") {
-    return `HTTPS check passed in ${result.elapsed_ms} ms.`;
-  }
-  return reasons[result.reason ?? ""] ?? "The HTTPS check failed.";
 }

@@ -1,3 +1,4 @@
+import { useLocale, type Message } from "./locale";
 import type { ApiRequest } from "./api";
 import { useApi } from "./auth";
 import { useEffect, useState, type FormEvent } from "react";
@@ -40,11 +41,7 @@ class LANError extends Error {
       lan_confirmation_failed:
         "The router could not verify the new LAN. Automatic rollback remains armed until the deadline.",
     };
-    super(
-      conflict
-        ? `The LAN overlaps ${conflict.prefix} on ${conflict.interfaces.join(", ")}.`
-        : (messages[code] ?? "The LAN request could not be completed."),
-    );
+    super(messages[code] ?? "The LAN request could not be completed.");
   }
 }
 
@@ -72,6 +69,7 @@ async function request<T>(
 }
 
 export default function LANPanel() {
+  const { t, measure, message: localize } = useLocale();
   const api = useApi();
   const [status, setStatus] = useState<Status | null>(null);
   const [form, setForm] = useState<Settings>({
@@ -82,7 +80,7 @@ export default function LANPanel() {
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<Transaction | null>(null);
   const [seconds, setSeconds] = useState(0);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState<Message>("");
   const [suggestion, setSuggestion] = useState<Settings>();
   const [recheck, setRecheck] = useState(0);
 
@@ -172,11 +170,20 @@ export default function LANPanel() {
         );
       }
     } catch (error) {
-      if (error instanceof LANError) setSuggestion(error.conflict?.suggestion);
+      const conflict = error instanceof LANError ? error.conflict : undefined;
+      setSuggestion(conflict?.suggestion);
       setMessage(
-        error instanceof Error
-          ? error.message
-          : "The LAN request could not be completed.",
+        conflict
+          ? {
+              text: "The LAN overlaps {prefix} on {interfaces}.",
+              values: {
+                prefix: conflict.prefix,
+                interfaces: conflict.interfaces.join(", "),
+              },
+            }
+          : error instanceof LANError
+            ? error.message
+            : "The LAN request could not be completed.",
       );
       if (action === "apply" && !(error instanceof LANError))
         setRecheck((old) => old + 1);
@@ -192,12 +199,15 @@ export default function LANPanel() {
 
   return (
     <form className="static-wan-form" onSubmit={apply}>
-      <h3>Network / LAN</h3>
+      <h3>{t("Network / LAN")}</h3>
       {status && !pending && (
         <p className="static-wan-note">
-          Active addresses: {status.addresses.join(", ") || "none"}.
+          {t("Active addresses:")} {status.addresses.join(", ") || "—"}.
           {!status.wan_online &&
-            " WAN has no current IPv4 address. Check overlap again after it connects."}
+            " " +
+              t(
+                "WAN has no current IPv4 address. Check overlap again after it connects.",
+              )}
         </p>
       )}
       <div className="static-wan-fields">
@@ -209,7 +219,7 @@ export default function LANPanel() {
           ] as const
         ).map(([field, label]) => (
           <label className="static-wan-field" key={field}>
-            {label}
+            {t(label)}
             <input
               required
               autoComplete="off"
@@ -223,16 +233,25 @@ export default function LANPanel() {
         ))}
       </div>
       {pending ? (
-        <p className="static-wan-note">
-          Renew the LAN client's DHCP lease, then open{" "}
-          <a href={lanURL}>{lanURL}</a> at {form.address}. Confirm from the new
-          LAN before automatic rollback in {seconds}s.
-        </p>
+        <div className="pending-banner">
+          <p role="status">
+            {t("Renew the LAN client's DHCP lease, then open")}{" "}
+            <a href={lanURL}>{lanURL}</a>
+            {" " + t("at") + " "}
+            {form.address}.
+          </p>
+          <p role="timer">
+            {t(
+              "Confirm from the new LAN before automatic rollback in {seconds}.",
+              { seconds: measure(seconds, "s") },
+            )}
+          </p>
+        </div>
       ) : (
         <p className="static-wan-note">
-          Applying changes the LAN gateway and DHCP pool. Open{" "}
-          <a href={lanURL}>{lanURL}</a> from the LAN to confirm within five
-          minutes.
+          {t("Applying changes the LAN gateway and DHCP pool. Open")}{" "}
+          <a href={lanURL}>{lanURL}</a>
+          {" " + t("from the LAN to confirm within five minutes.")}
         </p>
       )}
       <div className="static-wan-actions">
@@ -244,7 +263,7 @@ export default function LANPanel() {
               disabled={busy || window.location.port !== "8443"}
               onClick={() => void update("confirm")}
             >
-              Confirm LAN settings
+              {t("Confirm LAN settings")}
             </button>
             <button
               className="danger-button"
@@ -252,7 +271,7 @@ export default function LANPanel() {
               disabled={busy}
               onClick={() => void update("rollback")}
             >
-              Restore previous LAN
+              {t("Restore previous LAN")}
             </button>
           </>
         ) : (
@@ -261,7 +280,7 @@ export default function LANPanel() {
             type="submit"
             disabled={busy || !status}
           >
-            Apply LAN temporarily
+            {t("Apply LAN temporarily")}
           </button>
         )}
         {suggestion && (
@@ -274,7 +293,8 @@ export default function LANPanel() {
               setMessage("");
             }}
           >
-            Use {suggestion.address}
+            {t("Use") + " "}
+            {suggestion.address}
           </button>
         )}
         {!status && !pending && !busy && (
@@ -283,13 +303,21 @@ export default function LANPanel() {
             type="button"
             onClick={() => setRecheck((old) => old + 1)}
           >
-            Refresh LAN status
+            {t("Refresh LAN status")}
           </button>
         )}
       </div>
       {message && (
-        <p className="static-wan-feedback" role="status">
-          {message}
+        <p
+          className="static-wan-feedback"
+          role={
+            message === "LAN settings saved." ||
+            message === "Previous LAN settings restored."
+              ? "status"
+              : "alert"
+          }
+        >
+          {localize(message)}
         </p>
       )}
     </form>

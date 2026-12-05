@@ -1,3 +1,4 @@
+import { knownMessage, useLocale } from "./locale";
 import type { ApiRequest } from "./api";
 import { useApi } from "./auth";
 import { useEffect, useState, type FormEvent } from "react";
@@ -55,6 +56,7 @@ async function request<T>(
 }
 
 export default function WANLinePanel() {
+  const { t, measure } = useLocale();
   const api = useApi();
   const [status, setStatus] = useState<Status | null>(null);
   const [settings, setSettings] = useState<Settings>({
@@ -154,9 +156,7 @@ export default function WANLinePanel() {
           : "Previous WAN line settings restored.",
       );
     } catch (error) {
-      setMessage(
-        error instanceof Error ? error.message : "WAN line request failed.",
-      );
+      setMessage(knownMessage(error, "WAN line request failed."));
     } finally {
       setBusy(false);
     }
@@ -170,26 +170,27 @@ export default function WANLinePanel() {
   const locked = busy || pending !== null || status === null;
   return (
     <form className="static-wan-form" onSubmit={apply}>
-      <h3>DHCP WAN line settings</h3>
+      <h3>{t("DHCP WAN line settings")}</h3>
       <p className="static-wan-note">
-        Leave VLAN ID, MTU and MAC blank for the defaults. Changes roll back
-        after 120 seconds unless confirmed with an active DHCP lease.
+        {t(
+          "Leave VLAN ID, MTU and MAC blank for the defaults. Changes roll back after 120 seconds unless confirmed with an active DHCP lease.",
+        )}
       </p>
       {status && (
         <p className="static-wan-note" aria-live="polite">
-          {status.interface} · {status.lease_state.replaceAll("_", " ")}
+          {status.interface} · {t(status.lease_state.replaceAll("_", " "))}
           {status.addresses.length > 0 && " · " + status.addresses.join(", ")}
-          {status.gateway && " · Gateway " + status.gateway}
+          {status.gateway && " · " + t("Gateway") + " " + status.gateway}
         </p>
       )}
       <div className="static-wan-fields">
         <label className="static-wan-field">
-          VLAN ID
+          {t("VLAN ID")}
           <input
             type="number"
             min="1"
             max="4094"
-            placeholder="Untagged"
+            placeholder={t("Untagged")}
             value={settings.vlan_id || ""}
             onChange={(event) => {
               const vlan_id = Number(event.target.value);
@@ -203,7 +204,7 @@ export default function WANLinePanel() {
           />
         </label>
         <label className="static-wan-field">
-          VLAN egress priority (PCP)
+          {t("VLAN egress priority (PCP)")}
           <input
             type="number"
             min="0"
@@ -221,7 +222,7 @@ export default function WANLinePanel() {
             type="number"
             min="1280"
             max="1500"
-            placeholder="Default"
+            placeholder={t("Default")}
             value={settings.mtu || ""}
             onChange={(event) =>
               setSettings({ ...settings, mtu: Number(event.target.value) })
@@ -230,12 +231,12 @@ export default function WANLinePanel() {
           />
         </label>
         <label className="static-wan-field">
-          MAC clone
+          {t("MAC clone")}
           <input
             type="text"
             autoComplete="off"
             maxLength={17}
-            placeholder="Original address"
+            placeholder={t("Original address")}
             value={settings.mac}
             onChange={(event) =>
               setSettings({ ...settings, mac: event.target.value })
@@ -244,7 +245,11 @@ export default function WANLinePanel() {
           />
         </label>
       </div>
-      <div className="static-wan-actions">
+      <div
+        className={
+          pending ? "static-wan-actions pending-banner" : "static-wan-actions"
+        }
+      >
         {pending ? (
           <>
             <button
@@ -255,7 +260,9 @@ export default function WANLinePanel() {
               }
               onClick={() => void update("confirm")}
             >
-              Save line settings ({seconds}s)
+              {t("Save line settings ({seconds})", {
+                seconds: measure(seconds, "s"),
+              })}
             </button>
             <button
               className="danger-button"
@@ -263,18 +270,26 @@ export default function WANLinePanel() {
               disabled={busy}
               onClick={() => void update("rollback")}
             >
-              Restore line settings
+              {t("Restore line settings")}
             </button>
           </>
         ) : (
           <button className="primary-button" type="submit" disabled={locked}>
-            Apply line settings temporarily
+            {t("Apply line settings temporarily")}
           </button>
         )}
       </div>
       {message && (
-        <p className="static-wan-feedback" role="status">
-          {message}
+        <p
+          className="static-wan-feedback"
+          role={
+            message === "WAN line settings saved." ||
+            message === "Previous WAN line settings restored."
+              ? "status"
+              : "alert"
+          }
+        >
+          {t(message)}
         </p>
       )}
     </form>

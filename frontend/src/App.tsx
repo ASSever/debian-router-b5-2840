@@ -1,3 +1,5 @@
+import { useLocale } from "./locale";
+import LocaleProvider from "./LocaleProvider";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
@@ -114,8 +116,8 @@ function isNetworkDHCPStatus(value: unknown): value is NetworkDHCPStatus {
   );
 }
 
-function formatTime(value: Date): string {
-  return new Intl.DateTimeFormat(undefined, {
+function formatTime(value: Date, language: string): string {
+  return new Intl.DateTimeFormat(language, {
     hour: "numeric",
     minute: "2-digit",
     second: "2-digit",
@@ -158,21 +160,24 @@ const pages = [
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <AuthProvider>
-        <RouterApp />
-      </AuthProvider>
-    </BrowserRouter>
+    <LocaleProvider>
+      <BrowserRouter>
+        <AuthProvider>
+          <RouterApp />
+        </AuthProvider>
+      </BrowserRouter>
+    </LocaleProvider>
   );
 }
 
 function RouterApp() {
+  const { t, language, locale, changeLocale } = useLocale();
   const { access, sessionKey, sessionRevoked } = useAuth();
   const authorized = access === "signed-in";
   const location = useLocation();
   const currentPage = matchRoutes(pages, location)?.at(-1)?.route;
   const path = currentPage?.path;
-  const [restoreStatus, setRestoreStatus] = useState("");
+  const [restoreStatus, setRestoreStatus] = useState<string[]>([]);
   const heading = useRef<HTMLHeadingElement>(null);
   const previousPath = useRef(path);
   useEffect(() => {
@@ -230,7 +235,7 @@ function RouterApp() {
   return (
     <div className="page-shell">
       <header className="topbar">
-        <Link className="brand" to="/" aria-label="Debian Router home">
+        <Link className="brand" to="/" aria-label={t("Debian Router home")}>
           <span className="brand-mark" aria-hidden="true">
             <span />
             <span />
@@ -238,26 +243,41 @@ function RouterApp() {
           </span>
           <span className="brand-name">Debian Router</span>
         </Link>
-        <span className="local-label">LOCAL ADMINISTRATION</span>
+        <label className="locale-control">
+          <span>{t("Language")}</span>
+          <select
+            value={locale}
+            onChange={(event) =>
+              changeLocale(event.target.value === "ru" ? "ru" : "en")
+            }
+          >
+            <option value="en" lang="en">
+              English
+            </option>
+            <option value="ru" lang="ru">
+              Русский
+            </option>
+          </select>
+        </label>
       </header>
 
       <PageNavigation key={location.key} />
       <main className="main-content">
         <h1 ref={heading} tabIndex={-1}>
-          {currentPage?.title ?? "Page not found"}
+          {t(currentPage?.title ?? "Page not found")}
         </h1>
         <AdministratorSession />
         {path === undefined && (
           <p>
-            <Link to="/">Return to overview</Link>
+            <Link to="/">{t("Return to overview")}</Link>
           </p>
         )}
         <div hidden={path !== "/"}>
           <section className="status-card" aria-labelledby="api-status-title">
             <div className="card-heading">
               <div>
-                <p className="eyebrow">SYSTEM SERVICE</p>
-                <h2 id="api-status-title">Router API</h2>
+                <p className="eyebrow">{t("SYSTEM SERVICE")}</p>
+                <h2 id="api-status-title">{t("Router API")}</h2>
               </div>
               <div
                 className={`status-badge status-badge--${health.status}`}
@@ -265,23 +285,24 @@ function RouterApp() {
                 aria-live="polite"
               >
                 <span className="status-dot" aria-hidden="true" />
-                <span>{statusLabel}</span>
+                <span>{t(statusLabel)}</span>
               </div>
             </div>
 
             <div className={`status-message status-message--${health.status}`}>
               <span className="message-indicator" aria-hidden="true" />
-              <p>{statusMessage}</p>
+              <p>{t(statusMessage)}</p>
             </div>
 
             <div className="card-footer">
               <p className="last-checked">
                 {health.checkedAt ? (
                   <>
-                    Last checked <time>{formatTime(health.checkedAt)}</time>
+                    {t("Last checked") + " "}
+                    <time>{formatTime(health.checkedAt, language)}</time>
                   </>
                 ) : (
-                  "Waiting for the first response…"
+                  t("Waiting for the first response…")
                 )}
               </p>
               <button
@@ -291,14 +312,15 @@ function RouterApp() {
                 disabled={isChecking}
               >
                 <span aria-hidden="true">↻</span>
-                {isChecking ? "Checking…" : "Check now"}
+                {t(isChecking ? "Checking…" : "Check now")}
               </button>
             </div>
           </section>
 
           <p className="polling-note">
-            Status refreshes automatically every {CHECK_INTERVAL_MS / 1_000}{" "}
-            seconds.
+            {t("Status refreshes automatically every {seconds} seconds.", {
+              seconds: CHECK_INTERVAL_MS / 1_000,
+            })}
           </p>
         </div>
 
@@ -311,7 +333,7 @@ function RouterApp() {
               <PPPoEPanel />
             </div>
           ) : (
-            <LockedPanel title="Static IPv4 settings" />
+            <LockedPanel title={t("Static IPv4 settings")} />
           )}
         </div>
         {authorized ? (
@@ -350,7 +372,7 @@ function RouterApp() {
           path !== "/internet" &&
           path !== "/monitoring" &&
           path !== "/services" ? (
-          <p>Sign in as administrator to view this section.</p>
+          <p>{t("Sign in as administrator to view this section.")}</p>
         ) : null}
         <div
           className="ui-page"
@@ -362,20 +384,23 @@ function RouterApp() {
             servicesOnly={path === "/services"}
           />
         </div>
-        {path === "/system" && restoreStatus && (
-          <p role="status">{restoreStatus}</p>
+        {path === "/system" && restoreStatus.length > 0 && (
+          <p role="status">
+            {restoreStatus.map((message) => t(message)).join(" ")}
+          </p>
         )}
       </main>
 
       <footer className="page-footer">
         <span>Debian Router</span>
-        <span>Local device status</span>
+        <span>{t("Local device status")}</span>
       </footer>
     </div>
   );
 }
 
 function PageNavigation() {
+  const { t } = useLocale();
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   return (
@@ -396,17 +421,17 @@ function PageNavigation() {
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        Menu
+        {t("Menu")}
       </button>
       <nav
         className="page-navigation"
         id="page-navigation"
-        aria-label="Sections"
+        aria-label={t("Sections")}
         data-open={open}
       >
         {pages.map(({ path, title }) => (
           <NavLink key={path} to={path} end caseSensitive>
-            {title}
+            {t(title)}
           </NavLink>
         ))}
       </nav>
@@ -429,6 +454,7 @@ function NetworkPortWizard({
   access: Access;
   sessionKey: number;
 }) {
+  const { t } = useLocale();
   const message = {
     checking: "Checking administrator session…",
     "signed-out": "Sign in to view network interfaces and DHCP status.",
@@ -439,12 +465,12 @@ function NetworkPortWizard({
 
   return (
     <section className="port-card" aria-labelledby="port-wizard-title">
-      <h2 id="port-wizard-title">Choose WAN and LAN ports</h2>
+      <h2 id="port-wizard-title">{t("Choose WAN and LAN ports")}</h2>
       {access === "signed-in" ? (
         <NetworkPortSelection key={sessionKey} />
       ) : (
         <p className="port-feedback" aria-live="polite">
-          {message[access]}
+          {t(message[access])}
         </p>
       )}
     </section>
@@ -452,6 +478,7 @@ function NetworkPortWizard({
 }
 
 function NetworkPortSelection() {
+  const { t, measure } = useLocale();
   const api = useApi();
   const [interfaces, setInterfaces] = useState<NetworkInterface[] | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -595,7 +622,9 @@ function NetworkPortSelection() {
       <div className="port-card-heading">
         <div>
           <p className="port-description">
-            Review live link information and select two different interfaces.
+            {t(
+              "Review live link information and select two different interfaces.",
+            )}
           </p>
         </div>
         <button
@@ -609,23 +638,23 @@ function NetworkPortSelection() {
           disabled={isLoading}
         >
           <span aria-hidden="true">↻</span>
-          {isLoading ? "Reading ports…" : "Refresh ports"}
+          {isLoading ? t("Reading ports…") : t("Refresh ports")}
         </button>
       </div>
 
       {isLoading && interfaces === null && (
         <p className="port-feedback" aria-live="polite">
-          Reading network interfaces…
+          {t("Reading network interfaces…")}
         </p>
       )}
       {loadError && (
         <p className="port-feedback port-feedback--error" role="alert">
-          Interface status is unavailable. Refresh to try again.
+          {t("Interface status is unavailable. Refresh to try again.")}
         </p>
       )}
       {!isLoading && !loadError && interfaces?.length === 0 && (
         <p className="port-feedback" aria-live="polite">
-          No network interfaces are available.
+          {t("No network interfaces are available.")}
         </p>
       )}
 
@@ -633,22 +662,28 @@ function NetworkPortSelection() {
         <>
           <ul
             className="interface-list"
-            aria-label="Available network interfaces"
+            aria-label={t("Available network interfaces")}
           >
             {interfaces.map((networkInterface) => (
               <li className="interface-row" key={networkInterface.name}>
                 <div className="interface-name">
                   <strong>{networkInterface.name}</strong>
-                  <span>{networkInterface.operational_state}</span>
+                  <span>{t(networkInterface.operational_state)}</span>
                 </div>
                 <div className="interface-link">
                   <span
                     className={`link-badge link-badge--${networkInterface.carrier === true ? "up" : networkInterface.carrier === false ? "down" : "unknown"}`}
                   >
-                    {formatLinkState(networkInterface)}
+                    {t(formatLinkState(networkInterface))}
                   </span>
                   <span className="interface-speed">
-                    {formatLinkSpeed(networkInterface)}
+                    {networkInterface.speed_mbps === null
+                      ? t(
+                          networkInterface.carrier === false
+                            ? "No negotiated speed"
+                            : "Speed unknown",
+                        )
+                      : measure(networkInterface.speed_mbps, "Mbps")}
                   </span>
                 </div>
               </li>
@@ -657,13 +692,13 @@ function NetworkPortSelection() {
 
           <div className="port-selection">
             <label className="port-field" htmlFor="wan-interface">
-              <span>WAN interface</span>
+              <span>{t("WAN interface")}</span>
               <select
                 id="wan-interface"
                 value={wanInterface}
                 onChange={(event) => updateWanInterface(event.target.value)}
               >
-                <option value="">Select an interface</option>
+                <option value="">{t("Select an interface")}</option>
                 {interfaces.map((networkInterface) => (
                   <option
                     key={networkInterface.name}
@@ -675,13 +710,13 @@ function NetworkPortSelection() {
               </select>
             </label>
             <label className="port-field" htmlFor="lan-interface">
-              <span>LAN interface</span>
+              <span>{t("LAN interface")}</span>
               <select
                 id="lan-interface"
                 value={lanInterface}
                 onChange={(event) => updateLanInterface(event.target.value)}
               >
-                <option value="">Select an interface</option>
+                <option value="">{t("Select an interface")}</option>
                 {interfaces.map((networkInterface) => (
                   <option
                     key={networkInterface.name}
@@ -696,13 +731,14 @@ function NetworkPortSelection() {
 
           {sameInterfaceSelected && (
             <p className="port-feedback port-feedback--error" role="alert">
-              WAN and LAN must use different interfaces.
+              {t("WAN and LAN must use different interfaces.")}
             </p>
           )}
           <div className="port-action-row">
             <p className="port-help">
-              This confirms the selection in the page only. It does not change
-              network settings.
+              {t(
+                "This confirms the selection in the page only. It does not change network settings.",
+              )}
             </p>
             <button
               className="refresh-button"
@@ -710,19 +746,21 @@ function NetworkPortSelection() {
               disabled={!selectedInterfacesAreDifferent}
               onClick={() => setSelectionAccepted(true)}
             >
-              Confirm selection
+              {t("Confirm selection")}
             </button>
           </div>
           {selectionAccepted && selectedInterfacesAreDifferent && (
             <>
               <p className="port-feedback port-feedback--success" role="status">
-                Port selection accepted. Network settings have not been applied.
+                {t(
+                  "Port selection accepted. Network settings have not been applied.",
+                )}
               </p>
               <section aria-labelledby="wan-dhcp-title">
-                <h3 id="wan-dhcp-title">WAN DHCP status</h3>
+                <h3 id="wan-dhcp-title">{t("WAN DHCP status")}</h3>
                 {dhcpLoading && dhcpStatus === null && (
                   <p className="port-feedback" role="status">
-                    Reading the current WAN DHCP lease…
+                    {t("Reading the current WAN DHCP lease…")}
                   </p>
                 )}
                 {dhcpError && (
@@ -730,20 +768,26 @@ function NetworkPortSelection() {
                     className="port-feedback port-feedback--error"
                     role="alert"
                   >
-                    WAN DHCP status is unavailable. Refresh to try again.
+                    {t("WAN DHCP status is unavailable. Refresh to try again.")}
                   </p>
                 )}
                 {dhcpStatus !== null && (
                   <div aria-live="polite">
                     <p>
                       {dhcpStatus.lease_state === "leased"
-                        ? "DHCP lease acquired"
+                        ? t("DHCP lease acquired")
                         : dhcpStatus.lease_state === "link_down"
-                          ? "WAN link is down"
-                          : "Waiting for a DHCP lease"}
+                          ? t("WAN link is down")
+                          : t("Waiting for a DHCP lease")}
                     </p>
-                    <p>Address: {dhcpStatus.addresses.join(", ") || "—"}</p>
-                    <p>Gateway: {dhcpStatus.gateway || "—"}</p>
+                    <p>
+                      {t("Address:") + " "}
+                      {dhcpStatus.addresses.join(", ") || "—"}
+                    </p>
+                    <p>
+                      {t("Gateway:") + " "}
+                      {dhcpStatus.gateway || "—"}
+                    </p>
                     <p>DNS: {dhcpStatus.dns.join(", ") || "—"}</p>
                   </div>
                 )}
@@ -753,11 +797,12 @@ function NetworkPortSelection() {
                   disabled={dhcpLoading}
                   onClick={() => void refreshDHCPStatus(wanInterface)}
                 >
-                  {dhcpLoading ? "Refreshing…" : "Refresh DHCP status"}
+                  {dhcpLoading ? t("Refreshing…") : t("Refresh DHCP status")}
                 </button>
                 <p className="port-help">
-                  Status is read from systemd-networkd. This page does not apply
-                  or change network settings.
+                  {t(
+                    "Status is read from systemd-networkd. This page does not apply or change network settings.",
+                  )}
                 </p>
               </section>
             </>
@@ -776,13 +821,4 @@ function formatLinkState(networkInterface: NetworkInterface): string {
     return "No link";
   }
   return "Link unknown";
-}
-
-function formatLinkSpeed(networkInterface: NetworkInterface): string {
-  if (networkInterface.speed_mbps !== null) {
-    return `${networkInterface.speed_mbps} Mbps`;
-  }
-  return networkInterface.carrier === false
-    ? "No negotiated speed"
-    : "Speed unknown";
 }

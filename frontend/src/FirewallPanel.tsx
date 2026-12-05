@@ -1,3 +1,4 @@
+import { knownMessage, useLocale } from "./locale";
 import type { ApiRequest } from "./api";
 import { useApi } from "./auth";
 import { Fragment, useEffect, useState } from "react";
@@ -44,6 +45,7 @@ export default function FirewallPanel({
 }: {
   routing?: boolean;
 }) {
+  const { t, measure } = useLocale();
   const api = useApi();
   const [status, setStatus] = useState<Status>();
   const [message, setMessage] = useState("");
@@ -117,11 +119,7 @@ export default function FirewallPanel({
         setStatus(await request<Status>(api));
       }
     } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "Could not update firewall settings.",
-      );
+      setMessage(knownMessage(error, "Could not update firewall settings."));
     } finally {
       setBusy(false);
     }
@@ -130,16 +128,24 @@ export default function FirewallPanel({
   return (
     <section
       className="static-wan-form"
-      aria-label={routing && !pending ? "Routing settings" : "Firewall and NAT"}
+      aria-label={
+        routing && !pending ? t("Routing settings") : t("Firewall and NAT")
+      }
     >
       <div hidden={routing && !pending}>
-        <h3>Firewall and NAT</h3>
+        <h3>{t("Firewall and NAT")}</h3>
         {status?.wan && <p>WAN {status.wan}</p>}
         {pending ? (
-          <>
-            <p>
-              Verify traffic and management access over Wi-Fi before confirming.
-              Automatic rollback in {seconds}s.
+          <div className="pending-banner">
+            <p role="status">
+              {t(
+                "Verify traffic and management access over Wi-Fi before confirming.",
+              )}{" "}
+              <span role="timer">
+                {t("Automatic rollback in {seconds}.", {
+                  seconds: measure(seconds, "s"),
+                })}
+              </span>
             </p>
             <div className="static-wan-actions">
               <button
@@ -148,7 +154,7 @@ export default function FirewallPanel({
                 disabled={busy || !seconds}
                 onClick={() => void update("confirm")}
               >
-                Confirm firewall
+                {t("Confirm firewall")}
               </button>
               <button
                 type="button"
@@ -156,14 +162,14 @@ export default function FirewallPanel({
                 disabled={busy}
                 onClick={() => void update("rollback")}
               >
-                Restore previous firewall
+                {t("Restore previous firewall")}
               </button>
             </div>
-          </>
+          </div>
         ) : (
           <div className="static-wan-actions">
             {status?.enabled ? (
-              <p>Firewall and IPv4 NAT are configured.</p>
+              <p>{t("Firewall and IPv4 NAT are configured.")}</p>
             ) : (
               <button
                 type="button"
@@ -171,7 +177,7 @@ export default function FirewallPanel({
                 disabled={busy || !status?.wan}
                 onClick={() => void update("apply")}
               >
-                Apply firewall and NAT temporarily
+                {t("Apply firewall and NAT temporarily")}
               </button>
             )}
             <button
@@ -180,17 +186,17 @@ export default function FirewallPanel({
               disabled={busy}
               onClick={() => void update("refresh")}
             >
-              Refresh firewall status
+              {t("Refresh firewall status")}
             </button>
           </div>
         )}
       </div>
       {routing && !status?.enabled && !message && (
-        <p>Enable Firewall and NAT before editing routing.</p>
+        <p>{t("Enable Firewall and NAT before editing routing.")}</p>
       )}
       {message && (
-        <p role="status" className="static-wan-feedback">
-          {message}
+        <p className="static-wan-feedback" role="alert">
+          {t(message)}
         </p>
       )}
       {status?.enabled && (

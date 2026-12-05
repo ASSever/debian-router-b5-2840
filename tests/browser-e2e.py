@@ -88,7 +88,7 @@ def run_browser(secret, cert, verify_failure, scratch):
 
     subprocess.run([*base, "--project=mock"], cwd=frontend, env=browser_env, check=True, timeout=90)
     subprocess.run([*base, "--project=real"], cwd=frontend,
-                   env=dict(browser_env, B5_E2E_INITIAL=secret.decode()), check=True, timeout=90)
+                   env=dict(browser_env, B5_E2E_INITIAL=secret.decode()), check=True, timeout=180)
 
 
 def main():

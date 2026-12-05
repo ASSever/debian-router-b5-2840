@@ -1,3 +1,4 @@
+import { knownMessage, useLocale } from "./locale";
 import type { ApiRequest } from "./api";
 import { useApi } from "./auth";
 import { useEffect, useId, useState, type FormEvent } from "react";
@@ -56,10 +57,18 @@ function Counter({
   counters: Counters | null;
   name: string;
 }) {
+  const { t, number } = useLocale();
   const value = counters?.[name];
+  const formatCounter = (raw: string) =>
+    /^\d+$/.test(raw) ? number(BigInt(raw)) : "—";
   return (
     <span>
-      {value ? `${value.packets} packets · ${value.bytes} bytes` : "—"}
+      {value
+        ? t("{packets} packets · {bytes} bytes", {
+            packets: formatCounter(value.packets),
+            bytes: formatCounter(value.bytes),
+          })
+        : "—"}
     </span>
   );
 }
@@ -71,6 +80,7 @@ export default function FirewallRulesPanel({
   readOnly: boolean;
   onPending(value: FirewallTransaction): void;
 }) {
+  const { t } = useLocale();
   const api = useApi();
   const [draft, setDraft] = useState<Draft>();
   const [counters, setCounters] = useState<Counters | null>(null);
@@ -147,9 +157,7 @@ export default function FirewallRulesPanel({
         }),
       );
     } catch (error) {
-      setMessage(
-        error instanceof Error ? error.message : "Could not apply rules.",
-      );
+      setMessage(knownMessage(error, "Could not apply rules."));
     } finally {
       setBusy(false);
     }
@@ -157,17 +165,22 @@ export default function FirewallRulesPanel({
 
   const operationDisabled = busy || readOnly;
   return (
-    <section aria-label="Port forwarding and source lists">
-      <h4>Port forwarding</h4>
-      {!draft && !message && <p role="status">Loading firewall rules…</p>}
+    <section aria-label={t("Port forwarding and source lists")}>
+      <h4>{t("Port forwarding")}</h4>
+      {!draft && !message && (
+        <p role="status">{t("Loading firewall rules…")}</p>
+      )}
       {draft && (
         <form onSubmit={(event) => void apply(event)}>
           {draft.forwards.map((forward, index) => (
             <fieldset disabled={operationDisabled} key={forward.id}>
-              <legend>Port forward {index + 1}</legend>
+              <legend>
+                {t("Port forward") + " "}
+                {index + 1}
+              </legend>
               <div className="static-wan-fields">
                 <label className="static-wan-field">
-                  Protocol
+                  {t("Protocol")}
                   <select
                     value={forward.protocol}
                     onChange={(event) =>
@@ -181,7 +194,7 @@ export default function FirewallRulesPanel({
                   </select>
                 </label>
                 <label className="static-wan-field">
-                  WAN port
+                  {t("WAN port")}
                   <input
                     type="number"
                     required
@@ -196,7 +209,7 @@ export default function FirewallRulesPanel({
                   />
                 </label>
                 <label className="static-wan-field">
-                  LAN IPv4 address
+                  {t("LAN IPv4 address")}
                   <input
                     required
                     inputMode="decimal"
@@ -209,7 +222,7 @@ export default function FirewallRulesPanel({
                   />
                 </label>
                 <label className="static-wan-field">
-                  LAN port
+                  {t("LAN port")}
                   <input
                     type="number"
                     required
@@ -241,7 +254,7 @@ export default function FirewallRulesPanel({
                     })
                   }
                 >
-                  Remove
+                  {t("Remove")}
                 </button>
               </div>
             </fieldset>
@@ -267,17 +280,17 @@ export default function FirewallRulesPanel({
               })
             }
           >
-            Add port forward
+            {t("Add port forward")}
           </button>
-          <h4>WAN source address lists</h4>
+          <h4>{t("WAN source address lists")}</h4>
           <p>
-            Enter one IPv4 address or CIDR per line. Blocked sources take
-            priority. Leaving the allow list empty permits all sources outside
-            the block list.
+            {t(
+              "Enter one IPv4 address or CIDR per line. Blocked sources take priority. Leaving the allow list empty permits all sources outside the block list.",
+            )}
           </p>
           <div className="static-wan-fields">
             <div className="static-wan-field">
-              <label htmlFor={sourceListId + "-allow"}>Allow</label>
+              <label htmlFor={sourceListId + "-allow"}>{t("Allow")}</label>
               <textarea
                 id={sourceListId + "-allow"}
                 rows={3}
@@ -289,7 +302,7 @@ export default function FirewallRulesPanel({
               />
             </div>
             <div className="static-wan-field">
-              <label htmlFor={sourceListId + "-block"}>Block</label>
+              <label htmlFor={sourceListId + "-block"}>{t("Block")}</label>
               <textarea
                 id={sourceListId + "-block"}
                 rows={3}
@@ -303,26 +316,26 @@ export default function FirewallRulesPanel({
           </div>
           <ul>
             <li>
-              Matched allow list ·{" "}
+              {t("Matched allow list ·")}{" "}
               <Counter counters={counters} name="source_allowed" />
             </li>
             <li>
-              Matched block list ·{" "}
+              {t("Matched block list ·")}{" "}
               <Counter counters={counters} name="source_blocked" />
             </li>
             <li>
-              Outside allow list ·{" "}
+              {t("Outside allow list ·")}{" "}
               <Counter counters={counters} name="source_not_allowed" />
             </li>
           </ul>
-          <p>Counters reset when the firewall table is reloaded.</p>
+          <p>{t("Counters reset when the firewall table is reloaded.")}</p>
           <div className="static-wan-actions">
             <button
               type="submit"
               className="primary-button"
               disabled={operationDisabled}
             >
-              Apply firewall rules temporarily
+              {t("Apply firewall rules temporarily")}
             </button>
             <button
               type="button"
@@ -330,14 +343,14 @@ export default function FirewallRulesPanel({
               disabled={busy}
               onClick={() => void refreshCounters()}
             >
-              Refresh counters
+              {t("Refresh counters")}
             </button>
           </div>
         </form>
       )}
       {message && (
-        <p className="static-wan-feedback" role="status">
-          {message}
+        <p className="static-wan-feedback" role="alert">
+          {t(message)}
         </p>
       )}
     </section>

@@ -1,0 +1,650 @@
+// English source messages and their Russian equivalents. API values stay in their wire format.
+export const russian: Readonly<Record<string, string>> = {
+  up: "работает",
+  down: "выключен",
+  ", or": " или",
+  ". A 120-second rollback timer restores the previous WAN settings unless you confirm a connected session.":
+    ". Если не подтвердить подключение в течение 120 секунд, прежние настройки WAN восстановятся.",
+  ". Confirm from the new LAN before automatic rollback in":
+    ". Подтвердите из новой LAN до автоматического отката через",
+  "{imported} imported · {rejected} rejected":
+    "Импортировано: {imported} · Отклонено: {rejected}",
+  "{packets} packets · {bytes} bytes": "Пакеты: {packets} · Байты: {bytes}",
+  "{title} saved samples": "Сохранённые измерения — {title}",
+  "A group references a server line that is unavailable.":
+    "Группа ссылается на недоступную строку сервера.",
+  "A WAN check is already running. Try again when it finishes.":
+    "Проверка WAN уже выполняется. Дождитесь её завершения.",
+  activating: "запускается",
+  active: "активна",
+  "Active addresses:": "Активные адреса:",
+  "Add port forward": "Добавить проброс порта",
+  "Add reservation": "Добавить резервирование",
+  "Add static route": "Добавить статический маршрут",
+  "Address:": "Адрес:",
+  "Administrator password": "Пароль администратора",
+  "Administrator session": "Сеанс администратора",
+  Allow: "Разрешить",
+  "Another change is in progress. Wait for it to finish.":
+    "Выполняется другое изменение. Дождитесь его завершения.",
+  "Another proxy operation is in progress.":
+    "Выполняется другая операция прокси.",
+  "Another reservation already uses this MAC or IPv4 address.":
+    "Этот MAC-адрес или IPv4-адрес уже зарезервирован.",
+  "Another subscription import is running.":
+    "Выполняется другой импорт подписки.",
+  "API online": "API доступен",
+  "Apply and confirm a LAN profile before managing reservations.":
+    "Примените и подтвердите профиль LAN, прежде чем менять резервирования.",
+  "Apply and confirm a LAN profile first.":
+    "Сначала примените и подтвердите профиль LAN.",
+  "Apply firewall and NAT temporarily":
+    "Временно применить настройки экрана и NAT",
+  "Apply firewall rules temporarily": "Временно применить правила экрана",
+  "Apply LAN temporarily": "Временно применить настройки LAN",
+  "Apply line settings temporarily": "Временно применить настройки линии",
+  "Apply proxy profile": "Применить профиль прокси",
+  "Apply routing temporarily": "Временно применить маршрутизацию",
+  "Apply temporarily": "Применить временно",
+  "Applying changes the LAN gateway and DHCP pool. Open":
+    "Применение меняет шлюз LAN и диапазон DHCP. Откройте",
+  "Applying…": "Применение…",
+  "as a target. A group selects one member by its subscription line number.":
+    ". Группа выбирает участника по номеру строки подписки.",
+  at: "по адресу",
+  "Authentication failed. Check the PPPoE login and password.":
+    "Не удалось войти. Проверьте логин и пароль PPPoE.",
+  "Authentication is unavailable. Try again.":
+    "Вход временно недоступен. Повторите попытку.",
+  "Automatic rollback in": "Автоматический откат через",
+  "Automatic rollback in {seconds}.": "Автоматический откат через {seconds}.",
+  "Available network interfaces": "Доступные сетевые интерфейсы",
+  "B/s": "Б/с",
+  "Backup restored. Sign in with the current administrator password.":
+    "Резервная копия восстановлена. Войдите с текущим паролем администратора.",
+  "Backup upstream IP": "IP резервного сервера DNS",
+  "Backup ZIP": "Резервная копия ZIP",
+  Block: "Блокировать",
+  Cancel: "Отмена",
+  "Cancel edit": "Отменить редактирование",
+  carrier: "есть соединение",
+  "Change password": "Изменить пароль",
+  "Change the initial administrator password, then sign in again to view network details.":
+    "Измените начальный пароль администратора и войдите снова, чтобы просмотреть сетевые данные.",
+  "Change the initial password before continuing.":
+    "Измените начальный пароль перед продолжением.",
+  Check: "Проверка",
+  "Check DNS names, addresses and upstreams. Use distinct upstreams and a primary before adding a backup.":
+    "Проверьте имена DNS и адреса. Укажите разные DNS-серверы и задайте основной сервер перед резервным.",
+  "Check now": "Проверить сейчас",
+  "Check server": "Проверить сервер",
+  "Check server on line {line}": "Проверить сервер в строке {line}",
+  "Check session": "Проверить сеанс",
+  "Check that LAN settings are confirmed and WAN has an IPv4 route.":
+    "Проверьте, что настройки LAN подтверждены, а на WAN есть маршрут IPv4.",
+  "Check the destination prefixes and gateways. Use a separate /64 for LAN IPv6.":
+    "Проверьте префиксы назначения и шлюзы. Используйте отдельный /64 для IPv6 в LAN.",
+  "Checking administrator session…": "Проверка сеанса администратора…",
+  "Checking connection": "Проверка соединения",
+  "Checking WAN…": "Проверка WAN…",
+  "Checking…": "Проверка…",
+  "Checks the configured IPv4 Ethernet WAN.":
+    "Проверяет настроенное соединение Ethernet WAN по IPv4.",
+  "Choose a different password that meets the length requirements.":
+    "Выберите другой пароль нужной длины.",
+  "Choose WAN and LAN ports": "Выбор портов WAN и LAN",
+  "Clear DNS cache": "Очистить кэш DNS",
+  "Client MAC address": "MAC-адрес клиента",
+  "Close dashboard": "Закрыть панель",
+  "Configure the WAN port with an address, gateway, and DNS servers.":
+    "Укажите адрес, шлюз и серверы DNS для порта WAN.",
+  configured: "настроен",
+  Confirm: "Подтвердить",
+  "Confirm firewall": "Подтвердить настройки экрана",
+  "Confirm from the new LAN before automatic rollback in {seconds}.":
+    "Подтвердите из новой сети LAN до автоматического отката через {seconds}.",
+  "Confirm LAN settings": "Подтвердить настройки LAN",
+  "Confirm selection": "Подтвердить выбор",
+  "Confirm settings": "Подтвердить настройки",
+  "Confirmation expired. The previous WAN configuration should be restored.":
+    "Срок подтверждения истёк. Должна восстановиться прежняя конфигурация WAN.",
+  "Confirmation time expired. Reconnect to the previous LAN to check the restored settings.":
+    "Срок подтверждения истёк. Подключитесь к прежней LAN, чтобы проверить восстановленные настройки.",
+  "Connect the WAN port using your provider's PPPoE account.":
+    "Подключите WAN с учётной записью PPPoE вашего провайдера.",
+  connected: "подключено",
+  Connected: "Подключено",
+  connecting: "подключение",
+  Connecting: "Подключение",
+  "Connecting to the router API…": "Подключение к API маршрутизатора…",
+  "Connecting…": "Подключение…",
+  "Connection lost": "Связь потеряна",
+  "Connectivity unchecked.": "Подключение не проверено.",
+  "Could not apply routing settings.":
+    "Не удалось применить настройки маршрутизации.",
+  "Could not apply rules.": "Не удалось применить правила.",
+  "Could not apply the DNS operation.": "Не удалось выполнить операцию DNS.",
+  "Could not apply the line settings. Check that IPv4 DHCP is active on the WAN port and no other WAN change is pending.":
+    "Не удалось применить настройки линии. Проверьте, что на порту WAN работает DHCP для IPv4 и нет другого незавершённого изменения WAN.",
+  "Could not confirm PPPoE. Automatic rollback remains armed.":
+    "Не удалось подтвердить PPPoE. Таймер автоматического отката активен.",
+  "Could not load DHCP reservations.":
+    "Не удалось загрузить резервирования DHCP.",
+  "Could not load firewall rules.":
+    "Не удалось загрузить правила межсетевого экрана.",
+  "Could not load LAN DNS settings.":
+    "Не удалось загрузить настройки DNS для LAN.",
+  "Could not load routing settings.":
+    "Не удалось загрузить настройки маршрутизации.",
+  "Could not refresh rule counters.": "Не удалось обновить счётчики правил.",
+  "Could not restore WAN yet.": "Восстановление WAN пока не завершено.",
+  "Could not update DHCP reservations.":
+    "Не удалось обновить резервирования DHCP.",
+  "Could not update firewall settings.":
+    "Не удалось обновить настройки межсетевого экрана.",
+  "Could not update LAN DNS.": "Не удалось обновить DNS для LAN.",
+  "Counters reset when the firewall table is reloaded.":
+    "Счётчики сбрасываются при перезагрузке таблицы межсетевого экрана.",
+  CPU: "Процессор",
+  "CPU temperature": "Температура процессора",
+  "Current administrator password": "Текущий пароль администратора",
+  "Current traffic counters are unavailable.":
+    "Текущие счётчики трафика недоступны.",
+  Dashboard: "Панель состояния",
+  "Dashboard data is unavailable. Retrying…":
+    "Данные панели недоступны. Повторяем запрос…",
+  deactivating: "останавливается",
+  "Debian Router home": "Главная страница Debian Router",
+  Default: "По умолчанию",
+  degraded: "ограниченное подключение",
+  "degraded-carrier": "ограниченное соединение",
+  Delete: "Удалить",
+  "Delete {mac}": "Удалить {mac}",
+  "Destination prefix": "Префикс назначения",
+  Devices: "Устройства",
+  "DHCP lease acquired": "Аренда DHCP получена",
+  "DHCP pool end": "Конец диапазона DHCP",
+  "DHCP pool start": "Начало диапазона DHCP",
+  "DHCP reservations": "Резервирования DHCP",
+  "DHCP WAN line settings": "Настройки линии WAN с DHCP",
+  Diagnostics: "Диагностика",
+  Disabled: "Выключено",
+  disconnected: "отключено",
+  Disconnected: "Отключено",
+  "DNS cache cleared.": "Кэш DNS очищен.",
+  "DNS servers, separated by commas": "Серверы DNS через запятую",
+  dormant: "ожидание",
+  Download: "Загрузка",
+  "Download backup": "Скачать резервную копию",
+  "Download failure report": "Скачать отчёт о сбое",
+  "Each IPv4 next hop must be directly reachable on the active WAN.":
+    "Каждый следующий узел IPv4 должен быть доступен напрямую через активный WAN.",
+  Edit: "Изменить",
+  "Edit {mac}": "Изменить {mac}",
+  "Edit or remove DHCP reservations that fall outside the new LAN or use its gateway address.":
+    "Измените или удалите резервирования DHCP вне новой LAN или на адрес её шлюза.",
+  "Edit proxy profile": "Изменить профиль прокси",
+  "Enable Firewall and NAT before editing routing.":
+    "Включите межсетевой экран и NAT перед настройкой маршрутов.",
+  "Enable static IPv6": "Включить статический IPv6",
+  Enabled: "Включено",
+  enslaved: "в составе интерфейса",
+  "Enter a destination prefix and a next hop on the WAN link.":
+    "Введите префикс назначения и следующий узел на WAN.",
+  "Enter a list of server links or a Base64 subscription.":
+    "Введите список ссылок на серверы или подписку Base64.",
+  "Enter a priority from 0 to 7 with a VLAN ID.":
+    "Укажите приоритет от 0 до 7 вместе с ID VLAN.",
+  "Enter a unicast Ethernet MAC and a usable IPv4 address in the LAN subnet.":
+    "Введите индивидуальный MAC-адрес Ethernet и доступный IPv4-адрес в подсети LAN.",
+  "Enter a usable IPv4 address and prefix.":
+    "Введите доступный IPv4-адрес и префикс.",
+  "Enter a valid JSON profile.": "Введите корректный профиль JSON.",
+  "Enter a valid unicast Ethernet MAC address.":
+    "Введите допустимый индивидуальный MAC-адрес Ethernet.",
+  "Enter a VLAN ID from 1 to 4094 or leave it blank.":
+    "Введите ID VLAN от 1 до 4094 или оставьте поле пустым.",
+  "Enter an MTU from 1280 to 1500 or leave it blank.":
+    "Введите MTU от 1280 до 1500 или оставьте поле пустым.",
+  "Enter an ordered pool within the LAN subnet, excluding the router, network and broadcast addresses.":
+    "Укажите диапазон внутри подсети LAN в порядке возрастания. Исключите адрес маршрутизатора, адрес сети и широковещательный адрес.",
+  "Enter one DNS name and address per line.":
+    "Введите по одному имени DNS и адресу на строку.",
+  "Enter one IPv4 address or CIDR per line. Blocked sources take priority. Leaving the allow list empty permits all sources outside the block list.":
+    "Введите по одному адресу IPv4 или префиксу CIDR на строку. Запреты имеют приоритет. Если список разрешённых пуст, допускаются все источники вне списка блокировки.",
+  "Enter one to four unique IPv4 DNS servers.":
+    "Укажите от одного до четырёх разных IPv4-адресов DNS.",
+  "External connectivity checks failed":
+    "Проверки внешнего подключения завершились ошибкой",
+  "External TCP connectivity": "Внешнее подключение TCP",
+  failed: "сбой",
+  Failed: "Сбой",
+  "Files are restored on disk. Running services load them at their next start.":
+    "Файлы будут восстановлены на диске. Работающие службы прочитают их при следующем запуске.",
+  "Finish the current network change before applying LAN settings.":
+    "Завершите текущее изменение сети перед применением настроек LAN.",
+  "Finish the current network change first.":
+    "Сначала завершите текущее изменение сети.",
+  "Finish the pending LAN change first.":
+    "Сначала завершите текущее изменение LAN.",
+  "Finish the pending LAN or WAN change first.":
+    "Сначала завершите текущее изменение LAN или WAN.",
+  Firewall: "Межсетевой экран",
+  "Firewall and IPv4 NAT are configured.":
+    "Межсетевой экран и IPv4 NAT настроены.",
+  "Firewall and NAT": "Межсетевой экран и NAT",
+  "Firewall rules are unavailable.": "Правила межсетевого экрана недоступны.",
+  "Firewall status is unavailable.": "Состояние межсетевого экрана недоступно.",
+  "from the LAN to confirm within five minutes.":
+    "из LAN для подтверждения в течение пяти минут.",
+  Gateway: "Шлюз",
+  "Gateway:": "Шлюз:",
+  GiB: "ГиБ",
+  "HTTPS check passed in {elapsed}.": "Проверка HTTPS пройдена за {elapsed}.",
+  idle: "ожидание",
+  "Import subscription": "Импортировать подписку",
+  "Importing…": "Импорт…",
+  inactive: "неактивна",
+  Interface: "Интерфейс",
+  "Interface status is unavailable. Refresh to try again.":
+    "Состояние интерфейсов недоступно. Обновите список.",
+  "Interface traffic": "Трафик интерфейса",
+  Internet: "Интернет",
+  "Invalid entry.": "Недопустимая запись.",
+  "Invalid or missing server credential.":
+    "Учётные данные сервера отсутствуют или недействительны.",
+  "Invalid server link.": "Неверная ссылка на сервер.",
+  "Invalid server options.": "Неверные параметры сервера.",
+  "Invalid server port.": "Неверный порт сервера.",
+  "IPv4 address": "IPv4-адрес",
+  "IPv4 address / prefix": "IPv4-адрес и префикс",
+  "IPv6 forwarding is active.": "Пересылка IPv6 работает.",
+  "LAN client traffic": "Трафик клиентов LAN",
+  "LAN DNS": "DNS для LAN",
+  "LAN DNS settings saved.": "Настройки DNS для LAN сохранены.",
+  "LAN interface": "Интерфейс LAN",
+  "LAN IPs with counters": "IP-адреса LAN со счётчиками",
+  "LAN IPv4 address": "IPv4-адрес LAN",
+  "LAN IPv4 address / prefix": "IPv4-адрес и префикс LAN",
+  "LAN link": "Соединение LAN",
+  "LAN port": "Порт LAN",
+  "LAN routes via WAN": "Маршруты LAN через WAN",
+  "LAN settings saved.": "Настройки LAN сохранены.",
+  "LAN status is unavailable.": "Состояние LAN недоступно.",
+  Language: "Язык",
+  "Last checked": "Последняя проверка",
+  "Last measurement": "Последнее измерение",
+  leased: "аренда получена",
+  "Leave VLAN ID, MTU and MAC blank for the defaults. Changes roll back after 120 seconds unless confirmed with an active DHCP lease.":
+    "Оставьте ID VLAN, MTU и MAC пустыми, чтобы сохранить значения по умолчанию. Подтвердите изменения при активной аренде DHCP, иначе через 120 секунд произойдёт откат.",
+  Line: "Строка",
+  Link: "Соединение",
+  "Link detected": "Соединение есть",
+  "link down": "соединение отсутствует",
+  "Link unknown": "Состояние соединения неизвестно",
+  "Loading firewall rules…": "Загрузка правил межсетевого экрана…",
+  "Loading measurements…": "Загрузка измерений…",
+  "Loading routing settings…": "Загрузка настроек маршрутизации…",
+  "LOCAL ADMINISTRATION": "ЛОКАЛЬНОЕ УПРАВЛЕНИЕ",
+  "Local device status": "Состояние локального устройства",
+  "Local records, one DNS name and IP address per line (up to 24)":
+    "Локальные записи, по одному имени DNS и IP-адресу на строку (до 24)",
+  "MAC clone": "Подмена MAC",
+  "Matched allow list ·": "В списке разрешённых ·",
+  "Matched block list ·": "В списке блокировки ·",
+  "Mb/s": "Мбит/с",
+  Mbps: "Мбит/с",
+  Menu: "Меню",
+  MiB: "МиБ",
+  min: "мин",
+  missing: "отсутствует",
+  Monitoring: "Мониторинг",
+  ms: "мс",
+  "Network / LAN": "Сеть / LAN",
+  "Network changes take effect after a locally supervised reboot.":
+    "Изменения сети вступят в силу после перезагрузки под локальным наблюдением.",
+  "New password": "Новый пароль",
+  "Next hop": "Следующий узел",
+  "No entries imported. Any previously saved subscription was kept.":
+    "Новых записей нет. Прежняя подписка сохранена.",
+  "No link": "Соединения нет",
+  "No negotiated speed": "Скорость не согласована",
+  "No network interfaces are available.": "Нет доступных сетевых интерфейсов.",
+  "No PPPoE server answered on the WAN cable.":
+    "Сервер PPPoE не ответил на порту WAN.",
+  "No rate measurements for this series yet.":
+    "Для этого ряда пока нет измерений скорости.",
+  "No reservations.": "Резервирований нет.",
+  "no-carrier": "нет соединения",
+  None: "Нет",
+  "Not configured": "Не настроено",
+  "not installed": "не установлена",
+  off: "выключен",
+  "only. Applying starts a 120-second rollback window. Confirm only after checking WAN access; otherwise restore now or let the timer restore the previous configuration.":
+    ". После применения у вас 120 секунд на подтверждение. Сначала проверьте доступ через WAN. При сбое верните прежние настройки вручную или дождитесь отката.",
+  "Open dashboard": "Открыть панель",
+  "Original address": "Исходный адрес",
+  "Outside allow list ·": "Вне списка разрешённых ·",
+  Overview: "Обзор",
+  "Page not found": "Страница не найдена",
+  Passed: "Пройдено",
+  "Password updated. Sign in again with the new password.":
+    "Пароль обновлён. Войдите снова с новым паролем.",
+  "Paste a public HTTPS URL, a list of server links, or Base64 text. An import with valid entries replaces the saved subscription.":
+    "Вставьте публичный адрес HTTPS, список ссылок на серверы или текст Base64. Импорт допустимых записей заменяет сохранённую подписку.",
+  "Port forward": "Проброс порта",
+  "Port forwarding": "Проброс портов",
+  "Port forwarding and source lists": "Проброс портов и списки источников",
+  "Port selection accepted. Network settings have not been applied.":
+    "Выбор портов принят. Сетевые настройки ещё не применены.",
+  "PPPoE could not be applied.": "Не удалось применить PPPoE.",
+  "PPPoE is temporary. Confirm only after the session connects; otherwise restore WAN.":
+    "PPPoE применён временно. Подтвердите после подключения или восстановите WAN.",
+  "PPPoE login": "Логин PPPoE",
+  "PPPoE password": "Пароль PPPoE",
+  "PPPoE reconnect failed.": "Не удалось переподключить PPPoE.",
+  "PPPoE settings confirmed.": "Настройки PPPoE подтверждены.",
+  "Preparing download…": "Подготовка к загрузке…",
+  "Previous LAN settings restored.": "Прежние настройки LAN восстановлены.",
+  "Previous WAN configuration restored.":
+    "Прежняя конфигурация WAN восстановлена.",
+  "Previous WAN line settings restored.":
+    "Прежние настройки линии WAN восстановлены.",
+  "Primary upstream IP": "IP основного сервера DNS",
+  Protocol: "Протокол",
+  "Provide a LAN prefix routed to this B5 by the upstream router. LAN clients use SLAAC.":
+    "Укажите префикс LAN, который вышестоящий маршрутизатор направляет на этот B5. Клиенты LAN используют SLAAC.",
+  "Provider-specific options require review before use.":
+    "Проверьте параметры провайдера перед использованием.",
+  "Proxy / VPN": "Прокси / VPN",
+  "Proxy profile (JSON)": "Профиль прокси (JSON)",
+  "Proxy profile applied.": "Профиль прокси применён.",
+  "Proxy rules and groups": "Правила и группы прокси",
+  "Proxy subscription": "Подписка прокси",
+  "RAM used": "Использование памяти",
+  "Reading network interfaces…": "Чтение сетевых интерфейсов…",
+  "Reading ports…": "Чтение списка портов…",
+  "Reading status…": "Чтение состояния…",
+  "Reading the current WAN DHCP lease…": "Чтение текущей аренды DHCP на WAN…",
+  "Reconnect PPPoE": "Переподключить PPPoE",
+  "Reconnect requested.": "Запрошено переподключение.",
+  "Reconnect the LAN client and open the new address before confirming.":
+    "Переподключите клиент LAN и откройте новый адрес перед подтверждением.",
+  "Reconnecting…": "Переподключение…",
+  "Refresh counters": "Обновить счётчики",
+  "Refresh DHCP status": "Обновить состояние DHCP",
+  "Refresh DNS settings": "Обновить настройки DNS",
+  "Refresh firewall status": "Обновить состояние экрана",
+  "Refresh firewall status to check rollback.":
+    "Обновите состояние межсетевого экрана, чтобы проверить откат.",
+  "Refresh LAN status": "Обновить состояние LAN",
+  "Refresh ports": "Обновить список портов",
+  "Refresh reservations": "Обновить резервирования",
+  "Refreshing…": "Обновление…",
+  "Reload the subscription before applying the profile.":
+    "Обновите подписку перед применением профиля.",
+  reloading: "перезагружается",
+  Remove: "Удалить",
+  "Remove port forwards whose destinations would fall outside the new LAN or use its gateway address.":
+    "Удалите пробросы портов за пределы новой LAN или на адрес её шлюза.",
+  "Remove route": "Удалить маршрут",
+  "Remove static routes whose destination overlaps the new LAN subnet.":
+    "Удалите статические маршруты, сеть назначения которых пересекается с новой подсетью LAN.",
+  "Renew the client’s DHCP lease after changing its reservation.":
+    "Обновите аренду DHCP на клиенте после изменения резервирования.",
+  "Renew the LAN client's DHCP lease, then open":
+    "Обновите аренду DHCP на клиенте LAN, затем откройте",
+  "Replace settings and sign out all sessions":
+    "Заменить настройки и завершить все сеансы",
+  "Reservation removed.": "Резервирование удалено.",
+  "Reservation saved.": "Резервирование сохранено.",
+  "Reserved IPv4 address": "Зарезервированный IPv4-адрес",
+  "Restore backup": "Восстановить копию",
+  "Restore from backup": "Восстановить из резервной копии",
+  "Restore line settings": "Восстановить настройки линии",
+  "Restore previous firewall": "Вернуть прежние настройки экрана",
+  "Restore previous LAN": "Восстановить прежнюю LAN",
+  "Restore previous settings": "Вернуть прежние настройки",
+  "Restoring…": "Восстановление…",
+  Result: "Результат",
+  "Return to overview": "Вернуться к обзору",
+  "Review live link information and select two different interfaces.":
+    "Проверьте состояние соединений и выберите два разных интерфейса.",
+  "Review this entry before use.": "Проверьте запись перед использованием.",
+  routable: "доступна маршрутизация",
+  "Routed IPv6": "Маршрутизируемый IPv6",
+  "Routed LAN IPv6 prefix /64": "Маршрутизируемый префикс IPv6 /64 для LAN",
+  "Router API": "API маршрутизатора",
+  "Router firewall": "Межсетевой экран маршрутизатора",
+  Routing: "Маршрутизация",
+  "Routing settings": "Настройки маршрутизации",
+  "Routing settings are unavailable.": "Настройки маршрутизации недоступны.",
+  "Rules are evaluated in order. Use":
+    "Правила проверяются по порядку. Укажите цель",
+  "Run WAN diagnostics": "Запустить диагностику WAN",
+  s: "с",
+  "Save DNS settings": "Сохранить настройки DNS",
+  "Save line settings ({seconds})": "Сохранить настройки линии ({seconds})",
+  "Save reservation": "Сохранить резервирование",
+  "Saved subscription is unavailable.": "Сохранённая подписка недоступна.",
+  "Scale 0–": "Шкала 0–",
+  Sections: "Разделы",
+  "Select an interface": "Выберите интерфейс",
+  "Server link is too long.": "Ссылка на сервер слишком длинная.",
+  Services: "Службы",
+  "Session:": "Сеанс:",
+  "Settings affect": "Настройки применяются к",
+  "Settings are active temporarily. Check the WAN connection, then save them or restore the previous configuration.":
+    "Настройки действуют временно. Проверьте соединение WAN, затем сохраните настройки или восстановите прежнюю конфигурацию.",
+  "Settings were saved. The server will finish recovery when the API restarts.":
+    "Настройки сохранены. Сервер завершит восстановление при перезапуске API.",
+  "Sign in": "Войти",
+  "Sign in again to continue.": "Войдите снова, чтобы продолжить.",
+  "Sign in again to import a subscription.":
+    "Войдите снова, чтобы импортировать подписку.",
+  "Sign in as administrator before restoring a backup.":
+    "Войдите как администратор перед восстановлением резервной копии.",
+  "Sign in as administrator to download this file.":
+    "Войдите как администратор, чтобы скачать файл.",
+  "Sign in as administrator to view the dashboard.":
+    "Войдите как администратор, чтобы открыть панель.",
+  "Sign in as administrator to view this section.":
+    "Войдите как администратор, чтобы открыть раздел.",
+  "Sign in to view network interfaces and DHCP status.":
+    "Войдите, чтобы просмотреть интерфейсы и состояние DHCP.",
+  "Sign in with an active administrator account to run WAN diagnostics.":
+    "Войдите как администратор для диагностики WAN.",
+  "Sign out": "Выйти",
+  "sing-box rejected the profile during validation.":
+    "sing-box отклонил профиль при проверке.",
+  "sing-box rejected the test configuration.":
+    "sing-box отклонил тестовую конфигурацию.",
+  Skipped: "Пропущено",
+  "Speed unknown": "Скорость неизвестна",
+  "Stale measurement": "Устаревшее измерение",
+  "Startup failed. The previous proxy profile was restored.":
+    "Запуск не удался. Прежний профиль прокси восстановлен.",
+  "Static IPv4 settings": "Статический IPv4",
+  "Static IPv6 requires the active physical WAN port.":
+    "Для статического IPv6 требуется активный физический порт WAN.",
+  "Static route": "Статический маршрут",
+  "Static routes and IPv6": "Статические маршруты и IPv6",
+  "Static WAN settings are confirmed on enp1s0.":
+    "Статические настройки WAN на enp1s0 подтверждены.",
+  "Static WAN settings could not be applied.":
+    "Не удалось применить статические настройки WAN.",
+  "Status is read from systemd-networkd. This page does not apply or change network settings.":
+    "Страница отображает данные systemd-networkd без изменения сетевых настроек.",
+  "Status refreshes automatically every {seconds} seconds.":
+    "Статус обновляется автоматически каждые {seconds} с.",
+  "Storage used": "Использование диска",
+  "Subscription import results": "Результаты импорта подписки",
+  "Subscription URL or contents": "Адрес или содержимое подписки",
+  System: "Система",
+  "System backup": "Резервная копия системы",
+  "System default": "Системный по умолчанию",
+  "SYSTEM SERVICE": "СИСТЕМНАЯ СЛУЖБА",
+  "System uptime": "Время работы системы",
+  "The administrator password is incorrect.": "Неверный пароль администратора.",
+  "The administrator session has ended. Check your session.":
+    "Сеанс администратора завершён. Проверьте сеанс.",
+  "The authentication request could not be completed. Try again.":
+    "Не удалось выполнить запрос аутентификации. Повторите попытку.",
+  "The backup can contain credentials. Store it securely.":
+    "Резервная копия может содержать учётные данные. Храните её в защищённом месте.",
+  "The backup could not be downloaded. Try again after pending changes are resolved.":
+    "Не удалось скачать резервную копию. Дождитесь завершения текущих изменений и повторите попытку.",
+  "The change could not be completed. Check the DHCP lease and try again before the rollback deadline.":
+    "Не удалось завершить изменение. Проверьте аренду DHCP и повторите попытку до отката.",
+  "The check timed out.": "Время проверки истекло.",
+  "The check was canceled.": "Проверка отменена.",
+  "The confirmation window ended. The previous WAN settings should now be restored.":
+    "Срок подтверждения истёк. Должны восстановиться прежние настройки WAN.",
+  "The connection was interrupted. Check the router before retrying.":
+    "Соединение прервано. Проверьте маршрутизатор перед повтором.",
+  "The current proxy profile is unavailable.":
+    "Текущий профиль прокси недоступен.",
+  "The failure report could not be downloaded. Try again.":
+    "Не удалось скачать отчёт о сбое. Повторите попытку.",
+  "The gateway must be a usable address in the WAN subnet.":
+    "Шлюз должен иметь допустимый адрес в подсети WAN.",
+  "The HTTPS check failed.": "Проверка HTTPS завершилась ошибкой.",
+  "The HTTPS request through this server failed.":
+    "Запрос HTTPS через этот сервер завершился ошибкой.",
+  "The LAN overlaps {prefix} on {interfaces}.":
+    "LAN пересекается с подсетью {prefix} на {interfaces}.",
+  "The LAN request could not be completed.": "Не удалось выполнить запрос LAN.",
+  "The new LAN gateway matches a configured DNS upstream. Change the DNS upstream first.":
+    "Новый шлюз LAN совпадает с адресом DNS-сервера. Сначала измените адрес DNS-сервера.",
+  "The operation failed. Check LAN and WAN before retrying.":
+    "Операция завершилась ошибкой. Проверьте LAN и WAN перед повтором.",
+  "The previous profile could not be restarted. Recovery is pending.":
+    "Не удалось запустить прежний профиль. Ожидается восстановление.",
+  "The previous WAN configuration was restored.":
+    "Прежняя конфигурация WAN восстановлена.",
+  "The previous WAN settings could not be restored yet.":
+    "Восстановление прежних настроек WAN пока не завершено.",
+  "The profile contains invalid groups, rules, or destinations.":
+    "Профиль содержит недопустимые группы, правила или цели.",
+  "The reservation list is full.": "Список резервирований заполнен.",
+  "The reserved IPv6 routing resources are already in use.":
+    "Зарезервированные ресурсы маршрутизации IPv6 уже используются.",
+  "The restore did not finish. Check the router before retrying.":
+    "Восстановление не завершено. Проверьте маршрутизатор перед повтором.",
+  "The rollback deadline has passed. Checking WAN status.":
+    "Срок отката истёк. Проверяем состояние WAN.",
+  "The route or IPv6 prefix overlaps a connected network.":
+    "Маршрут или префикс IPv6 пересекается с подключённой сетью.",
+  "The router API is not responding. We’ll retry automatically.":
+    "API маршрутизатора не отвечает. Проверка повторится автоматически.",
+  "The router API is responding normally.": "API маршрутизатора отвечает.",
+  "The router could not access the saved subscription.":
+    "Маршрутизатор не смог открыть сохранённую подписку.",
+  "The router could not resolve the server address.":
+    "Маршрутизатор не смог разрешить адрес сервера.",
+  "The router could not verify the new LAN. Automatic rollback remains armed until the deadline.":
+    "Маршрутизатор не смог проверить новую LAN. Автоматический откат сработает по истечении срока.",
+  "The router returned an invalid rollback transaction.":
+    "Маршрутизатор вернул недопустимую операцию отката.",
+  "The saved subscription changed. Reload before checking.":
+    "Сохранённая подписка изменилась. Обновите её перед проверкой.",
+  "The selected entry is no longer available.":
+    "Выбранная запись больше недоступна.",
+  "The selected entry requires unsupported options.":
+    "Выбранная запись требует неподдерживаемых параметров.",
+  "The server must resolve to a public address.":
+    "Имя сервера должно разрешаться в публичный адрес.",
+  "The sing-box check could not start.": "Не удалось начать проверку sing-box.",
+  "The subscription could not be downloaded.": "Не удалось скачать подписку.",
+  "The subscription exceeds the size or entry limit.":
+    "Превышен размер подписки или лимит записей.",
+  "The temporary proxy did not become ready.":
+    "Временный прокси не успел запуститься.",
+  "The test destination returned an unexpected status.":
+    "Тестовый узел вернул неожиданный статус.",
+  "The WAN port has no active link.": "На порту WAN нет соединения.",
+  "The WAN settings could not be confirmed. Automatic rollback remains armed.":
+    "Не удалось подтвердить настройки WAN. Таймер автоматического отката активен.",
+  "The WAN transaction could not be completed.":
+    "Не удалось завершить изменение WAN.",
+  "The ZIP exceeds 32 MiB.": "Размер ZIP превышает 32 МиБ.",
+  "This backup failed ZIP, checksum, or SQLite validation.":
+    "Резервная копия не прошла проверку ZIP, контрольной суммы или SQLite.",
+  "This confirms the selection in the page only. It does not change network settings.":
+    "Подтверждение сохраняет выбор на странице без изменения настроек сети.",
+  "This reservation was removed. Refresh the list.":
+    "Резервирование удалено. Обновите список.",
+  "Too many attempts. Try again in {seconds} seconds.":
+    "Слишком много попыток. Повторите через {seconds} с.",
+  "Too many attempts. Try again later.":
+    "Слишком много попыток. Повторите позже.",
+  "Unable to apply the proxy profile.": "Не удалось применить профиль прокси.",
+  "Unable to check access. Retrying…":
+    "Не удалось проверить доступ. Повторяем проверку…",
+  "Unable to check the administrator session.":
+    "Не удалось проверить сеанс администратора.",
+  "Unable to check this server.": "Не удалось проверить сервер.",
+  "Unable to import the subscription.": "Не удалось импортировать подписку.",
+  unavailable: "недоступна",
+  Unavailable: "Недоступно",
+  unknown: "неизвестно",
+  unmanaged: "не управляется",
+  "Unsupported protocol.": "Протокол не поддерживается.",
+  "Unsupported server options.": "Параметры сервера не поддерживаются.",
+  Untagged: "Без тега",
+  Unverified: "Не проверено",
+  Upload: "Отправка",
+  Use: "Откройте",
+  "Use a different password that is at least 12 characters long.":
+    "Укажите другой пароль длиной не менее 12 символов.",
+  "Use an HTTPS subscription URL on a public host.":
+    "Укажите HTTPS-адрес подписки на публичном узле.",
+  "Use router DNS only for routed TCP and UDP port 53":
+    "Использовать DNS маршрутизатора для перенаправляемых запросов TCP и UDP на порт 53",
+  "Use unique WAN ports per protocol, valid LAN host addresses and IPv4 address lists with up to 32 entries each.":
+    "Укажите уникальные порты WAN для каждого протокола и допустимые адреса узлов LAN. В каждом списке IPv4 может быть до 32 адресов.",
+  "Verify traffic and management access over Wi-Fi before confirming.":
+    "Перед подтверждением проверьте трафик и доступ к управлению по Wi-Fi.",
+  "Verify traffic and management access over Wi-Fi before confirming. Automatic rollback in {seconds}.":
+    "Перед подтверждением проверьте трафик и доступ к управлению по Wi-Fi. Автоматический откат через {seconds}.",
+  "VLAN egress priority (PCP)": "Приоритет исходящих кадров VLAN (PCP)",
+  "VLAN ID": "ID VLAN",
+  waiting: "ожидание",
+  "Waiting for a DHCP lease": "Ожидание аренды DHCP",
+  "Waiting for the first response…": "Ожидание первого ответа…",
+  "Waiting for the first saved measurement.":
+    "Ожидание первого сохранённого измерения.",
+  "WAN and LAN must use different interfaces.":
+    "Для WAN и LAN нужны разные интерфейсы.",
+  "WAN checks finished": "Проверки WAN завершены",
+  "WAN checks passed": "Проверки WAN пройдены",
+  "WAN CONFIGURATION": "НАСТРОЙКА WAN",
+  "WAN DHCP status": "Состояние DHCP на WAN",
+  "WAN DHCP status is unavailable. Refresh to try again.":
+    "Состояние DHCP на WAN недоступно. Обновите данные.",
+  "WAN diagnostics": "Диагностика WAN",
+  "WAN diagnostics are unavailable.": "Диагностика WAN недоступна.",
+  "WAN DNS": "DNS на WAN",
+  "WAN DNS resolution failed": "Не удалось разрешить имена через DNS на WAN",
+  "WAN gateway": "Шлюз WAN",
+  "WAN gateway could not be verified": "Не удалось проверить шлюз WAN",
+  "WAN gateway is missing or unreachable":
+    "Шлюз WAN отсутствует или недоступен",
+  "WAN has no current IPv4 address. Check overlap again after it connects.":
+    "У WAN пока нет IPv4-адреса. Проверьте пересечение после подключения.",
+  "WAN has no usable IPv4 address": "У WAN нет допустимого IPv4-адреса",
+  "WAN interface": "Интерфейс WAN",
+  "WAN IPv6 address / prefix": "IPv6-адрес и префикс WAN",
+  "WAN IPv6 next hop": "Следующий узел IPv6 на WAN",
+  "WAN line request failed.": "Запрос к линии WAN завершился ошибкой.",
+  "WAN line settings saved.": "Настройки линии WAN сохранены.",
+  "WAN line status is unavailable.": "Состояние линии WAN недоступно.",
+  "WAN link": "Соединение WAN",
+  "WAN link is down": "Соединение WAN отсутствует",
+  "WAN link state is unavailable": "Состояние соединения WAN недоступно",
+  "WAN port": "Порт WAN",
+  "WAN settings could not be applied. Check that enp1s0 has an active link and retry.":
+    "Не удалось применить настройки WAN. Проверьте соединение на enp1s0 и повторите попытку.",
+  "WAN source address lists": "Списки адресов источников WAN",
+  "WAN transaction failed.": "Операция изменения WAN завершилась ошибкой.",
+};
