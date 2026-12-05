@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -24,12 +25,28 @@ func fixture() (desiredstate.Snapshot, Observed) {
 	}
 	return desiredstate.Snapshot{Revision: 7, Document: doc}, Observed{
 		Config:     desiredstate.ImportReport{Document: active},
-		WANProfile: network.SelectedProfile{File: "/etc/systemd/network/10-wan.network"},
+		WANProfile: selectedProfile{File: "/etc/systemd/network/10-wan.network"},
 		Links: []Link{
 			{Name: network.StaticWANInterface, Index: 3},
 			{Name: network.LANInterface, Index: 4},
 			{Name: "mgmt0", Index: 5, Prefixes: []string{"203.0.113.8/24"}},
 		},
+	}
+}
+
+func TestReadSelectedProfileFromNetworkdState(t *testing.T) {
+	dir := t.TempDir()
+	state := "ADMIN_STATE=configuring\nNETWORK_FILE=/etc/systemd/network/10-wan.network\n" +
+		"NETWORK_FILE_DROPINS=/run/systemd/network/10-wan.network.d/override.conf\n"
+	if err := os.WriteFile(filepath.Join(dir, "7"), []byte(state), 0644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := readSelectedProfile(dir, 7)
+	if err != nil || got.File != "/etc/systemd/network/10-wan.network" || !got.DropIns {
+		t.Fatalf("selected profile: %+v %v", got, err)
+	}
+	if got, err := readSelectedProfile(dir, 8); err != nil || got != (selectedProfile{}) {
+		t.Fatalf("missing link state: %+v %v", got, err)
 	}
 }
 
