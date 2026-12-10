@@ -918,3 +918,13 @@ h2 {
     margin-top: 0.5rem;
   }
 }
+.config-audit-events {
+  display: grid;
+  gap: 0.75rem;
+  padding-inline-start: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.config-audit-events p {
+  margin-block: 0.25rem;
+}

@@ -69,6 +69,90 @@ test("session and sign-in failures preserve the distinction between outage and i
 const transactionID = "0123456789abcdef0123456789abcdef";
 const deadline = Date.parse("2031-01-02T03:04:05Z");
 
+test("configuration audit pages, exports, and restores a draft using its ETag", async ({
+  page,
+}) => {
+  let revision = 2;
+  const saved = {
+    id: 2,
+    time: "2026-12-11T00:00:00Z",
+    session_id: "fixture-session",
+    correlation_id: "fixture-request",
+    action: "save",
+    object_type: "desired-config",
+    result: "success",
+    revision_before: 1,
+    revision_after: 2,
+    source_revision: null,
+  };
+  await page.route("**/api/**", async (route) => {
+    const url = new URL(route.request().url());
+    switch (url.pathname) {
+      case "/api/auth/session":
+        return route.fulfill({
+          json: { authenticated: true, must_change_password: false },
+        });
+      case "/api/config/audit":
+        if (url.search) {
+          expect(url.search).toBe("?before=2");
+          return route.fulfill({
+            json: {
+              events: [{ ...saved, id: 1, correlation_id: "older-request" }],
+              next: null,
+            },
+          });
+        }
+        return route.fulfill({
+          json: {
+            events:
+              revision === 2
+                ? [saved]
+                : [
+                    {
+                      ...saved,
+                      id: 3,
+                      action: "rollback",
+                      revision_before: 2,
+                      revision_after: 3,
+                      source_revision: 1,
+                    },
+                  ],
+            next: 2,
+          },
+        });
+      case "/api/config/desired":
+        return route.fulfill({
+          headers: { ETag: `"${revision}"` },
+          json: { revision },
+        });
+      case "/api/config/desired/rollback":
+        expect(route.request().headers()["if-match"]).toBe('"2"');
+        expect(route.request().postDataJSON()).toEqual({ revision: 1 });
+        revision++;
+        return route.fulfill({ json: { revision } });
+      case "/api/config/audit/export":
+        return route.fulfill({ json: { events: [saved] } });
+      default:
+        return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    }
+  });
+  await page.goto("/system");
+  const audit = page.getByRole("region", { name: "Configuration audit" });
+  await expect(audit.getByText("fixture-request")).toBeVisible();
+  await audit.getByRole("button", { name: "Older events" }).click();
+  await expect(audit.getByText("older-request")).toBeVisible();
+  await audit.getByRole("button", { name: "Newest events" }).click();
+  await expect(audit.getByText("fixture-request")).toBeVisible();
+  const exported = page.waitForEvent("download");
+  await audit.getByRole("button", { name: "Export audit JSON" }).click();
+  expect((await exported).suggestedFilename()).toBe("router-audit.json");
+  await audit.getByRole("button", { name: "Restore draft revision 1" }).click();
+  await expect(audit.getByText("Current draft revision 3")).toBeVisible();
+  await expect(
+    audit.getByText("The draft was restored as a new revision."),
+  ).toBeVisible();
+});
+
 async function transactionFixture(context: BrowserContext) {
   const state = {
     kind: "static-wan",

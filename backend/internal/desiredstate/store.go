@@ -90,7 +90,11 @@ func (doc Document) Validate() error {
 	return nil
 }
 
-func load(ctx context.Context, db *sql.DB) (Snapshot, string, error) {
+type queryRower interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+func load(ctx context.Context, db queryRower) (Snapshot, string, error) {
 	var raw string
 	err := db.QueryRowContext(ctx, "SELECT value FROM settings WHERE key = ?", database.DesiredSettingKey).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {

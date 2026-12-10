@@ -9,7 +9,8 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 2
+const schemaVersion = 3
+const backupSchemaVersion = 2
 
 // Open opens the persistent application database and applies pending migrations.
 func Open(path string) (*sql.DB, error) {
@@ -75,6 +76,21 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		}
 		if _, err := tx.ExecContext(ctx, "INSERT INTO schema_migrations(version) VALUES (2)"); err != nil {
 			return fmt.Errorf("record schema version: %w", err)
+		}
+	}
+	if current < 3 {
+		if _, err := tx.ExecContext(ctx, `CREATE TABLE config_audit (
+			id INTEGER PRIMARY KEY, occurred_at INTEGER NOT NULL,
+			session_id TEXT NOT NULL, correlation_id TEXT NOT NULL,
+			action TEXT NOT NULL, object_type TEXT NOT NULL, result TEXT NOT NULL,
+			revision_before INTEGER, revision_after INTEGER, source_revision INTEGER
+		);
+		CREATE TABLE desired_revisions (
+			revision INTEGER PRIMARY KEY, created_at INTEGER NOT NULL,
+			document TEXT NOT NULL, digest BLOB NOT NULL
+		);
+		INSERT INTO schema_migrations(version) VALUES (3)`); err != nil {
+			return fmt.Errorf("migrate configuration audit: %w", err)
 		}
 	}
 	if err := tx.Commit(); err != nil {

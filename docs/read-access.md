@@ -16,6 +16,8 @@
 | GET, HEAD | `/api/dashboard`, `/api/diagnostics/report` | Администратор после смены пароля |
 | GET, HEAD | `/api/network/interfaces`, `/api/network/dhcp`, `/api/network/wan/line`, `/api/network/wan/pppoe` | Администратор после смены пароля |
 | GET, HEAD | `/api/network/transaction` | Администратор после смены пароля |
+| GET, HEAD | `/api/config/audit`, `/api/config/audit/export` | Администратор после смены пароля |
+| POST | `/api/config/desired/rollback` | Администратор после смены пароля, требуется `If-Match` |
 | GET, HEAD | `/api/network/lan`, `/api/network/lan/dns`, `/api/network/lan/reservations` | Администратор после смены пароля |
 | GET, HEAD | `/api/network/firewall`, `/api/network/firewall/rules`, `/api/network/routing`, `/api/network/traffic` | Администратор после смены пароля |
 | GET, HEAD | `/api/proxy/subscription`, `/api/proxy/profile` | Администратор после смены пароля |

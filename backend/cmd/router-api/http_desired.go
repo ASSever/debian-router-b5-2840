@@ -33,6 +33,8 @@ func desiredError(w http.ResponseWriter, err error) {
 		status, code = http.StatusPreconditionFailed, err.Error()
 	case errors.Is(err, desiredstate.ErrVersion), errors.Is(err, desiredstate.ErrInvalid):
 		status, code = http.StatusUnprocessableEntity, err.Error()
+	case errors.Is(err, desiredstate.ErrRevisionUnavailable):
+		status, code = http.StatusConflict, err.Error()
 	}
 	writeJSON(w, status, map[string]string{"error": code})
 }
@@ -49,38 +51,87 @@ func (a *api) readDesired(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) saveDesired(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
+	a.changeDesired(w, r, false)
+}
+
+func (a *api) rollbackDesired(w http.ResponseWriter, r *http.Request) {
+	a.changeDesired(w, r, true)
+}
+
+func (a *api) changeDesired(w http.ResponseWriter, r *http.Request, rollback bool) {
 	if !a.authorizeNetworkMutation(w, r) {
 		return
 	}
+	preview := !rollback && r.URL.RawQuery == "dry_run=1"
+	event := a.configAuditEvent(r, "save", "desired-config")
+	if rollback {
+		event.Action = "rollback"
+	}
+	if !preview {
+		w.Header().Set("X-Correlation-ID", event.Correlation)
+	}
+	failure := func(status int, code string) {
+		if !preview {
+			a.recordConfigFailure(r, event, code)
+		}
+		writeJSON(w, status, map[string]string{"error": code})
+	}
 	values := r.Header.Values("If-Match")
 	if len(values) == 0 {
-		writeJSON(w, http.StatusPreconditionRequired, map[string]string{"error": "revision_required"})
+		failure(http.StatusPreconditionRequired, "revision_required")
 		return
 	}
 	tag, err := strconv.Unquote(values[0])
 	expected, revisionErr := strconv.ParseInt(tag, 10, 64)
 	if len(values) != 1 || err != nil || revisionErr != nil || expected < 0 || values[0] != desiredETag(expected) {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_revision"})
+		failure(http.StatusBadRequest, "invalid_revision")
 		return
 	}
-	preview := r.URL.RawQuery == "dry_run=1"
 	if r.URL.RawQuery != "" && !preview {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_desired_query"})
+		failure(http.StatusBadRequest, "invalid_desired_query")
 		return
 	}
 	var document desiredstate.Document
-	if err := decodeJSON(w, r, &document); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_desired_config"})
+	if rollback {
+		var input struct {
+			Revision *int64 `json:"revision"`
+		}
+		if err := decodeJSON(w, r, &input); err != nil || input.Revision == nil || *input.Revision < 0 {
+			failure(http.StatusBadRequest, "invalid_revision")
+			return
+		}
+		event.Source = input.Revision
+	} else if err := decodeJSON(w, r, &document); err != nil {
+		failure(http.StatusBadRequest, "invalid_desired_config")
 		return
 	}
-	saved, err := desiredstate.Save(r.Context(), a.db, expected, document, preview)
+	var saved desiredstate.Snapshot
+	if preview {
+		saved, err = desiredstate.Save(r.Context(), a.db, expected, document, true)
+	} else {
+		saved, err = desiredstate.Commit(r.Context(), a.db, expected, document, event)
+	}
 	if err != nil {
+		if !preview {
+			a.recordConfigFailure(r, event, desiredErrorCode(err))
+		}
 		desiredError(w, err)
 		return
 	}
 	if !preview {
+		event.Result = "success"
+		event.Before, event.After = &expected, &saved.Revision
+		logAuditEvent(event)
 		w.Header().Set("ETag", desiredETag(saved.Revision))
 	}
 	writeJSON(w, http.StatusOK, saved)
+}
+
+func desiredErrorCode(err error) string {
+	for _, known := range []error{desiredstate.ErrVersion, desiredstate.ErrInvalid, desiredstate.ErrConflict, desiredstate.ErrRevisionUnavailable} {
+		if errors.Is(err, known) {
+			return known.Error()
+		}
+	}
+	return "desired_state_unavailable"
 }

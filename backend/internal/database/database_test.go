@@ -51,8 +51,8 @@ func TestUpgradeCreatesSessionsTable(t *testing.T) {
 	if err := db.QueryRow("SELECT MAX(version) FROM schema_migrations").Scan(&version); err != nil {
 		t.Fatal(err)
 	}
-	if version != 2 {
-		t.Fatalf("schema version = %d, want 2", version)
+	if version != schemaVersion {
+		t.Fatalf("schema version = %d, want %d", version, schemaVersion)
 	}
 	if _, err := db.Exec("INSERT INTO sessions(token_hash, expires_at) VALUES (?, ?)", []byte("hash"), 1); err != nil {
 		t.Fatalf("sessions table unavailable: %v", err)
@@ -99,8 +99,8 @@ func TestUpgradeFromVersionOnePreservesSettings(t *testing.T) {
 	if err := db.QueryRow("SELECT MAX(version) FROM schema_migrations").Scan(&version); err != nil {
 		t.Fatal(err)
 	}
-	if version != 2 {
-		t.Fatalf("schema after upgrade = %d, want 2", version)
+	if version != schemaVersion {
+		t.Fatalf("schema after upgrade = %d, want %d", version, schemaVersion)
 	}
 }
 
