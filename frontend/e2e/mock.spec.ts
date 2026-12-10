@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 test("session and sign-in failures preserve the distinction between outage and invalid credentials", async ({
   page,
@@ -64,4 +64,203 @@ test("session and sign-in failures preserve the distinction between outage and i
   if (process.env.B5_E2E_PROVE_FAILURE) {
     throw new Error("intentional diagnostic probe");
   }
+});
+
+const transactionID = "0123456789abcdef0123456789abcdef";
+const deadline = Date.parse("2031-01-02T03:04:05Z");
+
+async function transactionFixture(context: BrowserContext) {
+  const state = {
+    kind: "static-wan",
+    stage: "",
+    time: deadline - 120_000,
+    dropApplyResponse: false,
+    canConfirm: true,
+    unavailable: false,
+    commands: [] as string[],
+  };
+  await context.route("**/api/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    switch (path) {
+      case "/api/auth/session":
+        return route.fulfill({
+          json: { authenticated: true, must_change_password: false },
+        });
+      case "/api/network/transaction":
+        if (state.unavailable) {
+          return route.fulfill({
+            status: 503,
+            json: { error: "network_transaction_unavailable" },
+          });
+        }
+        return route.fulfill({
+          json: {
+            server_time: new Date(state.time).toISOString(),
+            can_confirm:
+              state.canConfirm &&
+              state.stage === "pending" &&
+              state.time < deadline,
+            transaction: state.stage
+              ? {
+                  id: transactionID,
+                  kind: state.kind,
+                  stage: state.stage,
+                  deadline: new Date(deadline).toISOString(),
+                }
+              : null,
+          },
+        });
+      case "/api/network/dhcp":
+        return route.fulfill({
+          json: {
+            interface: "enp1s0",
+            addresses: ["198.51.100.10/24"],
+            gateway: "198.51.100.1",
+            dns: ["198.51.100.1"],
+          },
+        });
+      case "/api/network/wan/static":
+        state.stage = "pending";
+        if (state.dropApplyResponse) return route.abort();
+        return route.fulfill({
+          status: 202,
+          json: {
+            transaction_id: transactionID,
+            expires_at: new Date(deadline).toISOString(),
+          },
+        });
+      case "/api/network/wan/static/confirm":
+      case "/api/network/wan/static/rollback":
+      case "/api/network/wan/pppoe/confirm":
+      case "/api/network/wan/pppoe/rollback": {
+        expect(route.request().postDataJSON()).toEqual({
+          transaction_id: transactionID,
+        });
+        expect(
+          path.includes(state.kind === "pppoe" ? "/pppoe/" : "/static/"),
+        ).toBe(true);
+        state.commands.push(path);
+        const confirm = path.endsWith("/confirm");
+        state.stage = confirm ? "confirmed" : "rolled-back";
+        return route.fulfill({
+          json: { status: confirm ? "confirmed" : "rolled_back" },
+        });
+      }
+      default:
+        return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    }
+  });
+  return state;
+}
+
+function transactionBanner(page: Page) {
+  return page.getByRole("region", { name: "Network transaction" });
+}
+
+async function applyStatic(page: Page) {
+  await page.goto("/internet");
+  const staticWAN = page.getByRole("region", { name: "Static IPv4 settings" });
+  await expect(staticWAN.getByLabel("IPv4 address / prefix")).toHaveValue(
+    "198.51.100.10/24",
+  );
+  await staticWAN.getByRole("button", { name: "Apply temporarily" }).click();
+}
+
+test("static WAN follows server state across reload, sections, and tabs", async ({
+  page,
+  context,
+}) => {
+  const state = await transactionFixture(context);
+  await applyStatic(page);
+  const banner = transactionBanner(page);
+  await expect(banner.getByRole("timer")).toBeVisible();
+  await page.reload();
+  await expect(banner.getByRole("timer")).toHaveText(/^1:5\d$|^2:00$/);
+  for (const apply of await page
+    .getByRole("button", { name: "Apply temporarily" })
+    .all()) {
+    await expect(apply).toBeDisabled();
+  }
+  await page.getByRole("link", { name: "System", exact: true }).click();
+  await expect(
+    banner.getByText("The network change is awaiting confirmation."),
+  ).toBeVisible();
+
+  const second = await context.newPage();
+  await second.goto("/lan");
+  await transactionBanner(second)
+    .getByRole("button", { name: "Confirm settings" })
+    .click();
+  await expect(
+    banner.getByText("The router confirmed the network settings."),
+  ).toBeVisible();
+  await expect(
+    banner.getByRole("button", { name: "Confirm settings" }),
+  ).toHaveCount(0);
+  expect(state.commands).toEqual(["/api/network/wan/static/confirm"]);
+  expect(
+    await page.evaluate(() => [localStorage.length, sessionStorage.length]),
+  ).toEqual([0, 0]);
+});
+
+test("a lost apply response recovers the transaction and enables rollback", async ({
+  page,
+  context,
+}) => {
+  const state = await transactionFixture(context);
+  state.dropApplyResponse = true;
+  await applyStatic(page);
+  const banner = transactionBanner(page);
+  await banner
+    .getByRole("button", { name: "Restore previous settings" })
+    .click();
+  await expect(
+    banner.getByText("The router restored the previous network settings."),
+  ).toBeVisible();
+  expect(state.commands).toEqual(["/api/network/wan/static/rollback"]);
+});
+
+test("expired PPPoE keeps the pending state until the server reports a result", async ({
+  page,
+  context,
+}) => {
+  const state = await transactionFixture(context);
+  state.kind = "pppoe";
+  state.stage = "pending";
+  state.canConfirm = false;
+  const banner = transactionBanner(page);
+  const confirm = banner.getByRole("button", { name: "Confirm settings" });
+  await page.goto("/system");
+  await expect(confirm).toBeDisabled();
+  state.canConfirm = true;
+  await expect(confirm).toBeEnabled();
+  state.time = deadline;
+  await expect(
+    banner.getByText(/Waiting for the router to report the outcome/),
+  ).toBeVisible();
+  await expect(confirm).toBeDisabled();
+  await expect(
+    banner.getByText("The router restored the previous network settings."),
+  ).toHaveCount(0);
+  state.unavailable = true;
+  await expect(
+    banner.getByText(/Unable to refresh the network transaction/),
+  ).toBeVisible();
+  await expect(
+    banner.getByRole("button", { name: "Restore previous settings" }),
+  ).toBeDisabled();
+  state.unavailable = false;
+  state.stage = "failed";
+  await expect(
+    banner.getByText(
+      "The router could not restore the previous network settings.",
+    ),
+  ).toBeVisible();
+  await banner
+    .getByRole("button", { name: "Restore previous settings" })
+    .click();
+  await expect(
+    banner.getByText("The router restored the previous network settings."),
+  ).toBeVisible();
+  expect(state.commands).toEqual(["/api/network/wan/pppoe/rollback"]);
 });

@@ -84,6 +84,7 @@ func TestRouteAccessContract(t *testing.T) {
 		{"/api/config/desired", 200},
 		{"/api/network/interfaces", 200},
 		{"/api/network/dhcp?interface=enp1s0", 200},
+		{"/api/network/transaction", 503},
 		{"/api/network/wan/line", 503},
 		{"/api/network/lan", 503},
 		{"/api/network/lan/dns", 503},

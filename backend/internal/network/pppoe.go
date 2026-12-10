@@ -300,12 +300,7 @@ func (m *PPPoEManager) Confirm(ctx context.Context, id string) error {
 		if err != nil {
 			return err
 		}
-		address, _, err := m.readPPP()
-		if err != nil || address == "" {
-			return ErrPPPoENotConnected
-		}
-		service, err := m.run(ctx, "/usr/bin/systemctl", "--system", "is-active", pppoeService)
-		if err != nil || strings.TrimSpace(service) != "active" {
+		if !m.HasActiveSession(ctx) {
 			return ErrPPPoENotConnected
 		}
 		if journal != nil {
@@ -322,6 +317,15 @@ func (m *PPPoEManager) Confirm(ctx context.Context, id string) error {
 		}
 		return m.removeTransaction(directory)
 	})
+}
+
+func (m *PPPoEManager) HasActiveSession(ctx context.Context) bool {
+	address, _, err := m.readPPP()
+	if err != nil || address == "" {
+		return false
+	}
+	service, err := m.run(ctx, "/usr/bin/systemctl", "--system", "is-active", pppoeService)
+	return err == nil && strings.TrimSpace(service) == "active"
 }
 
 func (m *PPPoEManager) Rollback(ctx context.Context, id string) error {

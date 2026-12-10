@@ -1,5 +1,37 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Network transaction": "Сетевая транзакция",
+  "WAN line": "Линия WAN",
+  "LAN settings": "Настройки LAN",
+  "Firewall rules": "Правила межсетевого экрана",
+  "Checking for a network transaction…":
+    "Проверяем состояние сетевой транзакции…",
+  "Preparing the network change…": "Подготовка сетевых настроек…",
+  "Applying the network change…": "Применение сетевых настроек…",
+  "The network change is awaiting confirmation.":
+    "Сетевые настройки ожидают подтверждения.",
+  "The router confirmed the network settings.":
+    "Маршрутизатор подтвердил сетевые настройки.",
+  "The router is restoring the previous network settings…":
+    "Маршрутизатор восстанавливает прежние сетевые настройки…",
+  "The router restored the previous network settings.":
+    "Маршрутизатор восстановил прежние сетевые настройки.",
+  "The router could not restore the previous network settings.":
+    "Маршрутизатор не смог восстановить прежние сетевые настройки.",
+  "The confirmation deadline passed. Waiting for the router to report the outcome.":
+    "Срок подтверждения истёк. Ожидаем результат от маршрутизатора.",
+  "Unable to refresh the network transaction. Retrying…":
+    "Не удалось обновить состояние сетевой транзакции. Повторяем запрос…",
+  "Confirm PPPoE after the session connects.":
+    "Подтвердите PPPoE после подключения сеанса.",
+  "Check the WAN connection before confirming.":
+    "Проверьте подключение WAN перед подтверждением.",
+  "This change conflicts with the active network settings or transaction.":
+    "Изменение конфликтует с действующими сетевыми настройками или транзакцией.",
+  "The apply response was lost. Check the router's transaction state.":
+    "Ответ на применение потерян. Проверьте состояние транзакции на маршрутизаторе.",
+  "The request did not complete. Check the router's reported state.":
+    "Запрос не завершён. Проверьте состояние, которое сообщает маршрутизатор.",
   "Router availability": "Доступность маршрутизатора",
   "API readiness": "Готовность API",
   "WAN carrier": "Физическое соединение WAN",

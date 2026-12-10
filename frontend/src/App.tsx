@@ -19,6 +19,7 @@ import FirewallPanel from "./FirewallPanel";
 import ProxySubscriptionPanel from "./ProxySubscriptionPanel";
 import AdministratorSession from "./AdministratorSession";
 import AuthProvider from "./AuthProvider";
+import NetworkTransactionProvider from "./NetworkTransactionProvider";
 import { apiFetch } from "./api";
 import { useApi, useAuth, type Access } from "./auth";
 import StaticWANPanel from "./StaticWANPanel";
@@ -332,85 +333,89 @@ function RouterApp() {
           </p>
         </div>
 
-        <div className="ui-page" hidden={path !== "/internet"}>
-          <NetworkPortWizard access={access} sessionKey={sessionKey} />
-          {authorized ? (
-            <div className="ui-page" key={sessionKey}>
-              <StaticWANPanel />
-              <WANLinePanel />
-              <PPPoEPanel />
-            </div>
-          ) : (
-            <LockedPanel title={t("Static IPv4 settings")} />
-          )}
-        </div>
-        {authorized ? (
-          <div key={sessionKey}>
-            <div className="ui-page" hidden={path !== "/lan"}>
-              <LANPanel />
-              <LANDNSPanel />
-            </div>
-            <div className="ui-page" hidden={path !== "/devices"}>
-              <DHCPReservationsPanel />
-            </div>
-            <div
-              className="ui-page"
-              hidden={path !== "/firewall" && path !== "/routing"}
-            >
-              <FirewallPanel routing={path === "/routing"} />
-            </div>
-            <div className="ui-page" hidden={path !== "/proxy"}>
-              <ProxySubscriptionPanel />
-            </div>
-            <div className="ui-page" hidden={path !== "/diagnostics"}>
-              <WANDiagnosticPanel
-                onChecked={(result) => setInternetCheck({ sessionKey, result })}
-              />
-              <FailureReport />
-            </div>
-            <div className="ui-page" hidden={path !== "/system"}>
-              <SystemPanel
-                onRestored={(message) => {
-                  setRestoreStatus(message);
-                  sessionRevoked();
-                }}
-              />
-            </div>
+        <NetworkTransactionProvider key={sessionKey} authorized={authorized}>
+          <div className="ui-page" hidden={path !== "/internet"}>
+            <NetworkPortWizard access={access} sessionKey={sessionKey} />
+            {authorized ? (
+              <div className="ui-page" key={sessionKey}>
+                <StaticWANPanel />
+                <WANLinePanel />
+                <PPPoEPanel />
+              </div>
+            ) : (
+              <LockedPanel title={t("Static IPv4 settings")} />
+            )}
           </div>
-        ) : path &&
-          path !== "/" &&
-          path !== "/internet" &&
-          path !== "/monitoring" &&
-          path !== "/services" ? (
-          <p>{t("Sign in as administrator to view this section.")}</p>
-        ) : null}
-        {((path === "/" && authorized) ||
-          path === "/monitoring" ||
-          path === "/services") && (
-          <Dashboard
-            authorized={authorized}
-            sessionKey={sessionKey}
-            view={
-              path === "/"
-                ? "overview"
-                : path === "/services"
-                  ? "services"
-                  : "monitoring"
-            }
-            health={health.status}
-            checkedAt={health.checkedAt ?? undefined}
-            internetCheck={
-              internetCheck?.sessionKey === sessionKey
-                ? internetCheck.result
-                : undefined
-            }
-          />
-        )}
-        {path === "/system" && restoreStatus.length > 0 && (
-          <p role="status">
-            {restoreStatus.map((message) => t(message)).join(" ")}
-          </p>
-        )}
+          {authorized ? (
+            <div key={sessionKey}>
+              <div className="ui-page" hidden={path !== "/lan"}>
+                <LANPanel />
+                <LANDNSPanel />
+              </div>
+              <div className="ui-page" hidden={path !== "/devices"}>
+                <DHCPReservationsPanel />
+              </div>
+              <div
+                className="ui-page"
+                hidden={path !== "/firewall" && path !== "/routing"}
+              >
+                <FirewallPanel routing={path === "/routing"} />
+              </div>
+              <div className="ui-page" hidden={path !== "/proxy"}>
+                <ProxySubscriptionPanel />
+              </div>
+              <div className="ui-page" hidden={path !== "/diagnostics"}>
+                <WANDiagnosticPanel
+                  onChecked={(result) =>
+                    setInternetCheck({ sessionKey, result })
+                  }
+                />
+                <FailureReport />
+              </div>
+              <div className="ui-page" hidden={path !== "/system"}>
+                <SystemPanel
+                  onRestored={(message) => {
+                    setRestoreStatus(message);
+                    sessionRevoked();
+                  }}
+                />
+              </div>
+            </div>
+          ) : path &&
+            path !== "/" &&
+            path !== "/internet" &&
+            path !== "/monitoring" &&
+            path !== "/services" ? (
+            <p>{t("Sign in as administrator to view this section.")}</p>
+          ) : null}
+          {((path === "/" && authorized) ||
+            path === "/monitoring" ||
+            path === "/services") && (
+            <Dashboard
+              authorized={authorized}
+              sessionKey={sessionKey}
+              view={
+                path === "/"
+                  ? "overview"
+                  : path === "/services"
+                    ? "services"
+                    : "monitoring"
+              }
+              health={health.status}
+              checkedAt={health.checkedAt ?? undefined}
+              internetCheck={
+                internetCheck?.sessionKey === sessionKey
+                  ? internetCheck.result
+                  : undefined
+              }
+            />
+          )}
+          {path === "/system" && restoreStatus.length > 0 && (
+            <p role="status">
+              {restoreStatus.map((message) => t(message)).join(" ")}
+            </p>
+          )}
+        </NetworkTransactionProvider>
       </main>
 
       <footer className="page-footer">

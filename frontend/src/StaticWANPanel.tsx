@@ -1,7 +1,8 @@
 import { knownMessage, useLocale } from "./locale";
 import { useEffect, useState, type FormEvent } from "react";
-import { jsonBody, type ApiRequest } from "./api";
+import { ApiError, jsonBody, type ApiRequest } from "./api";
 import { useApi } from "./auth";
+import { useNetworkTransaction } from "./networkTransaction";
 
 const REQUEST_TIMEOUT_MS = 25_000;
 
@@ -10,25 +11,8 @@ type DHCPDefaults = {
   gateway: string;
   dns: string[];
 };
-type StaticWANTransaction = {
-  transaction_id: string;
-  expires_at: string;
-};
-
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
-}
-
-function isTransaction(value: unknown): value is StaticWANTransaction {
-  return (
-    isObject(value) &&
-    "transaction_id" in value &&
-    typeof value.transaction_id === "string" &&
-    /^[a-f0-9]{32}$/.test(value.transaction_id) &&
-    "expires_at" in value &&
-    typeof value.expires_at === "string" &&
-    Number.isFinite(Date.parse(value.expires_at))
-  );
 }
 
 async function readJSON(response: Response): Promise<unknown> {
@@ -53,6 +37,8 @@ function errorMessage(value: unknown, fallback: string): string {
     invalid_static_dns: "Enter one to four unique IPv4 DNS servers.",
     static_wan_apply_failed:
       "WAN settings could not be applied. Check that enp1s0 has an active link and retry.",
+    network_change_conflict:
+      "This change conflicts with the active network settings or transaction.",
     link_down: "The WAN port has no active link.",
     password_change_required: "Change the initial password before continuing.",
     unauthorized: "Sign in again to continue.",
@@ -75,12 +61,15 @@ async function postJSON(
 export default function StaticWANPanel() {
   const { t } = useLocale();
   const api = useApi();
+  const {
+    active: transactionActive,
+    blocked,
+    refresh,
+  } = useNetworkTransaction();
   const [address, setAddress] = useState("");
   const [gateway, setGateway] = useState("");
   const [dns, setDNS] = useState("");
   const [formDirty, setFormDirty] = useState(false);
-  const [pending, setPending] = useState<StaticWANTransaction | null>(null);
-  const [secondsRemaining, setSecondsRemaining] = useState(0);
   const [isBusy, setIsBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [feedbackIsError, setFeedbackIsError] = useState(false);
@@ -122,29 +111,9 @@ export default function StaticWANPanel() {
     };
   }, [api, formDirty]);
 
-  useEffect(() => {
-    if (pending === null) return;
-    const updateCountdown = () => {
-      const remaining = Math.max(
-        0,
-        Math.ceil((Date.parse(pending.expires_at) - Date.now()) / 1_000),
-      );
-      setSecondsRemaining(remaining);
-      if (remaining === 0) {
-        setPending(null);
-        setFeedback(
-          "The confirmation window ended. The previous WAN settings should now be restored.",
-        );
-        setFeedbackIsError(false);
-      }
-    };
-    updateCountdown();
-    const interval = window.setInterval(updateCountdown, 1_000);
-    return () => window.clearInterval(interval);
-  }, [pending]);
-
   async function handleApply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (blocked || isBusy) return;
     setIsBusy(true);
     setFeedback("");
     try {
@@ -156,71 +125,26 @@ export default function StaticWANPanel() {
           .map((server) => server.trim())
           .filter(Boolean),
       });
-      const value: unknown = await readJSON(response);
       if (!response.ok) {
+        const value = await readJSON(response);
         throw new Error(
           errorMessage(value, "Static WAN settings could not be applied."),
         );
       }
-      if (!isTransaction(value)) {
-        throw new Error("The router returned an invalid rollback transaction.");
-      }
-      setPending(value);
-      setFeedback(
-        "Settings are active temporarily. Check the WAN connection, then save them or restore the previous configuration.",
-      );
-      setFeedbackIsError(false);
     } catch (error) {
+      const lostResponse =
+        error instanceof ApiError && error.status === undefined;
       setFeedback(
-        knownMessage(error, "Static WAN settings could not be applied."),
+        lostResponse
+          ? "The apply response was lost. Check the router's transaction state."
+          : knownMessage(error, "Static WAN settings could not be applied."),
       );
-      setFeedbackIsError(true);
+      setFeedbackIsError(!lostResponse);
     } finally {
+      refresh();
       setIsBusy(false);
     }
   }
-
-  async function finishTransaction(confirm: boolean) {
-    if (pending === null) return;
-    setIsBusy(true);
-    setFeedback("");
-    try {
-      const path = confirm
-        ? "/api/network/wan/static/confirm"
-        : "/api/network/wan/static/rollback";
-      const response = await postJSON(api, path, {
-        transaction_id: pending.transaction_id,
-      });
-      const value: unknown =
-        response.status === 204 ? null : await readJSON(response);
-      if (!response.ok) {
-        throw new Error(
-          errorMessage(
-            value,
-            confirm
-              ? "The WAN settings could not be confirmed. Automatic rollback remains armed."
-              : "The previous WAN settings could not be restored yet.",
-          ),
-        );
-      }
-      setPending(null);
-      setFeedback(
-        confirm
-          ? "Static WAN settings are confirmed on enp1s0."
-          : "The previous WAN configuration was restored.",
-      );
-      setFeedbackIsError(false);
-    } catch (error) {
-      setFeedback(
-        knownMessage(error, "The WAN transaction could not be completed."),
-      );
-      setFeedbackIsError(true);
-    } finally {
-      setIsBusy(false);
-    }
-  }
-
-  const countdown = `${Math.floor(secondsRemaining / 60)}:${String(secondsRemaining % 60).padStart(2, "0")}`;
 
   return (
     <section className="static-wan-card" aria-labelledby="static-wan-title">
@@ -249,7 +173,7 @@ export default function StaticWANPanel() {
                 setFormDirty(true);
                 setAddress(event.target.value);
               }}
-              disabled={isBusy || pending !== null}
+              disabled={isBusy || transactionActive}
               required
             />
           </label>
@@ -265,7 +189,7 @@ export default function StaticWANPanel() {
                 setFormDirty(true);
                 setGateway(event.target.value);
               }}
-              disabled={isBusy || pending !== null}
+              disabled={isBusy || transactionActive}
               required
             />
           </label>
@@ -281,7 +205,7 @@ export default function StaticWANPanel() {
                 setFormDirty(true);
                 setDNS(event.target.value);
               }}
-              disabled={isBusy || pending !== null}
+              disabled={isBusy || transactionActive}
               required
             />
           </label>
@@ -296,38 +220,15 @@ export default function StaticWANPanel() {
             )}
         </p>
 
-        {pending === null ? (
-          <div className="static-wan-actions">
-            <button className="primary-button" type="submit" disabled={isBusy}>
-              {t(isBusy ? "Applying…" : "Apply temporarily")}
-            </button>
-          </div>
-        ) : (
-          <div className="pending-banner">
-            <p>
-              {t("Automatic rollback in") + " "}
-              <strong role="timer">{countdown}</strong>
-            </p>
-            <div className="static-wan-actions">
-              <button
-                className="primary-button"
-                type="button"
-                onClick={() => void finishTransaction(true)}
-                disabled={isBusy}
-              >
-                {t("Confirm settings")}
-              </button>
-              <button
-                className="danger-button"
-                type="button"
-                onClick={() => void finishTransaction(false)}
-                disabled={isBusy}
-              >
-                {t("Restore previous settings")}
-              </button>
-            </div>
-          </div>
-        )}
+        <div className="static-wan-actions">
+          <button
+            className="primary-button"
+            type="submit"
+            disabled={isBusy || blocked}
+          >
+            {t(isBusy ? "Applying…" : "Apply temporarily")}
+          </button>
+        </div>
       </form>
 
       {feedback !== "" && (

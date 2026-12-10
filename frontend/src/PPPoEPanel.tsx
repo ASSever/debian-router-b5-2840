@@ -1,7 +1,8 @@
 import { knownMessage, useLocale } from "./locale";
 import { useEffect, useState, type FormEvent } from "react";
-import { jsonBody, type ApiRequest } from "./api";
+import { ApiError, jsonBody, requireOK, type ApiRequest } from "./api";
 import { useApi } from "./auth";
+import { useNetworkTransaction } from "./networkTransaction";
 
 type PPPoEStatus = {
   state:
@@ -15,7 +16,6 @@ type PPPoEStatus = {
   address: string;
   peer_address: string;
 };
-type Transaction = { transaction_id: string; expires_at: string };
 
 const labels: Record<PPPoEStatus["state"], string> = {
   disconnected: "Disconnected",
@@ -41,11 +41,14 @@ function postJSON(
 export default function PPPoEPanel() {
   const { t } = useLocale();
   const api = useApi();
+  const {
+    active: transactionActive,
+    blocked,
+    refresh: refreshTransaction,
+  } = useNetworkTransaction();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [status, setStatus] = useState<PPPoEStatus | null>(null);
-  const [pending, setPending] = useState<Transaction | null>(null);
-  const [remaining, setRemaining] = useState(0);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
 
@@ -77,82 +80,33 @@ export default function PPPoEPanel() {
     };
   }, [api]);
 
-  useEffect(() => {
-    if (!pending) return;
-    const tick = () => {
-      const seconds = Math.max(
-        0,
-        Math.ceil((Date.parse(pending.expires_at) - Date.now()) / 1000),
-      );
-      setRemaining(seconds);
-      if (seconds === 0) {
-        setPending(null);
-        setFeedback(
-          "Confirmation expired. The previous WAN configuration should be restored.",
-        );
-      }
-    };
-    tick();
-    const timer = window.setInterval(tick, 1000);
-    return () => window.clearInterval(timer);
-  }, [pending]);
-
   async function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (blocked || busy) return;
     setBusy(true);
     setFeedback("");
+    setPassword("");
     try {
-      const response = await postJSON(api, "/api/network/wan/pppoe", {
-        username,
-        password,
-      });
-      const value: unknown = await response.json();
+      await requireOK(
+        await postJSON(api, "/api/network/wan/pppoe", { username, password }),
+      );
+    } catch (error) {
       if (
-        !response.ok ||
-        !object(value) ||
-        typeof value.transaction_id !== "string" ||
-        typeof value.expires_at !== "string"
-      )
-        throw new Error("PPPoE could not be applied.");
-      setPassword("");
-      setPending({
-        transaction_id: value.transaction_id,
-        expires_at: value.expires_at,
-      });
-      setFeedback(
-        "PPPoE is temporary. Confirm only after the session connects; otherwise restore WAN.",
-      );
-    } catch (error) {
-      setFeedback(knownMessage(error, "PPPoE could not be applied."));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function finish(confirm: boolean) {
-    if (!pending) return;
-    setBusy(true);
-    setFeedback("");
-    try {
-      const path = `/api/network/wan/pppoe/${confirm ? "confirm" : "rollback"}`;
-      const response = await postJSON(api, path, {
-        transaction_id: pending.transaction_id,
-      });
-      if (!response.ok)
-        throw new Error(
-          confirm
-            ? "Could not confirm PPPoE. Automatic rollback remains armed."
-            : "Could not restore WAN yet.",
+        error instanceof ApiError &&
+        error.code === "network_change_conflict"
+      ) {
+        setFeedback(
+          "This change conflicts with the active network settings or transaction.",
         );
-      setPending(null);
-      setFeedback(
-        confirm
-          ? "PPPoE settings confirmed."
-          : "Previous WAN configuration restored.",
-      );
-    } catch (error) {
-      setFeedback(knownMessage(error, "WAN transaction failed."));
+      } else if (error instanceof ApiError && error.status === undefined) {
+        setFeedback(
+          "The apply response was lost. Check the router's transaction state.",
+        );
+      } else {
+        setFeedback("PPPoE could not be applied.");
+      }
     } finally {
+      refreshTransaction();
       setBusy(false);
     }
   }
@@ -195,7 +149,7 @@ export default function PPPoEPanel() {
               autoComplete="off"
               value={username}
               onChange={(event) => setUsername(event.target.value)}
-              disabled={busy || pending !== null}
+              disabled={busy || transactionActive}
               required
             />
           </label>
@@ -206,7 +160,7 @@ export default function PPPoEPanel() {
               autoComplete="new-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              disabled={busy || pending !== null}
+              disabled={busy || transactionActive}
               required
             />
           </label>
@@ -218,46 +172,16 @@ export default function PPPoEPanel() {
             ". A 120-second rollback timer restores the previous WAN settings unless you confirm a connected session.",
           )}
         </p>
-        {pending ? (
-          <div className="pending-banner">
-            <p>
-              {t("Automatic rollback in")}{" "}
-              <strong role="timer">
-                {Math.floor(remaining / 60)}:
-                {String(remaining % 60).padStart(2, "0")}
-              </strong>
-            </p>
-            <div className="static-wan-actions">
-              <button
-                type="button"
-                className="primary-button"
-                disabled={busy || status?.state !== "connected"}
-                onClick={() => void finish(true)}
-              >
-                {t("Confirm settings")}
-              </button>
-              <button
-                type="button"
-                className="danger-button"
-                disabled={busy}
-                onClick={() => void finish(false)}
-              >
-                {t("Restore previous settings")}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="static-wan-actions">
-            <button className="primary-button" disabled={busy}>
-              {t("Apply temporarily")}
-            </button>
-          </div>
-        )}
+        <div className="static-wan-actions">
+          <button className="primary-button" disabled={busy || blocked}>
+            {t("Apply temporarily")}
+          </button>
+        </div>
       </form>
       <button
         type="button"
         className="refresh-button"
-        disabled={busy || pending !== null || status?.state === "disconnected"}
+        disabled={busy || blocked || status?.state === "disconnected"}
         onClick={() => void reconnect()}
       >
         {t("Reconnect PPPoE")}
@@ -266,11 +190,9 @@ export default function PPPoEPanel() {
         <p
           className="static-wan-feedback"
           role={
-            feedback === "PPPoE settings confirmed." ||
-            feedback === "Previous WAN configuration restored." ||
             feedback === "Reconnect requested." ||
             feedback ===
-              "PPPoE is temporary. Confirm only after the session connects; otherwise restore WAN."
+              "The apply response was lost. Check the router's transaction state."
               ? "status"
               : "alert"
           }

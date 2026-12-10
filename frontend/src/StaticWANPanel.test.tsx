@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import StaticWANPanel from "./StaticWANPanel";
 import AdministratorSession from "./AdministratorSession";
 import AuthProvider from "./AuthProvider";
+import NetworkTransactionProvider from "./NetworkTransactionProvider";
 import { useAuth } from "./auth";
 
 function TestPage() {
@@ -23,7 +24,11 @@ function TestPage() {
 
 function ProtectedWAN() {
   const { access } = useAuth();
-  return access === "signed-in" ? <StaticWANPanel /> : null;
+  return access === "signed-in" ? (
+    <NetworkTransactionProvider authorized>
+      <StaticWANPanel />
+    </NetworkTransactionProvider>
+  ) : null;
 }
 
 function response(status: number, value?: unknown): Response {
@@ -60,6 +65,8 @@ describe("Static WAN controls", () => {
 
   it("signs in, pre-fills the current WAN lease, applies settings, and restores them", async () => {
     const expiry = new Date(Date.now() + 120_000).toISOString();
+    const id = "0123456789abcdef0123456789abcdef";
+    let stage: "pending" | "rolled-back" | null = null;
     fetchMock.mockImplementation((input, init) => {
       if (input === "/api/auth/session" && init?.method === "GET") {
         return Promise.resolve(response(401, { error: "unauthorized" }));
@@ -75,15 +82,28 @@ describe("Static WAN controls", () => {
       if (input === "/api/auth/login") {
         return Promise.resolve(response(200, { must_change_password: false }));
       }
+      if (input === "/api/network/transaction") {
+        return Promise.resolve(
+          response(200, {
+            server_time: new Date().toISOString(),
+            can_confirm: stage === "pending",
+            transaction: stage
+              ? { id, kind: "static-wan", stage, deadline: expiry }
+              : null,
+          }),
+        );
+      }
       if (input === "/api/network/wan/static") {
+        stage = "pending";
         return Promise.resolve(
           response(202, {
-            transaction_id: "0123456789abcdef0123456789abcdef",
+            transaction_id: id,
             expires_at: expiry,
           }),
         );
       }
       if (input === "/api/network/wan/static/rollback") {
+        stage = "rolled-back";
         return Promise.resolve(response(200, { status: "rolled_back" }));
       }
       return Promise.resolve(response(404, { error: "not_found" }));
@@ -104,7 +124,9 @@ describe("Static WAN controls", () => {
       ).toHaveValue("192.168.1.1, 1.1.1.1");
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Apply temporarily" }));
+    const apply = screen.getByRole("button", { name: "Apply temporarily" });
+    await waitFor(() => expect(apply).toBeEnabled());
+    fireEvent.click(apply);
     expect(
       await screen.findByText(/Automatic rollback in/),
     ).toBeInTheDocument();
@@ -123,7 +145,9 @@ describe("Static WAN controls", () => {
       screen.getByRole("button", { name: "Restore previous settings" }),
     );
     expect(
-      await screen.findByText("The previous WAN configuration was restored."),
+      await screen.findByText(
+        "The router restored the previous network settings.",
+      ),
     ).toBeInTheDocument();
   });
 
@@ -136,6 +160,15 @@ describe("Static WAN controls", () => {
       }
       if (input === "/api/network/dhcp?interface=enp1s0") {
         return Promise.resolve(dhcpResponse());
+      }
+      if (input === "/api/network/transaction") {
+        return Promise.resolve(
+          response(200, {
+            server_time: new Date().toISOString(),
+            can_confirm: false,
+            transaction: null,
+          }),
+        );
       }
       if (input === "/api/proxy/subscription") {
         return Promise.resolve(
@@ -163,7 +196,9 @@ describe("Static WAN controls", () => {
     fireEvent.change(gateway, {
       target: { value: "192.168.2.1" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Apply temporarily" }));
+    const apply = screen.getByRole("button", { name: "Apply temporarily" });
+    await waitFor(() => expect(apply).toBeEnabled());
+    fireEvent.click(apply);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "The gateway must be a usable address in the WAN subnet.",
