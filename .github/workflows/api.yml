@@ -46,7 +46,7 @@ jobs:
         run: go test -race ./cmd/router-api -run 'Test(PasswordLimiter|LoginThrottle|PasswordChangeBetweenVerification)'
       - name: Check desired configuration revision races
         working-directory: backend
-        run: go test -race ./internal/desiredstate ./cmd/router-api -run 'Test(RevisionAndLegacyCompatibility|DesiredHTTPRevisionContract)'
+        run: go test -race ./internal/desiredstate ./cmd/router-api -run 'Test(RevisionAndLegacyCompatibility|DesiredHTTPRevisionContract|AuditedRevisionCompetingRollbacks|ConfigurationAuditRollbackAndRedaction)'
       - name: Check configuration plan validation
         working-directory: backend
         run: go test -race ./internal/configplan

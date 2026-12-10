@@ -114,6 +114,11 @@ func snapshotBackupDB(ctx context.Context, db *sql.DB, path string) error {
 	if _, err := snapshot.ExecContext(ctx, "DELETE FROM sessions"); err != nil {
 		return err
 	}
+	if _, err := snapshot.ExecContext(ctx, `DROP TABLE IF EXISTS config_audit;
+		DROP TABLE IF EXISTS desired_revisions;
+		DELETE FROM schema_migrations WHERE version = 3; VACUUM`); err != nil {
+		return err
+	}
 	var integrity string
 	if err := snapshot.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&integrity); err != nil {
 		return err

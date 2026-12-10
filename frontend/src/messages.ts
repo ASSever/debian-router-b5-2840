@@ -1,5 +1,31 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Configuration audit": "Аудит конфигурации",
+  "Current draft revision": "Текущая ревизия черновика",
+  "Newest events": "Последние события",
+  "Older events": "Более ранние события",
+  "Export audit JSON": "Скачать журнал JSON",
+  "Reading audit…": "Читаем журнал…",
+  "No configuration changes recorded.":
+    "Изменения конфигурации пока не записаны.",
+  "Could not refresh the configuration audit.":
+    "Не удалось обновить журнал конфигурации.",
+  "Could not export the configuration audit.":
+    "Не удалось выгрузить журнал конфигурации.",
+  "Could not restore the draft revision.":
+    "Не удалось восстановить ревизию черновика.",
+  "The draft changed. Review the current revision before retrying.":
+    "Черновик изменился. Перед повтором проверьте текущую ревизию.",
+  "That draft revision is no longer available.":
+    "Эта ревизия черновика больше недоступна.",
+  "The draft was restored as a new revision.":
+    "Черновик восстановлен как новая ревизия.",
+  "Restore draft revision {revision}":
+    "Восстановить ревизию черновика {revision}",
+  Revision: "Ревизия",
+  "Source revision": "Исходная ревизия",
+  "Correlation ID": "ID запроса",
+  "Session ID": "ID сеанса",
   "Network transaction": "Сетевая транзакция",
   "WAN line": "Линия WAN",
   "LAN settings": "Настройки LAN",

@@ -20,6 +20,7 @@ import ProxySubscriptionPanel from "./ProxySubscriptionPanel";
 import AdministratorSession from "./AdministratorSession";
 import AuthProvider from "./AuthProvider";
 import NetworkTransactionProvider from "./NetworkTransactionProvider";
+import ConfigAuditPanel from "./ConfigAuditPanel";
 import { apiFetch } from "./api";
 import { useApi, useAuth, type Access } from "./auth";
 import StaticWANPanel from "./StaticWANPanel";
@@ -379,6 +380,7 @@ function RouterApp() {
                     sessionRevoked();
                   }}
                 />
+                {path === "/system" && <ConfigAuditPanel />}
               </div>
             </div>
           ) : path &&

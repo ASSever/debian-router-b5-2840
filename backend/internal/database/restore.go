@@ -61,7 +61,7 @@ func ReadRestoreSettings(ctx context.Context, path string) (map[string]string, e
 	}
 	var version, migrations, first, sessions int
 	if err := db.QueryRowContext(ctx, "SELECT max(version), count(*), min(version) FROM schema_migrations").Scan(&version, &migrations, &first); err != nil ||
-		version != schemaVersion || migrations != schemaVersion || first != 1 {
+		version != backupSchemaVersion || migrations != backupSchemaVersion || first != 1 {
 		return nil, errors.New("unsupported SQLite version")
 	}
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM sessions").Scan(&sessions); err != nil || sessions != 0 {
