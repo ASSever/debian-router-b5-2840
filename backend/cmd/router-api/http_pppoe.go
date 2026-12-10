@@ -12,6 +12,9 @@ import (
 
 func applyPPPoEToAgent(ctx context.Context, config networkinventory.PPPoEConfig) (networkinventory.PPPoETransaction, error) {
 	response, err := privilegedagent.SendApplyPPPoE(ctx, agentSocketPath(), config)
+	if err == nil && response.Error == "network_change_conflict" {
+		return networkinventory.PPPoETransaction{}, networkinventory.ErrStaticWANPending
+	}
 	if err != nil || response.Error != "" || response.PPPoETransaction == nil {
 		return networkinventory.PPPoETransaction{}, errors.New("apply PPPoE configuration")
 	}
@@ -91,6 +94,10 @@ func (a *api) applyPPPoESettings(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 18*time.Second)
 	defer cancel()
 	transaction, err := a.applyPPPoE(ctx, config)
+	if errors.Is(err, networkinventory.ErrStaticWANPending) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "network_change_conflict"})
+		return
+	}
 	if err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "pppoe_apply_failed"})
 		return

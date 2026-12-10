@@ -128,6 +128,7 @@ func newAPIWithNetworkOperations(
 	mux.HandleFunc("POST /api/config/plan", a.previewConfigPlan)
 	mux.HandleFunc("GET /api/network/interfaces", a.administratorRead(a.networkInterfaces))
 	mux.HandleFunc("GET /api/network/dhcp", a.administratorRead(a.networkDHCPStatus))
+	mux.HandleFunc("GET /api/network/transaction", a.administratorRead(networkTransactionStatus))
 	mux.HandleFunc("POST /api/network/wan/static", a.applyStaticWANSettings)
 	mux.HandleFunc("POST /api/network/wan/static/confirm", a.confirmStaticWANSettings)
 	mux.HandleFunc("POST /api/network/wan/static/rollback", a.rollbackStaticWANSettings)
@@ -186,6 +187,9 @@ func newAPIWithNetworkOperations(
 func applyStaticWANToAgent(ctx context.Context, config networkinventory.StaticWANConfig) (networkinventory.StaticWANTransaction, error) {
 	socketPath := agentSocketPath()
 	response, err := privilegedagent.SendApplyStaticWAN(ctx, socketPath, config)
+	if err == nil && response.Error == "network_change_conflict" {
+		return networkinventory.StaticWANTransaction{}, networkinventory.ErrStaticWANPending
+	}
 	if err != nil || response.Error != "" || response.StaticWANTransaction == nil {
 		return networkinventory.StaticWANTransaction{}, errors.New("apply static WAN configuration")
 	}
@@ -266,6 +270,10 @@ func (a *api) applyStaticWANSettings(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 18*time.Second)
 	defer cancel()
 	transaction, err := a.applyStaticWAN(ctx, config)
+	if errors.Is(err, networkinventory.ErrStaticWANPending) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "network_change_conflict"})
+		return
+	}
 	if err != nil {
 		log.Printf("apply static WAN configuration: %v", err)
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "static_wan_apply_failed"})

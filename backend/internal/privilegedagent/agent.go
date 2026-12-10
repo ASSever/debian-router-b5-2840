@@ -64,6 +64,7 @@ type Response struct {
 	StaticWANTransaction *networkinventory.StaticWANTransaction `json:"static_wan_transaction,omitempty"`
 	PPPoETransaction     *networkinventory.PPPoETransaction     `json:"pppoe_transaction,omitempty"`
 	PPPoEStatus          *networkinventory.PPPoEStatus          `json:"pppoe_status,omitempty"`
+	TransactionStatus    *networkinventory.TransactionStatus    `json:"transaction_status,omitempty"`
 	Status               string                                 `json:"status,omitempty"`
 	Agent                string                                 `json:"agent,omitempty"`
 	Error                string                                 `json:"error,omitempty"`
@@ -400,6 +401,29 @@ func handleConnectionWithAllOperations(
 		return
 	}
 	switch request.Operation {
+	case "network-transaction-status":
+		request.Operation = ""
+		if request != (Request{}) {
+			writeResponse(connection, Response{Error: "invalid_request"})
+			return
+		}
+		manager, ok := staticWAN.(*networkinventory.StaticWANManager)
+		if !ok {
+			writeResponse(connection, Response{Error: "unsupported_operation"})
+			return
+		}
+		status, err := manager.TransactionStatus()
+		if err != nil {
+			writeResponse(connection, Response{Error: "network_transaction_unavailable"})
+			return
+		}
+		if status.CanConfirm && status.Transaction.Kind == "pppoe" {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			manager, ok := pppoe.(*networkinventory.PPPoEManager)
+			status.CanConfirm = ok && manager.HasActiveSession(ctx)
+		}
+		writeResponse(connection, Response{TransactionStatus: &status})
 	case "proxy-profile-status", "proxy-profile-apply":
 		if (request.Operation == "proxy-profile-apply") != (request.ProxyProfile != nil) ||
 			request.Interface != "" || request.StaticWANConfig != nil || request.PPPoEConfig != nil ||
@@ -556,6 +580,10 @@ func handleConnectionWithAllOperations(
 		ctx, cancel := context.WithTimeout(context.Background(), connectionTimeout)
 		defer cancel()
 		transaction, err := staticWAN.Apply(ctx, *request.StaticWANConfig)
+		if errors.Is(err, networkinventory.ErrStaticWANPending) {
+			writeResponse(connection, Response{Error: "network_change_conflict"})
+			return
+		}
 		if err != nil {
 			writeResponse(connection, Response{Error: "static_wan_apply_failed"})
 			return
@@ -612,6 +640,10 @@ func handleConnectionWithAllOperations(
 		ctx, cancel := context.WithTimeout(context.Background(), connectionTimeout)
 		defer cancel()
 		transaction, err := pppoe.Apply(ctx, *request.PPPoEConfig)
+		if errors.Is(err, networkinventory.ErrStaticWANPending) || errors.Is(err, networkinventory.ErrPPPoEPending) {
+			writeResponse(connection, Response{Error: "network_change_conflict"})
+			return
+		}
 		if err != nil {
 			writeResponse(connection, Response{Error: "pppoe_apply_failed"})
 			return

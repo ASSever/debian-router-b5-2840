@@ -41,6 +41,39 @@ type transactionJournal struct {
 	Stage             transactionStage `json:"stage"`
 }
 
+// TransactionStatus is the read-only projection of the durable journal.
+type TransactionStatus struct {
+	ServerTime  time.Time           `json:"server_time"`
+	Transaction *NetworkTransaction `json:"transaction"`
+	CanConfirm  bool                `json:"can_confirm"`
+}
+
+type NetworkTransaction struct {
+	ID                string           `json:"id"`
+	Kind              string           `json:"kind"`
+	BaseRevision      uint64           `json:"base_revision"`
+	CandidateRevision uint64           `json:"candidate_revision"`
+	Deadline          time.Time        `json:"deadline"`
+	Stage             transactionStage `json:"stage"`
+}
+
+func (m *StaticWANManager) TransactionStatus() (TransactionStatus, error) {
+	// Writers replace the complete record atomically under wan.lock. Reading
+	// one snapshot also works during a slow apply or rollback.
+	j, err := readTransactionJournal(m.statePath)
+	status := TransactionStatus{ServerTime: m.now().UTC()}
+	if err != nil || j == nil {
+		return status, err
+	}
+	status.Transaction = &NetworkTransaction{
+		ID: j.ID, Kind: j.Kind, BaseRevision: j.BaseRevision,
+		CandidateRevision: j.CandidateRevision, Deadline: j.Deadline, Stage: j.Stage,
+	}
+	status.CanConfirm = (j.Kind == "static-wan" || j.Kind == "pppoe") &&
+		j.Stage == pending && status.ServerTime.Before(j.Deadline)
+	return status, nil
+}
+
 func readTransactionJournal(state string) (*transactionJournal, error) {
 	path := filepath.Join(filepath.Dir(state), journalFile)
 	data, exists, _, err := readStaticWANFile(path)

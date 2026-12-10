@@ -51,6 +51,52 @@ func checkJournalStage(t *testing.T, m *StaticWANManager, stage transactionStage
 	}
 }
 
+func TestJournalStatusPreservesPendingUntilObservedRollback(t *testing.T) {
+	m := journalFixture(t, journalCommand)
+	ctx := context.Background()
+	if status, err := m.TransactionStatus(); err != nil || status.Transaction != nil || status.CanConfirm || !status.ServerTime.Equal(m.now()) {
+		t.Fatalf("empty status: %+v, %v", status, err)
+	}
+	transaction, err := m.Apply(ctx, journalFixtureConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, err := m.TransactionStatus()
+	if err != nil || status.Transaction == nil || !status.CanConfirm {
+		t.Fatalf("pending status: %+v, %v", status, err)
+	}
+	if got := status.Transaction; got.ID != transaction.ID || got.Kind != "static-wan" ||
+		got.Stage != pending || !got.Deadline.Equal(transaction.ExpiresAt) ||
+		got.BaseRevision != 0 || got.CandidateRevision != 1 {
+		t.Fatalf("pending transaction: %+v", got)
+	}
+	if _, err := m.Apply(ctx, journalFixtureConfig); !errors.Is(err, ErrStaticWANPending) {
+		t.Fatalf("conflicting apply: %v", err)
+	}
+	m.now = func() time.Time { return transaction.ExpiresAt.Add(time.Second) }
+	status, err = m.TransactionStatus()
+	if err != nil || status.Transaction == nil || status.Transaction.Stage != pending || status.CanConfirm {
+		t.Fatalf("expired status: %+v, %v", status, err)
+	}
+	if err := m.RollbackFromTimer(ctx, transaction.ID); err != nil {
+		t.Fatal(err)
+	}
+	status, err = m.TransactionStatus()
+	if err != nil || status.Transaction == nil || status.Transaction.ID != transaction.ID || status.Transaction.Stage != rolledBack || status.CanConfirm {
+		t.Fatalf("rollback status: %+v, %v", status, err)
+	}
+	data, err := os.ReadFile(m.configPath)
+	if err != nil || string(data) != journalFixtureOriginal {
+		t.Fatalf("WAN profile after expiry: %q, %v", data, err)
+	}
+	if err := os.WriteFile(filepath.Join(filepath.Dir(m.statePath), journalFile), []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.TransactionStatus(); !errors.Is(err, errJournalUnavailable) {
+		t.Fatalf("invalid journal: %v", err)
+	}
+}
+
 func TestJournalRecoversInterruptionBeforeAndAfterWrite(t *testing.T) {
 	for _, stage := range []transactionStage{prepared, applying} {
 		t.Run(string(stage), func(t *testing.T) {
