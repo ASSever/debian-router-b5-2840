@@ -95,16 +95,18 @@ export default function NetworkTransactionProvider({
   }, [authorized, readStatus]);
 
   const transaction = status?.snapshot?.transaction ?? null;
+  const active = isActive(transaction);
   const refresh = () => void readStatus(true);
 
   return (
     <NetworkTransactionContext.Provider
       value={{
+        active,
         blocked:
           !authorized ||
           !status?.snapshot ||
           status.state !== "current" ||
-          isActive(transaction),
+          active,
         refresh,
       }}
     >

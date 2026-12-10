@@ -41,7 +41,11 @@ function postJSON(
 export default function PPPoEPanel() {
   const { t } = useLocale();
   const api = useApi();
-  const { blocked, refresh: refreshTransaction } = useNetworkTransaction();
+  const {
+    active: transactionActive,
+    blocked,
+    refresh: refreshTransaction,
+  } = useNetworkTransaction();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [status, setStatus] = useState<PPPoEStatus | null>(null);
@@ -145,7 +149,7 @@ export default function PPPoEPanel() {
               autoComplete="off"
               value={username}
               onChange={(event) => setUsername(event.target.value)}
-              disabled={busy || blocked}
+              disabled={busy || transactionActive}
               required
             />
           </label>
@@ -156,7 +160,7 @@ export default function PPPoEPanel() {
               autoComplete="new-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              disabled={busy || blocked}
+              disabled={busy || transactionActive}
               required
             />
           </label>

@@ -75,9 +75,10 @@ export function isActive(transaction: Transaction | null): boolean {
 }
 
 export const NetworkTransactionContext = createContext<{
+  active: boolean;
   blocked: boolean;
   refresh: () => void;
-}>({ blocked: true, refresh: () => undefined });
+}>({ active: false, blocked: true, refresh: () => undefined });
 
 export function useNetworkTransaction() {
   return useContext(NetworkTransactionContext);

@@ -61,7 +61,11 @@ async function postJSON(
 export default function StaticWANPanel() {
   const { t } = useLocale();
   const api = useApi();
-  const { blocked, refresh } = useNetworkTransaction();
+  const {
+    active: transactionActive,
+    blocked,
+    refresh,
+  } = useNetworkTransaction();
   const [address, setAddress] = useState("");
   const [gateway, setGateway] = useState("");
   const [dns, setDNS] = useState("");
@@ -169,7 +173,7 @@ export default function StaticWANPanel() {
                 setFormDirty(true);
                 setAddress(event.target.value);
               }}
-              disabled={isBusy || blocked}
+              disabled={isBusy || transactionActive}
               required
             />
           </label>
@@ -185,7 +189,7 @@ export default function StaticWANPanel() {
                 setFormDirty(true);
                 setGateway(event.target.value);
               }}
-              disabled={isBusy || blocked}
+              disabled={isBusy || transactionActive}
               required
             />
           </label>
@@ -201,7 +205,7 @@ export default function StaticWANPanel() {
                 setFormDirty(true);
                 setDNS(event.target.value);
               }}
-              disabled={isBusy || blocked}
+              disabled={isBusy || transactionActive}
               required
             />
           </label>
