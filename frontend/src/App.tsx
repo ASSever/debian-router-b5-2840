@@ -26,6 +26,7 @@ import { useApi, useAuth, type Access } from "./auth";
 import StaticWANPanel from "./StaticWANPanel";
 import Dashboard from "./Dashboard";
 import PPPoEPanel from "./PPPoEPanel";
+import PortRoleChange from "./PortRoleChange";
 import WANDiagnosticPanel, { type InternetCheck } from "./WANDiagnosticPanel";
 
 const CHECK_INTERVAL_MS = 5_000;
@@ -568,6 +569,7 @@ function NetworkPortSelection() {
   const [wanInterface, setWanInterface] = useState("");
   const [lanInterface, setLanInterface] = useState("");
   const [selectionAccepted, setSelectionAccepted] = useState(false);
+  const [roleControlAvailable, setRoleControlAvailable] = useState(false);
   const [dhcpStatus, setDHCPStatus] = useState<NetworkDHCPStatus | null>(null);
   const [dhcpLoading, setDHCPLoading] = useState(false);
   const [dhcpError, setDHCPError] = useState(false);
@@ -899,84 +901,98 @@ function NetworkPortSelection() {
             </label>
           </div>
 
+          <PortRoleChange
+            wan={interfaces.find(({ name }) => name === wanInterface)}
+            lan={interfaces.find(({ name }) => name === lanInterface)}
+            onAvailable={setRoleControlAvailable}
+          />
           {sameInterfaceSelected && (
             <p className="port-feedback port-feedback--error" role="alert">
               {t("WAN and LAN must use different interfaces.")}
             </p>
           )}
-          <div className="port-action-row">
-            <p className="port-help">
-              {t(
-                "This confirms the selection in the page only. It does not change network settings.",
-              )}
-            </p>
-            <button
-              className="refresh-button"
-              type="button"
-              disabled={!selectedInterfacesAreDifferent}
-              onClick={() => setSelectionAccepted(true)}
-            >
-              {t("Confirm selection")}
-            </button>
-          </div>
-          {selectionAccepted && selectedInterfacesAreDifferent && (
-            <>
-              <p className="port-feedback port-feedback--success" role="status">
+          {!roleControlAvailable && (
+            <div className="port-action-row">
+              <p className="port-help">
                 {t(
-                  "Port selection accepted. Network settings have not been applied.",
+                  "This confirms the selection in the page only. It does not change network settings.",
                 )}
               </p>
-              <section aria-labelledby="wan-dhcp-title">
-                <h3 id="wan-dhcp-title">{t("WAN DHCP status")}</h3>
-                {dhcpLoading && dhcpStatus === null && (
-                  <p className="port-feedback" role="status">
-                    {t("Reading the current WAN DHCP lease…")}
-                  </p>
-                )}
-                {dhcpError && (
-                  <p
-                    className="port-feedback port-feedback--error"
-                    role="alert"
-                  >
-                    {t("WAN DHCP status is unavailable. Refresh to try again.")}
-                  </p>
-                )}
-                {dhcpStatus !== null && (
-                  <div aria-live="polite">
-                    <p>
-                      {dhcpStatus.lease_state === "leased"
-                        ? t("DHCP lease acquired")
-                        : dhcpStatus.lease_state === "link_down"
-                          ? t("WAN link is down")
-                          : t("Waiting for a DHCP lease")}
-                    </p>
-                    <p>
-                      {t("Address:") + " "}
-                      {dhcpStatus.addresses.join(", ") || "—"}
-                    </p>
-                    <p>
-                      {t("Gateway:") + " "}
-                      {dhcpStatus.gateway || "—"}
-                    </p>
-                    <p>DNS: {dhcpStatus.dns.join(", ") || "—"}</p>
-                  </div>
-                )}
-                <button
-                  className="refresh-button"
-                  type="button"
-                  disabled={dhcpLoading}
-                  onClick={() => void refreshDHCPStatus(wanInterface)}
+              <button
+                className="refresh-button"
+                type="button"
+                disabled={!selectedInterfacesAreDifferent}
+                onClick={() => setSelectionAccepted(true)}
+              >
+                {t("Confirm selection")}
+              </button>
+            </div>
+          )}
+          {!roleControlAvailable &&
+            selectionAccepted &&
+            selectedInterfacesAreDifferent && (
+              <>
+                <p
+                  className="port-feedback port-feedback--success"
+                  role="status"
                 >
-                  {dhcpLoading ? t("Refreshing…") : t("Refresh DHCP status")}
-                </button>
-                <p className="port-help">
                   {t(
-                    "Status is read from systemd-networkd. This page does not apply or change network settings.",
+                    "Port selection accepted. Network settings have not been applied.",
                   )}
                 </p>
-              </section>
-            </>
-          )}
+                <section aria-labelledby="wan-dhcp-title">
+                  <h3 id="wan-dhcp-title">{t("WAN DHCP status")}</h3>
+                  {dhcpLoading && dhcpStatus === null && (
+                    <p className="port-feedback" role="status">
+                      {t("Reading the current WAN DHCP lease…")}
+                    </p>
+                  )}
+                  {dhcpError && (
+                    <p
+                      className="port-feedback port-feedback--error"
+                      role="alert"
+                    >
+                      {t(
+                        "WAN DHCP status is unavailable. Refresh to try again.",
+                      )}
+                    </p>
+                  )}
+                  {dhcpStatus !== null && (
+                    <div aria-live="polite">
+                      <p>
+                        {dhcpStatus.lease_state === "leased"
+                          ? t("DHCP lease acquired")
+                          : dhcpStatus.lease_state === "link_down"
+                            ? t("WAN link is down")
+                            : t("Waiting for a DHCP lease")}
+                      </p>
+                      <p>
+                        {t("Address:") + " "}
+                        {dhcpStatus.addresses.join(", ") || "—"}
+                      </p>
+                      <p>
+                        {t("Gateway:") + " "}
+                        {dhcpStatus.gateway || "—"}
+                      </p>
+                      <p>DNS: {dhcpStatus.dns.join(", ") || "—"}</p>
+                    </div>
+                  )}
+                  <button
+                    className="refresh-button"
+                    type="button"
+                    disabled={dhcpLoading}
+                    onClick={() => void refreshDHCPStatus(wanInterface)}
+                  >
+                    {dhcpLoading ? t("Refreshing…") : t("Refresh DHCP status")}
+                  </button>
+                  <p className="port-help">
+                    {t(
+                      "Status is read from systemd-networkd. This page does not apply or change network settings.",
+                    )}
+                  </p>
+                </section>
+              </>
+            )}
         </>
       )}
     </>

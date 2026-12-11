@@ -164,7 +164,9 @@ function TransactionBanner({
       ? "/api/network/wan/static"
       : transaction?.kind === "pppoe"
         ? "/api/network/wan/pppoe"
-        : null;
+        : transaction?.kind === "roles"
+          ? "/api/network/roles"
+          : null;
   const canRollback =
     path !== null && (counting || transaction?.stage === "failed");
   const canConfirm = counting && !expired && snapshot?.can_confirm;
@@ -248,6 +250,13 @@ function TransactionBanner({
       )}
       {transaction?.kind === "static-wan" && canConfirm && current && (
         <p>{t("Check the WAN connection before confirming.")}</p>
+      )}
+      {transaction?.kind === "roles" && counting && !expired && (
+        <p>
+          {t(
+            "Check both Ethernet connections over management before confirming.",
+          )}
+        </p>
       )}
       {error && isActive(transaction ?? null) && (
         <p role="alert">

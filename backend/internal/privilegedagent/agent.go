@@ -28,6 +28,7 @@ const (
 
 // Request is the only message accepted by the privileged agent.
 type Request struct {
+	RoleChange        *RoleChangeRequest                  `json:"role_change,omitempty"`
 	Restore           *RestoreRequest                     `json:"restore,omitempty"`
 	ProxyProfile      *proxy.ProfileChange                `json:"proxy_profile,omitempty"`
 	RoutingConfig     *networkinventory.RoutingConfig     `json:"routing_config,omitempty"`
@@ -46,6 +47,8 @@ type Request struct {
 
 // Response carries operation-specific data. BackupConfigs can contain private credentials.
 type Response struct {
+	RoleState            *networkinventory.RoleState            `json:"role_state,omitempty"`
+	RolePlan             *networkinventory.RolePlan             `json:"role_plan,omitempty"`
 	RestoreNetwork       bool                                   `json:"restore_network,omitempty"`
 	BackupConfigs        *[]BackupConfig                        `json:"backup_configs,omitempty"`
 	Diagnostic           *DiagnosticSnapshot                    `json:"diagnostic,omitempty"`
@@ -108,7 +111,14 @@ func Serve(ctx context.Context, socketPath string, allowedGID uint32) error {
 	if err := pppoe.RecoverPending(ctx); err != nil {
 		return fmt.Errorf("recover pending PPPoE configuration: %w", err)
 	}
-	if !networkinventory.RestoredNetworkHeld() {
+	roleRecovery, err := manager.RecoverRoles(ctx)
+	if err != nil {
+		return fmt.Errorf("recover pending role change: %w", err)
+	}
+	if err := manager.RecoverRoleLANHold(ctx); err != nil {
+		return fmt.Errorf("recover LAN isolation: %w", err)
+	}
+	if !roleRecovery && !networkinventory.RestoredNetworkHeld() {
 		if err := manager.RecoverLAN(ctx); err != nil {
 			log.Printf("restore LAN services: %v", err)
 		}
@@ -381,6 +391,11 @@ func handleConnectionWithAllOperations(
 	}
 	if strings.HasPrefix(request.Operation, "restore-") || request.Restore != nil {
 		writeResponse(connection, handleRestoreRequest(request))
+		return
+	}
+	if strings.HasPrefix(request.Operation, "roles-") || request.RoleChange != nil {
+		manager, _ := staticWAN.(*networkinventory.StaticWANManager)
+		writeResponse(connection, handleRoleRequest(request, manager))
 		return
 	}
 	if networkWriteOperation(request.Operation) && networkinventory.RestoredNetworkHeld() {

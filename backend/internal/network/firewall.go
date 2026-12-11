@@ -668,10 +668,16 @@ func (m *StaticWANManager) MaintainFirewall(ctx context.Context) {
 		task, cancel := context.WithTimeout(ctx, 12*time.Second)
 		err := withFileLock(wanLockPath(m.statePath), func() error {
 			if err := requireStableNetwork(m.statePath); err != nil {
-				if errors.Is(err, ErrStaticWANPending) {
+				if !errors.Is(err, ErrStaticWANPending) {
+					return err
+				}
+				journal, journalErr := readTransactionJournal(m.statePath)
+				if journalErr != nil {
+					return journalErr
+				}
+				if journal == nil || journal.Kind != "roles" || journal.Stage != pending {
 					return nil
 				}
-				return err
 			}
 			state, err := m.readFirewall()
 			if err != nil || state == nil {

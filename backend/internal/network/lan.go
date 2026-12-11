@@ -423,6 +423,15 @@ table inet %s {
 func (m *StaticWANManager) syncLAN(ctx context.Context, config *LANConfig, reconfigure bool) error {
 	var dnsConfig LANDNSConfig
 	if config != nil {
+		held, err := m.RoleLANHeld()
+		if err != nil {
+			return err
+		}
+		if held {
+			return nil
+		}
+	}
+	if config != nil {
 		var err error
 		dnsConfig, err = m.readLANDNS()
 		if err != nil {

@@ -11,6 +11,7 @@ export const kinds = {
   firewall: "Firewall",
   "firewall-rules": "Firewall rules",
   routing: "Routing",
+  roles: "WAN and LAN assignment",
 };
 
 export const stages = {
