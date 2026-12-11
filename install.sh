@@ -153,6 +153,9 @@ if [ "$mode" != --check ]; then
     stage=$(mktemp -d)
     cleanup() {
         rm -r -- "$stage"
+        if [ -n "${roles_checker-}" ]; then
+            rm -f -- "$roles_checker"
+        fi
         if [ -n "${release_tmp-}" ] && [ -d "$release_tmp" ]; then
             rm -r -- "$release_tmp"
         fi
@@ -459,10 +462,14 @@ if [ "$mode" != --check ]; then
             fi
             role_source=$previous_release/roles.json
         fi
-        "$stage/$package/router-agent" roles-config "$role_source" > "$roles_snapshot" || {
+        roles_checker=$(mktemp "$prefix/releases/.roles-checker.XXXXXXXX")
+        install -m 0700 "$stage/$package/router-agent" "$roles_checker"
+        "$roles_checker" roles-config "$role_source" > "$roles_snapshot" || {
             echo 'Could not validate fixed network roles.' >&2
             exit 6
         }
+        rm -f -- "$roles_checker"
+        roles_checker=
     elif [ -n "$previous_release" ] && { [ -e "$previous_release/ROLES_SUPPORT" ] || [ -e "$previous_release/roles.json" ]; }; then
         if [ ! -f "$previous_release/roles.json" ] || [ -L "$previous_release/roles.json" ] || ! "$previous_release/router-agent" roles-config --legacy > "$roles_snapshot" ||
             ! cmp -s "$roles_snapshot" "$previous_release/roles.json"; then
