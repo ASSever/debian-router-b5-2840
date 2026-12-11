@@ -129,15 +129,22 @@ func loadRuntime() (Resolver, error) {
 	if err != nil {
 		return Resolver{}, err
 	}
-	directory := filepath.Dir(executable)
-	if filepath.Dir(directory) == "/opt/debian-router-b5-2840/releases" {
-		snapshot := filepath.Join(directory, "roles.json")
+	if snapshot := InstalledSnapshot(executable); snapshot != "" {
 		if _, err := os.Lstat(snapshot); err != nil {
 			return Resolver{}, fmt.Errorf("installed network role snapshot unavailable: %w", err)
 		}
 		return Load(snapshot)
 	}
 	return Load(ConfigPath)
+}
+
+// InstalledSnapshot locates the role assignment beside an installed executable.
+func InstalledSnapshot(executable string) string {
+	directory := filepath.Dir(executable)
+	if filepath.Dir(directory) == "/opt/debian-router-b5-2840/releases" {
+		return filepath.Join(directory, "roles.json")
+	}
+	return ""
 }
 
 // Runtime loads the assignment once per process. Installed release files pin

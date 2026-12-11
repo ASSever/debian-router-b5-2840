@@ -69,7 +69,7 @@ func (m *StaticWANManager) TransactionStatus() (TransactionStatus, error) {
 		ID: j.ID, Kind: j.Kind, BaseRevision: j.BaseRevision,
 		CandidateRevision: j.CandidateRevision, Deadline: j.Deadline, Stage: j.Stage,
 	}
-	status.CanConfirm = (j.Kind == "static-wan" || j.Kind == "pppoe") &&
+	status.CanConfirm = (j.Kind == "static-wan" || j.Kind == "pppoe" || j.Kind == "roles") &&
 		j.Stage == pending && status.ServerTime.Before(j.Deadline)
 	return status, nil
 }
@@ -90,7 +90,7 @@ func readTransactionJournal(state string) (*transactionJournal, error) {
 		return nil, errJournalUnavailable
 	}
 	switch journal.Kind {
-	case "static-wan", "wan-line", "lan", "lan-dns", "firewall", "firewall-rules", "routing", "pppoe":
+	case "static-wan", "wan-line", "lan", "lan-dns", "firewall", "firewall-rules", "routing", "pppoe", "roles":
 	default:
 		return nil, errJournalUnavailable
 	}
@@ -138,6 +138,13 @@ func beginTransactionJournal(state, id, kind string, deadline time.Time) (*trans
 // requireStableNetwork must run under wan.lock when used to authorize writes.
 func requireStableNetwork(state string) error {
 	if restoredNetworkHeld(filepath.Dir(state)) {
+		return ErrStaticWANPending
+	}
+	held, err := (&StaticWANManager{statePath: state}).RoleLANHeld()
+	if err != nil {
+		return err
+	}
+	if held {
 		return ErrStaticWANPending
 	}
 	return requireIdleTransactions(state)
@@ -276,7 +283,7 @@ func recoverTransactionJournal(ctx context.Context, state string, pppoe bool, ro
 	// Do not take wan.lock here. The selected rollback/confirm entry point
 	// rechecks the journal under the lock before changing anything.
 	j, err := readTransactionJournal(state)
-	if err != nil || j == nil || (j.Kind == "pppoe") != pppoe {
+	if err != nil || j == nil || j.Kind == "roles" || (j.Kind == "pppoe") != pppoe {
 		return err
 	}
 	_, statErr := os.Lstat(filepath.Join(state, j.ID))

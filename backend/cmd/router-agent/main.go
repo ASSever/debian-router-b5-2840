@@ -52,6 +52,18 @@ func run(arguments []string) error {
 		}
 		return json.NewEncoder(os.Stdout).Encode(assignment)
 	}
+	if len(arguments) == 3 && arguments[0] == "role-worker" {
+		if os.Geteuid() != 0 {
+			return errors.New("network roles worker requires root")
+		}
+		manager, err := network.NewStaticWANManager()
+		if err != nil {
+			return err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 80*time.Second)
+		defer cancel()
+		return manager.RoleWorker(ctx, arguments[1], arguments[2])
+	}
 	if len(arguments) == 2 && arguments[0] == "restore-worker" {
 		return privilegedagent.RestoreWorker(arguments[1], os.Stdin, os.Stdout)
 	}

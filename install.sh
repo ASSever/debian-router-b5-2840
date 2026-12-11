@@ -78,6 +78,8 @@ uninstall_router() {
         done
         for pending in /var/lib/debian-router-agent/wan-static/* \
             /var/lib/debian-router-agent/wan-pppoe/* \
+            /var/lib/debian-router-agent/role-changes/*.json \
+            /var/lib/debian-router-agent/role-lan-hold \
             /var/lib/debian-router-agent/restore-journal.json \
             /var/lib/debian-router-b5-2840/restore-pending.json; do
             if [ -e "$pending" ] || [ -L "$pending" ]; then
@@ -433,6 +435,12 @@ if [ "$mode" != --check ]; then
     agent_current=$prefix/agent-current
     exec 9>/run/lock/debian-router-install.lock
     flock -x 9
+    for role_state in /var/lib/debian-router-agent/role-changes/*.json /var/lib/debian-router-agent/role-lan-hold; do
+        if [ -e "$role_state" ] || [ -L "$role_state" ]; then
+            echo 'Finish the pending role change and any LAN isolation before upgrading.' >&2
+            exit 7
+        fi
+    done
     mkdir -p "$prefix/releases"
     previous_release=
     if [ -L "$prefix/current" ]; then

@@ -1,5 +1,36 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "WAN and LAN assignment": "Назначение WAN и LAN",
+  "Current assignment": "Текущее назначение",
+  Management: "Управление",
+  "Review port change": "Проверить план смены портов",
+  "Apply port assignment temporarily": "Временно применить назначение",
+  "Check both Ethernet connections over management before confirming.":
+    "Проверьте обе Ethernet-линии через канал управления перед подтверждением.",
+  "Keep management connected. Before applying, disconnect both Ethernet cables.":
+    "Сохраните подключение управления. Перед применением отсоедините оба Ethernet-кабеля.",
+  "When the new assignment is active, connect the uplink to the new WAN and the client to the new LAN.":
+    "Когда новое назначение станет активным, подключите внешнюю линию к новому WAN, а клиента к новому LAN.",
+  "Only the two assigned Ethernet ports can exchange roles.":
+    "Поменять ролями можно два уже назначенных Ethernet-порта.",
+  "The management connection is unavailable.": "Канал управления недоступен.",
+  "Open the panel through the management SSH tunnel.":
+    "Откройте панель через SSH-туннель управления.",
+  "A selected Ethernet device changed. Refresh the ports.":
+    "Выбранное устройство изменилось. Обновите список портов.",
+  "The network revision changed. Review the assignment again.":
+    "Ревизия сети изменилась. Откройте план назначения заново.",
+  "The Ethernet profiles cannot be changed by this wizard.":
+    "Эти профили Ethernet нельзя изменить через мастер.",
+  "Disconnect both Ethernet cables before applying the assignment.":
+    "Отсоедините оба Ethernet-кабеля перед применением назначения.",
+  "Unable to change the Ethernet assignment.":
+    "Не удалось изменить назначение Ethernet.",
+  "An assigned interface is missing. The assignment is retained.":
+    "Назначенный интерфейс отсутствует. Назначение сохранено.",
+  "The restored LAN is isolated. Disconnect its cable before resuming LAN.":
+    "Восстановленный LAN изолирован. Отсоедините его кабель перед возобновлением работы.",
+  "Resume LAN": "Возобновить работу LAN",
   "Configuration audit": "Аудит конфигурации",
   "Current draft revision": "Текущая ревизия черновика",
   "Newest events": "Последние события",
