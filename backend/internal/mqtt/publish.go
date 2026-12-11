@@ -11,6 +11,7 @@ import (
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/hostmetrics"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/network"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 	paho "github.com/eclipse/paho.mqtt.golang"
 )
 
@@ -37,9 +38,9 @@ func sampleStatus() routerStatus {
 	links, _ := network.ReadInterfaces()
 	for _, link := range links {
 		switch link.Name {
-		case network.StaticWANInterface:
+		case roles.Active().WAN:
 			status.WAN = link.Carrier
-		case network.LANInterface:
+		case roles.Active().LAN:
 			status.LAN = link.Carrier
 		}
 	}

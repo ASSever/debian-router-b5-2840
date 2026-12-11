@@ -71,7 +71,7 @@ describe("Static WAN controls", () => {
       if (input === "/api/auth/session" && init?.method === "GET") {
         return Promise.resolve(response(401, { error: "unauthorized" }));
       }
-      if (input === "/api/network/dhcp?interface=enp1s0") {
+      if (input === "/api/network/dhcp?role=wan") {
         return Promise.resolve(dhcpResponse());
       }
       if (input === "/api/proxy/subscription") {
@@ -158,7 +158,7 @@ describe("Static WAN controls", () => {
           response(200, { authenticated: true, must_change_password: false }),
         );
       }
-      if (input === "/api/network/dhcp?interface=enp1s0") {
+      if (input === "/api/network/dhcp?role=wan") {
         return Promise.resolve(dhcpResponse());
       }
       if (input === "/api/network/transaction") {
@@ -219,7 +219,7 @@ describe("Static WAN controls", () => {
       if (input === "/api/auth/password") {
         return Promise.resolve(response(204));
       }
-      if (input === "/api/network/dhcp?interface=enp1s0") {
+      if (input === "/api/network/dhcp?role=wan") {
         return Promise.resolve(dhcpResponse());
       }
       return Promise.resolve(response(404, { error: "not_found" }));

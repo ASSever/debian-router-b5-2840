@@ -14,6 +14,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 )
 
 const (
@@ -58,7 +60,7 @@ type staticWANBackup struct {
 	LAN            *LANConfig      `json:"lan,omitempty"`
 }
 
-// StaticWANManager applies only to enp1s0 and keeps an exact rollback copy.
+// StaticWANManager applies only to the assigned WAN port and keeps an exact rollback copy.
 type StaticWANManager struct {
 	configPath string
 	statePath  string
@@ -121,7 +123,7 @@ func (m *StaticWANManager) Apply(ctx context.Context, config StaticWANConfig) (S
 }
 
 func (m *StaticWANManager) applyWANChange(start func() (StaticWANTransaction, error)) (StaticWANTransaction, error) {
-	status, err := m.readStatus(StaticWANInterface)
+	status, err := m.readStatus(roles.Active().WAN)
 	if err != nil || status.LinkState != "carrier" {
 		return StaticWANTransaction{}, ErrStaticWANLinkDown
 	}
@@ -269,7 +271,7 @@ func (m *StaticWANManager) matchesWANChange(ctx context.Context, record staticWA
 	if record.Line != nil {
 		return m.lineMatches(ctx, *record.Line)
 	}
-	status, err := m.readStatus(StaticWANInterface)
+	status, err := m.readStatus(roles.Active().WAN)
 	return err == nil && staticStatusMatches(status, record.Config)
 }
 
@@ -522,7 +524,7 @@ func (m *StaticWANManager) reconfigureWAN(ctx context.Context) error {
 	if _, err := m.run(ctx, "/usr/bin/networkctl", "reload"); err != nil {
 		return errors.New("reload systemd-networkd configuration")
 	}
-	if _, err := m.run(ctx, "/usr/bin/networkctl", "reconfigure", StaticWANInterface); err != nil {
+	if _, err := m.run(ctx, "/usr/bin/networkctl", "reconfigure", roles.Active().WAN); err != nil {
 		return errors.New("reconfigure the WAN interface")
 	}
 	return nil

@@ -10,12 +10,14 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 )
 
 const (
-	wanLineFile   = "09-router-wan.network"
-	wanVLANFiles  = "09-router-wan-vlan"
-	wanVLANName   = "router-wan-vlan"
+	wanLineFile  = "09-router-wan.network"
+	wanVLANFiles = "09-router-wan-vlan"
+
 	wanLineMarker = "# router-wan-line "
 )
 
@@ -71,9 +73,9 @@ func (p wanLineProfile) valid() bool {
 
 func (p wanLineProfile) interfaceName() string {
 	if p.Config.VLANID != 0 {
-		return wanVLANName
+		return roles.WANVLAN
 	}
-	return StaticWANInterface
+	return roles.Active().WAN
 }
 
 func (p wanLineProfile) settings() wanLinkSettings {
@@ -132,12 +134,12 @@ func renderWANLine(profile wanLineProfile) (parent, child, netdev []byte) {
 	header := wanLineMarker + string(metadata) + "\n"
 	cloned := profile.Config.MAC != ""
 	if profile.Config.VLANID == 0 {
-		return []byte(header + renderWANLink(StaticWANInterface, profile.settings()) + renderLineDHCP(cloned)), nil, nil
+		return []byte(header + renderWANLink(roles.Active().WAN, profile.settings()) + renderLineDHCP(cloned)), nil, nil
 	}
-	parent = []byte(header + renderWANLink(StaticWANInterface, profile.Baseline) + "DHCP=no\nVLAN=" + wanVLANName + "\n")
-	child = []byte(renderWANLink(wanVLANName, profile.settings()) + renderLineDHCP(cloned))
+	parent = []byte(header + renderWANLink(roles.Active().WAN, profile.Baseline) + "DHCP=no\nVLAN=" + roles.WANVLAN + "\n")
+	child = []byte(renderWANLink(roles.WANVLAN, profile.settings()) + renderLineDHCP(cloned))
 	netdev = []byte(fmt.Sprintf("[NetDev]\nName=%s\nKind=vlan\nMACAddress=%s\n\n[VLAN]\nId=%d\nEgressQOSMaps=0-%d\n",
-		wanVLANName, profile.settings().MAC, profile.Config.VLANID, profile.Config.Priority))
+		roles.WANVLAN, profile.settings().MAC, profile.Config.VLANID, profile.Config.Priority))
 	return
 }
 
@@ -163,7 +165,7 @@ func (m *StaticWANManager) ApplyWANLine(ctx context.Context, config WANLineConfi
 				err = errors.New("WAN line profile was edited outside the router")
 			}
 		} else {
-			previous.Baseline, err = interfaceSettings(StaticWANInterface)
+			previous.Baseline, err = interfaceSettings(roles.Active().WAN)
 		}
 		if err != nil {
 			return StaticWANTransaction{}, err
@@ -192,7 +194,7 @@ func (m *StaticWANManager) checkWANLineFiles(previous wanLineProfile) error {
 			return errors.New("WAN VLAN configuration files have unexpected contents")
 		}
 	}
-	if _, err := net.InterfaceByName(wanVLANName); err == nil && previous.Config.VLANID == 0 {
+	if _, err := net.InterfaceByName(roles.WANVLAN); err == nil && previous.Config.VLANID == 0 {
 		return errors.New("WAN VLAN device name is already in use")
 	}
 	return nil
@@ -231,7 +233,7 @@ func (m *StaticWANManager) installWANLine(ctx context.Context, p wanLineProfile,
 	}
 	// networkd leaves configured MAC/MTU in place when a profile is removed.
 	// Apply the baseline first, then let the original DHCP file take over.
-	if err := waitWANLink(ctx, StaticWANInterface, p.Baseline); err != nil {
+	if err := waitWANLink(ctx, roles.Active().WAN, p.Baseline); err != nil {
 		return err
 	}
 	if err := removeRegularFile(wanLinePath(m.configPath)); err != nil {
@@ -241,11 +243,11 @@ func (m *StaticWANManager) installWANLine(ctx context.Context, p wanLineProfile,
 }
 
 func (m *StaticWANManager) deleteWANVLAN(ctx context.Context) error {
-	if _, err := net.InterfaceByName(wanVLANName); err != nil {
+	if _, err := net.InterfaceByName(roles.WANVLAN); err != nil {
 		return nil
 	}
 	link, err := m.readWANVLAN(ctx)
-	if err != nil || link.Link != StaticWANInterface || link.LinkInfo.Kind != "vlan" {
+	if err != nil || link.Link != roles.Active().WAN || link.LinkInfo.Kind != "vlan" {
 		return errors.New("refuse to delete an unmanaged WAN VLAN device")
 	}
 	// networkctl delete uses netlink directly. Grant CAP_NET_ADMIN only to
@@ -254,7 +256,7 @@ func (m *StaticWANManager) deleteWANVLAN(ctx context.Context) error {
 		"--property=Type=oneshot", "--property=CapabilityBoundingSet=CAP_NET_ADMIN",
 		"--property=NoNewPrivileges=yes", "--property=ProtectSystem=strict",
 		"--property=ProtectHome=yes", "--property=RestrictAddressFamilies=AF_NETLINK",
-		"--", "/usr/sbin/ip", "link", "delete", "dev", wanVLANName)
+		"--", "/usr/sbin/ip", "link", "delete", "dev", roles.WANVLAN)
 	return err
 }
 
@@ -346,7 +348,7 @@ type wanVLANLink struct {
 }
 
 func (m *StaticWANManager) readWANVLAN(ctx context.Context) (wanVLANLink, error) {
-	output, err := m.run(ctx, "/usr/sbin/ip", "-details", "-json", "link", "show", "dev", wanVLANName)
+	output, err := m.run(ctx, "/usr/sbin/ip", "-details", "-json", "link", "show", "dev", roles.WANVLAN)
 	if err != nil {
 		return wanVLANLink{}, err
 	}
@@ -359,7 +361,7 @@ func (m *StaticWANManager) readWANVLAN(ctx context.Context) (wanVLANLink, error)
 
 func (m *StaticWANManager) vlanMatches(ctx context.Context, config WANLineConfig) bool {
 	link, err := m.readWANVLAN(ctx)
-	if err != nil || link.Link != StaticWANInterface || link.LinkInfo.Kind != "vlan" || link.LinkInfo.Data.ID != config.VLANID {
+	if err != nil || link.Link != roles.Active().WAN || link.LinkInfo.Kind != "vlan" || link.LinkInfo.Data.ID != config.VLANID {
 		return false
 	}
 	for _, mapping := range link.LinkInfo.Data.Priority {

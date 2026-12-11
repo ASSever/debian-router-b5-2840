@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 )
 
 const (
@@ -184,7 +186,7 @@ func (m *StaticWANManager) checkRouting(ctx context.Context, config RoutingConfi
 	if err != nil {
 		return err
 	}
-	if config.IPv6 != nil && wan.Device != StaticWANInterface {
+	if config.IPv6 != nil && wan.Device != roles.Active().WAN {
 		return ErrRoutingWAN
 	}
 	var upstream []netip.Prefix
@@ -209,7 +211,7 @@ func (m *StaticWANManager) checkRouting(ctx context.Context, config RoutingConfi
 	wan6 := netip.MustParsePrefix(config.IPv6.WANAddress)
 	lan6 := netip.MustParsePrefix(config.IPv6.LANPrefix)
 	for _, link := range interfaces {
-		if link.Name == StaticWANInterface || link.Name == LANInterface {
+		if link.Name == roles.Active().WAN || link.Name == roles.Active().LAN {
 			continue
 		}
 		addresses, err := interfacePrefixes(link.Name)
@@ -352,7 +354,7 @@ func (m *StaticWANManager) routingReady(ctx context.Context) bool {
 	for _, route := range config.Routes {
 		device := wan.Device
 		if netip.MustParseAddr(route.Gateway).Is6() {
-			device = StaticWANInterface
+			device = roles.Active().WAN
 		}
 		if !hasStaticRoute(routes, route, device) {
 			return false
@@ -423,7 +425,7 @@ func (m *StaticWANManager) syncRouting(ctx context.Context, config RoutingConfig
 	if err := m.syncStaticRoutes(ctx, config, wan, "-4", wanRouteTable, current); err != nil {
 		return err
 	}
-	if wan != "" && wan != StaticWANInterface {
+	if wan != "" && wan != roles.Active().WAN {
 		return m.syncIPv6(ctx, nil, nil)
 	}
 	return m.syncIPv6(ctx, config.IPv6, config.Routes)
@@ -446,5 +448,5 @@ func renderIPv6Forward(out *strings.Builder, config *RoutedIPv6) {
 	fmt.Fprintf(out, `  iifname "%[1]s" oifname "%[2]s" ip6 saddr %[3]s ct state new,established,related counter accept
   iifname "%[2]s" oifname "%[1]s" ip6 daddr %[3]s ct state established,related counter accept
   meta nfproto ipv6 counter drop
-`, LANInterface, StaticWANInterface, config.LANPrefix)
+`, roles.Active().LAN, roles.Active().WAN, config.LANPrefix)
 }

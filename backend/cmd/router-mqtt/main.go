@@ -9,9 +9,13 @@ import (
 	"syscall"
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/mqtt"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 )
 
 func main() {
+	if _, err := roles.Runtime(); err != nil {
+		log.Fatal(err)
+	}
 	configPath := flag.String("config", mqtt.DefaultConfigPath, "MQTT configuration file")
 	flag.Parse()
 	if flag.NArg() > 1 || flag.NArg() == 1 && flag.Arg(0) != "check-config" {

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/network"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 )
 
 const (
@@ -50,9 +51,9 @@ func InspectLegacy(path string) (ImportReport, error) {
 		conflict("wan", "missing_profile")
 	case err != nil:
 		conflict("wan", "unreadable_profile")
-	case string(wan) == "[Match]\nName=enp1s0\n\n[Network]\nDHCP=ipv4\n":
+	case string(wan) == "[Match]\nName="+roles.Active().WAN+"\n\n[Network]\nDHCP=ipv4\n":
 		report.Document.WAN.Mode = WANDHCP
-	case string(wan) == "[Match]\nName=enp1s0\n\n[Network]\nDHCP=no\nIPv6AcceptRA=no\nLinkLocalAddressing=no\n" && regular(root, pppoeOptions):
+	case string(wan) == "[Match]\nName="+roles.Active().WAN+"\n\n[Network]\nDHCP=no\nIPv6AcceptRA=no\nLinkLocalAddressing=no\n" && regular(root, pppoeOptions):
 		report.Document.WAN = WAN{Mode: WANPPPoE, Credentials: PPPoECredentials}
 	default:
 		if config := legacyStatic(wan); config != nil {

@@ -7,16 +7,15 @@ import (
 	"fmt"
 	"net"
 	"os/exec"
-	"regexp"
 	"sort"
 	"time"
-)
 
-var interfaceNamePattern = regexp.MustCompile("^[a-zA-Z0-9_.-]{1,15}$")
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
+)
 
 // ValidInterfaceName reports whether an interface name is safe to pass as a single argument.
 func ValidInterfaceName(name string) bool {
-	return interfaceNamePattern.MatchString(name)
+	return roles.ValidInterfaceName(name)
 }
 
 // DHCPStatus contains only lease details needed by the WAN status view.

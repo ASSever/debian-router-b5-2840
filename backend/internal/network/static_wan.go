@@ -5,10 +5,11 @@ import (
 	"fmt"
 	"net/netip"
 	"strings"
+
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 )
 
 const (
-	StaticWANInterface     = "enp1s0"
 	staticWANRouteMetric   = 5000
 	maxStaticWANDNSServers = 4
 )
@@ -61,13 +62,13 @@ func ValidateStaticWAN(config StaticWANConfig) error {
 	return nil
 }
 
-// RenderStaticWAN returns the complete networkd file for enp1s0.
+// RenderStaticWAN returns the complete networkd file for the assigned WAN port.
 func RenderStaticWAN(config StaticWANConfig) ([]byte, error) {
 	if err := ValidateStaticWAN(config); err != nil {
 		return nil, err
 	}
 	var output strings.Builder
-	output.WriteString("[Match]\nName=enp1s0\n\n[Network]\nDHCP=no\nLinkLocalAddressing=no\nIPv6AcceptRA=no\n")
+	output.WriteString("[Match]\nName=" + roles.Active().WAN + "\n\n[Network]\nDHCP=no\nLinkLocalAddressing=no\nIPv6AcceptRA=no\n")
 	for _, server := range config.DNS {
 		fmt.Fprintf(&output, "DNS=%s\n", server)
 	}

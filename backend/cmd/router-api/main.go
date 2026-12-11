@@ -14,11 +14,15 @@ import (
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/admin"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/database"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/metrics"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 )
 
 const listenAddress = "127.0.0.1:8081"
 
 func main() {
+	if _, err := roles.Runtime(); err != nil {
+		log.Fatal(err)
+	}
 	if len(os.Args) > 1 && os.Args[1] == "desired-import-preview" {
 		if err := desiredImportPreview(os.Args[2:], os.Stdout); err != nil {
 			log.Fatal(err)

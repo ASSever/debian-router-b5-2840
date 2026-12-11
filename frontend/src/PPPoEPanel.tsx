@@ -167,7 +167,7 @@ export default function PPPoEPanel() {
         </div>
         <p className="static-wan-note">
           {t("Settings affect") + " "}
-          <strong>enp1s0</strong>
+          <strong>{t("WAN port")}</strong>
           {t(
             ". A 120-second rollback timer restores the previous WAN settings unless you confirm a connected session.",
           )}

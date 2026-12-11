@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 )
 
 const (
@@ -130,7 +132,7 @@ func (m *PPPoEManager) Apply(ctx context.Context, config PPPoEConfig) (PPPoETran
 	if err := ValidatePPPoEConfig(config); err != nil {
 		return PPPoETransaction{}, err
 	}
-	status, err := m.readWAN(StaticWANInterface)
+	status, err := m.readWAN(roles.Active().WAN)
 	if err != nil || status.LinkState != "carrier" {
 		return PPPoETransaction{}, ErrPPPoELinkDown
 	}
@@ -230,7 +232,7 @@ func (m *PPPoEManager) applyProfile(ctx context.Context, config PPPoEConfig) err
 	if err := writeSecureFile(filepath.Join(m.activePath, "options"), []byte(renderPPPoEOptions(config)), 0600); err != nil {
 		return errors.New("write PPPoE credentials")
 	}
-	profile := []byte("[Match]\nName=enp1s0\n\n[Network]\nDHCP=no\nIPv6AcceptRA=no\nLinkLocalAddressing=no\n")
+	profile := []byte("[Match]\nName=" + roles.Active().WAN + "\n\n[Network]\nDHCP=no\nIPv6AcceptRA=no\nLinkLocalAddressing=no\n")
 	err := ensureRegularParent(m.configPath)
 	if err == nil {
 		err = writeAtomicFile(m.configPath, profile, 0644)
@@ -239,7 +241,7 @@ func (m *PPPoEManager) applyProfile(ctx context.Context, config PPPoEConfig) err
 		_, err = m.run(ctx, "/usr/bin/networkctl", "reload")
 	}
 	if err == nil {
-		_, err = m.run(ctx, "/usr/bin/networkctl", "reconfigure", StaticWANInterface)
+		_, err = m.run(ctx, "/usr/bin/networkctl", "reconfigure", roles.Active().WAN)
 	}
 	if err == nil {
 		_, err = m.run(ctx, "/usr/bin/systemctl", "--system", "start", pppoeService)
@@ -251,7 +253,7 @@ func (m *PPPoEManager) applyProfile(ctx context.Context, config PPPoEConfig) err
 }
 
 func renderPPPoEOptions(config PPPoEConfig) string {
-	return "plugin pppoe.so\nnic-enp1s0\nifname ppp0\nnoauth\nnoipdefault\n" +
+	return "plugin pppoe.so\nnic-" + roles.Active().WAN + "\nifname " + roles.WANPPP + "\nnoauth\nnoipdefault\n" +
 		"defaultroute\ndefaultroute-metric 1000\nusepeerdns\nhide-password\n" +
 		"persist\nmaxfail 0\nholdoff 5\nuser " + quotePPPoEWord(config.Username) +
 		"\npassword " + quotePPPoEWord(config.Password) + "\n"
@@ -411,7 +413,7 @@ func (m *PPPoEManager) restore(ctx context.Context, directory string) error {
 	if _, err := m.run(ctx, "/usr/bin/networkctl", "reload"); err != nil {
 		return errors.New("reload restored WAN configuration")
 	}
-	if _, err := m.run(ctx, "/usr/bin/networkctl", "reconfigure", StaticWANInterface); err != nil {
+	if _, err := m.run(ctx, "/usr/bin/networkctl", "reconfigure", roles.Active().WAN); err != nil {
 		return errors.New("reconfigure restored WAN")
 	}
 	if err := removeRegularFile(filepath.Join(m.activePath, "options")); err != nil {
@@ -463,7 +465,7 @@ func (m *PPPoEManager) Reconnect(ctx context.Context) error {
 }
 
 func (m *PPPoEManager) Status() (PPPoEStatus, error) {
-	result := PPPoEStatus{State: "disconnected", Interface: "ppp0"}
+	result := PPPoEStatus{State: "disconnected", Interface: roles.WANPPP}
 	info, err := os.Lstat(filepath.Join(m.activePath, "options"))
 	if errors.Is(err, fs.ErrNotExist) {
 		return result, nil
@@ -505,7 +507,7 @@ func (m *PPPoEManager) Status() (PPPoEStatus, error) {
 }
 
 func readPPPoEInterface() (string, string, error) {
-	iface, err := net.InterfaceByName("ppp0")
+	iface, err := net.InterfaceByName(roles.WANPPP)
 	if err != nil {
 		return "", "", err
 	}

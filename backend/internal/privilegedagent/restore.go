@@ -22,6 +22,7 @@ import (
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/mqtt"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/network"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/proxy"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 )
 
 const restoreState = "var/lib/debian-router-agent"
@@ -389,9 +390,9 @@ func validateConfigRestore(name string, data []byte) error {
 	case restoreState + "/pppoe-active/options":
 		return network.ValidateRestoredPPPoEOptions(data)
 	case "etc/systemd/network/10-wan.network":
-		return validateNetworkRestore(data, "Match", "enp1s0")
+		return validateNetworkRestore(data, "Match", roles.Active().WAN)
 	case "etc/systemd/network/20-lan.network":
-		return validateNetworkRestore(data, "Match", "enp2s0")
+		return validateNetworkRestore(data, "Match", roles.Active().LAN)
 	case "etc/systemd/network/09-router-wan-vlan.network":
 		return validateNetworkRestore(data, "Match", "router-wan-vlan")
 	case "etc/systemd/network/09-router-wan-vlan.netdev":

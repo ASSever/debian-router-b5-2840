@@ -30,26 +30,28 @@ func TestNetworkDHCPStatusReturnsFilteredLeaseDetailsOverHTTPS(t *testing.T) {
 			}, nil
 		},
 	)
-	request := httptest.NewRequest(http.MethodGet, "/api/network/dhcp?interface=enp1s0", nil)
-	request.TLS = &tls.ConnectionState{}
-	request.AddCookie(cookie)
-	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, request)
-	if response.Code != http.StatusOK {
-		t.Fatalf("GET status = %d, want %d: %s", response.Code, http.StatusOK, response.Body.String())
-	}
-	if response.Header().Get("Cache-Control") != "no-store" {
-		t.Fatalf("Cache-Control = %q, want no-store", response.Header().Get("Cache-Control"))
-	}
-	var body map[string]any
-	if err := json.NewDecoder(response.Body).Decode(&body); err != nil {
-		t.Fatal(err)
-	}
-	if body["lease_state"] != "leased" || body["gateway"] != "192.0.2.1" {
-		t.Fatalf("response = %#v, want current lease and gateway", body)
-	}
-	if body["interface"] != "enp1s0" || body["addresses"] == nil || body["dns"] == nil {
-		t.Fatalf("response = %#v, want interface, address, and DNS", body)
+	for _, query := range []string{"?interface=enp1s0", "?role=wan"} {
+		request := httptest.NewRequest(http.MethodGet, "/api/network/dhcp"+query, nil)
+		request.TLS = &tls.ConnectionState{}
+		request.AddCookie(cookie)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != http.StatusOK {
+			t.Fatalf("GET status = %d, want %d: %s", response.Code, http.StatusOK, response.Body.String())
+		}
+		if response.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("Cache-Control = %q, want no-store", response.Header().Get("Cache-Control"))
+		}
+		var body map[string]any
+		if err := json.NewDecoder(response.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		if body["lease_state"] != "leased" || body["gateway"] != "192.0.2.1" {
+			t.Fatalf("response = %#v, want current lease and gateway", body)
+		}
+		if body["interface"] != "enp1s0" || body["addresses"] == nil || body["dns"] == nil {
+			t.Fatalf("response = %#v, want interface, address, and DNS", body)
+		}
 	}
 }
 

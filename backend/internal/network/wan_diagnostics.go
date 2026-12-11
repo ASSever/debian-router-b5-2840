@@ -5,6 +5,8 @@ import (
 	"net"
 	"net/netip"
 	"time"
+
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 )
 
 type WANDiagnostic struct {
@@ -24,13 +26,18 @@ type WANProbeState struct {
 // ReadWANProbeState is called by the agent because networkd limits access to its
 // state. The probes themselves run in the unprivileged API service.
 func ReadWANProbeState(ctx context.Context) (WANProbeState, error) {
-	device := StaticWANInterface
+	assignment := roles.Active()
+	device, err := assignment.EffectiveWAN("physical")
+	if err != nil {
+		return WANProbeState{}, err
+	}
 	status, err := ReadActiveNetworkStatusWith(ctx, device, runNetworkctl)
 	if err != nil {
 		return WANProbeState{}, err
 	}
 	if status.LinkState == "carrier" || status.LinkState == "degraded-carrier" {
-		if vlan, err := net.InterfaceByName(wanVLANName); err == nil && vlan.Flags&net.FlagUp != 0 {
+		vlanDevice, _ := assignment.EffectiveWAN("vlan")
+		if vlan, err := net.InterfaceByName(vlanDevice); err == nil && vlan.Flags&net.FlagUp != 0 {
 			device = vlan.Name
 			status, err = ReadActiveNetworkStatusWith(ctx, device, runNetworkctl)
 			if err != nil {
