@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 )
 
 const maxFirewallEntries = 32
@@ -182,7 +184,7 @@ func renderForwardAllows(out *strings.Builder, rules FirewallRules, ingress fire
 	}
 	for _, rule := range rules.Forwards {
 		fmt.Fprintf(out, "  iifname %q oifname %q ct status dnat ct original ip daddr @forward_wan_ipv4 ip daddr %s %s dport %d ct original proto-dst %d counter name %s accept\n",
-			ingress.Device, LANInterface, rule.LANAddress, rule.Protocol, rule.LANPort, rule.WANPort, forwardCounter(rule))
+			ingress.Device, roles.Active().LAN, rule.LANAddress, rule.Protocol, rule.LANPort, rule.WANPort, forwardCounter(rule))
 	}
 }
 

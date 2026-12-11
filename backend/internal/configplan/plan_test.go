@@ -11,6 +11,7 @@ import (
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/desiredstate"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/network"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 )
 
 func fixture() (desiredstate.Snapshot, Observed) {
@@ -27,8 +28,8 @@ func fixture() (desiredstate.Snapshot, Observed) {
 		Config:     desiredstate.ImportReport{Document: active},
 		WANProfile: selectedProfile{File: "/etc/systemd/network/10-wan.network"},
 		Links: []Link{
-			{Name: network.StaticWANInterface, Index: 3},
-			{Name: network.LANInterface, Index: 4},
+			{Name: roles.LegacyWAN, Index: 3},
+			{Name: roles.LegacyLAN, Index: 4},
 			{Name: "mgmt0", Index: 5, Prefixes: []string{"203.0.113.8/24"}},
 		},
 	}
@@ -78,7 +79,7 @@ func TestPlanStagesProfilesAndRejectsStale(t *testing.T) {
 	if _, err := planner.Preview(t.Context(), updated, Options{}, got.ID, now); !errors.Is(err, ErrStale) {
 		t.Fatalf("old revision: %v", err)
 	}
-	if _, err := planner.Preview(t.Context(), saved, Options{WANInterface: network.StaticWANInterface}, got.ID, now); !errors.Is(err, ErrStale) {
+	if _, err := planner.Preview(t.Context(), saved, Options{WANInterface: roles.LegacyWAN}, got.ID, now); !errors.Is(err, ErrStale) {
 		t.Fatalf("changed request: %v", err)
 	}
 	observed.Routes = []route{{Destination: "default", Gateway: "203.0.113.1", Device: "mgmt0"}}

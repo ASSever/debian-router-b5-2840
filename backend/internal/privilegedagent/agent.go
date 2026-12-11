@@ -16,6 +16,7 @@ import (
 
 	networkinventory "github.com/ASSever/debian-router-b5-2840/backend/internal/network"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/proxy"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 )
 
 const (
@@ -216,7 +217,7 @@ func SendDHCPStatus(ctx context.Context, socketPath, interfaceName string) (Resp
 
 // SendApplyStaticWAN sends a fully validated static profile to the privileged agent.
 func SendApplyStaticWAN(ctx context.Context, socketPath string, config networkinventory.StaticWANConfig) (Response, error) {
-	return sendRequest(ctx, socketPath, Request{Operation: "static-wan-apply", Interface: networkinventory.StaticWANInterface, StaticWANConfig: &config})
+	return sendRequest(ctx, socketPath, Request{Operation: "static-wan-apply", Interface: roles.Active().WAN, StaticWANConfig: &config})
 }
 
 // SendConfirmStaticWAN commits a verified static WAN transaction.
@@ -242,7 +243,7 @@ func SendWANLine(ctx context.Context, socketPath string, config *networkinventor
 }
 
 func SendApplyPPPoE(ctx context.Context, socketPath string, config networkinventory.PPPoEConfig) (Response, error) {
-	return sendRequest(ctx, socketPath, Request{Operation: "pppoe-apply", Interface: networkinventory.StaticWANInterface, PPPoEConfig: &config})
+	return sendRequest(ctx, socketPath, Request{Operation: "pppoe-apply", Interface: roles.Active().WAN, PPPoEConfig: &config})
 }
 
 func SendPPPoEStatus(ctx context.Context, socketPath string) (Response, error) {
@@ -565,7 +566,7 @@ func handleConnectionWithAllOperations(
 		}
 		writeResponse(connection, Response{StaticWANTransaction: &transaction})
 	case "static-wan-apply":
-		if request.Interface != networkinventory.StaticWANInterface || request.StaticWANConfig == nil || request.PPPoEConfig != nil || request.TransactionID != "" {
+		if request.Interface != roles.Active().WAN || request.StaticWANConfig == nil || request.PPPoEConfig != nil || request.TransactionID != "" {
 			writeResponse(connection, Response{Error: "invalid_request"})
 			return
 		}
@@ -629,7 +630,7 @@ func handleConnectionWithAllOperations(
 		}
 		writeResponse(connection, Response{PPPoEStatus: &status})
 	case "pppoe-apply":
-		if request.Interface != networkinventory.StaticWANInterface || request.PPPoEConfig == nil || request.StaticWANConfig != nil || request.TransactionID != "" || networkinventory.ValidatePPPoEConfig(*request.PPPoEConfig) != nil {
+		if request.Interface != roles.Active().WAN || request.PPPoEConfig == nil || request.StaticWANConfig != nil || request.TransactionID != "" || networkinventory.ValidatePPPoEConfig(*request.PPPoEConfig) != nil {
 			writeResponse(connection, Response{Error: "invalid_request"})
 			return
 		}

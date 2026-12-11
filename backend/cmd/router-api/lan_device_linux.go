@@ -3,14 +3,14 @@ package main
 import (
 	"syscall"
 
-	"github.com/ASSever/debian-router-b5-2840/backend/internal/network"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 	"golang.org/x/sys/unix"
 )
 
 func bindLANDevice(_, _ string, socket syscall.RawConn) error {
 	var bindErr error
 	if err := socket.Control(func(fd uintptr) {
-		bindErr = unix.BindToDevice(int(fd), network.LANInterface)
+		bindErr = unix.BindToDevice(int(fd), roles.Active().LAN)
 	}); err != nil {
 		return err
 	}

@@ -14,6 +14,7 @@ import (
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/network"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/privilegedagent"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 )
 
 func main() {
@@ -24,6 +25,33 @@ func main() {
 }
 
 func run(arguments []string) error {
+	if len(arguments) == 2 && arguments[0] == "roles-config" {
+		assignment := roles.LegacyB5()
+		if arguments[1] != "--legacy" {
+			var err error
+			assignment, err = roles.Load(arguments[1])
+			if err != nil {
+				return err
+			}
+		}
+		return json.NewEncoder(os.Stdout).Encode(assignment)
+	}
+	assignment, err := roles.Runtime()
+	if err != nil {
+		return err
+	}
+	if len(arguments) == 1 && arguments[0] == "roles" {
+		for _, role := range []string{"wan", "lan", "management"} {
+			device, err := assignment.Resolve(role)
+			if err != nil {
+				return err
+			}
+			if _, err := net.InterfaceByName(device); err != nil {
+				return fmt.Errorf("%w: %s (%s)", roles.ErrMissingRole, role, device)
+			}
+		}
+		return json.NewEncoder(os.Stdout).Encode(assignment)
+	}
 	if len(arguments) == 2 && arguments[0] == "restore-worker" {
 		return privilegedagent.RestoreWorker(arguments[1], os.Stdin, os.Stdout)
 	}
@@ -93,7 +121,7 @@ func run(arguments []string) error {
 		return manager.RollbackFromTimer(ctx, arguments[1])
 	}
 	if len(arguments) != 0 {
-		return errors.New("usage: router-agent [request OPERATION | rollback TRANSACTION_ID | rollback-pppoe TRANSACTION_ID | disable-firewall]")
+		return errors.New("usage: router-agent [roles | request OPERATION | rollback TRANSACTION_ID | rollback-pppoe TRANSACTION_ID | disable-firewall]")
 	}
 
 	allowedGIDText := os.Getenv("ROUTER_AGENT_ALLOWED_GID")

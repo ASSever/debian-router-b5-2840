@@ -153,6 +153,9 @@ if [ "$mode" != --check ]; then
     stage=$(mktemp -d)
     cleanup() {
         rm -r -- "$stage"
+        if [ -n "${roles_checker-}" ]; then
+            rm -f -- "$roles_checker"
+        fi
         if [ -n "${release_tmp-}" ] && [ -d "$release_tmp" ]; then
             rm -r -- "$release_tmp"
         fi
@@ -225,6 +228,12 @@ if [ "$mode" != --check ]; then
     rs232_listing=$(printf '%s\n' "$ddns_listing" "$package/router-rs232" | sort)
     containers_listing=$(printf '%s\n' "$rs232_listing" "$package/router-containers.sh" | sort)
     actual_listing=$(tar -tzf "$stage/$archive" | sort)
+    roles_listing=$(printf '%s\n' "$containers_listing" "$package/ROLES_SUPPORT" | sort)
+    has_roles=no
+    if [ "$actual_listing" = "$roles_listing" ]; then
+        has_roles=yes
+        actual_listing=$containers_listing
+    fi
     has_containers=no
     if [ "$actual_listing" = "$containers_listing" ]; then
         has_containers=yes
@@ -436,12 +445,52 @@ if [ "$mode" != --check ]; then
         echo 'The current release path is not a symbolic link.' >&2
         exit 6
     fi
+    roles_snapshot=$stage/roles.json
+    if [ "$has_roles" = yes ]; then
+        if [ -L "$stage/$package/ROLES_SUPPORT" ] ||
+            [ "$(cat "$stage/$package/ROLES_SUPPORT")" != roles-v1 ]; then
+            echo 'Invalid network role support marker.' >&2
+            exit 5
+        fi
+        role_source=--legacy
+        if [ -z "$previous_release" ]; then
+            role_source=/etc/debian-router-roles.json
+        elif [ -e "$previous_release/ROLES_SUPPORT" ] || [ -e "$previous_release/roles.json" ] || [ -L "$previous_release/roles.json" ]; then
+            if [ ! -f "$previous_release/roles.json" ] || [ -L "$previous_release/roles.json" ]; then
+                echo 'Installed network role snapshot unavailable.' >&2
+                exit 6
+            fi
+            role_source=$previous_release/roles.json
+        fi
+        roles_checker=$(mktemp "$prefix/releases/.roles-checker.XXXXXXXX")
+        install -m 0700 "$stage/$package/router-agent" "$roles_checker"
+        "$roles_checker" roles-config "$role_source" > "$roles_snapshot" || {
+            echo 'Could not validate fixed network roles.' >&2
+            exit 6
+        }
+        rm -f -- "$roles_checker"
+        roles_checker=
+    elif [ -n "$previous_release" ] && { [ -e "$previous_release/ROLES_SUPPORT" ] || [ -e "$previous_release/roles.json" ]; }; then
+        if [ ! -f "$previous_release/roles.json" ] || [ -L "$previous_release/roles.json" ] || ! "$previous_release/router-agent" roles-config --legacy > "$roles_snapshot" ||
+            ! cmp -s "$roles_snapshot" "$previous_release/roles.json"; then
+            echo 'Return to a legacy adapter requires its matching network snapshot.' >&2
+            exit 6
+        fi
+    fi
+
     if [ -e "$release_dir" ]; then
         if [ -L "$release_dir" ] || [ ! -f "$release_dir/router-api" ] ||
             [ ! -f "$release_dir/VERSION" ] ||
             [ "$(cat "$release_dir/VERSION")" != "$package_version" ] ||
             ! cmp -s "$stage/$package/router-api" "$release_dir/router-api"; then
             echo 'Installed version differs from verified release.' >&2
+            exit 6
+        fi
+        if [ "$has_roles" = yes ] && {
+            [ -L "$release_dir/roles.json" ] || [ -L "$release_dir/ROLES_SUPPORT" ] ||
+            ! cmp -s "$stage/$package/ROLES_SUPPORT" "$release_dir/ROLES_SUPPORT" ||
+            ! cmp -s "$roles_snapshot" "$release_dir/roles.json"; }; then
+            echo 'Installed network roles differ from the selected snapshot.' >&2
             exit 6
         fi
         if [ "$has_ui" = yes ] && {
@@ -559,6 +608,10 @@ if [ "$mode" != --check ]; then
         install -d -m 0755 "$release_tmp"
         install -m 0755 "$stage/$package/router-api" "$release_tmp/router-api"
         printf '%s\n' "$package_version" > "$release_tmp/VERSION"
+        if [ "$has_roles" = yes ]; then
+            install -m 0444 "$roles_snapshot" "$release_tmp/roles.json"
+            install -m 0444 "$stage/$package/ROLES_SUPPORT" "$release_tmp/ROLES_SUPPORT"
+        fi
         if [ "$has_agent" = yes ]; then
             install -m 0755 "$stage/$package/router-agent" "$release_tmp/router-agent"
         fi

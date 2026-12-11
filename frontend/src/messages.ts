@@ -554,8 +554,6 @@ export const russian: Readonly<Record<string, string>> = {
     "Для статического IPv6 требуется активный физический порт WAN.",
   "Static route": "Статический маршрут",
   "Static routes and IPv6": "Статические маршруты и IPv6",
-  "Static WAN settings are confirmed on enp1s0.":
-    "Статические настройки WAN на enp1s0 подтверждены.",
   "Static WAN settings could not be applied.":
     "Не удалось применить статические настройки WAN.",
   "Status is read from systemd-networkd. This page does not apply or change network settings.":
@@ -728,8 +726,8 @@ export const russian: Readonly<Record<string, string>> = {
   "WAN link is down": "Соединение WAN отсутствует",
   "WAN link state is unavailable": "Состояние соединения WAN недоступно",
   "WAN port": "Порт WAN",
-  "WAN settings could not be applied. Check that enp1s0 has an active link and retry.":
-    "Не удалось применить настройки WAN. Проверьте соединение на enp1s0 и повторите попытку.",
+  "WAN settings could not be applied. Check that the WAN port has an active link and retry.":
+    "Не удалось применить настройки WAN. Проверьте соединение на порту WAN и повторите попытку.",
   "WAN source address lists": "Списки адресов источников WAN",
   "WAN transaction failed.": "Операция изменения WAN завершилась ошибкой.",
 };

@@ -20,6 +20,7 @@ import (
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/configplan"
 	networkinventory "github.com/ASSever/debian-router-b5-2840/backend/internal/network"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/privilegedagent"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 )
 
 const sessionCookieName = "__Host-router_session"
@@ -223,7 +224,20 @@ func agentSocketPath() string {
 }
 
 func (a *api) networkDHCPStatus(w http.ResponseWriter, r *http.Request) {
-	interfaceName := r.URL.Query().Get("interface")
+	query := r.URL.Query()
+	interfaceName := query.Get("interface")
+	if query.Has("role") {
+		if query.Get("role") != "wan" || query.Has("interface") || len(query["role"]) != 1 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_interface"})
+			return
+		}
+		device, err := roles.Active().Resolve("wan")
+		if err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "network_role_missing"})
+			return
+		}
+		interfaceName = device
+	}
 	if !networkinventory.ValidInterfaceName(interfaceName) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_interface"})
 		return

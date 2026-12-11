@@ -36,7 +36,7 @@ function errorMessage(value: unknown, fallback: string): string {
       "The gateway must be a usable address in the WAN subnet.",
     invalid_static_dns: "Enter one to four unique IPv4 DNS servers.",
     static_wan_apply_failed:
-      "WAN settings could not be applied. Check that enp1s0 has an active link and retry.",
+      "WAN settings could not be applied. Check that the WAN port has an active link and retry.",
     network_change_conflict:
       "This change conflicts with the active network settings or transaction.",
     link_down: "The WAN port has no active link.",
@@ -76,7 +76,7 @@ export default function StaticWANPanel() {
 
   useEffect(() => {
     let active = true;
-    void api("/api/network/dhcp?interface=enp1s0", {
+    void api("/api/network/dhcp?role=wan", {
       method: "GET",
       headers: { Accept: "application/json" },
     })
@@ -86,7 +86,8 @@ export default function StaticWANPanel() {
           !active ||
           !response.ok ||
           !isObject(value) ||
-          value.interface !== "enp1s0" ||
+          typeof value.interface !== "string" ||
+          value.interface.length === 0 ||
           !Array.isArray(value.addresses) ||
           !value.addresses.every((item) => typeof item === "string") ||
           typeof value.gateway !== "string" ||
@@ -213,7 +214,7 @@ export default function StaticWANPanel() {
 
         <p className="static-wan-note">
           {t("Settings affect") + " "}
-          <strong>enp1s0</strong>
+          <strong>{t("WAN port")}</strong>
           {" " +
             t(
               "only. Applying starts a 120-second rollback window. Confirm only after checking WAN access; otherwise restore now or let the timer restore the previous configuration.",

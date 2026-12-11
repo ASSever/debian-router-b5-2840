@@ -19,6 +19,7 @@ import (
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/desiredstate"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/network"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 )
 
 const Lifetime = 2 * time.Minute
@@ -121,10 +122,10 @@ func (p *Plan) build(doc desiredstate.Document, options Options, seen Observed) 
 	}
 	needWAN := doc.WAN.Mode != desiredstate.WANUnknown || options.Routing != nil
 	needLAN := doc.LAN != nil || options.Routing != nil || options.Firewall != nil
-	wan := seen.link(network.StaticWANInterface)
-	lan := seen.link(network.LANInterface)
-	if invalidBinding(options.WANInterface, network.StaticWANInterface, wan, needWAN) ||
-		invalidBinding(options.LANInterface, network.LANInterface, lan, needLAN) {
+	wan := seen.link(roles.Active().WAN)
+	lan := seen.link(roles.Active().LAN)
+	if invalidBinding(options.WANInterface, roles.Active().WAN, wan, needWAN) ||
+		invalidBinding(options.LANInterface, roles.Active().LAN, lan, needLAN) {
 		return ErrInterface
 	}
 	applied := seen.Config.Document
@@ -152,7 +153,7 @@ func (p *Plan) build(doc desiredstate.Document, options Options, seen Observed) 
 	}
 	if doc.WAN.Mode != desiredstate.WANUnknown && !reflect.DeepEqual(doc.WAN, applied.WAN) {
 		p.Changes = append(p.Changes, Change{"wan", applied.WAN, doc.WAN,
-			[]string{"networkd:10-wan.network"}, []string{network.StaticWANInterface, "systemd-networkd"}})
+			[]string{"networkd:10-wan.network"}, []string{roles.Active().WAN, "systemd-networkd"}})
 		if doc.WAN.Mode == desiredstate.WANPPPoE {
 			p.warn("wan", "pppoe_requires_legacy_operation")
 		}
@@ -160,7 +161,7 @@ func (p *Plan) build(doc desiredstate.Document, options Options, seen Observed) 
 	if doc.LAN != nil && !reflect.DeepEqual(doc.LAN, applied.LAN) {
 		p.Changes = append(p.Changes, Change{"lan", applied.LAN, doc.LAN,
 			[]string{"networkd:20-lan.network", "nft:inet:debian_router_lan", "unit:debian-router-lan-dnsmasq.service"},
-			[]string{network.LANInterface, "wan", "systemd-networkd", "firewall", "routing"}})
+			[]string{roles.Active().LAN, "wan", "systemd-networkd", "firewall", "routing"}})
 	}
 	if doc.Proxy != "" && doc.Proxy != applied.Proxy {
 		p.Changes = append(p.Changes, Change{"proxy", applied.Proxy, doc.Proxy,
@@ -192,13 +193,13 @@ func validateDependencies(doc, applied desiredstate.Document, options Options, s
 	}
 	if doc.WAN.Static != nil {
 		address := netip.MustParsePrefix(doc.WAN.Static.Address)
-		if seen.overlaps(address, network.StaticWANInterface) ||
+		if seen.overlaps(address, roles.Active().WAN) ||
 			(effectiveLAN != nil && address.Overlaps(netip.MustParsePrefix(effectiveLAN.Settings.Address))) {
 			return ErrOverlap
 		}
 		upstream = []string{address.String()}
 	}
-	if doc.LAN != nil && seen.overlaps(netip.MustParsePrefix(doc.LAN.Settings.Address), network.LANInterface) {
+	if doc.LAN != nil && seen.overlaps(netip.MustParsePrefix(doc.LAN.Settings.Address), roles.Active().LAN) {
 		return ErrOverlap
 	}
 	if options.Routing != nil {
@@ -206,8 +207,8 @@ func validateDependencies(doc, applied desiredstate.Document, options Options, s
 			return err
 		}
 		if ipv6 := options.Routing.IPv6; ipv6 != nil {
-			if seen.overlaps(netip.MustParsePrefix(ipv6.WANAddress), network.StaticWANInterface) ||
-				seen.overlaps(netip.MustParsePrefix(ipv6.LANPrefix), network.LANInterface) {
+			if seen.overlaps(netip.MustParsePrefix(ipv6.WANAddress), roles.Active().WAN) ||
+				seen.overlaps(netip.MustParsePrefix(ipv6.LANPrefix), roles.Active().LAN) {
 				return ErrOverlap
 			}
 		}
@@ -252,7 +253,7 @@ func (p *Plan) stageProfiles(doc desiredstate.Document) error {
 		}
 		p.Checks = append(p.Checks, "static_wan_profile_staged")
 	} else if doc.WAN.Mode == desiredstate.WANDHCP {
-		profile := []byte("[Match]\nName=" + network.StaticWANInterface + "\n\n[Network]\nDHCP=ipv4\n")
+		profile := []byte("[Match]\nName=" + roles.Active().WAN + "\n\n[Network]\nDHCP=ipv4\n")
 		if err := os.WriteFile(filepath.Join(profiles, "10-wan.network"), profile, 0600); err != nil {
 			return ErrUnavailable
 		}

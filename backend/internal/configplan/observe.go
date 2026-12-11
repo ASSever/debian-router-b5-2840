@@ -17,7 +17,7 @@ import (
 	"strings"
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/desiredstate"
-	"github.com/ASSever/debian-router-b5-2840/backend/internal/network"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 )
 
 type Link struct {
@@ -143,13 +143,13 @@ func Observe(ctx context.Context) (Observed, error) {
 		snapshot.Links[i].Prefixes = slices.Compact(prefixes)
 	}
 	const links = "/run/systemd/netif/links"
-	if link := snapshot.link(network.StaticWANInterface); link != nil {
+	if link := snapshot.link(roles.Active().WAN); link != nil {
 		snapshot.WANProfile, err = readSelectedProfile(links, link.Index)
 		if err != nil {
 			return Observed{}, err
 		}
 	}
-	if link := snapshot.link(network.LANInterface); link != nil {
+	if link := snapshot.link(roles.Active().LAN); link != nil {
 		snapshot.LANProfile, err = readSelectedProfile(links, link.Index)
 		if err != nil {
 			return Observed{}, err
