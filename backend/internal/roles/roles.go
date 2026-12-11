@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"sync"
 )
@@ -24,7 +25,7 @@ const (
 var (
 	ErrMissingRole = errors.New("network role missing")
 	namePattern    = regexp.MustCompile("^[a-zA-Z0-9_.-]{1,15}$")
-	runtime        = sync.OnceValues(func() (Resolver, error) { return Load(ConfigPath) })
+	runtime        = sync.OnceValues(loadRuntime)
 )
 
 // Resolver is a value snapshot. Its source is fixed for the lifetime of a process.
@@ -123,7 +124,24 @@ func decode(source io.Reader) (Resolver, error) {
 	return result, nil
 }
 
-// Runtime loads the independently provisioned configuration once per process.
+func loadRuntime() (Resolver, error) {
+	executable, err := os.Executable()
+	if err != nil {
+		return Resolver{}, err
+	}
+	directory := filepath.Dir(executable)
+	if filepath.Dir(directory) == "/opt/debian-router-b5-2840/releases" {
+		snapshot := filepath.Join(directory, "roles.json")
+		if _, err := os.Lstat(snapshot); err != nil {
+			return Resolver{}, fmt.Errorf("installed network role snapshot unavailable: %w", err)
+		}
+		return Load(snapshot)
+	}
+	return Load(ConfigPath)
+}
+
+// Runtime loads the assignment once per process. Installed release files pin
+// the same roles for the API, agent, and any independent rollback workers.
 func Runtime() (Resolver, error) { return runtime() }
 
 // Active is used by consumers after startup has validated Runtime.

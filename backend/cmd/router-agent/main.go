@@ -25,6 +25,17 @@ func main() {
 }
 
 func run(arguments []string) error {
+	if len(arguments) == 2 && arguments[0] == "roles-config" {
+		assignment := roles.LegacyB5()
+		if arguments[1] != "--legacy" {
+			var err error
+			assignment, err = roles.Load(arguments[1])
+			if err != nil {
+				return err
+			}
+		}
+		return json.NewEncoder(os.Stdout).Encode(assignment)
+	}
 	assignment, err := roles.Runtime()
 	if err != nil {
 		return err
