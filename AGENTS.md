@@ -7,6 +7,7 @@
 
 - Deliver working increments to the existing GitHub repository `ASSever/debian-router-b5-2840`. Check the public diff, publish without rewriting remote history and verify the remote revision. Keep the two-command Debian entry point documented and tested. Use `docs/roadmap.md` to select the next small increment.
 - Use the repository's `roadmap-step` skill when choosing or resuming a roadmap increment. Follow `docs/roadmap-v1.md` for the step sequence, instructions and acceptance criteria through v1.0.0. Record results in `docs/roadmap.md` and preserve the detailed plan.
+- Accept every roadmap increment on the physical B5 before marking it `verified`. Use isolated VMs for preflight and record their evidence separately. Keep the step `b5-pending` until its physical acceptance is recorded.
 - The owner has permanently deferred step 42 (RS232). Keep its recorded status and evidence as-is, use `next_step.py --defer-rs232` when selecting other steps, and skip all further work and approval requests for step 42.
 
 ## Finding code relationships
