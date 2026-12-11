@@ -47,7 +47,7 @@ func newAPI(db *sql.DB) http.Handler {
 }
 
 func newAPIWithUI(db *sql.DB, uiDirectory string) http.Handler {
-	return newAPIWithInterfaceReader(db, uiDirectory, networkinventory.ReadInterfaces)
+	return newAPIWithInterfaceReader(db, uiDirectory, networkinventory.ReadHardwareInterfaces)
 }
 
 func newAPIWithInterfaceReader(

@@ -69,6 +69,76 @@ test("session and sign-in failures preserve the distinction between outage and i
 const transactionID = "0123456789abcdef0123456789abcdef";
 const deadline = Date.parse("2031-01-02T03:04:05Z");
 
+test("port comparison follows a renamed connector and excludes virtual WAN", async ({
+  page,
+}) => {
+  let refreshed = false;
+  const ethernet = (name: string, id: string, carrier: boolean) => ({
+    name,
+    operational_state: "up",
+    carrier,
+    speed_mbps: null,
+    hardware: {
+      kind: "ethernet",
+      presence: "present",
+      device_id: id,
+      path: "pci-fixture-" + id,
+      physical_wan_eligible: true,
+    },
+  });
+  await page.route("**/api/**", async (route) => {
+    switch (new URL(route.request().url()).pathname) {
+      case "/api/auth/session":
+        return route.fulfill({
+          json: { authenticated: true, must_change_password: false },
+        });
+      case "/api/network/interfaces":
+        return route.fulfill({
+          json: {
+            interfaces: [
+              ...(refreshed
+                ? [ethernet("renamed0", "port-a", true)]
+                : [
+                    ethernet("physical0", "port-a", false),
+                    ethernet("physical1", "port-b", true),
+                  ]),
+              {
+                name: "veth0",
+                operational_state: "up",
+                carrier: null,
+                speed_mbps: null,
+                hardware: {
+                  kind: "virtual",
+                  presence: "present",
+                  physical_wan_eligible: false,
+                },
+              },
+            ],
+          },
+        });
+      default:
+        return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    }
+  });
+  await page.goto("/internet");
+  const wan = page.getByLabel("WAN interface", { exact: true });
+  await expect(wan).toHaveValue("");
+  await expect(wan.getByRole("option", { name: "veth0" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Capture link states" }).click();
+  refreshed = true;
+  await page.getByRole("button", { name: "Refresh ports" }).click();
+  const renamed = page.getByRole("listitem").filter({ hasText: "renamed0" });
+  await expect(renamed.getByText("Link changed")).toBeVisible();
+  await expect(renamed.getByText("Speed unknown")).toBeVisible();
+  await expect(
+    page
+      .getByRole("listitem")
+      .filter({ hasText: "physical1" })
+      .getByText("Device missing"),
+  ).toBeVisible();
+  await expect(wan).toHaveValue("");
+});
+
 test("configuration audit pages, exports, and restores a draft using its ETag", async ({
   page,
 }) => {
