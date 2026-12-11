@@ -12,10 +12,11 @@ const sysfsInterfacesDirectory = "/sys/class/net"
 
 // Interface contains a small, read-only view of a Linux network interface.
 type Interface struct {
-	Name             string `json:"name"`
-	OperationalState string `json:"operational_state"`
-	Carrier          *bool  `json:"carrier"`
-	SpeedMbps        *int   `json:"speed_mbps"`
+	Name             string             `json:"name"`
+	OperationalState string             `json:"operational_state"`
+	Carrier          *bool              `json:"carrier"`
+	SpeedMbps        *int               `json:"speed_mbps"`
+	Hardware         *InterfaceHardware `json:"hardware,omitempty"`
 }
 
 // ReadInterfaces reads link metadata from the kernel's network-interface sysfs tree.

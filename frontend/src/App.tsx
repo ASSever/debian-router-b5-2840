@@ -32,11 +32,33 @@ const CHECK_INTERVAL_MS = 5_000;
 const REQUEST_TIMEOUT_MS = 4_000;
 const NETWORK_REQUEST_TIMEOUT_MS = 4_000;
 
+type InterfaceHardware = {
+  presence: "present" | "missing" | "unknown";
+  kind: string;
+  device_id?: string;
+  path?: string;
+  physical_port?: string;
+  driver?: string;
+  duplex?: string;
+  physical_wan_eligible: boolean;
+};
+
+const interfaceKinds: Record<string, string> = {
+  ethernet: "Physical Ethernet",
+  wifi: "Wi-Fi",
+  bridge: "Bridge",
+  vlan: "VLAN",
+  virtual: "Virtual interface",
+  tunnel: "Tunnel",
+  unknown: "Unknown interface type",
+};
+
 type NetworkInterface = {
   name: string;
   operational_state: string;
   carrier: boolean | null;
   speed_mbps: number | null;
+  hardware?: InterfaceHardware;
 };
 
 type NetworkInterfaceResponse = { interfaces: NetworkInterface[] };
@@ -79,7 +101,35 @@ function isNetworkInterface(value: unknown): value is NetworkInterface {
     (value.speed_mbps === null ||
       (typeof value.speed_mbps === "number" &&
         Number.isInteger(value.speed_mbps) &&
-        value.speed_mbps > 0))
+        value.speed_mbps > 0)) &&
+    (!("hardware" in value) || isInterfaceHardware(value.hardware))
+  );
+}
+
+function isInterfaceHardware(value: unknown): value is InterfaceHardware {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const hardware = value as Record<string, unknown>;
+  return (
+    (hardware.presence === "present" ||
+      hardware.presence === "missing" ||
+      hardware.presence === "unknown") &&
+    typeof hardware.kind === "string" &&
+    Object.hasOwn(interfaceKinds, hardware.kind) &&
+    typeof hardware.physical_wan_eligible === "boolean" &&
+    ["device_id", "path", "physical_port", "driver", "duplex"].every(
+      (field) =>
+        hardware[field] === undefined || typeof hardware[field] === "string",
+    )
+  );
+}
+
+function canSelectPhysicalWAN(link: NetworkInterface): boolean {
+  return (
+    link.hardware?.presence === "present" &&
+    link.hardware.kind === "ethernet" &&
+    link.hardware.physical_wan_eligible
   );
 }
 
@@ -512,6 +562,9 @@ function NetworkPortSelection() {
   const [interfaces, setInterfaces] = useState<NetworkInterface[] | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const [linkBaseline, setLinkBaseline] = useState<NetworkInterface[] | null>(
+    null,
+  );
   const [wanInterface, setWanInterface] = useState("");
   const [lanInterface, setLanInterface] = useState("");
   const [selectionAccepted, setSelectionAccepted] = useState(false);
@@ -535,14 +588,18 @@ function NetworkPortSelection() {
       setLoadError(false);
       setWanInterface((current) =>
         value.interfaces.some(
-          (networkInterface) => networkInterface.name === current,
+          (networkInterface) =>
+            networkInterface.name === current &&
+            canSelectPhysicalWAN(networkInterface),
         )
           ? current
           : "",
       );
       setLanInterface((current) =>
         value.interfaces.some(
-          (networkInterface) => networkInterface.name === current,
+          (networkInterface) =>
+            networkInterface.name === current &&
+            networkInterface.hardware?.presence !== "missing",
         )
           ? current
           : "",
@@ -625,7 +682,9 @@ function NetworkPortSelection() {
     lanInterface !== "" &&
     wanInterface !== lanInterface &&
     interfaces?.some(
-      (networkInterface) => networkInterface.name === wanInterface,
+      (networkInterface) =>
+        networkInterface.name === wanInterface &&
+        canSelectPhysicalWAN(networkInterface),
     ) === true &&
     interfaces?.some(
       (networkInterface) => networkInterface.name === lanInterface,
@@ -633,6 +692,23 @@ function NetworkPortSelection() {
 
   const sameInterfaceSelected =
     wanInterface !== "" && lanInterface !== "" && wanInterface === lanInterface;
+
+  const baselinePorts = new Map(
+    linkBaseline?.flatMap((link) => {
+      const id = link.hardware?.device_id;
+      return id && canIdentifyPort(link) ? [[id, link] as const] : [];
+    }),
+  );
+  const missingPorts =
+    interfaces === null
+      ? []
+      : [...baselinePorts].filter(
+          ([id, previous]) =>
+            !interfaces.some(
+              (link) =>
+                link.hardware?.device_id === id || link.name === previous.name,
+            ),
+        );
 
   function updateWanInterface(value: string) {
     setWanInterface(value);
@@ -687,73 +763,138 @@ function NetworkPortSelection() {
         </p>
       )}
 
+      {interfaces !== null &&
+        (linkBaseline !== null || interfaces.some(canIdentifyPort)) && (
+          <div className="port-card-heading">
+            <div className="port-description" aria-live="polite">
+              {linkBaseline === null
+                ? t("Capture link states to identify a physical port.")
+                : t(
+                    "After changing the cable connection on the spare port, refresh ports to compare link states.",
+                  )}
+            </div>
+            <button
+              type="button"
+              className="refresh-button"
+              disabled={isLoading}
+              onClick={() =>
+                setLinkBaseline(linkBaseline === null ? interfaces : null)
+              }
+            >
+              {t(
+                linkBaseline === null
+                  ? "Capture link states"
+                  : "Clear link comparison",
+              )}
+            </button>
+          </div>
+        )}
+
+      {missingPorts.length > 0 && (
+        <ul className="interface-list" aria-label={t("Missing ports")}>
+          {missingPorts.map(([id, link]) => (
+            <li className="interface-row" key={id}>
+              <strong>{link.name}</strong>
+              <span>{t("Device missing")}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
       {interfaces !== null && interfaces.length > 0 && (
         <>
           <ul
             className="interface-list"
             aria-label={t("Available network interfaces")}
           >
-            {interfaces.map((networkInterface) => (
-              <li className="interface-row" key={networkInterface.name}>
-                <div className="interface-name">
-                  <strong>{networkInterface.name}</strong>
-                  <span>{t(networkInterface.operational_state)}</span>
-                </div>
-                <div className="interface-link">
-                  <span
-                    className={`link-badge link-badge--${networkInterface.carrier === true ? "up" : networkInterface.carrier === false ? "down" : "unknown"}`}
-                  >
-                    {t(formatLinkState(networkInterface))}
-                  </span>
-                  <span className="interface-speed">
-                    {networkInterface.speed_mbps === null
-                      ? t(
-                          networkInterface.carrier === false
-                            ? "No negotiated speed"
-                            : "Speed unknown",
-                        )
-                      : measure(networkInterface.speed_mbps, "Mbps")}
-                  </span>
-                </div>
-              </li>
-            ))}
+            {interfaces.map((networkInterface) => {
+              const hardware = networkInterface.hardware;
+              const baseline = hardware?.device_id
+                ? baselinePorts.get(hardware.device_id)
+                : undefined;
+              const carrierChanged =
+                baseline &&
+                baseline.carrier !== null &&
+                networkInterface.carrier !== null &&
+                baseline.carrier !== networkInterface.carrier;
+              return (
+                <li className="interface-row" key={networkInterface.name}>
+                  <div className="interface-name">
+                    <strong>{networkInterface.name}</strong>
+                    {hardware && (
+                      <span>{t(interfaceKinds[hardware.kind])}</span>
+                    )}
+                    {hardware?.path && (
+                      <code className="interface-path">{hardware.path}</code>
+                    )}
+                    {hardware?.physical_port && (
+                      <code>{hardware.physical_port}</code>
+                    )}
+                    <span>{t(networkInterface.operational_state)}</span>
+                  </div>
+                  <div className="interface-link">
+                    <span
+                      className={`link-badge link-badge--${networkInterface.carrier === true ? "up" : networkInterface.carrier === false ? "down" : "unknown"}`}
+                    >
+                      {t(formatLinkState(networkInterface))}
+                    </span>
+                    <span className="interface-speed">
+                      {networkInterface.speed_mbps === null
+                        ? t(
+                            networkInterface.carrier === false
+                              ? "No negotiated speed"
+                              : "Speed unknown",
+                          )
+                        : measure(networkInterface.speed_mbps, "Mbps")}
+                    </span>
+                    {carrierChanged && <strong>{t("Link changed")}</strong>}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
 
           <div className="port-selection">
             <label className="port-field" htmlFor="wan-interface">
-              <span>{t("WAN interface")}</span>
+              <span id="wan-interface-label">{t("WAN interface")}</span>
               <select
                 id="wan-interface"
+                aria-labelledby="wan-interface-label"
                 value={wanInterface}
                 onChange={(event) => updateWanInterface(event.target.value)}
               >
                 <option value="">{t("Select an interface")}</option>
-                {interfaces.map((networkInterface) => (
-                  <option
-                    key={networkInterface.name}
-                    value={networkInterface.name}
-                  >
-                    {networkInterface.name}
-                  </option>
-                ))}
+                {interfaces
+                  .filter(canSelectPhysicalWAN)
+                  .map((networkInterface) => (
+                    <option
+                      key={networkInterface.name}
+                      value={networkInterface.name}
+                    >
+                      {networkInterface.name}
+                    </option>
+                  ))}
               </select>
             </label>
             <label className="port-field" htmlFor="lan-interface">
-              <span>{t("LAN interface")}</span>
+              <span id="lan-interface-label">{t("LAN interface")}</span>
               <select
                 id="lan-interface"
+                aria-labelledby="lan-interface-label"
                 value={lanInterface}
                 onChange={(event) => updateLanInterface(event.target.value)}
               >
                 <option value="">{t("Select an interface")}</option>
-                {interfaces.map((networkInterface) => (
-                  <option
-                    key={networkInterface.name}
-                    value={networkInterface.name}
-                  >
-                    {networkInterface.name}
-                  </option>
-                ))}
+                {interfaces
+                  .filter((link) => link.hardware?.presence !== "missing")
+                  .map((networkInterface) => (
+                    <option
+                      key={networkInterface.name}
+                      value={networkInterface.name}
+                    >
+                      {networkInterface.name}
+                    </option>
+                  ))}
               </select>
             </label>
           </div>
@@ -843,6 +984,9 @@ function NetworkPortSelection() {
 }
 
 function formatLinkState(networkInterface: NetworkInterface): string {
+  if (networkInterface.hardware?.presence === "missing") {
+    return "Device missing";
+  }
   if (networkInterface.carrier === true) {
     return "Link detected";
   }
@@ -850,4 +994,8 @@ function formatLinkState(networkInterface: NetworkInterface): string {
     return "No link";
   }
   return "Link unknown";
+}
+
+function canIdentifyPort(link: NetworkInterface): boolean {
+  return canSelectPhysicalWAN(link) && Boolean(link.hardware?.device_id);
 }

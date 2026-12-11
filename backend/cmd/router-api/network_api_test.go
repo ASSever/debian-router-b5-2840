@@ -24,6 +24,10 @@ func TestNetworkInterfacesReturnsReadOnlyInventoryOverHTTPS(t *testing.T) {
 		OperationalState: "up",
 		Carrier:          boolPointer(true),
 		SpeedMbps:        intPointer(1000),
+		Hardware: &networkinventory.InterfaceHardware{
+			Kind: "ethernet", Presence: "present", IfIndex: 2,
+			Path: "pci-test-slot", DeviceID: "port-test", PhysicalWAN: true,
+		},
 	}}
 	server := httptest.NewTLSServer(newAPIWithInterfaceReader(db, "", func() ([]networkinventory.Interface, error) {
 		return want, nil
@@ -54,6 +58,9 @@ func TestNetworkInterfacesReturnsReadOnlyInventoryOverHTTPS(t *testing.T) {
 	}
 	if len(body.Interfaces) != 1 || body.Interfaces[0].Name != want[0].Name || body.Interfaces[0].SpeedMbps == nil || *body.Interfaces[0].SpeedMbps != 1000 {
 		t.Fatalf("GET body = %#v, want the fixed interface inventory", body)
+	}
+	if got := body.Interfaces[0].Hardware; got == nil || *got != *want[0].Hardware {
+		t.Fatalf("GET hardware = %+v, want %+v", got, want[0].Hardware)
 	}
 
 	request = httptest.NewRequest(http.MethodGet, "/api/network/interfaces", nil)
