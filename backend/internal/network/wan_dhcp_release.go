@@ -47,7 +47,7 @@ func (m *StaticWANManager) releaseDHCP(ctx context.Context, profile WanProfile, 
 	if err := j.set(m.statePath, applying); err != nil {
 		return StaticWANTransaction{}, err
 	}
-	if _, err := m.run(ctx, "/usr/bin/networkctl", "down", record.Device); err != nil {
+	if _, err := m.runNetAdmin(ctx, "/usr/bin/networkctl", "down", record.Device); err != nil {
 		return StaticWANTransaction{}, err
 	}
 	readback, err := readWANNetwork(ctx, record.Device)

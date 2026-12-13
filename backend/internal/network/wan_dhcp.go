@@ -201,7 +201,7 @@ func (m *StaticWANManager) withDHCPMutation(operation func() error) error {
 }
 
 func (m *StaticWANManager) enableDHCPLink(ctx context.Context, device string) error {
-	if _, err := m.run(ctx, "/usr/bin/networkctl", "up", device); err != nil {
+	if _, err := m.runNetAdmin(ctx, "/usr/bin/networkctl", "up", device); err != nil {
 		return err
 	}
 	_, err := m.run(ctx, "/usr/bin/networkctl", "reconfigure", device)

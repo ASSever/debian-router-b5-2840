@@ -1,13 +1,37 @@
 package network
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
+
+func TestEnableDHCPLinkUsesScopedNetAdmin(t *testing.T) {
+	var commands [][]string
+	manager := StaticWANManager{run: func(_ context.Context, command string, args ...string) (string, error) {
+		commands = append(commands, append([]string{command}, args...))
+		return "", nil
+	}}
+	if err := manager.enableDHCPLink(context.Background(), "eth0"); err != nil {
+		t.Fatal(err)
+	}
+	if len(commands) != 2 {
+		t.Fatalf("expected up and reconfigure, got %v", commands)
+	}
+	up := commands[0]
+	if up[0] != "/usr/bin/systemd-run" || !slices.Contains(up, "--property=CapabilityBoundingSet=CAP_NET_ADMIN") ||
+		!slices.Equal(up[len(up)-4:], []string{"--", "/usr/bin/networkctl", "up", "eth0"}) {
+		t.Errorf("unexpected scoped link command: %v", up)
+	}
+	if !slices.Equal(commands[1], []string{"/usr/bin/networkctl", "reconfigure", "eth0"}) {
+		t.Errorf("unexpected reconfigure command: %v", commands[1])
+	}
+}
 
 func TestWANDHCPActionRequiresKnownOperationAndExplicitRelease(t *testing.T) {
 	revision := uint64(0)
