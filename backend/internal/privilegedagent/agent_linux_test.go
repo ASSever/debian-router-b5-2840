@@ -79,7 +79,7 @@ func TestStaticWANOperationsUseOnlyValidatedFixedWANRequests(t *testing.T) {
 		Address: "192.168.1.104/24",
 		Gateway: "192.168.1.1",
 		DNS:     []string{"192.168.1.1"},
-	})
+	}, nil)
 	if err != nil || response.Error != "" || response.StaticWANTransaction == nil {
 		t.Fatalf("static apply response = %#v, error = %v", response, err)
 	}
@@ -91,7 +91,7 @@ func TestStaticWANOperationsUseOnlyValidatedFixedWANRequests(t *testing.T) {
 		Address: "192.168.1.104/24",
 		Gateway: "192.168.2.1",
 		DNS:     []string{"192.168.1.1"},
-	})
+	}, nil)
 	if err != nil || response.Error != "invalid_static_config" || operations.applyCount != 1 {
 		t.Fatalf("invalid gateway response = %#v, error = %v, apply calls = %d", response, err, operations.applyCount)
 	}

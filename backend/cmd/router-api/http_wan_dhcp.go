@@ -34,7 +34,7 @@ func (a *api) wanDHCP(operation string) http.HandlerFunc {
 			switch reply.Error {
 			case "invalid_request":
 				status = http.StatusBadRequest
-			case network.ErrDHCPWANRevision.Error(), network.ErrDHCPWANMode.Error(), "network_change_conflict":
+			case network.ErrDHCPWANRevision.Error(), network.ErrDHCPWANMode.Error(), network.ErrWANMode.Error(), "link_down", "network_change_conflict":
 				status = http.StatusConflict
 			case network.ErrDHCPWANControl.Error():
 				status = http.StatusForbidden
@@ -44,7 +44,7 @@ func (a *api) wanDHCP(operation string) http.HandlerFunc {
 			writeJSON(w, status, map[string]string{"error": reply.Error})
 			return
 		}
-		if operation == "release" {
+		if reply.WANDHCPResult.Transaction != nil {
 			status = http.StatusAccepted
 		}
 		writeJSON(w, status, reply.WANDHCPResult)

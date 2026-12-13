@@ -17,7 +17,7 @@ import (
 func TestStaticWANAPIRejectsInvalidGatewayBeforeCallingAgent(t *testing.T) {
 	applyCalled := false
 	client, server, cookie := newStaticWANAPITestServer(t,
-		func(context.Context, networkinventory.StaticWANConfig) (networkinventory.StaticWANTransaction, error) {
+		func(context.Context, networkinventory.StaticWANConfig, *uint64) (networkinventory.StaticWANTransaction, error) {
 			applyCalled = true
 			return networkinventory.StaticWANTransaction{}, nil
 		},
@@ -27,7 +27,7 @@ func TestStaticWANAPIRejectsInvalidGatewayBeforeCallingAgent(t *testing.T) {
 	defer server.Close()
 
 	request, err := http.NewRequest(http.MethodPost, server.URL+"/api/network/wan/static", strings.NewReader(
-		`{"address":"192.168.1.104/24","gateway":"192.168.2.1","dns":["192.168.1.1"]}`,
+		`{"address":"198.51.100.104/24","gateway":"203.0.113.1","dns":["198.51.100.1"]}`,
 	))
 	if err != nil {
 		t.Fatal(err)
@@ -55,8 +55,11 @@ func TestStaticWANAPIRejectsInvalidGatewayBeforeCallingAgent(t *testing.T) {
 func TestStaticWANAPIStartsAuthorizedApplyTransaction(t *testing.T) {
 	var received networkinventory.StaticWANConfig
 	client, server, cookie := newStaticWANAPITestServer(t,
-		func(_ context.Context, config networkinventory.StaticWANConfig) (networkinventory.StaticWANTransaction, error) {
+		func(_ context.Context, config networkinventory.StaticWANConfig, revision *uint64) (networkinventory.StaticWANTransaction, error) {
 			received = config
+			if revision == nil || *revision != 5 {
+				t.Errorf("wrong WAN revision: %v", revision)
+			}
 			return networkinventory.StaticWANTransaction{
 				ID:        "0123456789abcdef0123456789abcdef",
 				ExpiresAt: time.Now().Add(120 * time.Second).UTC(),
@@ -68,7 +71,7 @@ func TestStaticWANAPIStartsAuthorizedApplyTransaction(t *testing.T) {
 	defer server.Close()
 
 	request, err := http.NewRequest(http.MethodPost, server.URL+"/api/network/wan/static", strings.NewReader(
-		`{"address":"192.168.1.104/24","gateway":"192.168.1.1","dns":["192.168.1.1","1.1.1.1"]}`,
+		`{"address":"198.51.100.104","mask":"255.255.255.0","revision":5,"gateway":"198.51.100.1","dns":["198.51.100.1","1.1.1.1"]}`,
 	))
 	if err != nil {
 		t.Fatal(err)
@@ -84,7 +87,7 @@ func TestStaticWANAPIStartsAuthorizedApplyTransaction(t *testing.T) {
 	if response.StatusCode != http.StatusAccepted {
 		t.Fatalf("status = %d, want 202", response.StatusCode)
 	}
-	if received.Address != "192.168.1.104/24" || received.Gateway != "192.168.1.1" || len(received.DNS) != 2 {
+	if received.Address != "198.51.100.104/24" || received.Gateway != "198.51.100.1" || len(received.DNS) != 2 {
 		t.Fatalf("agent received config = %#v", received)
 	}
 	var transaction networkinventory.StaticWANTransaction
@@ -99,7 +102,7 @@ func TestStaticWANAPIStartsAuthorizedApplyTransaction(t *testing.T) {
 func TestStaticWANMutationRequiresSameOriginAndAdministratorSession(t *testing.T) {
 	applyCalled := false
 	client, server, _ := newStaticWANAPITestServer(t,
-		func(context.Context, networkinventory.StaticWANConfig) (networkinventory.StaticWANTransaction, error) {
+		func(context.Context, networkinventory.StaticWANConfig, *uint64) (networkinventory.StaticWANTransaction, error) {
 			applyCalled = true
 			return networkinventory.StaticWANTransaction{}, nil
 		},
@@ -118,7 +121,7 @@ func TestStaticWANMutationRequiresSameOriginAndAdministratorSession(t *testing.T
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			request, err := http.NewRequest(http.MethodPost, server.URL+"/api/network/wan/static", strings.NewReader(
-				`{"address":"192.168.1.104/24","gateway":"192.168.1.1","dns":["192.168.1.1"]}`,
+				`{"address":"198.51.100.104/24","gateway":"198.51.100.1","dns":["198.51.100.1"]}`,
 			))
 			if err != nil {
 				t.Fatal(err)
@@ -139,7 +142,7 @@ func TestStaticWANMutationRequiresSameOriginAndAdministratorSession(t *testing.T
 
 func newStaticWANAPITestServer(
 	t *testing.T,
-	apply func(context.Context, networkinventory.StaticWANConfig) (networkinventory.StaticWANTransaction, error),
+	apply func(context.Context, networkinventory.StaticWANConfig, *uint64) (networkinventory.StaticWANTransaction, error),
 	confirm func(context.Context, string) error,
 	rollback func(context.Context, string) error,
 ) (*http.Client, *httptest.Server, *http.Cookie) {

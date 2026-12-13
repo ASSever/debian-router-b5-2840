@@ -675,8 +675,14 @@ func (m *StaticWANManager) MaintainFirewall(ctx context.Context) {
 				if journalErr != nil {
 					return journalErr
 				}
-				if journal == nil || journal.Kind != "roles" || journal.Stage != pending {
+				if journal == nil || journal.Stage != pending {
 					return nil
+				}
+				if journal.Kind != "roles" {
+					active, err := m.pendingWANModeChange(journal)
+					if err != nil || !active {
+						return err
+					}
 				}
 			}
 			state, err := m.readFirewall()

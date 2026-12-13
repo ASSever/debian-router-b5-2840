@@ -28,6 +28,7 @@ const (
 
 // Request is the only message accepted by the privileged agent.
 type Request struct {
+	StaticWANRevision *uint64                             `json:"static_wan_revision,omitempty"`
 	WANDHCPAction     *networkinventory.WANDHCPAction     `json:"wan_dhcp_action,omitempty"`
 	RoleChange        *RoleChangeRequest                  `json:"role_change,omitempty"`
 	Restore           *RestoreRequest                     `json:"restore,omitempty"`
@@ -232,8 +233,8 @@ func SendDHCPStatus(ctx context.Context, socketPath, interfaceName string) (Resp
 }
 
 // SendApplyStaticWAN sends a fully validated static profile to the privileged agent.
-func SendApplyStaticWAN(ctx context.Context, socketPath string, config networkinventory.StaticWANConfig) (Response, error) {
-	return sendRequest(ctx, socketPath, Request{Operation: "static-wan-apply", Interface: roles.Active().WAN, StaticWANConfig: &config})
+func SendApplyStaticWAN(ctx context.Context, socketPath string, config networkinventory.StaticWANConfig, revision *uint64) (Response, error) {
+	return sendRequest(ctx, socketPath, Request{Operation: "static-wan-apply", Interface: roles.Active().WAN, StaticWANConfig: &config, StaticWANRevision: revision})
 }
 
 // SendConfirmStaticWAN commits a verified static WAN transaction.
@@ -412,7 +413,8 @@ func handleConnectionWithAllOperations(
 		writeResponse(connection, Response{Error: "restored_network_pending"})
 		return
 	}
-	if request.WANDHCPAction != nil && !strings.HasPrefix(request.Operation, "wan-dhcp-") {
+	if (request.WANDHCPAction != nil && !strings.HasPrefix(request.Operation, "wan-dhcp-")) ||
+		(request.StaticWANRevision != nil && request.Operation != "static-wan-apply") {
 		writeResponse(connection, Response{Error: "invalid_request"})
 		return
 	}
@@ -630,12 +632,28 @@ func handleConnectionWithAllOperations(
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), connectionTimeout)
 		defer cancel()
-		transaction, err := staticWAN.Apply(ctx, *request.StaticWANConfig)
+		var transaction networkinventory.StaticWANTransaction
+		var err error
+		if manager, ok := staticWAN.(*networkinventory.StaticWANManager); ok {
+			transaction, err = manager.ApplyStaticProfile(ctx, *request.StaticWANConfig, request.StaticWANRevision)
+		} else {
+			transaction, err = staticWAN.Apply(ctx, *request.StaticWANConfig)
+		}
 		if errors.Is(err, networkinventory.ErrStaticWANPending) {
 			writeResponse(connection, Response{Error: "network_change_conflict"})
 			return
 		}
 		if err != nil {
+			for _, known := range []error{networkinventory.ErrDHCPWANRevision, networkinventory.ErrDHCPWANControl, networkinventory.ErrWANMode, networkinventory.ErrStaticWANOverlap} {
+				if errors.Is(err, known) {
+					writeResponse(connection, Response{Error: known.Error()})
+					return
+				}
+			}
+			if errors.Is(err, networkinventory.ErrStaticWANLinkDown) {
+				writeResponse(connection, Response{Error: "link_down"})
+				return
+			}
 			writeResponse(connection, Response{Error: "static_wan_apply_failed"})
 			return
 		}

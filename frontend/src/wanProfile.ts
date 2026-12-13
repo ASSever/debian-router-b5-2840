@@ -26,6 +26,7 @@ type IPProfile = {
 };
 
 export type WanProfile = {
+  can_switch_ipv4?: boolean;
   revision: number;
   protocol: keyof typeof wanProtocols;
   state: keyof typeof wanStates;
@@ -61,6 +62,8 @@ function isWanProfile(value: unknown): value is WanProfile {
     typeof value.revision === "number" &&
     Number.isSafeInteger(value.revision) &&
     value.revision >= 0 &&
+    (value.can_switch_ipv4 === undefined ||
+      typeof value.can_switch_ipv4 === "boolean") &&
     typeof value.protocol === "string" &&
     Object.hasOwn(wanProtocols, value.protocol) &&
     typeof value.state === "string" &&

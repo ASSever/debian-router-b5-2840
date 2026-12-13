@@ -39,6 +39,8 @@ type StaticWANTransaction struct {
 }
 
 type staticWANRecord struct {
+	DHCP           bool            `json:"dhcp,omitempty"`
+	VerifyWANMode  bool            `json:"verify_wan_mode,omitempty"`
 	FirewallExpiry *time.Time      `json:"firewall_expiry,omitempty"`
 	FirewallRules  bool            `json:"firewall_rules,omitempty"`
 	Routing        bool            `json:"routing,omitempty"`
@@ -270,6 +272,9 @@ func (m *StaticWANManager) RecoverPending(ctx context.Context) error {
 func (m *StaticWANManager) matchesWANChange(ctx context.Context, record staticWANRecord) bool {
 	if record.Line != nil {
 		return m.lineMatches(ctx, *record.Line)
+	}
+	if record.VerifyWANMode {
+		return m.wanModeMatches(ctx, record)
 	}
 	status, err := m.readStatus(roles.Active().WAN)
 	return err == nil && staticStatusMatches(status, record.Config)
@@ -604,6 +609,7 @@ func (m *StaticWANManager) loadTransaction(id string) (string, staticWANRecord, 
 		if !record.Line.valid() {
 			return "", staticWANRecord{}, ErrStaticWANTransaction
 		}
+	case record.DHCP && record.VerifyWANMode:
 	case ValidateStaticWAN(record.Config) != nil:
 		return "", staticWANRecord{}, ErrStaticWANTransaction
 	}

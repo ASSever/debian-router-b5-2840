@@ -24,7 +24,6 @@ import NetworkTransactionProvider from "./NetworkTransactionProvider";
 import ConfigAuditPanel from "./ConfigAuditPanel";
 import { apiFetch } from "./api";
 import { useApi, useAuth, type Access } from "./auth";
-import StaticWANPanel from "./StaticWANPanel";
 import Dashboard from "./Dashboard";
 import PPPoEPanel from "./PPPoEPanel";
 import PortRoleChange from "./PortRoleChange";
@@ -391,13 +390,12 @@ function RouterApp() {
             <NetworkPortWizard access={access} sessionKey={sessionKey} />
             {authorized ? (
               <div className="ui-page" key={sessionKey}>
-                {path === "/internet" && <WANProfilePanel />}
-                <details open>
-                  <summary>{t("WAN configuration draft")}</summary>
-                  <StaticWANPanel />
-                  <WANLinePanel />
-                  <PPPoEPanel />
-                </details>
+                {path === "/internet" && (
+                  <WANProfilePanel>
+                    <WANLinePanel />
+                    <PPPoEPanel />
+                  </WANProfilePanel>
+                )}
               </div>
             ) : (
               <LockedPanel title={t("Static IPv4 settings")} />

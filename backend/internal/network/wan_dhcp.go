@@ -37,13 +37,15 @@ type WANDHCPResult struct {
 }
 
 type WANDHCPAction struct {
-	Revision  *uint64 `json:"revision"`
-	Confirmed bool    `json:"confirmed,omitempty"`
+	Revision   *uint64 `json:"revision"`
+	Confirmed  bool    `json:"confirmed,omitempty"`
+	SwitchMode bool    `json:"switch_mode,omitempty"`
 }
 
 func ValidateWANDHCPAction(operation string, action WANDHCPAction) error {
 	if !slices.Contains([]string{"select", "renew", "release"}, operation) ||
-		action.Revision == nil || action.Confirmed != (operation == "release") {
+		action.Revision == nil || action.Confirmed != (operation == "release") ||
+		(action.SwitchMode && operation != "select") {
 		return ErrDHCPWANAction
 	}
 	return nil
@@ -158,6 +160,13 @@ func (m *StaticWANManager) WANDHCP(ctx context.Context, operation string, action
 		}
 		profile, status, err := m.dhcpWAN(ctx)
 		if err != nil {
+			if action.SwitchMode && errors.Is(err, ErrDHCPWANMode) {
+				tx, err := m.switchStaticToDHCP(ctx)
+				if err == nil {
+					result = WANDHCPResult{Status: "pending", Transaction: &tx}
+				}
+				return err
+			}
 			return err
 		}
 		switch operation {
@@ -192,6 +201,17 @@ func (m *StaticWANManager) WANDHCP(ctx context.Context, operation string, action
 		}
 	})
 	return result, err
+}
+
+func (m *StaticWANManager) switchStaticToDHCP(ctx context.Context) (StaticWANTransaction, error) {
+	input, err := m.wanModeInput(ctx)
+	if err != nil {
+		return StaticWANTransaction{}, err
+	}
+	if input.protocol != "static" {
+		return StaticWANTransaction{}, ErrWANMode
+	}
+	return m.startWANModeChange(ctx, staticWANRecord{DHCP: true, VerifyWANMode: true}, renderBaseDHCP(roles.Active().WAN))
 }
 
 func (m *StaticWANManager) withDHCPMutation(operation func() error) error {
