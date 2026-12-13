@@ -91,6 +91,7 @@ it("renders stored rates, blanks missing values and identifies stale measurement
     vi.fn(async (path) => {
       if (path === "/api/network/wan/profile")
         return Response.json({
+          revision: 0,
           physical_device: "enp2s0",
           physical_carrier: false,
           protocol: "dhcp",

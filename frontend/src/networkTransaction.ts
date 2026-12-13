@@ -6,6 +6,7 @@ export const kinds = {
   "static-wan": "Static IPv4 settings",
   pppoe: "PPPoE",
   "wan-line": "WAN line",
+  "wan-dhcp-release": "WAN DHCP disconnect",
   lan: "LAN settings",
   "lan-dns": "LAN DNS",
   firewall: "Firewall",

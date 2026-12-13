@@ -10,6 +10,10 @@ import (
 
 var staticWANTestLock sync.Mutex
 
+func withInstalledNetworkLock(operation func() error) error {
+	return operation()
+}
+
 func withSharedFileLock(_ string, operation func() error) error {
 	if !staticWANTestLock.TryLock() {
 		return errors.New("WAN configuration is busy")

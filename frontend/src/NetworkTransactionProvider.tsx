@@ -139,6 +139,7 @@ function TransactionBanner({
   const current = status?.state === "current";
   const transaction = snapshot?.transaction;
   const counting = transaction?.stage === "pending";
+  const dhcpRelease = transaction?.kind === "wan-dhcp-release";
 
   useEffect(() => {
     if (!counting) return;
@@ -202,9 +203,13 @@ function TransactionBanner({
           <p>
             <strong>{t(kinds[transaction.kind])}</strong>{" "}
             {t(
-              expired && current
-                ? "The confirmation deadline passed. Waiting for the router to report the outcome."
-                : stages[transaction.stage],
+              dhcpRelease && counting
+                ? "The router will reconnect WAN automatically."
+                : dhcpRelease && transaction.stage === "rolled-back"
+                  ? "The router enabled WAN DHCP again."
+                  : expired && current
+                    ? "The confirmation deadline passed. Waiting for the router to report the outcome."
+                    : stages[transaction.stage],
             )}
           </p>
         )}

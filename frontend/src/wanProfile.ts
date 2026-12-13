@@ -13,6 +13,7 @@ export const wanStates = {
   waiting: "Waiting for WAN settings",
   link_down: "WAN link is down",
   leased: "DHCP lease acquired",
+  released: "WAN temporarily disconnected",
   configured: "Static IPv4 is active",
   connected: "Connected",
 };
@@ -25,6 +26,7 @@ type IPProfile = {
 };
 
 export type WanProfile = {
+  revision: number;
   protocol: keyof typeof wanProtocols;
   state: keyof typeof wanStates;
   physical_device: string;
@@ -35,6 +37,7 @@ export type WanProfile = {
   mtu?: number;
   mac?: string;
   vlan?: { id: number; priority: number };
+  dhcp_lease?: { server?: string; remaining_seconds?: number };
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -55,6 +58,9 @@ function isIPProfile(value: unknown): value is IPProfile {
 function isWanProfile(value: unknown): value is WanProfile {
   return (
     isRecord(value) &&
+    typeof value.revision === "number" &&
+    Number.isSafeInteger(value.revision) &&
+    value.revision >= 0 &&
     typeof value.protocol === "string" &&
     Object.hasOwn(wanProtocols, value.protocol) &&
     typeof value.state === "string" &&
@@ -70,6 +76,14 @@ function isWanProfile(value: unknown): value is WanProfile {
       (isRecord(value.vlan) &&
         typeof value.vlan.id === "number" &&
         typeof value.vlan.priority === "number")) &&
+    (value.dhcp_lease === undefined ||
+      (isRecord(value.dhcp_lease) &&
+        (value.dhcp_lease.server === undefined ||
+          typeof value.dhcp_lease.server === "string") &&
+        (value.dhcp_lease.remaining_seconds === undefined ||
+          (typeof value.dhcp_lease.remaining_seconds === "number" &&
+            Number.isSafeInteger(value.dhcp_lease.remaining_seconds) &&
+            value.dhcp_lease.remaining_seconds >= 0)))) &&
     isIPProfile(value.ipv4) &&
     isIPProfile(value.ipv6)
   );

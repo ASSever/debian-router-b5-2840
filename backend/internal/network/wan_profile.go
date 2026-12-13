@@ -21,6 +21,7 @@ import (
 // WanProfile describes the configured mode and the observed state independently.
 // It contains no credentials or arbitrary text read from the system.
 type WanProfile struct {
+	Revision        uint64          `json:"revision"`
 	Protocol        string          `json:"protocol"`
 	Source          string          `json:"source"`
 	State           string          `json:"state"`
@@ -32,6 +33,7 @@ type WanProfile struct {
 	MTU             int             `json:"mtu,omitempty"`
 	MAC             string          `json:"mac,omitempty"`
 	VLAN            *wanVLANProfile `json:"vlan,omitempty"`
+	DHCPLease       *WANLease       `json:"dhcp_lease,omitempty"`
 }
 
 type wanIPProfile struct {
@@ -163,30 +165,24 @@ func wanIPAddress(raw []int, family int) netip.Addr {
 func (m *StaticWANManager) ReadWANProfile(ctx context.Context) (WanProfile, error) {
 	var result WanProfile
 	err := withSharedFileLock(wanLockPath(m.statePath), func() error {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		device := roles.Active().WAN
-		status, err := readWANNetwork(ctx, device)
+		input, err := m.readWANProfileInput(ctx)
 		if err != nil {
 			return err
 		}
-		input := wanProfileInput{physical: status, carrier: readCarrier(filepath.Join(sysfsInterfacesDirectory, device, "carrier"))}
-		input.settings, _ = interfaceSettings(device)
-		base := m.configPath
-		line := wanLinePath(base)
-		if status.NetworkFile != base && status.NetworkFile != line {
-			input.foreign = true
-		} else if len(status.NetworkFileDropins) != 0 {
-			input.routedIPv6 = m.ownsWANIPv6DropIn(status)
-			input.foreign = !input.routedIPv6
-		}
-		if !input.foreign {
-			if err := m.importWANProfile(ctx, &input, device); err != nil {
-				return err
-			}
-		}
+		device := roles.Active().WAN
 		result = observeWANProfile(device, input)
+		j, err := readTransactionJournal(m.statePath)
+		if err != nil {
+			return err
+		}
+		result.Revision = roleRevision(j)
+		if result.State == "leased" {
+			result.DHCPLease = observedWANLease(input.dhcpStatus())
+		}
+		if j != nil && j.Kind == dhcpReleaseKind && j.Stage == pending && result.Protocol == "dhcp" {
+			result.State = "released"
+			result.DHCPLease = nil
+		}
 		if input.routedIPv6 && result.Source == "managed" {
 			// networkctl does not include routes which were installed by the
 			// agent in its separate policy table.
@@ -199,6 +195,27 @@ func (m *StaticWANManager) ReadWANProfile(ctx context.Context) (WanProfile, erro
 		return nil
 	})
 	return result, err
+}
+
+// Callers hold wan.lock while using the selected configuration and live link.
+func (m *StaticWANManager) readWANProfileInput(ctx context.Context) (wanProfileInput, error) {
+	device := roles.Active().WAN
+	status, err := readWANNetwork(ctx, device)
+	if err != nil {
+		return wanProfileInput{}, err
+	}
+	input := wanProfileInput{physical: status, carrier: readCarrier(filepath.Join(sysfsInterfacesDirectory, device, "carrier"))}
+	input.settings, _ = interfaceSettings(device)
+	if status.NetworkFile != m.configPath && status.NetworkFile != wanLinePath(m.configPath) {
+		input.foreign = true
+	} else if len(status.NetworkFileDropins) != 0 {
+		input.routedIPv6 = m.ownsWANIPv6DropIn(status)
+		input.foreign = !input.routedIPv6
+	}
+	if !input.foreign {
+		err = m.importWANProfile(ctx, &input, device)
+	}
+	return input, err
 }
 
 func observeWANIPv6Policy(ipv6 *wanIPProfile, device string, routes []firewallRoute) {
