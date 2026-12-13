@@ -64,6 +64,7 @@ type Response struct {
 	LANStatus            *networkinventory.LANStatus            `json:"lan_status,omitempty"`
 	LANConflict          *networkinventory.LANConflict          `json:"lan_conflict,omitempty"`
 	WANLineStatus        *networkinventory.WANLineStatus        `json:"wan_line_status,omitempty"`
+	WANProfile           *networkinventory.WanProfile           `json:"wan_profile,omitempty"`
 	DHCPStatus           *networkinventory.DHCPStatus           `json:"dhcp_status,omitempty"`
 	StaticWANTransaction *networkinventory.StaticWANTransaction `json:"static_wan_transaction,omitempty"`
 	PPPoETransaction     *networkinventory.PPPoETransaction     `json:"pppoe_transaction,omitempty"`
@@ -258,6 +259,10 @@ func SendApplyPPPoE(ctx context.Context, socketPath string, config networkinvent
 
 func SendPPPoEStatus(ctx context.Context, socketPath string) (Response, error) {
 	return sendRequest(ctx, socketPath, Request{Operation: "pppoe-status"})
+}
+
+func SendWANProfile(ctx context.Context, socketPath string) (Response, error) {
+	return sendRequest(ctx, socketPath, Request{Operation: "wan-profile"})
 }
 
 func SendConfirmPPPoE(ctx context.Context, socketPath, transactionID string) (Response, error) {
@@ -539,6 +544,24 @@ func handleConnectionWithAllOperations(
 			return
 		}
 		writeResponse(connection, Response{DHCPStatus: &status})
+	case "wan-profile":
+		if request != (Request{Operation: "wan-profile"}) {
+			writeResponse(connection, Response{Error: "invalid_request"})
+			return
+		}
+		manager, ok := staticWAN.(*networkinventory.StaticWANManager)
+		if !ok {
+			writeResponse(connection, Response{Error: "unsupported_operation"})
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+		defer cancel()
+		profile, err := manager.ReadWANProfile(ctx)
+		if err != nil {
+			writeResponse(connection, Response{Error: "wan_profile_unavailable"})
+			return
+		}
+		writeResponse(connection, Response{WANProfile: &profile})
 	case "wan-probe-state":
 		if request.Interface != "" || request.StaticWANConfig != nil || request.PPPoEConfig != nil || request.TransactionID != "" {
 			writeResponse(connection, Response{Error: "invalid_request"})

@@ -232,7 +232,7 @@ func (m *PPPoEManager) applyProfile(ctx context.Context, config PPPoEConfig) err
 	if err := writeSecureFile(filepath.Join(m.activePath, "options"), []byte(renderPPPoEOptions(config)), 0600); err != nil {
 		return errors.New("write PPPoE credentials")
 	}
-	profile := []byte("[Match]\nName=" + roles.Active().WAN + "\n\n[Network]\nDHCP=no\nIPv6AcceptRA=no\nLinkLocalAddressing=no\n")
+	profile := renderPPPoEPhysicalProfile(roles.Active().WAN)
 	err := ensureRegularParent(m.configPath)
 	if err == nil {
 		err = writeAtomicFile(m.configPath, profile, 0644)
@@ -250,6 +250,10 @@ func (m *PPPoEManager) applyProfile(ctx context.Context, config PPPoEConfig) err
 		return errors.New("start PPPoE connection")
 	}
 	return nil
+}
+
+func renderPPPoEPhysicalProfile(device string) []byte {
+	return []byte("[Match]\nName=" + device + "\n\n[Network]\nDHCP=no\nIPv6AcceptRA=no\nLinkLocalAddressing=no\n")
 }
 
 func renderPPPoEOptions(config PPPoEConfig) string {

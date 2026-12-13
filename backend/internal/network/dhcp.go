@@ -29,19 +29,25 @@ type DHCPStatus struct {
 	DNS        []string
 }
 
+type networkctlAddress struct {
+	Family       int
+	Address      []int
+	PrefixLength int
+	ConfigSource string
+}
+
 type networkctlStatus struct {
-	CarrierState string
-	Addresses    []struct {
-		Family       int
-		Address      []int
-		PrefixLength int
-		ConfigSource string
-	}
-	Routes []struct {
+	CarrierState       string
+	NetworkFile        string
+	NetworkFileDropins []string
+	Addresses          []networkctlAddress
+	Routes             []struct {
 		Family                  int
 		DestinationPrefixLength int
 		Gateway                 []int
 		ConfigSource            string
+		Table                   int
+		Type                    int
 	}
 	DNS []struct {
 		Family       int

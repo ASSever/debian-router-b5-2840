@@ -4,6 +4,12 @@ import { Link as PageLink } from "react-router";
 import type { ApiRequest } from "./api";
 import { useApi } from "./auth";
 import type { InternetCheck } from "./WANDiagnosticPanel";
+import {
+  readWanProfile,
+  wanProtocols,
+  wanStates,
+  type WanProfile,
+} from "./wanProfile";
 
 import "./dashboard.css";
 
@@ -45,10 +51,6 @@ type Point = {
 type History = { stale: boolean; points: Point[]; version?: string };
 type View = "overview" | "monitoring" | "services";
 type Readiness = "online" | "offline" | "checking";
-type WANLine = { interface: string; lease_state: string; addresses: string[] };
-type PPPoE = { state: string; interface: string; address?: string };
-type WANStatus = { line: WANLine | null; pppoe: PPPoE | null };
-const emptyWAN: WANStatus = { line: null, pppoe: null };
 const refreshInterval = 30_000;
 
 export default function Dashboard({
@@ -121,7 +123,7 @@ function DashboardContent({
   const overview = view === "overview";
   const [history, setHistory] = useState<History | null>(null);
   const [unavailable, setUnavailable] = useState(false);
-  const [wanStatus, setWANStatus] = useState<WANStatus>(emptyWAN);
+  const [wanStatus, setWANStatus] = useState<WanProfile | null>(null);
   useEffect(() => {
     const scope = new AbortController();
     let pending = false;
@@ -129,20 +131,15 @@ function DashboardContent({
       if (pending) return;
       pending = true;
       const { signal } = scope;
-      const [data, line, pppoe] = await Promise.all([
+      const [data, profile] = await Promise.all([
         readStatus<History>(api, "/api/dashboard", signal),
-        overview
-          ? readStatus<WANLine>(api, "/api/network/wan/line", signal)
-          : null,
-        overview
-          ? readStatus<PPPoE>(api, "/api/network/wan/pppoe", signal)
-          : null,
+        overview ? readWanProfile(api, signal) : null,
       ]);
       if (!signal.aborted) {
         const valid = data !== null && Array.isArray(data.points);
         if (valid) setHistory(data);
         setUnavailable(!valid);
-        setWANStatus({ line, pppoe });
+        setWANStatus(profile);
       }
       pending = false;
     };
@@ -191,19 +188,6 @@ const checkStates: Record<string, string> = {
   failed: "External TCP check failed",
   unverified: "External TCP was not verified",
 };
-const leaseStates: Record<string, string> = {
-  leased: "DHCP lease acquired",
-  link_down: "WAN link is down",
-  waiting: "Waiting for a DHCP lease",
-};
-const pppoeStates: Record<string, string> = {
-  connected: "Connected",
-  disconnected: "Disconnected",
-  connecting: "Connecting…",
-  reconnecting: "Reconnecting…",
-  auth_failed: "Authentication failed. Check the PPPoE login and password.",
-  no_peer: "No PPPoE server answered on the WAN cable.",
-};
 
 function RouterAvailability({
   health,
@@ -217,28 +201,22 @@ function RouterAvailability({
   health: Readiness;
   checkedAt?: Date;
   sample?: Point;
-  wanStatus: WANStatus;
+  wanStatus: WanProfile | null;
   version?: string;
   stale: boolean;
   internetCheck?: InternetCheck;
 }) {
   const { t, language, measure } = useLocale();
   const system = sample?.system;
-  const carrier = system?.wan?.carrier;
-  const { line, pppoe } = wanStatus;
-  const addresses =
-    system?.wan || line || pppoe?.address
-      ? [
-          ...new Set([
-            ...(system?.wan?.addresses ?? []),
-            ...(line?.addresses ?? []),
-            ...(pppoe?.address ? [pppoe.address] : []),
-          ]),
-        ]
-      : null;
-  const ipAddresses = (ipv6: boolean) =>
-    addresses?.filter((address) => address.includes(":") === ipv6).join(", ") ||
-    t(addresses === null ? "Unavailable" : "None");
+  const carrier = wanStatus ? wanStatus.physical_carrier : system?.wan?.carrier;
+  const ipAddresses = (family: "ipv4" | "ipv6") => {
+    const addresses = wanStatus
+      ? wanStatus[family].addresses
+      : system?.wan?.addresses.filter(
+          (address) => address.includes(":") === (family === "ipv6"),
+        );
+    return addresses?.join(", ") || t(addresses ? "None" : "Unavailable");
+  };
   const lastCheck =
     internetCheck &&
     ((checkedAt !== undefined &&
@@ -247,6 +225,7 @@ function RouterAvailability({
       (internetCheck.status === "ok" && carrier === false));
   const sampleState = (text: string) =>
     stale && sample ? t("{value} · stale sample", { value: text }) : text;
+  const currentWAN = (text: string) => (wanStatus ? text : sampleState(text));
   const sampleStateForCheck = (text: string) =>
     lastCheck ? t("{value} · stale sample", { value: text }) : text;
 
@@ -261,7 +240,7 @@ function RouterAvailability({
         <div>
           <dt>{t("WAN carrier")}</dt>
           <dd>
-            {sampleState(
+            {currentWAN(
               t(
                 carrier === true
                   ? "Link detected"
@@ -276,30 +255,20 @@ function RouterAvailability({
         </div>
         <div>
           <dt>WAN IPv4</dt>
-          <dd>{sampleState(ipAddresses(false))}</dd>
+          <dd>{currentWAN(ipAddresses("ipv4"))}</dd>
         </div>
         <div>
           <dt>WAN IPv6</dt>
-          <dd>{sampleState(ipAddresses(true))}</dd>
+          <dd>{currentWAN(ipAddresses("ipv6"))}</dd>
         </div>
         <div>
-          <dt>{t("WAN DHCP status")}</dt>
+          <dt>{t("WAN mode")}</dt>
           <dd>
-            {t(
-              line
-                ? (leaseStates[line.lease_state] ?? "Unavailable")
-                : "Unavailable",
-            )}
-          </dd>
-        </div>
-        <div>
-          <dt>{t("PPPoE session")}</dt>
-          <dd>
-            {t(
-              pppoe
-                ? (pppoeStates[pppoe.state] ?? "Unavailable")
-                : "Unavailable",
-            )}
+            {wanStatus
+              ? t(wanProtocols[wanStatus.protocol]) +
+                " · " +
+                t(wanStates[wanStatus.state])
+              : t("Unavailable")}
           </dd>
         </div>
         <div>

@@ -89,14 +89,15 @@ it("renders stored rates, blanks missing values and identifies stale measurement
   vi.stubGlobal(
     "fetch",
     vi.fn(async (path) => {
-      if (path === "/api/network/wan/line")
+      if (path === "/api/network/wan/profile")
         return Response.json({
-          interface: "enp2s0",
-          lease_state: "link_down",
-          addresses: [],
+          physical_device: "enp2s0",
+          physical_carrier: false,
+          protocol: "dhcp",
+          state: "link_down",
+          ipv4: { addresses: [], gateways: [], dns: [], default_route: false },
+          ipv6: { addresses: [], gateways: [], dns: [], default_route: false },
         });
-      if (path === "/api/network/wan/pppoe")
-        return Response.json({ interface: "ppp0", state: "disconnected" });
       return Response.json({ stale: true, points: samples, version: "0.1.0" });
     }),
   );
@@ -124,13 +125,10 @@ it("renders stored rates, blanks missing values and identifies stale measurement
     name: "Router availability",
   });
   expect(within(availability).getByText("API online")).toBeInTheDocument();
+  expect(within(availability).getByText("No link")).toBeInTheDocument();
   expect(
-    within(availability).getByText("No link · stale sample"),
+    within(availability).getByText("DHCP · WAN link is down"),
   ).toBeInTheDocument();
-  expect(
-    within(availability).getByText("WAN link is down"),
-  ).toBeInTheDocument();
-  expect(within(availability).getByText("Disconnected")).toBeInTheDocument();
   expect(within(availability).getByText("Not checked")).toBeInTheDocument();
   expect(
     within(availability).getByText("Current session reachable"),
