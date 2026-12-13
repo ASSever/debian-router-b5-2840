@@ -9,6 +9,17 @@ import (
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/privilegedagent"
 )
 
+func (a *api) wanProfile(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	response, err := privilegedagent.SendWANProfile(ctx, agentSocketPath())
+	if err != nil || response.Error != "" || response.WANProfile == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "wan_profile_unavailable"})
+		return
+	}
+	writeJSON(w, http.StatusOK, response.WANProfile)
+}
+
 func (a *api) wanLineStatus(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
 	defer cancel()
