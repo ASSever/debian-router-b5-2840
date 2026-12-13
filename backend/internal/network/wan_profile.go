@@ -78,8 +78,8 @@ func observeWANProfile(device string, input wanProfileInput) WanProfile {
 	case input.vlan != nil:
 		result.EffectiveDevice, status = roles.WANVLAN, input.effective
 	}
-	result.IPv4 = wanIPSettings(status, 2, false)
-	result.IPv6 = wanIPSettings(status, 10, input.routedIPv6)
+	result.IPv4 = wanIPSettings(status, 2)
+	result.IPv6 = wanIPSettings(status, 10)
 	if result.Source != "managed" {
 		return result
 	}
@@ -113,7 +113,7 @@ func observeWANProfile(device string, input wanProfileInput) WanProfile {
 	return result
 }
 
-func wanIPSettings(status networkctlStatus, family int, routedIPv6 bool) wanIPProfile {
+func wanIPSettings(status networkctlStatus, family int) wanIPProfile {
 	result := wanIPProfile{Addresses: []string{}, Gateways: []string{}, DNS: []string{}}
 	for _, address := range status.Addresses {
 		if ip := wanIPAddress(address.Address, family); address.Family == family && ip.IsValid() &&
@@ -122,8 +122,7 @@ func wanIPSettings(status networkctlStatus, family int, routedIPv6 bool) wanIPPr
 		}
 	}
 	for _, route := range status.Routes {
-		inTable := route.Table == 254 || routedIPv6 && strconv.Itoa(route.Table) == ipv6PolicyTable
-		if route.Family != family || route.DestinationPrefixLength != 0 || !inTable || route.Type != 1 {
+		if route.Family != family || route.DestinationPrefixLength != 0 || route.Table != 254 || route.Type != 1 {
 			continue
 		}
 		result.DefaultRoute = true
@@ -188,9 +187,32 @@ func (m *StaticWANManager) ReadWANProfile(ctx context.Context) (WanProfile, erro
 			}
 		}
 		result = observeWANProfile(device, input)
+		if input.routedIPv6 && result.Source == "managed" {
+			// networkctl does not include routes which were installed by the
+			// agent in its separate policy table.
+			routes, err := m.ipv6Routes(ctx)
+			if err != nil {
+				return err
+			}
+			observeWANIPv6Policy(&result.IPv6, device, routes)
+		}
 		return nil
 	})
 	return result, err
+}
+
+func observeWANIPv6Policy(ipv6 *wanIPProfile, device string, routes []firewallRoute) {
+	for _, route := range routes {
+		if route.Destination != "default" || route.Device != device ||
+			(route.Type != "" && route.Type != "unicast") {
+			continue
+		}
+		if gateway, err := netip.ParseAddr(route.Gateway); err == nil && gateway.Is6() {
+			ipv6.DefaultRoute = true
+			ipv6.Gateways = append(ipv6.Gateways, gateway.String())
+		}
+	}
+	ipv6.Gateways = uniqueSorted(ipv6.Gateways)
 }
 
 func (m *StaticWANManager) ownsWANIPv6DropIn(status networkctlStatus) bool {

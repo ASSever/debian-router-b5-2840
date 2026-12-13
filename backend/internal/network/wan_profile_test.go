@@ -146,4 +146,13 @@ func TestWANManagedIPv6DropIn(t *testing.T) {
 	if manager.ownsWANIPv6DropIn(link) {
 		t.Fatal("an additional external drop-in must remain unsupported")
 	}
+	observed := wanIPProfile{}
+	observeWANIPv6Policy(&observed, "wan0", []firewallRoute{
+		{Destination: "default", Device: "wan0", Type: "unreachable"},
+		{Destination: "default", Device: "lan0", Gateway: "2001:db8:2::1"},
+		{Destination: "default", Device: "wan0", Gateway: config.WANGateway},
+	})
+	if !observed.DefaultRoute || !slices.Equal(observed.Gateways, []string{config.WANGateway}) {
+		t.Fatalf("unexpected IPv6 policy observation: %+v", observed)
+	}
 }
