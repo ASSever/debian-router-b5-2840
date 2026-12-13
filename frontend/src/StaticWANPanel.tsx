@@ -3,14 +3,57 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ApiError, jsonBody, type ApiRequest } from "./api";
 import { useApi } from "./auth";
 import { useNetworkTransaction } from "./networkTransaction";
+import type { WanProfile } from "./wanProfile";
 
 const REQUEST_TIMEOUT_MS = 25_000;
 
-type DHCPDefaults = {
-  addresses: string[];
+type StaticSettings = {
+  address: string;
   gateway: string;
   dns: string[];
 };
+type Fields = { address: string; mask: string; gateway: string; dns: string };
+const desiredPath = "/api/config/desired";
+
+function draftAddress(address: string, mask: string): string {
+  if (!mask) return address;
+  const octets = mask.split(".");
+  if (
+    address.includes("/") ||
+    octets.length !== 4 ||
+    !octets.every(
+      (octet) => /^(0|[1-9][0-9]{0,2})$/.test(octet) && Number(octet) <= 255,
+    )
+  ) {
+    throw new Error("Enter a usable IPv4 address and prefix.");
+  }
+  const bits = octets
+    .map((octet) => Number(octet).toString(2).padStart(8, "0"))
+    .join("");
+  if (!/^1+0+$/.test(bits))
+    throw new Error("Enter a usable IPv4 address and prefix.");
+  return address + "/" + (bits.lastIndexOf("1") + 1);
+}
+
+function draftFields(value: unknown): Fields | null {
+  if (!isObject(value) || !isObject(value.wan) || value.wan.mode !== "static")
+    return null;
+  const settings = value.wan.static;
+  if (
+    !isObject(settings) ||
+    typeof settings.address !== "string" ||
+    typeof settings.gateway !== "string" ||
+    !Array.isArray(settings.dns) ||
+    !settings.dns.every((entry) => typeof entry === "string")
+  )
+    return null;
+  return {
+    address: settings.address,
+    mask: "",
+    gateway: settings.gateway,
+    dns: settings.dns.join(", "),
+  };
+}
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
@@ -35,6 +78,12 @@ function errorMessage(value: unknown, fallback: string): string {
     invalid_static_gateway:
       "The gateway must be a usable address in the WAN subnet.",
     invalid_static_dns: "Enter one to four unique IPv4 DNS servers.",
+    static_wan_lan_overlap: "The WAN subnet overlaps the LAN subnet.",
+    dhcp_wan_revision_conflict:
+      "The WAN profile changed. Review it and try again.",
+    dhcp_wan_management_required:
+      "A separate management connection is required.",
+    wan_mode_requires_managed_base: "Select a managed base WAN profile first.",
     static_wan_apply_failed:
       "WAN settings could not be applied. Check that the WAN port has an active link and retry.",
     network_change_conflict:
@@ -58,7 +107,11 @@ async function postJSON(
   });
 }
 
-export default function StaticWANPanel() {
+export default function StaticWANPanel({
+  profile,
+}: {
+  profile: WanProfile | null;
+}) {
   const { t } = useLocale();
   const api = useApi();
   const {
@@ -66,65 +119,99 @@ export default function StaticWANPanel() {
     blocked,
     refresh,
   } = useNetworkTransaction();
-  const [address, setAddress] = useState("");
-  const [gateway, setGateway] = useState("");
-  const [dns, setDNS] = useState("");
-  const [formDirty, setFormDirty] = useState(false);
+  const [edited, setEdited] = useState<Fields | null>(null);
+  const [draft, setDraft] = useState<{
+    document: Record<string, unknown>;
+    etag: string;
+  } | null>(null);
+  const fields = edited ??
+    draftFields(draft?.document) ?? {
+      address: profile?.ipv4.addresses[0] ?? "",
+      mask: "",
+      gateway: profile?.ipv4.gateways[0] ?? "",
+      dns: profile?.ipv4.dns.join(", ") ?? "",
+    };
   const [isBusy, setIsBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [feedbackIsError, setFeedbackIsError] = useState(false);
 
   useEffect(() => {
     let active = true;
-    void api("/api/network/dhcp?role=wan", {
+    const controller = new AbortController();
+    void api(desiredPath, {
       method: "GET",
       headers: { Accept: "application/json" },
+      signal: controller.signal,
     })
       .then(async (response) => {
         const value: unknown = await readJSON(response);
-        if (
-          !active ||
-          !response.ok ||
-          !isObject(value) ||
-          typeof value.interface !== "string" ||
-          value.interface.length === 0 ||
-          !Array.isArray(value.addresses) ||
-          !value.addresses.every((item) => typeof item === "string") ||
-          typeof value.gateway !== "string" ||
-          !Array.isArray(value.dns) ||
-          !value.dns.every((item) => typeof item === "string")
-        ) {
-          return;
+        const etag = response.ok ? response.headers.get("ETag") : null;
+        if (active && etag && isObject(value)) {
+          const document = { ...value };
+          delete document.revision;
+          setDraft({ document, etag });
         }
-        const defaults: DHCPDefaults = {
-          addresses: value.addresses,
-          gateway: value.gateway,
-          dns: value.dns,
-        };
-        if (formDirty || defaults.addresses.length === 0) return;
-        setAddress(defaults.addresses[0]);
-        setGateway(defaults.gateway);
-        setDNS(defaults.dns.join(", "));
       })
       .catch(() => undefined);
     return () => {
       active = false;
+      controller.abort();
     };
-  }, [api, formDirty]);
+  }, [api]);
 
-  async function handleApply(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (blocked || isBusy) return;
+    if (isBusy) return;
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const save =
+      submitter instanceof HTMLButtonElement && submitter.value === "draft";
+    if (save ? !draft : blocked || !profile?.can_switch_ipv4) return;
     setIsBusy(true);
     setFeedback("");
+    const config: StaticSettings = {
+      address: fields.address.trim(),
+      gateway: fields.gateway.trim(),
+      dns: fields.dns
+        .split(",")
+        .map((server) => server.trim())
+        .filter(Boolean),
+    };
+    const mask = fields.mask.trim();
     try {
+      if (save && draft) {
+        const document = {
+          ...draft.document,
+          wan: {
+            mode: "static",
+            static: { ...config, address: draftAddress(config.address, mask) },
+          },
+        };
+        const body = jsonBody(document);
+        const response = await api(desiredPath, {
+          ...body,
+          headers: { ...body.headers, "If-Match": draft.etag },
+          method: "PUT",
+          timeoutMs: REQUEST_TIMEOUT_MS,
+        });
+        if (response.status === 412) {
+          setDraft(null);
+          throw new Error("The draft changed. Reload the page to review it.");
+        }
+        const etag = response.ok ? response.headers.get("ETag") : null;
+        if (!etag)
+          throw new Error(
+            "Could not save the Static IPv4 draft. Check the address, gateway and DNS.",
+          );
+        setDraft({ document, etag });
+        setEdited(null);
+        setFeedback("Static IPv4 draft saved.");
+        setFeedbackIsError(false);
+        return;
+      }
       const response = await postJSON(api, "/api/network/wan/static", {
-        address: address.trim(),
-        gateway: gateway.trim(),
-        dns: dns
-          .split(",")
-          .map((server) => server.trim())
-          .filter(Boolean),
+        ...config,
+        ...(mask ? { mask } : {}),
+        revision: profile?.revision,
       });
       if (!response.ok) {
         const value = await readJSON(response);
@@ -138,11 +225,16 @@ export default function StaticWANPanel() {
       setFeedback(
         lostResponse
           ? "The apply response was lost. Check the router's transaction state."
-          : knownMessage(error, "Static WAN settings could not be applied."),
+          : knownMessage(
+              error,
+              save
+                ? "Could not save the Static IPv4 draft. Check the address, gateway and DNS."
+                : "Static WAN settings could not be applied.",
+            ),
       );
       setFeedbackIsError(!lostResponse);
     } finally {
-      refresh();
+      if (!save) refresh();
       setIsBusy(false);
     }
   }
@@ -160,7 +252,7 @@ export default function StaticWANPanel() {
           </p>
         </div>
       </div>
-      <form className="static-wan-form" onSubmit={handleApply}>
+      <form className="static-wan-form" onSubmit={handleSubmit}>
         <div className="static-wan-fields">
           <label className="static-wan-field">
             {t("IPv4 address / prefix")}
@@ -169,13 +261,26 @@ export default function StaticWANPanel() {
               inputMode="text"
               autoComplete="off"
               placeholder="192.168.1.104/24"
-              value={address}
+              value={fields.address}
               onChange={(event) => {
-                setFormDirty(true);
-                setAddress(event.target.value);
+                setEdited({ ...fields, address: event.target.value });
               }}
               disabled={isBusy || transactionActive}
               required
+            />
+          </label>
+          <label className="static-wan-field">
+            {t("Netmask (for an address without a prefix)")}
+            <input
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="255.255.255.0"
+              value={fields.mask}
+              onChange={(event) =>
+                setEdited({ ...fields, mask: event.target.value })
+              }
+              disabled={isBusy || transactionActive}
             />
           </label>
           <label className="static-wan-field">
@@ -185,10 +290,9 @@ export default function StaticWANPanel() {
               inputMode="decimal"
               autoComplete="off"
               placeholder="192.168.1.1"
-              value={gateway}
+              value={fields.gateway}
               onChange={(event) => {
-                setFormDirty(true);
-                setGateway(event.target.value);
+                setEdited({ ...fields, gateway: event.target.value });
               }}
               disabled={isBusy || transactionActive}
               required
@@ -201,10 +305,9 @@ export default function StaticWANPanel() {
               inputMode="decimal"
               autoComplete="off"
               placeholder="192.168.1.1, 1.1.1.1"
-              value={dns}
+              value={fields.dns}
               onChange={(event) => {
-                setFormDirty(true);
-                setDNS(event.target.value);
+                setEdited({ ...fields, dns: event.target.value });
               }}
               disabled={isBusy || transactionActive}
               required
@@ -225,9 +328,22 @@ export default function StaticWANPanel() {
           <button
             className="primary-button"
             type="submit"
-            disabled={isBusy || blocked}
+            disabled={
+              isBusy ||
+              blocked ||
+              !profile?.can_switch_ipv4 ||
+              profile.physical_carrier !== true
+            }
           >
             {t(isBusy ? "Applying…" : "Apply temporarily")}
+          </button>
+          <button
+            type="submit"
+            className="secondary-button"
+            value="draft"
+            disabled={isBusy || !draft || transactionActive}
+          >
+            {t("Save Static IPv4 draft")}
           </button>
         </div>
       </form>

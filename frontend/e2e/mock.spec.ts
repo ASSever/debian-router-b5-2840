@@ -264,13 +264,27 @@ async function transactionFixture(context: BrowserContext) {
               : null,
           },
         });
-      case "/api/network/dhcp":
+      case "/api/network/wan/profile":
         return route.fulfill({
           json: {
-            interface: "enp1s0",
-            addresses: ["198.51.100.10/24"],
-            gateway: "198.51.100.1",
-            dns: ["198.51.100.1"],
+            protocol: "dhcp",
+            state: "leased",
+            revision: 0,
+            can_switch_ipv4: true,
+            physical_device: "enp1s0",
+            physical_carrier: true,
+            ipv4: {
+              addresses: ["198.51.100.10/24"],
+              gateways: ["198.51.100.1"],
+              dns: ["198.51.100.1"],
+              default_route: true,
+            },
+            ipv6: {
+              addresses: [],
+              gateways: [],
+              dns: [],
+              default_route: false,
+            },
           },
         });
       case "/api/network/wan/static":

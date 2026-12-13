@@ -33,7 +33,7 @@ type api struct {
 	now                   func() time.Time
 	readNetworkInterfaces func() ([]networkinventory.Interface, error)
 	readNetworkDHCPStatus func(string) (networkinventory.DHCPStatus, error)
-	applyStaticWAN        func(context.Context, networkinventory.StaticWANConfig) (networkinventory.StaticWANTransaction, error)
+	applyStaticWAN        func(context.Context, networkinventory.StaticWANConfig, *uint64) (networkinventory.StaticWANTransaction, error)
 	confirmStaticWAN      func(context.Context, string) error
 	rollbackStaticWAN     func(context.Context, string) error
 	applyPPPoE            func(context.Context, networkinventory.PPPoEConfig) (networkinventory.PPPoETransaction, error)
@@ -100,7 +100,7 @@ func newAPIWithNetworkOperations(
 	uiDirectory string,
 	readNetworkInterfaces func() ([]networkinventory.Interface, error),
 	readNetworkDHCPStatus func(string) (networkinventory.DHCPStatus, error),
-	applyStaticWAN func(context.Context, networkinventory.StaticWANConfig) (networkinventory.StaticWANTransaction, error),
+	applyStaticWAN func(context.Context, networkinventory.StaticWANConfig, *uint64) (networkinventory.StaticWANTransaction, error),
 	confirmStaticWAN func(context.Context, string) error,
 	rollbackStaticWAN func(context.Context, string) error,
 ) http.Handler {
@@ -198,11 +198,21 @@ func newAPIWithNetworkOperations(
 	return requireHTTPS(securityHeaders(guardRestore(mux)))
 }
 
-func applyStaticWANToAgent(ctx context.Context, config networkinventory.StaticWANConfig) (networkinventory.StaticWANTransaction, error) {
+func applyStaticWANToAgent(ctx context.Context, config networkinventory.StaticWANConfig, revision *uint64) (networkinventory.StaticWANTransaction, error) {
 	socketPath := agentSocketPath()
-	response, err := privilegedagent.SendApplyStaticWAN(ctx, socketPath, config)
+	response, err := privilegedagent.SendApplyStaticWAN(ctx, socketPath, config, revision)
 	if err == nil && response.Error == "network_change_conflict" {
 		return networkinventory.StaticWANTransaction{}, networkinventory.ErrStaticWANPending
+	}
+	if err == nil {
+		for _, known := range []error{networkinventory.ErrDHCPWANRevision, networkinventory.ErrDHCPWANControl, networkinventory.ErrWANMode, networkinventory.ErrStaticWANOverlap} {
+			if response.Error == known.Error() {
+				return networkinventory.StaticWANTransaction{}, known
+			}
+		}
+		if response.Error == "link_down" {
+			return networkinventory.StaticWANTransaction{}, networkinventory.ErrStaticWANLinkDown
+		}
 	}
 	if err != nil || response.Error != "" || response.StaticWANTransaction == nil {
 		return networkinventory.StaticWANTransaction{}, errors.New("apply static WAN configuration")
@@ -272,12 +282,17 @@ func (a *api) applyStaticWANSettings(w http.ResponseWriter, r *http.Request) {
 	if !a.authorizeNetworkMutation(w, r) {
 		return
 	}
-	var config networkinventory.StaticWANConfig
-	if err := decodeJSON(w, r, &config); err != nil {
+	var request struct {
+		networkinventory.StaticWANConfig
+		Mask     string  `json:"mask,omitempty"`
+		Revision *uint64 `json:"revision,omitempty"`
+	}
+	if err := decodeJSON(w, r, &request); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_request"})
 		return
 	}
-	if err := networkinventory.ValidateStaticWAN(config); err != nil {
+	config, err := networkinventory.NormalizeStaticWAN(request.StaticWANConfig, request.Mask)
+	if err != nil {
 		switch {
 		case errors.Is(err, networkinventory.ErrStaticWANAddress):
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_static_address"})
@@ -296,9 +311,19 @@ func (a *api) applyStaticWANSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 18*time.Second)
 	defer cancel()
-	transaction, err := a.applyStaticWAN(ctx, config)
-	if errors.Is(err, networkinventory.ErrStaticWANPending) {
+	transaction, err := a.applyStaticWAN(ctx, config, request.Revision)
+	switch {
+	case errors.Is(err, networkinventory.ErrStaticWANPending):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "network_change_conflict"})
+		return
+	case errors.Is(err, networkinventory.ErrDHCPWANRevision), errors.Is(err, networkinventory.ErrStaticWANOverlap), errors.Is(err, networkinventory.ErrWANMode):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		return
+	case errors.Is(err, networkinventory.ErrStaticWANLinkDown):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "link_down"})
+		return
+	case errors.Is(err, networkinventory.ErrDHCPWANControl):
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
 		return
 	}
 	if err != nil {

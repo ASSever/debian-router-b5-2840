@@ -26,7 +26,23 @@ function ProtectedWAN() {
   const { access } = useAuth();
   return access === "signed-in" ? (
     <NetworkTransactionProvider authorized>
-      <StaticWANPanel />
+      <StaticWANPanel
+        profile={{
+          protocol: "dhcp",
+          state: "leased",
+          can_switch_ipv4: true,
+          revision: 3,
+          physical_device: "enp1s0",
+          physical_carrier: true,
+          ipv4: {
+            addresses: ["198.51.100.104/24"],
+            gateways: ["198.51.100.1"],
+            dns: ["198.51.100.1", "1.1.1.1"],
+            default_route: true,
+          },
+          ipv6: { addresses: [], gateways: [], dns: [], default_route: false },
+        }}
+      />
     </NetworkTransactionProvider>
   ) : null;
 }
@@ -37,17 +53,6 @@ function response(status: number, value?: unknown): Response {
     status,
     json: async () => value,
   } as Response;
-}
-
-function dhcpResponse(): Response {
-  return response(200, {
-    interface: "enp1s0",
-    link_state: "carrier",
-    lease_state: "leased",
-    addresses: ["192.168.1.104/24"],
-    gateway: "192.168.1.1",
-    dns: ["192.168.1.1", "1.1.1.1"],
-  });
 }
 
 describe("Static WAN controls", () => {
@@ -70,9 +75,6 @@ describe("Static WAN controls", () => {
     fetchMock.mockImplementation((input, init) => {
       if (input === "/api/auth/session" && init?.method === "GET") {
         return Promise.resolve(response(401, { error: "unauthorized" }));
-      }
-      if (input === "/api/network/dhcp?role=wan") {
-        return Promise.resolve(dhcpResponse());
       }
       if (input === "/api/proxy/subscription") {
         return Promise.resolve(
@@ -117,11 +119,11 @@ describe("Static WAN controls", () => {
 
     const address = await screen.findByLabelText("IPv4 address / prefix");
     await waitFor(() => {
-      expect(address).toHaveValue("192.168.1.104/24");
-      expect(screen.getByLabelText("Gateway")).toHaveValue("192.168.1.1");
+      expect(address).toHaveValue("198.51.100.104/24");
+      expect(screen.getByLabelText("Gateway")).toHaveValue("198.51.100.1");
       expect(
         screen.getByLabelText("DNS servers, separated by commas"),
-      ).toHaveValue("192.168.1.1, 1.1.1.1");
+      ).toHaveValue("198.51.100.1, 1.1.1.1");
     });
 
     const apply = screen.getByRole("button", { name: "Apply temporarily" });
@@ -135,9 +137,10 @@ describe("Static WAN controls", () => {
     );
     expect(applyCall?.[1]?.body).toBe(
       JSON.stringify({
-        address: "192.168.1.104/24",
-        gateway: "192.168.1.1",
-        dns: ["192.168.1.1", "1.1.1.1"],
+        address: "198.51.100.104/24",
+        gateway: "198.51.100.1",
+        dns: ["198.51.100.1", "1.1.1.1"],
+        revision: 3,
       }),
     );
 
@@ -157,9 +160,6 @@ describe("Static WAN controls", () => {
         return Promise.resolve(
           response(200, { authenticated: true, must_change_password: false }),
         );
-      }
-      if (input === "/api/network/dhcp?role=wan") {
-        return Promise.resolve(dhcpResponse());
       }
       if (input === "/api/network/transaction") {
         return Promise.resolve(
@@ -187,14 +187,14 @@ describe("Static WAN controls", () => {
     const gateway = await screen.findByLabelText("Gateway");
     await waitFor(() => {
       expect(screen.getByLabelText("IPv4 address / prefix")).toHaveValue(
-        "192.168.1.104/24",
+        "198.51.100.104/24",
       );
       expect(
         screen.getByLabelText("DNS servers, separated by commas"),
-      ).toHaveValue("192.168.1.1, 1.1.1.1");
+      ).toHaveValue("198.51.100.1, 1.1.1.1");
     });
     fireEvent.change(gateway, {
-      target: { value: "192.168.2.1" },
+      target: { value: "203.0.113.1" },
     });
     const apply = screen.getByRole("button", { name: "Apply temporarily" });
     await waitFor(() => expect(apply).toBeEnabled());
@@ -208,6 +208,63 @@ describe("Static WAN controls", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("saves a normalized Static IPv4 draft without an active WAN mutation", async () => {
+    const snapshot = {
+      revision: 4,
+      version: 1,
+      wan: { mode: "dhcp" },
+      proxy_subscription_ref: "proxy-subscription",
+    };
+    fetchMock.mockImplementation(async (input, init) => {
+      if (input === "/api/auth/session") {
+        return response(200, {
+          authenticated: true,
+          must_change_password: false,
+        });
+      }
+      if (input === "/api/config/desired") {
+        return new Response(JSON.stringify(snapshot), {
+          headers: { ETag: init?.method === "PUT" ? '"5"' : '"4"' },
+        });
+      }
+      return response(404);
+    });
+
+    render(<TestPage />);
+    fireEvent.change(await screen.findByLabelText("IPv4 address / prefix"), {
+      target: { value: "198.51.100.110" },
+    });
+    fireEvent.change(screen.getByLabelText(/Netmask/), {
+      target: { value: "255.255.255.0" },
+    });
+    const save = screen.getByRole("button", { name: "Save Static IPv4 draft" });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    expect(await screen.findByText("Static IPv4 draft saved.")).toBeVisible();
+    const change = fetchMock.mock.calls.filter(
+      ([, init]) => init?.method === "PUT",
+    );
+    expect(change).toHaveLength(1);
+    const [path, init] = change[0];
+    expect(path).toBe("/api/config/desired");
+    expect(new Headers(init?.headers).get("If-Match")).toBe('"4"');
+    expect(JSON.parse(String(init?.body))).toEqual({
+      version: 1,
+      proxy_subscription_ref: "proxy-subscription",
+      wan: {
+        mode: "static",
+        static: {
+          address: "198.51.100.110/24",
+          gateway: "198.51.100.1",
+          dns: ["198.51.100.1", "1.1.1.1"],
+        },
+      },
+    });
+    expect(
+      fetchMock.mock.calls.some(([, init]) => init?.method === "POST"),
+    ).toBe(false);
+  });
+
   it("requires a new password after first login", async () => {
     fetchMock.mockImplementation((input, init) => {
       if (input === "/api/auth/session" && init?.method === "GET") {
@@ -218,9 +275,6 @@ describe("Static WAN controls", () => {
       }
       if (input === "/api/auth/password") {
         return Promise.resolve(response(204));
-      }
-      if (input === "/api/network/dhcp?role=wan") {
-        return Promise.resolve(dhcpResponse());
       }
       return Promise.resolve(response(404, { error: "not_found" }));
     });

@@ -1,0 +1,79 @@
+package network
+
+import (
+	"errors"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func TestNormalizeStaticWANMask(t *testing.T) {
+	for _, test := range []struct {
+		address string
+		mask    string
+		wantErr error
+	}{
+		{address: " 198.51.100.10 ", mask: " 255.255.255.0 "},
+		{address: "198.51.100.10/24"},
+		{address: "198.51.100.10/24", mask: "255.255.255.0", wantErr: ErrStaticWANAddress},
+		{address: "198.51.100.10", mask: "255.0.255.0", wantErr: ErrStaticWANAddress},
+		{address: "198.51.100.10", mask: "0.0.0.0", wantErr: ErrStaticWANAddress},
+		{address: "198.51.100.10", mask: "255.255.255.252", wantErr: ErrStaticWANGateway},
+	} {
+		config, err := NormalizeStaticWAN(StaticWANConfig{
+			Address: test.address, Gateway: "198.51.100.1", DNS: []string{"198.51.100.1"},
+		}, test.mask)
+		if !errors.Is(err, test.wantErr) || (err == nil && config.Address != "198.51.100.10/24") {
+			t.Errorf("NormalizeStaticWAN(%q, %q) = %q, %v", test.address, test.mask, config.Address, err)
+		}
+	}
+}
+
+func TestDHCPModeChangeRequiresExplicitSelect(t *testing.T) {
+	revision := uint64(0)
+	if err := ValidateWANDHCPAction("select", WANDHCPAction{Revision: &revision, SwitchMode: true}); err != nil {
+		t.Fatal(err)
+	}
+	for _, operation := range []string{"renew", "release"} {
+		if err := ValidateWANDHCPAction(operation, WANDHCPAction{
+			Revision: &revision, SwitchMode: true, Confirmed: operation == "release",
+		}); !errors.Is(err, ErrDHCPWANAction) {
+			t.Errorf("switch_mode on %s returned %v", operation, err)
+		}
+	}
+}
+
+func TestBaseDHCPImportsAsDHCP(t *testing.T) {
+	const device = "enp1s0"
+	if mode, _ := importBaseWANProfile(renderBaseDHCP(device), device); mode != "dhcp" {
+		t.Fatalf("generated base DHCP profile imports as %q", mode)
+	}
+}
+
+func TestPendingWANModeChangeAllowsForwardingRefresh(t *testing.T) {
+	root := t.TempDir()
+	state := filepath.Join(root, "wan-static")
+	m := newStaticWANManagerForTest(filepath.Join(root, "10-wan.network"), state, nil, nil)
+	if err := m.ensureStateDirectory(); err != nil {
+		t.Fatal(err)
+	}
+	config := StaticWANConfig{Address: "198.51.100.10/24", Gateway: "198.51.100.1", DNS: []string{"198.51.100.1"}}
+	for _, modeChange := range []bool{false, true} {
+		id, err := newStaticWANTransactionID()
+		if err != nil {
+			t.Fatal(err)
+		}
+		record := staticWANRecord{Config: config, VerifyWANMode: modeChange}
+		if err := m.prepareSnapshot(filepath.Join(state, id), record, m.configPath); err != nil {
+			t.Fatal(err)
+		}
+		journal := transactionJournal{ID: id, Kind: "static-wan", Stage: pending, Deadline: m.now().Add(time.Minute)}
+		if allowed, err := m.pendingWANModeChange(&journal); err != nil || allowed != modeChange {
+			t.Fatalf("mode change %t: forwarding refresh allowed = %t, %v", modeChange, allowed, err)
+		}
+		journal.Deadline = m.now().Add(-time.Minute)
+		if allowed, err := m.pendingWANModeChange(&journal); err != nil || allowed {
+			t.Fatalf("expired transaction: forwarding refresh allowed = %t, %v", allowed, err)
+		}
+	}
+}

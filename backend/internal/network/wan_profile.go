@@ -21,6 +21,7 @@ import (
 // WanProfile describes the configured mode and the observed state independently.
 // It contains no credentials or arbitrary text read from the system.
 type WanProfile struct {
+	CanSwitchIPv4   bool            `json:"can_switch_ipv4"`
 	Revision        uint64          `json:"revision"`
 	Protocol        string          `json:"protocol"`
 	Source          string          `json:"source"`
@@ -171,6 +172,7 @@ func (m *StaticWANManager) ReadWANProfile(ctx context.Context) (WanProfile, erro
 		}
 		device := roles.Active().WAN
 		result = observeWANProfile(device, input)
+		result.CanSwitchIPv4 = m.supportsWANModeChange(input)
 		j, err := readTransactionJournal(m.statePath)
 		if err != nil {
 			return err

@@ -607,6 +607,24 @@ export const russian: Readonly<Record<string, string>> = {
   "DHCP server": "Сервер DHCP",
   "{seconds} sec": "{seconds} с",
   "Use DHCP": "Использовать DHCP",
+  "Switch to DHCP temporarily": "Временно переключить на DHCP",
+  "The WAN mode change is awaiting confirmation.":
+    "Смена режима WAN ожидает подтверждения.",
+  "Select a managed base WAN profile first.":
+    "Сначала выберите управляемый базовый профиль WAN.",
+  "A separate management connection is required.":
+    "Требуется отдельное подключение для управления.",
+  "The WAN subnet overlaps the LAN subnet.":
+    "Подсеть WAN пересекается с подсетью LAN.",
+  "Netmask (for an address without a prefix)":
+    "Маска подсети (для адреса без префикса)",
+  "Save Static IPv4 draft": "Сохранить черновик Static IPv4",
+  "Static IPv4 draft saved.": "Черновик Static IPv4 сохранён.",
+  "The draft changed. Reload the page to review it.":
+    "Черновик изменился. Перезагрузите страницу, чтобы проверить его.",
+  "Could not save the Static IPv4 draft. Check the address, gateway and DNS.":
+    "Не удалось сохранить черновик Static IPv4. Проверьте адрес, шлюз и DNS.",
+  "WAN IPv4 mode": "Режим IPv4 WAN",
   "Renew DHCP lease": "Обновить аренду DHCP",
   "Disconnect WAN temporarily": "Временно отключить WAN",
   "Confirm temporary disconnect": "Подтвердить временное отключение",

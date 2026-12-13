@@ -32,7 +32,11 @@ func handleWANDHCPRequest(request Request, manager *network.StaticWANManager) Re
 	case errors.Is(err, network.ErrStaticWANPending):
 		return Response{Error: "network_change_conflict"}
 	case errors.Is(err, network.ErrDHCPWANRevision), errors.Is(err, network.ErrDHCPWANMode),
-		errors.Is(err, network.ErrDHCPWANControl), errors.Is(err, network.ErrDHCPWANReadback):
+		errors.Is(err, network.ErrDHCPWANControl), errors.Is(err, network.ErrDHCPWANReadback),
+		errors.Is(err, network.ErrWANMode), errors.Is(err, network.ErrStaticWANLinkDown):
+		if errors.Is(err, network.ErrStaticWANLinkDown) {
+			return Response{Error: "link_down"}
+		}
 		return Response{Error: err.Error()}
 	default:
 		return Response{Error: "dhcp_wan_action_failed"}

@@ -3,6 +3,7 @@ package network
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
 	"strings"
 
@@ -25,6 +26,26 @@ type StaticWANConfig struct {
 	Address string   `json:"address"`
 	Gateway string   `json:"gateway"`
 	DNS     []string `json:"dns"`
+}
+
+// NormalizeStaticWAN converts an address and dotted netmask to the stored CIDR form.
+func NormalizeStaticWAN(config StaticWANConfig, mask string) (StaticWANConfig, error) {
+	config.Address = strings.TrimSpace(config.Address)
+	config.Gateway = strings.TrimSpace(config.Gateway)
+	if mask = strings.TrimSpace(mask); mask != "" {
+		address, addrErr := netip.ParseAddr(config.Address)
+		parsedMask, maskErr := netip.ParseAddr(mask)
+		if addrErr != nil || !address.Is4() || maskErr != nil || !parsedMask.Is4() {
+			return StaticWANConfig{}, ErrStaticWANAddress
+		}
+		octets := parsedMask.As4()
+		ones, bits := net.IPMask(octets[:]).Size()
+		if bits != 32 || ones == 0 {
+			return StaticWANConfig{}, ErrStaticWANAddress
+		}
+		config.Address = netip.PrefixFrom(address, ones).String()
+	}
+	return config, ValidateStaticWAN(config)
 }
 
 // ValidateStaticWAN checks a static IPv4 profile without performing I/O.

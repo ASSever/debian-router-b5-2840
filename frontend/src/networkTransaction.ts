@@ -3,7 +3,7 @@ import { createContext, useContext } from "react";
 export const transactionPath = "/api/network/transaction";
 
 export const kinds = {
-  "static-wan": "Static IPv4 settings",
+  "static-wan": "WAN IPv4 mode",
   pppoe: "PPPoE",
   "wan-line": "WAN line",
   "wan-dhcp-release": "WAN DHCP disconnect",
