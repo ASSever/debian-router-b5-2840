@@ -80,6 +80,7 @@ uninstall_router() {
             /var/lib/debian-router-agent/wan-pppoe/* \
             /var/lib/debian-router-agent/role-changes/*.json \
             /var/lib/debian-router-agent/role-lan-hold \
+            /var/lib/debian-router-agent/dhcp-release.json \
             /var/lib/debian-router-agent/restore-journal.json \
             /var/lib/debian-router-b5-2840/restore-pending.json; do
             if [ -e "$pending" ] || [ -L "$pending" ]; then
@@ -435,9 +436,10 @@ if [ "$mode" != --check ]; then
     agent_current=$prefix/agent-current
     exec 9>/run/lock/debian-router-install.lock
     flock -x 9
-    for role_state in /var/lib/debian-router-agent/role-changes/*.json /var/lib/debian-router-agent/role-lan-hold; do
+    for role_state in /var/lib/debian-router-agent/role-changes/*.json /var/lib/debian-router-agent/role-lan-hold \
+        /var/lib/debian-router-agent/dhcp-release.json; do
         if [ -e "$role_state" ] || [ -L "$role_state" ]; then
-            echo 'Finish the pending role change and any LAN isolation before upgrading.' >&2
+            echo 'Finish any pending role change, WAN disconnect, or LAN isolation before upgrading.' >&2
             exit 7
         fi
     done
@@ -1173,6 +1175,7 @@ StateDirectoryMode=0700
 UMask=0077
 Environment=ROUTER_AGENT_SOCKET=/run/debian-router-agent/agent.sock
 Environment=ROUTER_AGENT_ALLOWED_GID=$agent_gid
+ExecStartPre=+/bin/sh -c 'echo "f /run/lock/debian-router-install.lock 0600 root root -" | /usr/bin/systemd-tmpfiles --create -'
 ExecStart=$agent_current/router-agent
 Restart=on-failure
 RestartSec=2s

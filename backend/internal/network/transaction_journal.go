@@ -90,7 +90,7 @@ func readTransactionJournal(state string) (*transactionJournal, error) {
 		return nil, errJournalUnavailable
 	}
 	switch journal.Kind {
-	case "static-wan", "wan-line", "lan", "lan-dns", "firewall", "firewall-rules", "routing", "pppoe", "roles":
+	case "static-wan", "wan-line", "lan", "lan-dns", "firewall", "firewall-rules", "routing", "pppoe", "roles", dhcpReleaseKind:
 	default:
 		return nil, errJournalUnavailable
 	}
@@ -283,7 +283,7 @@ func recoverTransactionJournal(ctx context.Context, state string, pppoe bool, ro
 	// Do not take wan.lock here. The selected rollback/confirm entry point
 	// rechecks the journal under the lock before changing anything.
 	j, err := readTransactionJournal(state)
-	if err != nil || j == nil || j.Kind == "roles" || (j.Kind == "pppoe") != pppoe {
+	if err != nil || j == nil || j.Kind == "roles" || j.Kind == dhcpReleaseKind || (j.Kind == "pppoe") != pppoe {
 		return err
 	}
 	_, statErr := os.Lstat(filepath.Join(state, j.ID))

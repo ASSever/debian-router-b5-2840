@@ -28,6 +28,7 @@ const (
 
 // Request is the only message accepted by the privileged agent.
 type Request struct {
+	WANDHCPAction     *networkinventory.WANDHCPAction     `json:"wan_dhcp_action,omitempty"`
 	RoleChange        *RoleChangeRequest                  `json:"role_change,omitempty"`
 	Restore           *RestoreRequest                     `json:"restore,omitempty"`
 	ProxyProfile      *proxy.ProfileChange                `json:"proxy_profile,omitempty"`
@@ -47,6 +48,7 @@ type Request struct {
 
 // Response carries operation-specific data. BackupConfigs can contain private credentials.
 type Response struct {
+	WANDHCPResult        *networkinventory.WANDHCPResult        `json:"wan_dhcp_result,omitempty"`
 	RoleState            *networkinventory.RoleState            `json:"role_state,omitempty"`
 	RolePlan             *networkinventory.RolePlan             `json:"role_plan,omitempty"`
 	RestoreNetwork       bool                                   `json:"restore_network,omitempty"`
@@ -104,6 +106,9 @@ func Serve(ctx context.Context, socketPath string, allowedGID uint32) error {
 	}
 	if err := manager.RecoverPending(ctx); err != nil {
 		return fmt.Errorf("recover pending WAN configuration: %w", err)
+	}
+	if err := manager.RecoverDHCPWAN(ctx); err != nil {
+		return fmt.Errorf("recover temporarily disconnected WAN: %w", err)
 	}
 	pppoe, err := networkinventory.NewPPPoEManager()
 	if err != nil {
@@ -407,6 +412,10 @@ func handleConnectionWithAllOperations(
 		writeResponse(connection, Response{Error: "restored_network_pending"})
 		return
 	}
+	if request.WANDHCPAction != nil && !strings.HasPrefix(request.Operation, "wan-dhcp-") {
+		writeResponse(connection, Response{Error: "invalid_request"})
+		return
+	}
 	if request.WANLineConfig != nil && request.Operation != "wan-line-apply" {
 		writeResponse(connection, Response{Error: "invalid_request"})
 		return
@@ -422,6 +431,9 @@ func handleConnectionWithAllOperations(
 		return
 	}
 	switch request.Operation {
+	case "wan-dhcp-select", "wan-dhcp-renew", "wan-dhcp-release":
+		manager, _ := staticWAN.(*networkinventory.StaticWANManager)
+		writeResponse(connection, handleWANDHCPRequest(request, manager))
 	case "network-transaction-status":
 		request.Operation = ""
 		if request != (Request{}) {
@@ -793,6 +805,8 @@ func handleRestoreRequest(request Request) Response {
 
 func networkWriteOperation(operation string) bool {
 	switch operation {
+	case "wan-dhcp-select", "wan-dhcp-renew", "wan-dhcp-release":
+		return true
 	case "lan-apply", "lan-confirm", "reservation-change", "lan-dns-save", "lan-dns-clear",
 		"firewall-apply", "firewall-confirm", "firewall-rollback", "firewall-rules-apply",
 		"routing-apply", "wan-line-apply", "static-wan-apply", "static-wan-confirm", "static-wan-rollback",

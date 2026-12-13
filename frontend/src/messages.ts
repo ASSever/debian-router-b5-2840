@@ -586,6 +586,32 @@ export const russian: Readonly<Record<string, string>> = {
   "Reading WAN profile…": "Чтение профиля WAN…",
   "WAN profile unavailable": "Профиль WAN недоступен",
   "WAN mode": "Режим WAN",
+  "WAN DHCP disconnect": "Отключение WAN DHCP",
+  "WAN temporarily disconnected": "WAN временно отключён",
+  "The router will reconnect WAN automatically.":
+    "Роутер автоматически восстановит WAN.",
+  "The router enabled WAN DHCP again.": "Роутер снова запустил DHCP на WAN.",
+  "Waiting for a DHCP server. The router will keep trying.":
+    "Ожидание DHCP-сервера. Роутер продолжит попытки.",
+  "Open the management HTTPS panel through SSH to operate WAN DHCP.":
+    "Для управления DHCP на WAN откройте HTTPS-панель управления через SSH.",
+  "The WAN profile changed. Review it and try again.":
+    "Профиль WAN изменился. Проверьте его и повторите действие.",
+  "This operation requires a managed WAN DHCP profile.":
+    "Для операции требуется управляемый DHCP-профиль WAN.",
+  "Finish the pending network transaction first.":
+    "Сначала дождитесь завершения сетевой транзакции.",
+  "Unable to complete the WAN DHCP operation.":
+    "Операция DHCP на WAN не завершена.",
+  "DHCP lease remaining": "Осталось до истечения аренды DHCP",
+  "DHCP server": "Сервер DHCP",
+  "{seconds} sec": "{seconds} с",
+  "Use DHCP": "Использовать DHCP",
+  "Renew DHCP lease": "Обновить аренду DHCP",
+  "Disconnect WAN temporarily": "Временно отключить WAN",
+  "Confirm temporary disconnect": "Подтвердить временное отключение",
+  "The WAN connection will pause. The router will bring the WAN link back automatically.":
+    "Соединение WAN временно прервётся. Роутер восстановит его автоматически.",
   "Static IPv4": "Статический IPv4",
   "Static IPv4 is active": "Статический IPv4 активен",
   "Waiting for WAN settings": "Ожидание параметров WAN",

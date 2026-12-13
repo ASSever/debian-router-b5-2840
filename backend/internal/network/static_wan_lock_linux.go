@@ -3,9 +3,26 @@
 package network
 
 import (
+	"errors"
 	"os"
 	"syscall"
 )
+
+func withInstalledNetworkLock(operation func() error) error {
+	lock, err := os.Open("/run/lock/debian-router-install.lock")
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_SH|syscall.LOCK_NB); err != nil {
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return ErrStaticWANPending
+		}
+		return err
+	}
+	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
+	return operation()
+}
 
 func withFileLock(path string, operation func() error) error {
 	return withFileLockMode(path, syscall.LOCK_EX, operation)

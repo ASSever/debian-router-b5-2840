@@ -30,13 +30,16 @@ type DHCPStatus struct {
 }
 
 type networkctlAddress struct {
-	Family       int
-	Address      []int
-	PrefixLength int
-	ConfigSource string
+	Family            int
+	Address           []int
+	PrefixLength      int
+	ConfigSource      string
+	ConfigProvider    []int
+	ValidLifetimeUSec uint64
 }
 
 type networkctlStatus struct {
+	Flags              uint32
 	CarrierState       string
 	NetworkFile        string
 	NetworkFileDropins []string
@@ -59,6 +62,11 @@ type networkctlStatus struct {
 			LeaseTimestampUSec uint64
 		}
 	}
+}
+
+func (status networkctlStatus) administrativelyUp() bool {
+	const iffUp = 0x1
+	return status.Flags&iffUp != 0
 }
 
 // ReadDHCPStatus reads current systemd-networkd status for one interface.
