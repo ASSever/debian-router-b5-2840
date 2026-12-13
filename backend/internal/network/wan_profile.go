@@ -56,6 +56,7 @@ type wanProfileInput struct {
 	static         StaticWANConfig
 	pppoeConnected bool
 	vlan           *wanVLANProfile
+	routedIPv6     bool
 }
 
 func observeWANProfile(device string, input wanProfileInput) WanProfile {
@@ -77,7 +78,8 @@ func observeWANProfile(device string, input wanProfileInput) WanProfile {
 	case input.vlan != nil:
 		result.EffectiveDevice, status = roles.WANVLAN, input.effective
 	}
-	result.IPv4, result.IPv6 = wanIPSettings(status, 2), wanIPSettings(status, 10)
+	result.IPv4 = wanIPSettings(status, 2, false)
+	result.IPv6 = wanIPSettings(status, 10, input.routedIPv6)
 	if result.Source != "managed" {
 		return result
 	}
@@ -111,7 +113,7 @@ func observeWANProfile(device string, input wanProfileInput) WanProfile {
 	return result
 }
 
-func wanIPSettings(status networkctlStatus, family int) wanIPProfile {
+func wanIPSettings(status networkctlStatus, family int, routedIPv6 bool) wanIPProfile {
 	result := wanIPProfile{Addresses: []string{}, Gateways: []string{}, DNS: []string{}}
 	for _, address := range status.Addresses {
 		if ip := wanIPAddress(address.Address, family); address.Family == family && ip.IsValid() &&
@@ -120,7 +122,8 @@ func wanIPSettings(status networkctlStatus, family int) wanIPProfile {
 		}
 	}
 	for _, route := range status.Routes {
-		if route.Family != family || route.DestinationPrefixLength != 0 || route.Table != 254 || route.Type != 1 {
+		inTable := route.Table == 254 || routedIPv6 && strconv.Itoa(route.Table) == ipv6PolicyTable
+		if route.Family != family || route.DestinationPrefixLength != 0 || !inTable || route.Type != 1 {
 			continue
 		}
 		result.DefaultRoute = true
@@ -173,15 +176,34 @@ func (m *StaticWANManager) ReadWANProfile(ctx context.Context) (WanProfile, erro
 		input.settings, _ = interfaceSettings(device)
 		base := m.configPath
 		line := wanLinePath(base)
-		if status.NetworkFile != base && status.NetworkFile != line || len(status.NetworkFileDropins) != 0 {
+		if status.NetworkFile != base && status.NetworkFile != line {
 			input.foreign = true
-		} else if err := m.importWANProfile(ctx, &input, device); err != nil {
-			return err
+		} else if len(status.NetworkFileDropins) != 0 {
+			input.routedIPv6 = m.ownsWANIPv6DropIn(status)
+			input.foreign = !input.routedIPv6
+		}
+		if !input.foreign {
+			if err := m.importWANProfile(ctx, &input, device); err != nil {
+				return err
+			}
 		}
 		result = observeWANProfile(device, input)
 		return nil
 	})
 	return result, err
+}
+
+func (m *StaticWANManager) ownsWANIPv6DropIn(status networkctlStatus) bool {
+	if status.NetworkFile != m.configPath ||
+		!slices.Equal(status.NetworkFileDropins, []string{m.ipv6DropIn(m.configPath)}) {
+		return false
+	}
+	config, err := m.readRouting()
+	if err != nil || config.IPv6 == nil {
+		return false
+	}
+	dropIn, err := readWANProfileFile(m.ipv6DropIn(m.configPath))
+	return err == nil && bytes.Equal(dropIn, renderWANIPv6(*config.IPv6))
 }
 
 func readWANNetwork(ctx context.Context, device string) (networkctlStatus, error) {
@@ -234,7 +256,7 @@ func (m *StaticWANManager) importWANProfile(ctx context.Context, input *wanProfi
 		return nil
 	}
 	if pppoe {
-		if !bytes.Equal(content, renderPPPoEPhysicalProfile(device)) {
+		if input.routedIPv6 || !bytes.Equal(content, renderPPPoEPhysicalProfile(device)) {
 			return nil
 		}
 		input.protocol = "pppoe"
