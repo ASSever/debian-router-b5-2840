@@ -17,6 +17,8 @@ type PPPoEStatus = {
   configured: boolean;
   address?: string;
   peer_address?: string;
+  mtu?: number;
+  mru?: number;
 };
 
 const labels: Record<PPPoEStatus["state"], string> = {
@@ -55,6 +57,8 @@ export default function PPPoEPanel({
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [keepPassword, setKeepPassword] = useState(false);
+  const [mtu, setMTU] = useState<number | null>(null);
+  const [mru, setMRU] = useState<number | null>(null);
   const [status, setStatus] = useState<PPPoEStatus | "loading" | null>(
     "loading",
   );
@@ -66,6 +70,8 @@ export default function PPPoEPanel({
     status !== "loading" &&
     status.configured;
   const useSavedPassword = configured && keepPassword;
+  const savedLink =
+    status && status !== "loading" && status.configured ? status : null;
 
   useEffect(() => {
     let active = true;
@@ -120,6 +126,8 @@ export default function PPPoEPanel({
         await postJSON(api, "/api/network/wan/pppoe", {
           username,
           revision: profile.revision,
+          ...(mtu || savedLink?.mtu ? { mtu: mtu ?? savedLink?.mtu } : {}),
+          ...(mru || savedLink?.mru ? { mru: mru ?? savedLink?.mru } : {}),
           ...(useSavedPassword ? { keep_password: true } : { password }),
         }),
       );
@@ -147,6 +155,11 @@ export default function PPPoEPanel({
         setFeedback(
           "Enter a PPPoE password. The saved password is unavailable.",
         );
+      } else if (
+        error instanceof ApiError &&
+        error.code === "invalid_pppoe_line_size"
+      ) {
+        setFeedback("Check PPPoE MTU and MRU against the Ethernet MTU.");
       } else if (
         error instanceof ApiError &&
         error.code === "pppoe_requires_ipv6_profile_disabled"
@@ -226,6 +239,30 @@ export default function PPPoEPanel({
               disabled={busy || transactionActive || useSavedPassword}
               maxLength={256}
               required={!useSavedPassword}
+            />
+          </label>
+          <label className="static-wan-field">
+            {t("PPPoE MTU")}
+            <input
+              type="number"
+              min="1280"
+              max="1492"
+              placeholder={t("Default")}
+              value={(mtu ?? savedLink?.mtu) || ""}
+              onChange={(event) => setMTU(Number(event.target.value))}
+              disabled={busy || transactionActive}
+            />
+          </label>
+          <label className="static-wan-field">
+            {t("PPPoE MRU")}
+            <input
+              type="number"
+              min="1280"
+              max="1492"
+              placeholder={t("Default")}
+              value={(mru ?? savedLink?.mru) || ""}
+              onChange={(event) => setMRU(Number(event.target.value))}
+              disabled={busy || transactionActive}
             />
           </label>
         </div>

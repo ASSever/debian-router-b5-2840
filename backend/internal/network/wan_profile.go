@@ -58,8 +58,17 @@ type wanProfileInput struct {
 	protocol       string
 	static         StaticWANConfig
 	pppoeConnected bool
+	pppoeMTU       int
 	vlan           *wanVLANProfile
+	line           *wanLineProfile
 	routedIPv6     bool
+}
+
+func (input wanProfileInput) transportDevice() string {
+	if input.line != nil {
+		return input.line.interfaceName()
+	}
+	return roles.Active().WAN
 }
 
 func observeWANProfile(device string, input wanProfileInput) WanProfile {
@@ -78,6 +87,7 @@ func observeWANProfile(device string, input wanProfileInput) WanProfile {
 		result.EffectiveDevice = ""
 	case input.protocol == "pppoe":
 		result.EffectiveDevice, status = roles.WANPPP, input.effective
+		result.MTU = input.pppoeMTU
 	case input.vlan != nil:
 		result.EffectiveDevice, status = roles.WANVLAN, input.effective
 	}
@@ -317,8 +327,12 @@ func (m *StaticWANManager) importWANProfile(ctx context.Context, input *wanProfi
 		return nil
 	}
 	if input.physical.NetworkFile == wanLinePath(m.configPath) {
-		if !pppoe {
-			m.importWANLine(ctx, input, content)
+		m.importWANLine(ctx, input, content)
+		if !input.foreign && input.protocol != "" && (input.protocol == "pppoe") != pppoe {
+			input.protocol, input.foreign = "", true
+		}
+		if input.protocol == "pppoe" {
+			m.observePPPoELink(ctx, input)
 		}
 		return nil
 	}
@@ -327,15 +341,7 @@ func (m *StaticWANManager) importWANProfile(ctx context.Context, input *wanProfi
 			return nil
 		}
 		input.protocol = "pppoe"
-		if input.carrier == nil || !*input.carrier {
-			return nil
-		}
-		input.effective, _ = readWANNetwork(ctx, roles.WANPPP)
-		service, err := m.run(ctx, "/usr/bin/systemctl", "--system", "is-active", pppoeService)
-		input.pppoeConnected = err == nil && strings.TrimSpace(service) == "active"
-		if settings, err := interfaceSettings(roles.WANPPP); err == nil {
-			input.settings.MTU = settings.MTU
-		}
+		m.observePPPoELink(ctx, input)
 		return nil
 	}
 	if _, err := net.InterfaceByName(roles.WANPPP); err == nil {
@@ -344,6 +350,19 @@ func (m *StaticWANManager) importWANProfile(ctx context.Context, input *wanProfi
 	}
 	input.protocol, input.static = importBaseWANProfile(content, device)
 	return nil
+}
+
+func (m *StaticWANManager) observePPPoELink(ctx context.Context, input *wanProfileInput) {
+	input.effective = networkctlStatus{}
+	if input.carrier == nil || !*input.carrier {
+		return
+	}
+	input.effective, _ = readWANNetwork(ctx, roles.WANPPP)
+	service, err := m.run(ctx, "/usr/bin/systemctl", "--system", "is-active", pppoeService)
+	input.pppoeConnected = err == nil && strings.TrimSpace(service) == "active"
+	if settings, err := interfaceSettings(roles.WANPPP); err == nil {
+		input.pppoeMTU = settings.MTU
+	}
 }
 
 func importBaseWANProfile(content []byte, device string) (string, StaticWANConfig) {
@@ -436,5 +455,9 @@ func (m *StaticWANManager) importWANLine(ctx context.Context, input *wanProfileI
 			input.settings = settings
 		}
 	}
-	input.protocol = "dhcp"
+	input.line = &profile
+	input.protocol = profile.mode()
+	if profile.Static != nil {
+		input.static = *profile.Static
+	}
 }

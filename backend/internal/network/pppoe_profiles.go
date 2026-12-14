@@ -15,6 +15,7 @@ import (
 var (
 	ErrPPPoENoSavedPassword = errors.New("pppoe_no_saved_password")
 	ErrPPPoERoutedIPv6      = errors.New("pppoe_requires_ipv6_profile_disabled")
+	ErrPPPoELineSize        = errors.New("invalid_pppoe_line_size")
 )
 
 // PPPoELeave selects the replacement profile for an explicit PPPoE disconnect.
@@ -56,7 +57,7 @@ func loadPPPoEOptions(path string) ([]byte, error) {
 	return data, ValidateRestoredPPPoEOptions(data)
 }
 
-func (m *PPPoEManager) withProfileChange(ctx context.Context, revision *uint64, apply func([]byte) error) error {
+func (m *PPPoEManager) withProfileChange(ctx context.Context, revision *uint64, apply func([]byte, wanProfileInput) error) error {
 	if err := m.ensureDirs(); err != nil {
 		return err
 	}
@@ -86,12 +87,17 @@ func (m *PPPoEManager) withProfileChange(ctx context.Context, revision *uint64, 
 			if err != nil {
 				return err
 			}
+			var input wanProfileInput
 			if m.base != nil {
-				if err := m.validateSourceProfile(ctx, len(options) > 0); err != nil {
+				input, err = m.base.readWANProfileInput(ctx)
+				if err != nil {
+					return err
+				}
+				if err := m.validateSourceProfile(input, len(options) > 0); err != nil {
 					return err
 				}
 			}
-			return apply(options)
+			return apply(options, input)
 		})
 	}
 	if m.base != nil {
@@ -100,12 +106,8 @@ func (m *PPPoEManager) withProfileChange(ctx context.Context, revision *uint64, 
 	return change()
 }
 
-func (m *PPPoEManager) validateSourceProfile(ctx context.Context, activePPPoE bool) error {
-	input, err := m.base.readWANProfileInput(ctx)
-	if err != nil {
-		return err
-	}
-	if input.foreign || input.physical.NetworkFile != m.configPath {
+func (m *PPPoEManager) validateSourceProfile(input wanProfileInput, activePPPoE bool) error {
+	if input.foreign || input.physical.NetworkFile != m.configPath && input.line == nil {
 		return ErrWANMode
 	}
 	if input.routedIPv6 {
@@ -133,7 +135,7 @@ func (m *PPPoEManager) Leave(ctx context.Context, change PPPoELeave) (PPPoETrans
 		}
 	}
 	var result PPPoETransaction
-	err := m.withProfileChange(ctx, change.Revision, func(options []byte) error {
+	err := m.withProfileChange(ctx, change.Revision, func(options []byte, input wanProfileInput) error {
 		if len(options) == 0 {
 			return ErrPPPoENotConnected
 		}
@@ -142,8 +144,14 @@ func (m *PPPoEManager) Leave(ctx context.Context, change PPPoELeave) (PPPoETrans
 				return err
 			}
 		}
+		line := input.line
+		if line != nil {
+			profile := *line
+			profile.Protocol, profile.Static = change.Mode, change.Static
+			line = &profile
+		}
 		var err error
-		result, err = m.startTransaction(ctx, options, &target, func(directory string) error {
+		result, err = m.startTransaction(ctx, options, &target, line, func(directory string) error {
 			if err := m.stopService(ctx); err != nil {
 				return err
 			}
@@ -157,11 +165,83 @@ func (m *PPPoEManager) Leave(ctx context.Context, change PPPoELeave) (PPPoETrans
 			if err := syncTransactionDirectory(directory); err != nil {
 				return err
 			}
+			if line != nil {
+				return m.base.installWANLine(ctx, *line, 0644, false)
+			}
 			return m.writeWANProfile(ctx, content)
 		})
 		return err
 	})
 	return result, err
+}
+
+// ApplyLine changes the Ethernet carrier and pppd options under the same rollback.
+func (m *PPPoEManager) ApplyLine(ctx context.Context, config WANLineConfig) (PPPoETransaction, error) {
+	if err := ValidateWANLine(config); err != nil {
+		return PPPoETransaction{}, err
+	}
+	var result PPPoETransaction
+	err := m.withProfileChange(ctx, config.Revision, func(options []byte, input wanProfileInput) error {
+		if len(options) == 0 || m.base == nil {
+			return ErrWANMode
+		}
+		if config.Revision == nil {
+			return ErrDHCPWANRevision
+		}
+		line, err := m.base.lineCandidate(input, config)
+		if err != nil {
+			return err
+		}
+		account, err := parsePPPoEOptions(options)
+		if err != nil {
+			return err
+		}
+		if err := m.setPPPoELink(&account, input, &line); err != nil {
+			return err
+		}
+		result, err = m.startTransaction(ctx, options, nil, &line, func(_ string) error {
+			if err := m.stopService(ctx); err != nil {
+				return err
+			}
+			if err := m.base.installWANLine(ctx, line, 0644, false); err != nil {
+				return err
+			}
+			return m.startSession(ctx, account)
+		})
+		return err
+	})
+	return result, err
+}
+
+func validPPPoESize(size, maximum int) bool {
+	return size == 0 || size >= 1280 && size <= maximum
+}
+
+func (m *PPPoEManager) setPPPoELink(account *PPPoEConfig, input wanProfileInput, line *wanLineProfile) error {
+	mtu := 1500
+	account.carrier = input.transportDevice()
+	if line != nil {
+		account.carrier, mtu = line.interfaceName(), line.settings().MTU
+	} else if m.base != nil {
+		settings, err := interfaceSettings(account.carrier)
+		if err != nil {
+			return err
+		}
+		mtu = settings.MTU
+	}
+	maximum := min(1492, mtu-8)
+	if maximum < 1280 || !validPPPoESize(account.MTU, maximum) || !validPPPoESize(account.MRU, maximum) {
+		return ErrPPPoELineSize
+	}
+	if maximum < 1492 {
+		if account.MTU == 0 {
+			account.MTU = maximum
+		}
+		if account.MRU == 0 {
+			account.MRU = maximum
+		}
+	}
+	return nil
 }
 
 func (m *PPPoEManager) stopService(ctx context.Context) error {
@@ -206,7 +286,7 @@ func readPPPoEBackup(directory string) (pppoeBackup, error) {
 	data, err := readWANProfileFile(filepath.Join(directory, "backup.json"))
 	if err != nil || json.Unmarshal(data, &backup) != nil ||
 		backup.OriginalMode&^uint32(0777) != 0 || !backup.OriginalExists && backup.OriginalMode != 0 ||
-		backup.RestartService && !backup.RestoreOptions ||
+		backup.RestartService && !backup.RestoreOptions || backup.Line != nil && !backup.Line.valid() ||
 		backup.Target != nil && (!backup.RestoreOptions || !backup.Target.VerifyWANMode ||
 			!backup.Target.DHCP && ValidateStaticWAN(backup.Target.Config) != nil) {
 		return pppoeBackup{}, ErrPPPoETransaction
@@ -229,6 +309,9 @@ func (m *PPPoEManager) CandidateReady(ctx context.Context, id string) bool {
 }
 
 func (m *PPPoEManager) matchesCandidate(ctx context.Context, backup pppoeBackup) bool {
+	if backup.Line != nil && (m.base == nil || !m.base.wanLineMatches(ctx, *backup.Line)) {
+		return false
+	}
 	if backup.Target != nil {
 		return m.base != nil && m.base.wanModeMatches(ctx, *backup.Target)
 	}
@@ -238,7 +321,27 @@ func (m *PPPoEManager) matchesCandidate(ctx context.Context, backup pppoeBackup)
 	if m.base == nil {
 		return true
 	}
-	if err := m.validateSourceProfile(ctx, true); err != nil {
+	input, err := m.base.readWANProfileInput(ctx)
+	if err != nil || m.validateSourceProfile(input, true) != nil {
+		return false
+	}
+	options, err := loadPPPoEOptions(m.optionsPath())
+	if err != nil {
+		return false
+	}
+	account, err := parsePPPoEOptions(options)
+	if err != nil || account.carrier != input.transportDevice() {
+		return false
+	}
+	link, err := interfaceSettings(account.carrier)
+	if err != nil {
+		return false
+	}
+	maximum := min(1492, link.MTU-8)
+	if account.MTU != 0 {
+		maximum = min(maximum, account.MTU)
+	}
+	if input.pppoeMTU <= 0 || input.pppoeMTU > maximum {
 		return false
 	}
 	route, err := m.base.preferredWAN(ctx)

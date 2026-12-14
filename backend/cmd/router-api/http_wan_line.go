@@ -36,7 +36,7 @@ func (a *api) applyWANLineSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var config networkinventory.WANLineConfig
-	if decodeJSON(w, r, &config) != nil {
+	if decodeJSON(w, r, &config) != nil || config.Revision == nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_request"})
 		return
 	}
@@ -47,9 +47,23 @@ func (a *api) applyWANLineSettings(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 18*time.Second)
 	defer cancel()
 	response, err := privilegedagent.SendWANLine(ctx, agentSocketPath(), &config)
-	if err != nil || response.Error != "" || response.StaticWANTransaction == nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "wan_line_apply_failed"})
+	if err != nil || response.Error != "" {
+		writePPPoEChangeError(w, response.Error, "wan_line_apply_failed")
 		return
 	}
-	writeJSON(w, http.StatusAccepted, response.StaticWANTransaction)
+	if tx := response.PPPoETransaction; tx != nil {
+		writeJSON(w, http.StatusAccepted, struct {
+			networkinventory.PPPoETransaction
+			Kind string `json:"kind"`
+		}{*tx, "pppoe"})
+		return
+	}
+	if tx := response.StaticWANTransaction; tx != nil {
+		writeJSON(w, http.StatusAccepted, struct {
+			networkinventory.StaticWANTransaction
+			Kind string `json:"kind"`
+		}{*tx, "wan-line"})
+		return
+	}
+	writePPPoEChangeError(w, "", "wan_line_apply_failed")
 }

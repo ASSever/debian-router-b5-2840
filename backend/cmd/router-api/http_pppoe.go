@@ -209,7 +209,7 @@ func writePPPoEChangeError(w http.ResponseWriter, code, fallback string) {
 	switch code {
 	case networkinventory.ErrDHCPWANControl.Error():
 		status = http.StatusForbidden
-	case "invalid_request":
+	case "invalid_request", networkinventory.ErrPPPoELineSize.Error():
 		status = http.StatusBadRequest
 	case "network_change_conflict", "link_down", "pppoe_not_configured",
 		networkinventory.ErrDHCPWANRevision.Error(), networkinventory.ErrWANMode.Error(),

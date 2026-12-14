@@ -211,7 +211,7 @@ func (m *StaticWANManager) switchStaticToDHCP(ctx context.Context) (StaticWANTra
 	if input.protocol != "static" {
 		return StaticWANTransaction{}, ErrWANMode
 	}
-	return m.startWANModeChange(ctx, staticWANRecord{DHCP: true, VerifyWANMode: true}, renderBaseDHCP(roles.Active().WAN))
+	return m.startWANModeChange(ctx, input, staticWANRecord{DHCP: true, VerifyWANMode: true}, renderBaseDHCP(roles.Active().WAN))
 }
 
 func (m *StaticWANManager) withDHCPMutation(operation func() error) error {

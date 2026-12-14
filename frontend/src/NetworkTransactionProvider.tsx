@@ -163,11 +163,13 @@ function TransactionBanner({
   const path =
     transaction?.kind === "static-wan"
       ? "/api/network/wan/static"
-      : transaction?.kind === "pppoe"
-        ? "/api/network/wan/pppoe"
-        : transaction?.kind === "roles"
-          ? "/api/network/roles"
-          : null;
+      : transaction?.kind === "wan-line"
+        ? "/api/network/wan/line"
+        : transaction?.kind === "pppoe"
+          ? "/api/network/wan/pppoe"
+          : transaction?.kind === "roles"
+            ? "/api/network/roles"
+            : null;
   const canRollback =
     path !== null && (counting || transaction?.stage === "failed");
   const canConfirm = counting && !expired && snapshot?.can_confirm;

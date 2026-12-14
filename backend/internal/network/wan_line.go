@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
@@ -21,13 +22,14 @@ const (
 	wanLineMarker = "# router-wan-line "
 )
 
-// WANLineConfig customizes the Ethernet transport for IPv4 DHCP.
+// WANLineConfig customizes the Ethernet transport of the managed WAN.
 // Zero VLAN ID means untagged; zero MTU and an empty MAC retain the defaults.
 type WANLineConfig struct {
-	VLANID   int    `json:"vlan_id"`
-	Priority int    `json:"priority"`
-	MTU      int    `json:"mtu"`
-	MAC      string `json:"mac"`
+	VLANID   int     `json:"vlan_id"`
+	Priority int     `json:"priority"`
+	MTU      int     `json:"mtu"`
+	MAC      string  `json:"mac"`
+	Revision *uint64 `json:"revision,omitempty"`
 }
 
 type wanLinkSettings struct {
@@ -36,11 +38,16 @@ type wanLinkSettings struct {
 }
 
 type wanLineProfile struct {
-	Config   WANLineConfig   `json:"config"`
-	Baseline wanLinkSettings `json:"baseline"`
+	Config   WANLineConfig    `json:"config"`
+	Baseline wanLinkSettings  `json:"baseline"`
+	Protocol string           `json:"protocol,omitempty"`
+	Static   *StaticWANConfig `json:"static,omitempty"`
 }
 
 type WANLineStatus struct {
+	Revision  uint64        `json:"revision"`
+	Protocol  string        `json:"protocol"`
+	CanApply  bool          `json:"can_apply"`
 	Config    WANLineConfig `json:"config"`
 	Interface string        `json:"interface"`
 	Lease     string        `json:"lease_state"`
@@ -68,7 +75,26 @@ func validWANMAC(value string) bool {
 }
 
 func (p wanLineProfile) valid() bool {
-	return ValidateWANLine(p.Config) == nil && validWANMAC(p.Baseline.MAC) && p.Baseline.MTU >= 1280 && p.Baseline.MTU <= 65535
+	if ValidateWANLine(p.Config) != nil || p.Config.Revision != nil ||
+		!validWANMAC(p.Baseline.MAC) || p.Baseline.MTU < 1280 ||
+		p.Baseline.MTU > 65535 || p.settings().MTU > p.Baseline.MTU {
+		return false
+	}
+	switch p.mode() {
+	case "dhcp", "pppoe":
+		return p.Static == nil
+	case "static":
+		return p.Static != nil && ValidateStaticWAN(*p.Static) == nil
+	default:
+		return false
+	}
+}
+
+func (p wanLineProfile) mode() string {
+	if p.Protocol == "" { // Profiles written before step 73 are DHCP.
+		return "dhcp"
+	}
+	return p.Protocol
 }
 
 func (p wanLineProfile) interfaceName() string {
@@ -132,12 +158,18 @@ func renderLineDHCP(cloned bool) string {
 func renderWANLine(profile wanLineProfile) (parent, child, netdev []byte) {
 	metadata, _ := json.Marshal(profile)
 	header := wanLineMarker + string(metadata) + "\n"
-	cloned := profile.Config.MAC != ""
+	network := "DHCP=no\n"
+	switch profile.mode() {
+	case "dhcp":
+		network = renderLineDHCP(profile.Config.MAC != "")
+	case "static":
+		network += staticWANAddresses(*profile.Static)
+	}
 	if profile.Config.VLANID == 0 {
-		return []byte(header + renderWANLink(roles.Active().WAN, profile.settings()) + renderLineDHCP(cloned)), nil, nil
+		return []byte(header + renderWANLink(roles.Active().WAN, profile.settings()) + network), nil, nil
 	}
 	parent = []byte(header + renderWANLink(roles.Active().WAN, profile.Baseline) + "DHCP=no\nVLAN=" + roles.WANVLAN + "\n")
-	child = []byte(renderWANLink(roles.WANVLAN, profile.settings()) + renderLineDHCP(cloned))
+	child = []byte(renderWANLink(roles.WANVLAN, profile.settings()) + network)
 	netdev = []byte(fmt.Sprintf("[NetDev]\nName=%s\nKind=vlan\nMACAddress=%s\n\n[VLAN]\nId=%d\nEgressQOSMaps=0-%d\n",
 		roles.WANVLAN, profile.settings().MAC, profile.Config.VLANID, profile.Config.Priority))
 	return
@@ -148,39 +180,86 @@ func (m *StaticWANManager) ApplyWANLine(ctx context.Context, config WANLineConfi
 	if err := ValidateWANLine(config); err != nil {
 		return StaticWANTransaction{}, err
 	}
-	return m.applyWANChange(func() (StaticWANTransaction, error) {
-		base, exists, _, err := readStaticWANFile(m.configPath)
-		if err != nil || !exists || !bytes.Contains(base, []byte("\nDHCP=ipv4\n")) {
-			return StaticWANTransaction{}, errors.New("WAN line settings require IPv4 DHCP")
-		}
-		path := wanLinePath(m.configPath)
-		original, managed, _, err := readStaticWANFile(path)
-		if err != nil {
-			return StaticWANTransaction{}, err
-		}
-		previous := wanLineProfile{}
-		if managed {
-			previous, err = decodeWANLine(original)
-			if parent, _, _ := renderWANLine(previous); err == nil && !bytes.Equal(parent, original) {
-				err = errors.New("WAN line profile was edited outside the router")
+	var result StaticWANTransaction
+	err := withInstalledNetworkLock(func() error {
+		var err error
+		result, err = m.applyWANChange(func() (StaticWANTransaction, error) {
+			if err := m.checkLineRevision(config.Revision); err != nil {
+				return StaticWANTransaction{}, err
 			}
-		} else {
-			previous.Baseline, err = interfaceSettings(roles.Active().WAN)
-		}
-		if err != nil {
-			return StaticWANTransaction{}, err
-		}
-		if err := m.checkWANLineFiles(previous); err != nil {
-			return StaticWANTransaction{}, err
-		}
-		profile := wanLineProfile{Config: config, Baseline: previous.Baseline}
-		if !profile.valid() || profile.settings().MTU > profile.Baseline.MTU {
-			return StaticWANTransaction{}, errors.New("unsupported WAN link settings")
-		}
-		return m.startTransaction(ctx, staticWANRecord{Line: &profile}, path, func() error {
-			return m.installWANLine(ctx, profile, 0644, config == (WANLineConfig{}))
+			input, err := m.wanModeInput(ctx)
+			if err != nil {
+				return StaticWANTransaction{}, err
+			}
+			profile, err := m.lineCandidate(input, config)
+			if err != nil {
+				return StaticWANTransaction{}, err
+			}
+			return m.startLineChange(ctx, profile)
 		})
+		return err
 	})
+	return result, err
+}
+
+func (m *StaticWANManager) checkLineRevision(revision *uint64) error {
+	journal, err := readTransactionJournal(m.statePath)
+	if err != nil {
+		return err
+	}
+	if revision == nil || *revision != roleRevision(journal) {
+		return ErrDHCPWANRevision
+	}
+	if !managementLinkReady() {
+		return ErrDHCPWANControl
+	}
+	return nil
+}
+
+func (m *StaticWANManager) lineCandidate(input wanProfileInput, config WANLineConfig) (wanLineProfile, error) {
+	if input.routedIPv6 {
+		return wanLineProfile{}, ErrWANMode
+	}
+	previous := wanLineProfile{Baseline: input.settings}
+	if input.line != nil {
+		previous = *input.line
+	}
+	if err := m.checkWANLineFiles(previous); err != nil {
+		return wanLineProfile{}, err
+	}
+	config.Revision = nil
+	profile := wanLineProfile{Config: config, Baseline: previous.Baseline, Protocol: input.protocol}
+	if input.protocol == "static" {
+		profile.Static = &input.static
+	}
+	if !profile.valid() {
+		return wanLineProfile{}, errors.New("unsupported WAN link settings")
+	}
+	return profile, nil
+}
+
+func (m *StaticWANManager) startLineChange(ctx context.Context, profile wanLineProfile) (StaticWANTransaction, error) {
+	return m.startTransaction(ctx, staticWANRecord{Line: &profile}, wanLinePath(m.configPath), func() error {
+		return m.installWANLine(ctx, profile, 0644, m.canRemoveLineOverride(profile))
+	})
+}
+
+func (m *StaticWANManager) canRemoveLineOverride(profile wanLineProfile) bool {
+	if profile.Config != (WANLineConfig{}) {
+		return false
+	}
+	content, err := readWANProfileFile(m.configPath)
+	if err != nil {
+		return false
+	}
+	device := roles.Active().WAN
+	if profile.mode() == "pppoe" {
+		return bytes.Equal(content, renderPPPoEPhysicalProfile(device))
+	}
+	protocol, static := importBaseWANProfile(content, device)
+	return protocol == profile.mode() && (profile.Static == nil ||
+		profile.Static.Address == static.Address && profile.Static.Gateway == static.Gateway &&
+			slices.Equal(profile.Static.DNS, static.DNS))
 }
 
 func (m *StaticWANManager) checkWANLineFiles(previous wanLineProfile) error {
@@ -208,8 +287,10 @@ func (m *StaticWANManager) installWANLine(ctx context.Context, p wanLineProfile,
 	parent, child, netdev := renderWANLine(p)
 	// VLAN ID and priority changes require a new link; networkd reload does
 	// not remove an existing netdev when its configuration changes.
-	if err := m.deleteWANVLAN(ctx); err != nil {
-		return err
+	if p.Config.VLANID == 0 || !m.vlanMatches(ctx, p.Config) {
+		if err := m.deleteWANVLAN(ctx); err != nil {
+			return err
+		}
 	}
 	for _, file := range []struct {
 		path string
@@ -228,8 +309,19 @@ func (m *StaticWANManager) installWANLine(ctx context.Context, p wanLineProfile,
 			return err
 		}
 	}
-	if err := m.reconfigureWAN(ctx); err != nil || !reset {
+	if err := m.reconfigureWAN(ctx); err != nil {
 		return err
+	}
+	if p.Config.VLANID != 0 {
+		if err := waitWANLink(ctx, roles.WANVLAN, p.settings()); err != nil {
+			return err
+		}
+		if _, err := m.run(ctx, "/usr/bin/networkctl", "reconfigure", roles.WANVLAN); err != nil {
+			return errors.New("reconfigure WAN VLAN")
+		}
+	}
+	if !reset {
+		return nil
 	}
 	// networkd leaves configured MAC/MTU in place when a profile is removed.
 	// Apply the baseline first, then let the original DHCP file take over.
@@ -246,9 +338,17 @@ func (m *StaticWANManager) deleteWANVLAN(ctx context.Context) error {
 	if _, err := net.InterfaceByName(roles.WANVLAN); err != nil {
 		return nil
 	}
-	link, err := m.readWANVLAN(ctx)
-	if err != nil || link.Link != roles.Active().WAN || link.LinkInfo.Kind != "vlan" {
+	content, err := readWANProfileFile(wanLinePath(m.configPath))
+	if err != nil {
+		return errors.New("refuse to delete a WAN VLAN without a managed profile")
+	}
+	profile, err := decodeWANLine(content)
+	if err != nil || profile.Config.VLANID == 0 || !m.vlanMatches(ctx, profile.Config) {
 		return errors.New("refuse to delete an unmanaged WAN VLAN device")
+	}
+	parent, _, _ := renderWANLine(profile)
+	if !bytes.Equal(content, parent) {
+		return errors.New("refuse to delete a WAN VLAN with an external profile")
 	}
 	// networkctl delete uses netlink directly. Grant CAP_NET_ADMIN only to
 	// the system-manager command that deletes this fixed virtual link.
@@ -279,7 +379,23 @@ func waitWANLink(ctx context.Context, name string, expected wanLinkSettings) err
 
 func (m *StaticWANManager) restoreWANLine(ctx context.Context, directory string, backup staticWANBackup, applied wanLineProfile) error {
 	if !backup.OriginalExists {
-		return m.installWANLine(ctx, wanLineProfile{Baseline: applied.Baseline}, 0644, true)
+		content, err := readWANProfileFile(m.configPath)
+		if err != nil {
+			return err
+		}
+		device := roles.Active().WAN
+		protocol, static := importBaseWANProfile(content, device)
+		if bytes.Equal(content, renderPPPoEPhysicalProfile(device)) {
+			protocol = "pppoe"
+		}
+		original := wanLineProfile{Baseline: applied.Baseline, Protocol: protocol}
+		if protocol == "static" {
+			original.Static = &static
+		}
+		if protocol == "" || !original.valid() {
+			return ErrWANMode
+		}
+		return m.installWANLine(ctx, original, 0644, true)
 	}
 	original, err := os.ReadFile(filepath.Join(directory, "original"))
 	if err != nil {
@@ -295,24 +411,25 @@ func (m *StaticWANManager) restoreWANLine(ctx context.Context, directory string,
 func (m *StaticWANManager) WANLineStatus() (WANLineStatus, error) {
 	var status WANLineStatus
 	err := withFileLock(wanLockPath(m.statePath), func() error {
-		data, exists, _, err := readStaticWANFile(wanLinePath(m.configPath))
+		input, err := m.readWANProfileInput(context.Background())
 		if err != nil {
 			return err
 		}
-		profile := wanLineProfile{}
-		if exists {
-			profile, err = decodeWANLine(data)
-			if err != nil {
-				return err
-			}
+		journal, err := readTransactionJournal(m.statePath)
+		if err != nil {
+			return err
 		}
-		status.Config = profile.Config
-		status.Interface = profile.interfaceName()
-		status.Lease = "waiting"
-		status.Addresses = []string{}
-		lease, err := ReadDHCPStatus(status.Interface)
-		if err == nil {
-			status.Lease, status.Addresses, status.Gateway = lease.LeaseState, lease.Addresses, lease.Gateway
+		profile := observeWANProfile(roles.Active().WAN, input)
+		status.Revision, status.Protocol = roleRevision(journal), profile.Protocol
+		status.CanApply = !input.foreign && !input.routedIPv6 &&
+			(m.supportsWANModeChange(input) || input.protocol == "pppoe")
+		if input.line != nil {
+			status.Config = input.line.Config
+		}
+		status.Interface = input.transportDevice()
+		status.Lease, status.Addresses = profile.State, profile.IPv4.Addresses
+		if len(profile.IPv4.Gateways) != 0 {
+			status.Gateway = profile.IPv4.Gateways[0]
 		}
 		return nil
 	})
@@ -320,6 +437,43 @@ func (m *StaticWANManager) WANLineStatus() (WANLineStatus, error) {
 }
 
 func (m *StaticWANManager) lineMatches(ctx context.Context, p wanLineProfile) bool {
+	if !m.wanLineMatches(ctx, p) {
+		return false
+	}
+	return m.wanModeMatches(ctx, staticWANRecord{DHCP: p.mode() == "dhcp", Config: lineStatic(p)})
+}
+
+// LineCandidateReady reports actual connectivity without deciding the transaction.
+func (m *StaticWANManager) LineCandidateReady(ctx context.Context, id string) bool {
+	if !validStaticWANTransactionID(id) {
+		return false
+	}
+	_, record, err := m.loadTransaction(id)
+	return err == nil && record.Line != nil && m.lineMatches(ctx, *record.Line)
+}
+
+func (m *StaticWANManager) staticVLANGatewayPresent(ctx context.Context, p wanLineProfile) bool {
+	out, err := m.run(ctx, "/usr/sbin/ip", "-4", "-json", "neigh", "show", "to", p.Static.Gateway, "dev", p.interfaceName())
+	type neighbor struct {
+		MAC   string   `json:"lladdr"`
+		State []string `json:"state"`
+	}
+	var neighbors []neighbor
+	return err == nil && json.Unmarshal([]byte(out), &neighbors) == nil &&
+		slices.ContainsFunc(neighbors, func(n neighbor) bool {
+			return validWANMAC(n.MAC) && (slices.Contains(n.State, "REACHABLE") ||
+				slices.Contains(n.State, "STALE") || slices.Contains(n.State, "DELAY"))
+		})
+}
+
+func lineStatic(p wanLineProfile) StaticWANConfig {
+	if p.Static != nil {
+		return *p.Static
+	}
+	return StaticWANConfig{}
+}
+
+func (m *StaticWANManager) wanLineMatches(ctx context.Context, p wanLineProfile) bool {
 	name := p.interfaceName()
 	settings, err := interfaceSettings(name)
 	if err != nil || settings != p.settings() {
@@ -328,9 +482,7 @@ func (m *StaticWANManager) lineMatches(ctx context.Context, p wanLineProfile) bo
 	if p.Config.VLANID != 0 && !m.vlanMatches(ctx, p.Config) {
 		return false
 	}
-	lease, err := ReadDHCPStatus(name)
-	return err == nil && lease.LinkState == "carrier" && lease.LeaseState == "leased" &&
-		len(lease.Addresses) > 0 && lease.Gateway != ""
+	return true
 }
 
 type wanVLANLink struct {
