@@ -139,11 +139,11 @@ export default function WANLinePanel({
             value={settings.vlan_id || ""}
             onChange={(event) => {
               const vlan_id = Number(event.target.value);
-              setSettings({
-                ...settings,
+              setSettings((current) => ({
+                ...current,
                 vlan_id,
-                priority: vlan_id ? settings.priority : 0,
-              });
+                priority: vlan_id ? current.priority : 0,
+              }));
             }}
             disabled={locked}
           />
@@ -155,9 +155,10 @@ export default function WANLinePanel({
             min="0"
             max="7"
             value={settings.priority}
-            onChange={(event) =>
-              setSettings({ ...settings, priority: Number(event.target.value) })
-            }
+            onChange={(event) => {
+              const priority = Number(event.target.value);
+              setSettings((current) => ({ ...current, priority }));
+            }}
             disabled={locked || settings.vlan_id === 0}
           />
         </label>
@@ -169,9 +170,10 @@ export default function WANLinePanel({
             max="1500"
             placeholder={t("Default")}
             value={settings.mtu || ""}
-            onChange={(event) =>
-              setSettings({ ...settings, mtu: Number(event.target.value) })
-            }
+            onChange={(event) => {
+              const mtu = Number(event.target.value);
+              setSettings((current) => ({ ...current, mtu }));
+            }}
             disabled={locked}
           />
         </label>
@@ -183,9 +185,10 @@ export default function WANLinePanel({
             maxLength={17}
             placeholder={t("Original address")}
             value={settings.mac}
-            onChange={(event) =>
-              setSettings({ ...settings, mac: event.target.value })
-            }
+            onChange={(event) => {
+              const mac = event.target.value;
+              setSettings((current) => ({ ...current, mac }));
+            }}
             disabled={locked}
           />
         </label>
