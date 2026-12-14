@@ -47,6 +47,7 @@ type firewallState struct {
 }
 
 type firewallRoute struct {
+	Protocol    string          `json:"protocol"`
 	Device      string          `json:"dev"`
 	Gateway     string          `json:"gateway"`
 	Metric      int             `json:"metric"`
@@ -687,6 +688,9 @@ func (m *StaticWANManager) MaintainFirewall(ctx context.Context) {
 						return err
 					}
 				}
+			}
+			if err := m.syncWANForwarders(task); err != nil {
+				log.Printf("refresh WAN DNS forwarders: %v", err)
 			}
 			state, err := m.readFirewall()
 			if err != nil || state == nil {

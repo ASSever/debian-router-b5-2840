@@ -28,6 +28,15 @@ type IPProfile = {
 };
 
 export type WanProfile = {
+  dhcp_provider?: {
+    client_id?: string;
+    hostname?: string;
+    route_metric?: number;
+    dns_mode?: string;
+    dns?: string[];
+  };
+  ipv4_source?: string;
+  dns_source?: string;
   can_switch_ipv4?: boolean;
   revision: number;
   protocol: keyof typeof wanProtocols;

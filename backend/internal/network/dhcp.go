@@ -64,6 +64,22 @@ type networkctlStatus struct {
 	}
 }
 
+func wanDNSAddresses(status networkctlStatus, source string) []string {
+	var servers []string
+	for _, dns := range status.DNS {
+		if dns.Family != 2 || dns.ConfigSource != source {
+			continue
+		}
+		if server, err := addressString(dns.Address); err == nil {
+			servers = append(servers, server)
+		}
+	}
+	if len(servers) == 0 {
+		return []string{}
+	}
+	return uniqueSorted(servers)
+}
+
 func (status networkctlStatus) administrativelyUp() bool {
 	const iffUp = 0x1
 	return status.Flags&iffUp != 0
@@ -125,16 +141,8 @@ func ReadDHCPStatusWith(
 			break
 		}
 	}
-	for _, dns := range status.DNS {
-		if dns.Family != 2 || dns.ConfigSource != "DHCPv4" {
-			continue
-		}
-		if server, err := addressString(dns.Address); err == nil {
-			result.DNS = append(result.DNS, server)
-		}
-	}
+	result.DNS = wanDNSAddresses(status, "DHCPv4")
 	sort.Strings(result.Addresses)
-	result.DNS = uniqueSorted(result.DNS)
 	return result, nil
 }
 

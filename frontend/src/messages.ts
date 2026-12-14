@@ -267,6 +267,21 @@ export const russian: Readonly<Record<string, string>> = {
   "DHCP pool end": "Конец диапазона DHCP",
   "DHCP pool start": "Начало диапазона DHCP",
   "DHCP reservations": "Резервирования DHCP",
+  "DHCP provider settings": "Настройки DHCP провайдера",
+  "DHCP client identifier": "Идентификатор клиента DHCP",
+  "DHCP hostname": "Имя узла DHCP",
+  "WAN route metric": "Метрика маршрута WAN",
+  "WAN upstream DNS policy": "Политика вышестоящего DNS WAN",
+  "System resolver settings": "Системные настройки DNS",
+  "DNS from the DHCP server": "DNS от DHCP-сервера",
+  "Manual WAN DNS": "Ручной DNS WAN",
+  "WAN upstream IPv4 DNS servers": "Вышестоящие IPv4 DNS-серверы WAN",
+  "Apply DHCP provider settings temporarily":
+    "Временно применить настройки DHCP провайдера",
+  "Choose a route metric that preserves management priority.":
+    "Укажите метрику, сохраняющую приоритет маршрута управления.",
+  "Could not apply DHCP provider settings.":
+    "Не удалось применить настройки DHCP провайдера.",
   "DHCP WAN line settings": "Настройки линии WAN с DHCP",
   "WAN line settings": "Настройки линии WAN",
   "Leave VLAN ID, MTU and MAC blank to restore the default Ethernet settings.":

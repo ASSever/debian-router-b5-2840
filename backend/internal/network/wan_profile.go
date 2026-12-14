@@ -21,20 +21,23 @@ import (
 // WanProfile describes the configured mode and the observed state independently.
 // It contains no credentials or arbitrary text read from the system.
 type WanProfile struct {
-	CanSwitchIPv4   bool            `json:"can_switch_ipv4"`
-	Revision        uint64          `json:"revision"`
-	Protocol        string          `json:"protocol"`
-	Source          string          `json:"source"`
-	State           string          `json:"state"`
-	PhysicalDevice  string          `json:"physical_device"`
-	EffectiveDevice string          `json:"effective_device,omitempty"`
-	PhysicalCarrier *bool           `json:"physical_carrier"`
-	IPv4            wanIPProfile    `json:"ipv4"`
-	IPv6            wanIPProfile    `json:"ipv6"`
-	MTU             int             `json:"mtu,omitempty"`
-	MAC             string          `json:"mac,omitempty"`
-	VLAN            *wanVLANProfile `json:"vlan,omitempty"`
-	DHCPLease       *WANLease       `json:"dhcp_lease,omitempty"`
+	DHCPProvider    *WANProviderConfig `json:"dhcp_provider,omitempty"`
+	IPv4Source      string             `json:"ipv4_source,omitempty"`
+	DNSSource       string             `json:"dns_source,omitempty"`
+	CanSwitchIPv4   bool               `json:"can_switch_ipv4"`
+	Revision        uint64             `json:"revision"`
+	Protocol        string             `json:"protocol"`
+	Source          string             `json:"source"`
+	State           string             `json:"state"`
+	PhysicalDevice  string             `json:"physical_device"`
+	EffectiveDevice string             `json:"effective_device,omitempty"`
+	PhysicalCarrier *bool              `json:"physical_carrier"`
+	IPv4            wanIPProfile       `json:"ipv4"`
+	IPv6            wanIPProfile       `json:"ipv6"`
+	MTU             int                `json:"mtu,omitempty"`
+	MAC             string             `json:"mac,omitempty"`
+	VLAN            *wanVLANProfile    `json:"vlan,omitempty"`
+	DHCPLease       *WANLease          `json:"dhcp_lease,omitempty"`
 }
 
 type wanIPProfile struct {
@@ -61,6 +64,7 @@ type wanProfileInput struct {
 	pppoeMTU       int
 	vlan           *wanVLANProfile
 	line           *wanLineProfile
+	provider       *WANProviderConfig
 	routedIPv6     bool
 }
 
@@ -95,6 +99,23 @@ func observeWANProfile(device string, input wanProfileInput) WanProfile {
 	result.IPv6 = wanIPSettings(status, 10)
 	if result.Source != "managed" {
 		return result
+	}
+	result.IPv4Source = input.protocol
+	if input.protocol == "dhcp" {
+		defaults := WANProviderConfig{}
+		result.DHCPProvider = &defaults
+		if input.provider != nil {
+			result.DHCPProvider = input.provider
+		}
+		if result.DHCPProvider.DNSMode == "manual" {
+			result.DNSSource = "manual"
+			result.IPv4.DNS = wanDNSAddresses(status, "static")
+		} else {
+			result.DNSSource = "dhcp"
+			if result.DHCPProvider.DNSMode == "auto" {
+				result.IPv4.DNS = wanDNSAddresses(status, "DHCPv4")
+			}
+		}
 	}
 	switch {
 	case input.carrier == nil:
@@ -348,6 +369,12 @@ func (m *StaticWANManager) importWANProfile(ctx context.Context, input *wanProfi
 		input.foreign = true
 		return nil
 	}
+	if provider, found := importProviderBase(content, device); found {
+		if provider != nil {
+			input.protocol, input.provider = "dhcp", provider
+		}
+		return nil
+	}
 	input.protocol, input.static = importBaseWANProfile(content, device)
 	return nil
 }
@@ -457,6 +484,7 @@ func (m *StaticWANManager) importWANLine(ctx context.Context, input *wanProfileI
 	}
 	input.line = &profile
 	input.protocol = profile.mode()
+	input.provider = profile.Provider
 	if profile.Static != nil {
 		input.static = *profile.Static
 	}

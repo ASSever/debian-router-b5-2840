@@ -39,19 +39,21 @@ type StaticWANTransaction struct {
 }
 
 type staticWANRecord struct {
-	DHCP           bool            `json:"dhcp,omitempty"`
-	VerifyWANMode  bool            `json:"verify_wan_mode,omitempty"`
-	FirewallExpiry *time.Time      `json:"firewall_expiry,omitempty"`
-	FirewallRules  bool            `json:"firewall_rules,omitempty"`
-	Routing        bool            `json:"routing,omitempty"`
-	DNS            bool            `json:"dns_change,omitempty"`
-	Config         StaticWANConfig `json:"config"`
-	Line           *wanLineProfile `json:"line,omitempty"`
-	LAN            *LANConfig      `json:"lan,omitempty"`
-	LANExpiry      *time.Time      `json:"lan_expiry,omitempty"`
+	Provider       *WANProviderConfig `json:"dhcp_provider,omitempty"`
+	DHCP           bool               `json:"dhcp,omitempty"`
+	VerifyWANMode  bool               `json:"verify_wan_mode,omitempty"`
+	FirewallExpiry *time.Time         `json:"firewall_expiry,omitempty"`
+	FirewallRules  bool               `json:"firewall_rules,omitempty"`
+	Routing        bool               `json:"routing,omitempty"`
+	DNS            bool               `json:"dns_change,omitempty"`
+	Config         StaticWANConfig    `json:"config"`
+	Line           *wanLineProfile    `json:"line,omitempty"`
+	LAN            *LANConfig         `json:"lan,omitempty"`
+	LANExpiry      *time.Time         `json:"lan_expiry,omitempty"`
 }
 
 type staticWANBackup struct {
+	WANProvider    bool            `json:"wan_provider,omitempty"`
 	Firewall       bool            `json:"firewall,omitempty"`
 	FirewallRules  bool            `json:"firewall_rules,omitempty"`
 	Routing        bool            `json:"routing,omitempty"`
@@ -344,6 +346,7 @@ func (m *StaticWANManager) prepareSnapshot(directory string, record staticWANRec
 		originalPermissions = uint32(originalMode.Mode().Perm())
 	}
 	backup := staticWANBackup{
+		WANProvider:    record.Provider != nil,
 		Firewall:       record.FirewallExpiry != nil,
 		FirewallRules:  record.FirewallRules,
 		Routing:        record.Routing,
@@ -418,7 +421,10 @@ func (m *StaticWANManager) restoreOriginal(ctx context.Context, directory string
 		if !backup.Line.valid() {
 			return errors.New("invalid WAN line rollback metadata")
 		}
-		return m.restoreWANLine(ctx, directory, backup, *backup.Line)
+		if err := m.restoreWANLine(ctx, directory, backup, *backup.Line); err != nil {
+			return err
+		}
+		return m.syncWANForwarders(ctx)
 	}
 	if backup.LAN != nil {
 		return m.restoreLAN(ctx, directory, backup)
@@ -450,7 +456,13 @@ func (m *StaticWANManager) restoreOriginal(ctx context.Context, directory string
 	} else if err := removeRegularFile(m.configPath); err != nil {
 		return err
 	}
-	return m.reconfigureWAN(ctx)
+	if err := m.reconfigureWAN(ctx); err != nil {
+		return err
+	}
+	if backup.WANProvider {
+		return m.syncWANForwarders(ctx)
+	}
+	return nil
 }
 
 func (m *StaticWANManager) startRollback(ctx context.Context, id string, delay time.Duration) error {
@@ -610,6 +622,9 @@ func (m *StaticWANManager) loadTransaction(id string) (string, staticWANRecord, 
 			return "", staticWANRecord{}, ErrStaticWANTransaction
 		}
 	case record.DHCP && record.VerifyWANMode:
+		if record.Provider != nil && ValidateWANProvider(*record.Provider) != nil {
+			return "", staticWANRecord{}, ErrStaticWANTransaction
+		}
 	case ValidateStaticWAN(record.Config) != nil:
 		return "", staticWANRecord{}, ErrStaticWANTransaction
 	}

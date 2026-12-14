@@ -38,10 +38,11 @@ type wanLinkSettings struct {
 }
 
 type wanLineProfile struct {
-	Config   WANLineConfig    `json:"config"`
-	Baseline wanLinkSettings  `json:"baseline"`
-	Protocol string           `json:"protocol,omitempty"`
-	Static   *StaticWANConfig `json:"static,omitempty"`
+	Provider *WANProviderConfig `json:"dhcp_provider,omitempty"`
+	Config   WANLineConfig      `json:"config"`
+	Baseline wanLinkSettings    `json:"baseline"`
+	Protocol string             `json:"protocol,omitempty"`
+	Static   *StaticWANConfig   `json:"static,omitempty"`
 }
 
 type WANLineStatus struct {
@@ -75,6 +76,9 @@ func validWANMAC(value string) bool {
 }
 
 func (p wanLineProfile) valid() bool {
+	if p.Provider != nil && ValidateWANProvider(*p.Provider) != nil {
+		return false
+	}
 	if ValidateWANLine(p.Config) != nil || p.Config.Revision != nil ||
 		!validWANMAC(p.Baseline.MAC) || p.Baseline.MTU < 1280 ||
 		p.Baseline.MTU > 65535 || p.settings().MTU > p.Baseline.MTU {
@@ -161,7 +165,11 @@ func renderWANLine(profile wanLineProfile) (parent, child, netdev []byte) {
 	network := "DHCP=no\n"
 	switch profile.mode() {
 	case "dhcp":
-		network = renderLineDHCP(profile.Config.MAC != "")
+		if profile.Provider != nil {
+			network = profile.Provider.render(renderLineDHCP(false), profile.Config.MAC != "")
+		} else {
+			network = renderLineDHCP(profile.Config.MAC != "")
+		}
 	case "static":
 		network += staticWANAddresses(*profile.Static)
 	}
@@ -228,7 +236,7 @@ func (m *StaticWANManager) lineCandidate(input wanProfileInput, config WANLineCo
 		return wanLineProfile{}, err
 	}
 	config.Revision = nil
-	profile := wanLineProfile{Config: config, Baseline: previous.Baseline, Protocol: input.protocol}
+	profile := wanLineProfile{Config: config, Baseline: previous.Baseline, Protocol: input.protocol, Provider: input.provider}
 	if input.protocol == "static" {
 		profile.Static = &input.static
 	}
@@ -253,6 +261,10 @@ func (m *StaticWANManager) canRemoveLineOverride(profile wanLineProfile) bool {
 		return false
 	}
 	device := roles.Active().WAN
+	if profile.Provider != nil {
+		base, _ := importProviderBase(content, device)
+		return profile.mode() == "dhcp" && base != nil && sameProvider(*base, *profile.Provider)
+	}
 	if profile.mode() == "pppoe" {
 		return bytes.Equal(content, renderPPPoEPhysicalProfile(device))
 	}
@@ -389,6 +401,9 @@ func (m *StaticWANManager) restoreWANLine(ctx context.Context, directory string,
 			protocol = "pppoe"
 		}
 		original := wanLineProfile{Baseline: applied.Baseline, Protocol: protocol}
+		if provider, _ := importProviderBase(content, device); provider != nil {
+			protocol, original.Protocol, original.Provider = "dhcp", "dhcp", provider
+		}
 		if protocol == "static" {
 			original.Static = &static
 		}
@@ -440,7 +455,7 @@ func (m *StaticWANManager) lineMatches(ctx context.Context, p wanLineProfile) bo
 	if !m.wanLineMatches(ctx, p) {
 		return false
 	}
-	return m.wanModeMatches(ctx, staticWANRecord{DHCP: p.mode() == "dhcp", Config: lineStatic(p)})
+	return m.wanModeMatches(ctx, staticWANRecord{DHCP: p.mode() == "dhcp", Config: lineStatic(p), Provider: p.Provider})
 }
 
 // LineCandidateReady reports actual connectivity without deciding the transaction.
