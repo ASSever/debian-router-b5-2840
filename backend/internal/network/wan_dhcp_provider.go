@@ -241,3 +241,16 @@ func (m *StaticWANManager) providerMatches(ctx context.Context, input wanProfile
 		return m.wanForwardersReady(ctx, input)
 	}
 }
+
+// ProviderCandidateReady preserves readiness for legacy static transactions and
+// checks the observed DHCP settings for a pending provider update.
+func (m *StaticWANManager) ProviderCandidateReady(ctx context.Context, id string) bool {
+	if !validStaticWANTransactionID(id) {
+		return false
+	}
+	_, record, err := m.loadTransaction(id)
+	if err != nil {
+		return false
+	}
+	return record.Provider == nil || m.matchesWANChange(ctx, record)
+}
