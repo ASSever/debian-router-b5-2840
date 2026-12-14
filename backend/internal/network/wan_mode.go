@@ -38,21 +38,21 @@ func (m *StaticWANManager) ApplyStaticProfile(ctx context.Context, config Static
 			if !managementLinkReady() {
 				return StaticWANTransaction{}, ErrDHCPWANControl
 			}
-			if _, err := m.wanModeInput(ctx); err != nil {
+			input, err := m.wanModeInput(ctx)
+			if err != nil {
 				return StaticWANTransaction{}, err
 			}
 			if err := m.checkWANLANOverlap([]string{config.Address}); err != nil {
 				return StaticWANTransaction{}, err
 			}
-			return m.startWANModeChange(ctx, staticWANRecord{Config: config, VerifyWANMode: true}, content)
+			return m.startWANModeChange(ctx, input, staticWANRecord{Config: config, VerifyWANMode: true}, content)
 		})
 		return applyErr
 	})
 	return result, err
 }
 
-// The caller holds the WAN lock. Restrict changes to the base profile on the
-// assigned Ethernet port. VLAN, line overrides and PPPoE use their own flows.
+// The caller holds the WAN lock. PPPoE transitions use the PPPoE manager.
 func (m *StaticWANManager) wanModeInput(ctx context.Context) (wanProfileInput, error) {
 	input, err := m.readWANProfileInput(ctx)
 	if err != nil {
@@ -68,7 +68,7 @@ func (m *StaticWANManager) wanModeInput(ctx context.Context) (wanProfileInput, e
 }
 
 func (m *StaticWANManager) supportsWANModeChange(input wanProfileInput) bool {
-	return !input.foreign && input.physical.NetworkFile == m.configPath &&
+	return !input.foreign && (input.physical.NetworkFile == m.configPath || input.line != nil) &&
 		(input.protocol == "dhcp" || input.protocol == "static")
 }
 
@@ -76,7 +76,15 @@ func renderBaseDHCP(device string) []byte {
 	return []byte("[Match]\nName=" + device + "\n\n[Network]\nDHCP=ipv4\nLinkLocalAddressing=no\nIPv6AcceptRA=no\n\n[DHCPv4]\nRouteMetric=5000\n")
 }
 
-func (m *StaticWANManager) startWANModeChange(ctx context.Context, record staticWANRecord, content []byte) (StaticWANTransaction, error) {
+func (m *StaticWANManager) startWANModeChange(ctx context.Context, input wanProfileInput, record staticWANRecord, content []byte) (StaticWANTransaction, error) {
+	if input.line != nil {
+		profile := *input.line
+		profile.Protocol, profile.Static = "dhcp", nil
+		if !record.DHCP {
+			profile.Protocol, profile.Static = "static", &record.Config
+		}
+		return m.startLineChange(ctx, profile)
+	}
 	_, exists, info, err := readStaticWANFile(m.configPath)
 	if err != nil || !exists {
 		return StaticWANTransaction{}, ErrWANMode
@@ -143,7 +151,10 @@ func (m *StaticWANManager) wanModeMatches(ctx context.Context, record staticWANR
 	if profile.Protocol != "static" || profile.State != "configured" {
 		return false
 	}
-	status, err := m.readStatus(roles.Active().WAN)
+	if input.line != nil && input.line.Config.VLANID != 0 && !m.staticVLANGatewayPresent(ctx, *input.line) {
+		return false
+	}
+	status, err := m.readStatus(input.transportDevice())
 	return err == nil && staticStatusMatches(status, record.Config)
 }
 
@@ -155,5 +166,5 @@ func (m *StaticWANManager) pendingWANModeChange(journal *transactionJournal) (bo
 		return false, nil
 	}
 	_, record, err := m.loadTransaction(journal.ID)
-	return record.VerifyWANMode, err
+	return record.VerifyWANMode || record.Line != nil, err
 }

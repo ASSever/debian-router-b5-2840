@@ -90,12 +90,18 @@ func RenderStaticWAN(config StaticWANConfig) ([]byte, error) {
 	}
 	var output strings.Builder
 	output.WriteString("[Match]\nName=" + roles.Active().WAN + "\n\n[Network]\nDHCP=no\nLinkLocalAddressing=no\nIPv6AcceptRA=no\n")
+	output.WriteString(staticWANAddresses(config))
+	return []byte(output.String()), nil
+}
+
+func staticWANAddresses(config StaticWANConfig) string {
+	var output strings.Builder
 	for _, server := range config.DNS {
 		fmt.Fprintf(&output, "DNS=%s\n", server)
 	}
 	fmt.Fprintf(&output, "\n[Address]\nAddress=%s\nRouteMetric=%d\n", config.Address, staticWANRouteMetric)
 	fmt.Fprintf(&output, "\n[Route]\nGateway=%s\nMetric=%d\n", config.Gateway, staticWANRouteMetric)
-	return []byte(output.String()), nil
+	return output.String()
 }
 
 func isUsableIPv4(address netip.Addr) bool {

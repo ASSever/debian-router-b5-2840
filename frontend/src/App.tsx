@@ -11,7 +11,6 @@ import {
   useNavigate,
 } from "react-router";
 import { FailureReport, SystemPanel } from "./AdministrationPanels";
-import WANLinePanel from "./WANLinePanel";
 import WANProfilePanel from "./WANProfilePanel";
 import LANPanel from "./LANPanel";
 import LANDNSPanel from "./LANDNSPanel";
@@ -389,11 +388,7 @@ function RouterApp() {
             <NetworkPortWizard access={access} sessionKey={sessionKey} />
             {authorized ? (
               <div className="ui-page" key={sessionKey}>
-                {path === "/internet" && (
-                  <WANProfilePanel>
-                    <WANLinePanel />
-                  </WANProfilePanel>
-                )}
+                {path === "/internet" && <WANProfilePanel />}
               </div>
             ) : (
               <LockedPanel title={t("Static IPv4 settings")} />

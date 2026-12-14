@@ -268,6 +268,15 @@ export const russian: Readonly<Record<string, string>> = {
   "DHCP pool start": "Начало диапазона DHCP",
   "DHCP reservations": "Резервирования DHCP",
   "DHCP WAN line settings": "Настройки линии WAN с DHCP",
+  "WAN line settings": "Настройки линии WAN",
+  "Leave VLAN ID, MTU and MAC blank to restore the default Ethernet settings.":
+    "Оставьте VLAN ID, MTU и MAC пустыми, чтобы вернуть исходные настройки Ethernet.",
+  "Check PPPoE MTU and MRU against the Ethernet MTU.":
+    "Проверьте, что MTU и MRU PPPoE укладываются в MTU Ethernet.",
+  "Could not apply the WAN line settings.":
+    "Не удалось применить настройки линии WAN.",
+  "PPPoE MTU": "MTU PPPoE",
+  "PPPoE MRU": "MRU PPPoE",
   Diagnostics: "Диагностика",
   Disabled: "Выключено",
   disconnected: "отключено",

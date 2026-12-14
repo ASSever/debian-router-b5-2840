@@ -620,9 +620,28 @@ func handleConnectionWithAllOperations(
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), connectionTimeout)
 		defer cancel()
+		status, err := manager.WANLineStatus()
+		if err != nil {
+			writeResponse(connection, Response{Error: "wan_line_status_unavailable"})
+			return
+		}
+		if status.Protocol == "pppoe" {
+			manager, ok := pppoe.(*networkinventory.PPPoEManager)
+			if !ok {
+				writeResponse(connection, Response{Error: "unsupported_operation"})
+				return
+			}
+			transaction, err := manager.ApplyLine(ctx, *request.WANLineConfig)
+			if err != nil {
+				writeResponse(connection, Response{Error: pppoeChangeError(err, "wan_line_apply_failed")})
+				return
+			}
+			writeResponse(connection, Response{PPPoETransaction: &transaction})
+			return
+		}
 		transaction, err := manager.ApplyWANLine(ctx, *request.WANLineConfig)
 		if err != nil {
-			writeResponse(connection, Response{Error: "wan_line_apply_failed"})
+			writeResponse(connection, Response{Error: pppoeChangeError(err, "wan_line_apply_failed")})
 			return
 		}
 		writeResponse(connection, Response{StaticWANTransaction: &transaction})
@@ -791,14 +810,14 @@ func pppoeChangeError(err error, fallback string) string {
 	switch {
 	case errors.Is(err, networkinventory.ErrStaticWANPending), errors.Is(err, networkinventory.ErrPPPoEPending):
 		return "network_change_conflict"
-	case errors.Is(err, networkinventory.ErrPPPoELinkDown):
+	case errors.Is(err, networkinventory.ErrPPPoELinkDown), errors.Is(err, networkinventory.ErrStaticWANLinkDown):
 		return "link_down"
 	case errors.Is(err, networkinventory.ErrPPPoENotConnected):
 		return "pppoe_not_configured"
 	default:
 		for _, known := range []error{networkinventory.ErrDHCPWANRevision, networkinventory.ErrDHCPWANControl,
 			networkinventory.ErrWANMode, networkinventory.ErrPPPoENoSavedPassword,
-			networkinventory.ErrPPPoERoutedIPv6, networkinventory.ErrStaticWANOverlap} {
+			networkinventory.ErrPPPoERoutedIPv6, networkinventory.ErrPPPoELineSize, networkinventory.ErrStaticWANOverlap} {
 			if errors.Is(err, known) {
 				return known.Error()
 			}

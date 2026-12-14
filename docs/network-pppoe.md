@@ -8,6 +8,6 @@
 
 Пароль принимается на запись. Ответы API содержат состояние и признак сохранённых параметров. Файл `/var/lib/debian-router-agent/pppoe-active/options` и его временная копия доступны владельцу с правами `0600`. Для установки используется пакет Debian `ppp` и служба `debian-router-pppoe.service`.
 
-Перед переходом на PPPoE требуется отключить управляемый маршрутизируемый IPv6 отдельной подтверждённой транзакцией. VLAN, MAC и MTU используют существующие сценарии линии.
+Перед переходом на PPPoE требуется отключить управляемый маршрутизируемый IPv6 отдельной подтверждённой транзакцией. PPPoE использует текущие VLAN, MAC и MTU Ethernet. MTU и MRU сессии можно задать при подключении или редактировании учётной записи.
 
-[Текущий профиль WAN](network-wan-profile.md) · [Документация pppd для Debian 13](https://manpages.debian.org/trixie/ppp/pppd.8.en.html)
+[Текущий профиль WAN](network-wan-profile.md) · [Настройки линии](network-wan-line.md) · [Документация pppd для Debian 13](https://manpages.debian.org/trixie/ppp/pppd.8.en.html)

@@ -1,6 +1,8 @@
 import { knownMessage, useLocale } from "./locale";
 import type { ApiRequest } from "./api";
 import { useApi } from "./auth";
+import { useNetworkTransaction } from "./networkTransaction";
+import type { WanProfile } from "./wanProfile";
 import { useEffect, useState, type FormEvent } from "react";
 
 const endpoint = "/api/network/wan/line";
@@ -13,24 +15,14 @@ type Settings = {
 };
 
 type Status = {
+  revision: number;
+  can_apply: boolean;
   config: Settings;
   interface: string;
-  lease_state: string;
-  addresses: string[];
-  gateway: string;
 };
 
-type Transaction = {
-  transaction_id: string;
-  expires_at: string;
-};
-
-async function request<T>(
-  api: ApiRequest,
-  suffix = "",
-  body?: object,
-): Promise<T> {
-  const response = await api(endpoint + suffix, {
+async function request<T>(api: ApiRequest, body?: object): Promise<T> {
+  const response = await api(endpoint, {
     method: body ? "POST" : "GET",
     timeoutMs: 22_000,
     ...(body && {
@@ -45,19 +37,27 @@ async function request<T>(
       invalid_vlan_priority: "Enter a priority from 0 to 7 with a VLAN ID.",
       invalid_wan_mtu: "Enter an MTU from 1280 to 1500 or leave it blank.",
       invalid_wan_mac: "Enter a valid unicast Ethernet MAC address.",
-      static_wan_transaction_failed:
-        "The change could not be completed. Check the DHCP lease and try again before the rollback deadline.",
-      wan_line_apply_failed:
-        "Could not apply the line settings. Check that IPv4 DHCP is active on the WAN port and no other WAN change is pending.",
+      dhcp_wan_revision_conflict:
+        "The WAN profile changed. Review it and try again.",
+      invalid_pppoe_line_size:
+        "Check PPPoE MTU and MRU against the Ethernet MTU.",
+      network_change_conflict:
+        "This change conflicts with the active network settings or transaction.",
+      wan_line_apply_failed: "Could not apply the WAN line settings.",
     };
     throw new Error(messages[data?.error] ?? "WAN line request failed.");
   }
   return data as T;
 }
 
-export default function WANLinePanel() {
-  const { t, measure } = useLocale();
+export default function WANLinePanel({
+  profile,
+}: {
+  profile: WanProfile | null;
+}) {
+  const { t } = useLocale();
   const api = useApi();
+  const { active, blocked, refresh } = useNetworkTransaction();
   const [status, setStatus] = useState<Status | null>(null);
   const [settings, setSettings] = useState<Settings>({
     vlan_id: 0,
@@ -65,122 +65,67 @@ export default function WANLinePanel() {
     mtu: 0,
     mac: "",
   });
-  const [pending, setPending] = useState<Transaction | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [seconds, setSeconds] = useState(0);
-  const [reload, setReload] = useState(0);
 
   useEffect(() => {
-    let active = true;
-    const timer = window.setTimeout(
-      () => {
-        void request<Status>(api)
-          .then((value) => {
-            if (!active) return;
-            setStatus(value);
-            setSettings(value.config);
-          })
-          .catch(() => {
-            if (active) setMessage("WAN line status is unavailable.");
-          });
-      },
-      reload === 0 ? 0 : 2_000,
-    );
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [api, reload]);
-
-  useEffect(() => {
-    if (!pending) return;
-    let active = true;
-    const expires = Date.parse(pending.expires_at);
-    const interval = window.setInterval(() => {
-      const remaining = Math.max(0, Math.ceil((expires - Date.now()) / 1_000));
-      setSeconds(remaining);
-      if (remaining === 0) {
-        setPending(null);
+    let current = true;
+    void request<Status>(api)
+      .then((value) => {
+        if (!current) return;
+        if (!value.config || typeof value.revision !== "number") {
+          throw new Error("WAN line status is unavailable.");
+        }
+        setStatus(value);
+        setSettings(value.config);
+      })
+      .catch(() => {
+        if (!current) return;
         setStatus(null);
-        setReload((value) => value + 1);
-        setMessage("The rollback deadline has passed. Checking WAN status.");
-      }
-    }, 1_000);
-    const poll = () => {
-      void request<Status>(api)
-        .then((value) => {
-          if (active) setStatus(value);
-        })
-        .catch(() => undefined);
-    };
-    poll();
-    const refresh = window.setInterval(poll, 3_000);
+        setMessage("WAN line status is unavailable.");
+      });
     return () => {
-      active = false;
-      window.clearInterval(interval);
-      window.clearInterval(refresh);
+      current = false;
     };
-  }, [api, pending]);
+  }, [api, profile?.revision, active]);
 
-  async function update(action: "apply" | "confirm" | "rollback") {
+  const locked =
+    busy ||
+    blocked ||
+    !status?.can_apply ||
+    status.revision !== profile?.revision ||
+    profile.physical_carrier !== true;
+
+  async function apply(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (locked || !status) return;
     setBusy(true);
     setMessage("");
     try {
-      if (action === "apply") {
-        const result = await request<Transaction>(api, "", {
-          ...settings,
-          mac: settings.mac.trim(),
-        });
-        setSeconds(
-          Math.max(
-            0,
-            Math.ceil((Date.parse(result.expires_at) - Date.now()) / 1_000),
-          ),
-        );
-        setStatus(null);
-        setPending(result);
-        return;
-      }
-      if (!pending) return;
-      await request(api, "/" + action, {
-        transaction_id: pending.transaction_id,
+      await request(api, {
+        ...settings,
+        mac: settings.mac.trim(),
+        revision: status.revision,
       });
-      setPending(null);
-      const value = await request<Status>(api);
-      setStatus(value);
-      setSettings(value.config);
-      setMessage(
-        action === "confirm"
-          ? "WAN line settings saved."
-          : "Previous WAN line settings restored.",
-      );
     } catch (error) {
       setMessage(knownMessage(error, "WAN line request failed."));
     } finally {
+      refresh();
       setBusy(false);
     }
   }
 
-  function apply(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    void update("apply");
-  }
-
-  const locked = busy || pending !== null || status === null;
   return (
     <form className="static-wan-form" onSubmit={apply}>
-      <h3>{t("DHCP WAN line settings")}</h3>
+      <h3>{t("WAN line settings")}</h3>
       <p className="static-wan-note">
         {t(
-          "Leave VLAN ID, MTU and MAC blank for the defaults. Changes roll back after 120 seconds unless confirmed with an active DHCP lease.",
+          "Leave VLAN ID, MTU and MAC blank to restore the default Ethernet settings.",
         )}
       </p>
       {status && (
         <p className="static-wan-note" aria-live="polite">
-          {status.interface} · {t(status.lease_state.replaceAll("_", " "))}
-          {status.addresses.length > 0 && " · " + status.addresses.join(", ")}
-          {status.gateway && " · " + t("Gateway") + " " + status.gateway}
+          {status.interface}
         </p>
       )}
       <div className="static-wan-fields">
@@ -245,50 +190,13 @@ export default function WANLinePanel() {
           />
         </label>
       </div>
-      <div
-        className={
-          pending ? "static-wan-actions pending-banner" : "static-wan-actions"
-        }
-      >
-        {pending ? (
-          <>
-            <button
-              className="primary-button"
-              type="button"
-              disabled={
-                busy || status?.lease_state !== "leased" || !status.gateway
-              }
-              onClick={() => void update("confirm")}
-            >
-              {t("Save line settings ({seconds})", {
-                seconds: measure(seconds, "s"),
-              })}
-            </button>
-            <button
-              className="danger-button"
-              type="button"
-              disabled={busy}
-              onClick={() => void update("rollback")}
-            >
-              {t("Restore line settings")}
-            </button>
-          </>
-        ) : (
-          <button className="primary-button" type="submit" disabled={locked}>
-            {t("Apply line settings temporarily")}
-          </button>
-        )}
+      <div className="static-wan-actions">
+        <button className="primary-button" type="submit" disabled={locked}>
+          {t("Apply line settings temporarily")}
+        </button>
       </div>
       {message && (
-        <p
-          className="static-wan-feedback"
-          role={
-            message === "WAN line settings saved." ||
-            message === "Previous WAN line settings restored."
-              ? "status"
-              : "alert"
-          }
-        >
+        <p className="static-wan-feedback" role="alert">
           {t(message)}
         </p>
       )}

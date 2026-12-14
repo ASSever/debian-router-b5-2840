@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
+import WANLinePanel from "./WANLinePanel";
 import { jsonBody } from "./api";
 import { useApi } from "./auth";
 import { useLocale } from "./locale";
@@ -33,11 +34,7 @@ const actionMessages: Record<string, string> = {
   pppoe_not_configured: "PPPoE is no longer configured.",
 };
 
-export default function WANProfilePanel({
-  children,
-}: {
-  children?: ReactNode;
-}) {
+export default function WANProfilePanel() {
   const { t } = useLocale();
   const api = useApi();
   const { blocked, refresh: refreshTransaction } = useNetworkTransaction();
@@ -290,7 +287,7 @@ export default function WANProfilePanel({
         <StaticWANPanel
           profile={typeof profile === "object" ? profile : null}
         />
-        {children}
+        <WANLinePanel profile={typeof profile === "object" ? profile : null} />
         <PPPoEPanel profile={typeof profile === "object" ? profile : null} />
       </details>
     </>
