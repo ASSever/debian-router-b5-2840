@@ -292,10 +292,10 @@ func (m *StaticWANManager) wanForwardersReady(ctx context.Context, input wanProf
 		return false
 	}
 	desired := renderWANForwarders(input, config)
-	if desired == nil {
-		return true
-	}
 	current, exists, _, err := readStaticWANFile(filepath.Join(filepath.Dir(m.statePath), "lan-dnsmasq.conf"))
+	if desired == nil {
+		return err == nil && (!exists || !bytes.Contains(current, []byte(wanForwarderMarker)))
+	}
 	if err != nil || !exists || !bytes.HasSuffix(current, desired) {
 		return false
 	}

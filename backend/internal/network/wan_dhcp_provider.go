@@ -45,7 +45,7 @@ func ValidateWANProvider(config WANProviderConfig) error {
 			return ErrWANProvider
 		}
 		for _, c := range name {
-			if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-') {
+			if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
 				return ErrWANProvider
 			}
 		}
@@ -152,9 +152,6 @@ func (m *StaticWANManager) ApplyWANProvider(ctx context.Context, request WANProv
 		if input.line != nil {
 			line := *input.line
 			line.Provider = &config
-			if config.empty() {
-				line.Provider = nil
-			}
 			transaction, err = m.startLineChange(ctx, line)
 			return err
 		}
@@ -241,6 +238,6 @@ func (m *StaticWANManager) providerMatches(ctx context.Context, input wanProfile
 		return slices.Equal(wanDNSAddresses(status, "static"), expected) &&
 			len(wanDNSAddresses(status, "DHCPv4")) == 0 && m.wanForwardersReady(ctx, input)
 	default:
-		return true
+		return m.wanForwardersReady(ctx, input)
 	}
 }

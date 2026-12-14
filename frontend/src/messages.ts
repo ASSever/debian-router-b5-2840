@@ -274,6 +274,7 @@ export const russian: Readonly<Record<string, string>> = {
   "WAN upstream DNS policy": "Политика вышестоящего DNS WAN",
   "System resolver settings": "Системные настройки DNS",
   "DNS from the DHCP server": "DNS от DHCP-сервера",
+  "Address from the DHCP server": "Адрес от DHCP-сервера",
   "Manual WAN DNS": "Ручной DNS WAN",
   "WAN upstream IPv4 DNS servers": "Вышестоящие IPv4 DNS-серверы WAN",
   "Apply DHCP provider settings temporarily":

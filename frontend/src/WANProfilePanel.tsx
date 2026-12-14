@@ -154,6 +154,11 @@ export default function WANProfilePanel() {
                 <div key={family}>
                   <dt>{family.toUpperCase()}</dt>
                   <dd>{profile[family].addresses.join(", ") || none}</dd>
+                  {family === "ipv4" &&
+                    profile.ipv4_source === "dhcp" &&
+                    profile[family].addresses.length > 0 && (
+                      <dd>{t("Address from the DHCP server")}</dd>
+                    )}
                   <dt>{t("Gateway")}</dt>
                   <dd>
                     {profile[family].gateways.join(", ") ||
