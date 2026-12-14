@@ -234,7 +234,7 @@ func renderWANForwarders(input wanProfileInput, lanDNS LANDNSConfig) []byte {
 	for _, address := range wanDNSAddresses(input.dhcpStatus(), source) {
 		ip, err := netip.ParseAddr(address)
 		if err == nil && isUsableIPv4(ip) {
-			content = fmt.Appendf(content, "server=%s\n", ip)
+			content = fmt.Appendf(content, "server=%s@%s\n", ip, input.transportDevice())
 		}
 	}
 	return content
