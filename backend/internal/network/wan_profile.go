@@ -184,7 +184,7 @@ func (m *StaticWANManager) ReadWANProfile(ctx context.Context) (WanProfile, erro
 		if result.Protocol == "pppoe" {
 			// pppd owns this unmanaged link. networkctl can report its address
 			// but omit the default route installed by pppd.
-			routes, err := m.ipRoutes(ctx, "table", "main", "default", "dev", roles.WANPPP)
+			routes, err := m.ipRoutes(ctx, "table", "main", "default")
 			if err != nil {
 				return err
 			}
