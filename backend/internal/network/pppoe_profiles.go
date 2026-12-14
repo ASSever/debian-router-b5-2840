@@ -214,6 +214,20 @@ func readPPPoEBackup(directory string) (pppoeBackup, error) {
 	return backup, nil
 }
 
+// CandidateReady reports readiness for the pending journal entry without
+// changing the transaction. Confirm checks it again under the WAN lock.
+func (m *PPPoEManager) CandidateReady(ctx context.Context, id string) bool {
+	if !validStaticWANTransactionID(id) {
+		return false
+	}
+	directory, err := m.transactionDirectory(id)
+	if err != nil {
+		return false
+	}
+	backup, err := readPPPoEBackup(directory)
+	return err == nil && m.matchesCandidate(ctx, backup)
+}
+
 func (m *PPPoEManager) matchesCandidate(ctx context.Context, backup pppoeBackup) bool {
 	if backup.Target != nil {
 		return m.base != nil && m.base.wanModeMatches(ctx, *backup.Target)

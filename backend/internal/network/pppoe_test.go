@@ -118,6 +118,9 @@ func TestPPPoEConfirmRequiresLiveSessionAndRecoveryRestores(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if manager.CandidateReady(t.Context(), transaction.ID) {
+		t.Fatal("transaction advertised readiness without a live PPP session")
+	}
 	if !errors.Is(manager.Confirm(context.Background(), transaction.ID), ErrPPPoENotConnected) {
 		t.Fatal("confirmation succeeded without a live PPP session")
 	}

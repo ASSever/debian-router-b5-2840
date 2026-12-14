@@ -465,7 +465,7 @@ func handleConnectionWithAllOperations(
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()
 			manager, ok := pppoe.(*networkinventory.PPPoEManager)
-			status.CanConfirm = ok && manager.HasActiveSession(ctx)
+			status.CanConfirm = ok && manager.CandidateReady(ctx, status.Transaction.ID)
 		}
 		writeResponse(connection, Response{TransactionStatus: &status})
 	case "proxy-profile-status", "proxy-profile-apply":
