@@ -505,6 +505,9 @@ func (m *StaticWANManager) syncLAN(ctx context.Context, config *LANConfig, recon
 		roles.Active().LAN, LANHostname, LANHostname, address, config.PoolStart, config.PoolEnd, address, address)
 	content = fmt.Appendf(content, "dhcp-hostsfile=%s\n", hosts)
 	content = appendLANDNS(content, dnsConfig)
+	if input, err := m.readWANProfileInput(ctx); err == nil {
+		content = append(content, renderWANForwarders(input, dnsConfig)...)
+	}
 	if err := writeAtomicFile(dns, content, 0600); err != nil {
 		return err
 	}

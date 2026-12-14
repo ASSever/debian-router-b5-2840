@@ -28,25 +28,26 @@ const (
 
 // Request is the only message accepted by the privileged agent.
 type Request struct {
-	PPPoELeave        *networkinventory.PPPoELeave        `json:"pppoe_leave,omitempty"`
-	PPPoERevision     *uint64                             `json:"pppoe_revision,omitempty"`
-	StaticWANRevision *uint64                             `json:"static_wan_revision,omitempty"`
-	WANDHCPAction     *networkinventory.WANDHCPAction     `json:"wan_dhcp_action,omitempty"`
-	RoleChange        *RoleChangeRequest                  `json:"role_change,omitempty"`
-	Restore           *RestoreRequest                     `json:"restore,omitempty"`
-	ProxyProfile      *proxy.ProfileChange                `json:"proxy_profile,omitempty"`
-	RoutingConfig     *networkinventory.RoutingConfig     `json:"routing_config,omitempty"`
-	FirewallRules     *networkinventory.FirewallRules     `json:"firewall_rules,omitempty"`
-	DNSConfig         *networkinventory.LANDNSConfig      `json:"dns_config,omitempty"`
-	ReservationChange *networkinventory.ReservationChange `json:"reservation_change,omitempty"`
-	LANConfig         *networkinventory.LANConfig         `json:"lan_config,omitempty"`
-	LANDestination    string                              `json:"lan_destination,omitempty"`
-	WANLineConfig     *networkinventory.WANLineConfig     `json:"wan_line_config,omitempty"`
-	Interface         string                              `json:"interface,omitempty"`
-	Operation         string                              `json:"operation"`
-	StaticWANConfig   *networkinventory.StaticWANConfig   `json:"static_wan_config,omitempty"`
-	PPPoEConfig       *networkinventory.PPPoEConfig       `json:"pppoe_config,omitempty"`
-	TransactionID     string                              `json:"transaction_id,omitempty"`
+	WANProvider       *networkinventory.WANProviderRequest `json:"wan_provider,omitempty"`
+	PPPoELeave        *networkinventory.PPPoELeave         `json:"pppoe_leave,omitempty"`
+	PPPoERevision     *uint64                              `json:"pppoe_revision,omitempty"`
+	StaticWANRevision *uint64                              `json:"static_wan_revision,omitempty"`
+	WANDHCPAction     *networkinventory.WANDHCPAction      `json:"wan_dhcp_action,omitempty"`
+	RoleChange        *RoleChangeRequest                   `json:"role_change,omitempty"`
+	Restore           *RestoreRequest                      `json:"restore,omitempty"`
+	ProxyProfile      *proxy.ProfileChange                 `json:"proxy_profile,omitempty"`
+	RoutingConfig     *networkinventory.RoutingConfig      `json:"routing_config,omitempty"`
+	FirewallRules     *networkinventory.FirewallRules      `json:"firewall_rules,omitempty"`
+	DNSConfig         *networkinventory.LANDNSConfig       `json:"dns_config,omitempty"`
+	ReservationChange *networkinventory.ReservationChange  `json:"reservation_change,omitempty"`
+	LANConfig         *networkinventory.LANConfig          `json:"lan_config,omitempty"`
+	LANDestination    string                               `json:"lan_destination,omitempty"`
+	WANLineConfig     *networkinventory.WANLineConfig      `json:"wan_line_config,omitempty"`
+	Interface         string                               `json:"interface,omitempty"`
+	Operation         string                               `json:"operation"`
+	StaticWANConfig   *networkinventory.StaticWANConfig    `json:"static_wan_config,omitempty"`
+	PPPoEConfig       *networkinventory.PPPoEConfig        `json:"pppoe_config,omitempty"`
+	TransactionID     string                               `json:"transaction_id,omitempty"`
 }
 
 // Response carries operation-specific data. BackupConfigs can contain private credentials.
@@ -290,6 +291,10 @@ func SendLeavePPPoE(ctx context.Context, socketPath string, change networkinvent
 	return sendRequest(ctx, socketPath, Request{Operation: "pppoe-leave", PPPoELeave: &change})
 }
 
+func SendWANProvider(ctx context.Context, socketPath string, config networkinventory.WANProviderRequest) (Response, error) {
+	return sendRequest(ctx, socketPath, Request{Operation: "wan-provider-apply", WANProvider: &config})
+}
+
 func sendRequest(ctx context.Context, socketPath string, request Request) (Response, error) {
 	var empty Response
 	connection, err := dialAgent(ctx, socketPath)
@@ -427,7 +432,8 @@ func handleConnectionWithAllOperations(
 		writeResponse(connection, Response{Error: "invalid_request"})
 		return
 	}
-	if request.WANLineConfig != nil && request.Operation != "wan-line-apply" {
+	if request.WANLineConfig != nil && request.Operation != "wan-line-apply" ||
+		request.WANProvider != nil && request.Operation != "wan-provider-apply" {
 		writeResponse(connection, Response{Error: "invalid_request"})
 		return
 	}
@@ -442,6 +448,23 @@ func handleConnectionWithAllOperations(
 		return
 	}
 	switch request.Operation {
+	case "wan-provider-apply":
+		config := request.WANProvider
+		request.Operation, request.WANProvider = "", nil
+		manager, ok := staticWAN.(*networkinventory.StaticWANManager)
+		if !ok || request != (Request{}) || config == nil || config.Revision == nil ||
+			networkinventory.ValidateWANProvider(config.WANProviderConfig) != nil {
+			writeResponse(connection, Response{Error: "invalid_request"})
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), connectionTimeout)
+		defer cancel()
+		transaction, err := manager.ApplyWANProvider(ctx, *config)
+		if err != nil {
+			writeResponse(connection, Response{Error: pppoeChangeError(err, "wan_provider_apply_failed")})
+			return
+		}
+		writeResponse(connection, Response{StaticWANTransaction: &transaction})
 	case "wan-dhcp-select", "wan-dhcp-renew", "wan-dhcp-release":
 		manager, _ := staticWAN.(*networkinventory.StaticWANManager)
 		writeResponse(connection, handleWANDHCPRequest(request, manager))
@@ -471,6 +494,11 @@ func handleConnectionWithAllOperations(
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()
 			status.CanConfirm = manager.LineCandidateReady(ctx, status.Transaction.ID)
+		}
+		if status.CanConfirm && status.Transaction.Kind == "static-wan" {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			status.CanConfirm = manager.ProviderCandidateReady(ctx, status.Transaction.ID)
 		}
 		writeResponse(connection, Response{TransactionStatus: &status})
 	case "proxy-profile-status", "proxy-profile-apply":
@@ -822,7 +850,8 @@ func pppoeChangeError(err error, fallback string) string {
 	default:
 		for _, known := range []error{networkinventory.ErrDHCPWANRevision, networkinventory.ErrDHCPWANControl,
 			networkinventory.ErrWANMode, networkinventory.ErrPPPoENoSavedPassword,
-			networkinventory.ErrPPPoERoutedIPv6, networkinventory.ErrPPPoELineSize, networkinventory.ErrStaticWANOverlap} {
+			networkinventory.ErrPPPoERoutedIPv6, networkinventory.ErrPPPoELineSize, networkinventory.ErrStaticWANOverlap,
+			networkinventory.ErrDHCPWANMode, networkinventory.ErrWANProviderMetric, networkinventory.ErrWANProvider} {
 			if errors.Is(err, known) {
 				return known.Error()
 			}
@@ -891,7 +920,7 @@ func handleRestoreRequest(request Request) Response {
 
 func networkWriteOperation(operation string) bool {
 	switch operation {
-	case "wan-dhcp-select", "wan-dhcp-renew", "wan-dhcp-release":
+	case "wan-dhcp-select", "wan-dhcp-renew", "wan-dhcp-release", "wan-provider-apply":
 		return true
 	case "lan-apply", "lan-confirm", "reservation-change", "lan-dns-save", "lan-dns-clear",
 		"firewall-apply", "firewall-confirm", "firewall-rollback", "firewall-rules-apply",

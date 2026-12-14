@@ -146,7 +146,8 @@ func (m *StaticWANManager) wanModeMatches(ctx context.Context, record staticWANR
 	}
 	if record.DHCP {
 		return profile.Protocol == "dhcp" && profile.State == "leased" &&
-			len(profile.IPv4.Addresses) == 1 && len(profile.IPv4.Gateways) > 0
+			len(profile.IPv4.Addresses) == 1 && len(profile.IPv4.Gateways) > 0 &&
+			m.providerMatches(ctx, input, record.Provider)
 	}
 	if profile.Protocol != "static" || profile.State != "configured" {
 		return false

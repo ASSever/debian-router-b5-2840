@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import WANLinePanel from "./WANLinePanel";
+import WANDHCPProviderPanel from "./WANDHCPProviderPanel";
 import { jsonBody } from "./api";
 import { useApi } from "./auth";
 import { useLocale } from "./locale";
@@ -153,6 +154,11 @@ export default function WANProfilePanel() {
                 <div key={family}>
                   <dt>{family.toUpperCase()}</dt>
                   <dd>{profile[family].addresses.join(", ") || none}</dd>
+                  {family === "ipv4" &&
+                    profile.ipv4_source === "dhcp" &&
+                    profile[family].addresses.length > 0 && (
+                      <dd>{t("Address from the DHCP server")}</dd>
+                    )}
                   <dt>{t("Gateway")}</dt>
                   <dd>
                     {profile[family].gateways.join(", ") ||
@@ -162,6 +168,17 @@ export default function WANProfilePanel() {
                   </dd>
                   <dt>DNS</dt>
                   <dd>{profile[family].dns.join(", ") || none}</dd>
+                  {family === "ipv4" &&
+                    profile.protocol === "dhcp" &&
+                    profile.dns_source && (
+                      <dd>
+                        {t(
+                          profile.dns_source === "manual"
+                            ? "Manual WAN DNS"
+                            : "DNS from the DHCP server",
+                        )}
+                      </dd>
+                    )}
                 </div>
               ))}
               {profile.mtu !== undefined && (
@@ -288,6 +305,12 @@ export default function WANProfilePanel() {
           profile={typeof profile === "object" ? profile : null}
         />
         <WANLinePanel profile={typeof profile === "object" ? profile : null} />
+        {profile &&
+          profile !== "loading" &&
+          profile.protocol === "dhcp" &&
+          profile.dhcp_provider && (
+            <WANDHCPProviderPanel key={profile.revision} profile={profile} />
+          )}
         <PPPoEPanel profile={typeof profile === "object" ? profile : null} />
       </details>
     </>

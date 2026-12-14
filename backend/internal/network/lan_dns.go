@@ -1,6 +1,7 @@
 package network
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,8 @@ import (
 	"reflect"
 	"regexp"
 	"strings"
+
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 )
 
 type DNSRecord struct {
@@ -214,4 +217,88 @@ func appendLANDNS(content []byte, config LANDNSConfig) []byte {
 		content = fmt.Appendf(content, "host-record=%s,%s\n", entry.Name, entry.Address)
 	}
 	return content
+}
+
+const wanForwarderMarker = "\n# router-wan-dhcp-upstream\n"
+
+func renderWANForwarders(input wanProfileInput, lanDNS LANDNSConfig) []byte {
+	if lanDNS.Primary != "" || input.protocol != "dhcp" || input.foreign ||
+		input.provider == nil || input.provider.DNSMode == "" {
+		return nil
+	}
+	source := "DHCPv4"
+	if input.provider.DNSMode == "manual" {
+		source = "static"
+	}
+	content := []byte(wanForwarderMarker + "no-resolv\n")
+	for _, address := range wanDNSAddresses(input.dhcpStatus(), source) {
+		ip, err := netip.ParseAddr(address)
+		if err == nil && isUsableIPv4(ip) {
+			content = fmt.Appendf(content, "server=%s@%s\n", ip, input.transportDevice())
+		}
+	}
+	return content
+}
+
+func (m *StaticWANManager) syncWANForwarders(ctx context.Context) error {
+	current, exists, _, err := readStaticWANFile(filepath.Join(filepath.Dir(m.statePath), "lan-dnsmasq.conf"))
+	if err != nil || !exists {
+		return err
+	}
+	_, tail, hasPolicy := bytes.Cut(current, []byte(wanForwarderMarker))
+	if !hasPolicy && !m.wanDNSConfigured() {
+		return nil
+	}
+	lan, err := ManagedLAN(m.lanPath())
+	if err != nil || lan == nil {
+		return err
+	}
+	config, err := m.readLANDNS()
+	if err != nil {
+		return err
+	}
+	input, err := m.readWANProfileInput(ctx)
+	if err != nil {
+		return err
+	}
+	desired := renderWANForwarders(input, config)
+	if !hasPolicy && desired == nil || hasPolicy && bytes.Equal(append([]byte(wanForwarderMarker), tail...), desired) {
+		return nil
+	}
+	return m.syncLAN(ctx, lan, false)
+}
+
+func (m *StaticWANManager) wanDNSConfigured() bool {
+	if content, err := readWANProfileFile(m.configPath); err == nil {
+		if provider, _ := importProviderBase(content, roles.Active().WAN); provider != nil && provider.DNSMode != "" {
+			return true
+		}
+	}
+	if content, err := readWANProfileFile(wanLinePath(m.configPath)); err == nil {
+		if line, err := decodeWANLine(content); err == nil && line.Provider != nil && line.Provider.DNSMode != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *StaticWANManager) wanForwardersReady(ctx context.Context, input wanProfileInput) bool {
+	lan, err := ManagedLAN(m.lanPath())
+	if err != nil || lan == nil {
+		return err == nil
+	}
+	config, err := m.readLANDNS()
+	if err != nil {
+		return false
+	}
+	desired := renderWANForwarders(input, config)
+	current, exists, _, err := readStaticWANFile(filepath.Join(filepath.Dir(m.statePath), "lan-dnsmasq.conf"))
+	if desired == nil {
+		return err == nil && (!exists || !bytes.Contains(current, []byte(wanForwarderMarker)))
+	}
+	if err != nil || !exists || !bytes.HasSuffix(current, desired) {
+		return false
+	}
+	state, err := m.run(ctx, "/usr/bin/systemctl", "--system", "is-active", lanDNSUnit)
+	return err == nil && strings.TrimSpace(state) == "active"
 }

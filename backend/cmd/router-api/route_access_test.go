@@ -111,6 +111,7 @@ func TestRouteAccessContract(t *testing.T) {
 		{"POST", "/api/config/plan", 400},
 		{"POST", "/api/network/wan/static", 400},
 		{"POST", "/api/network/wan/dhcp/select", 403},
+		{"POST", "/api/network/wan/dhcp/provider", 403},
 		{"POST", "/api/network/wan/dhcp/renew", 403},
 		{"POST", "/api/network/wan/dhcp/release", 403},
 		{"POST", "/api/network/wan/static/confirm", 400},

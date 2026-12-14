@@ -9,6 +9,30 @@ import (
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/privilegedagent"
 )
 
+func (a *api) applyWANProvider(w http.ResponseWriter, r *http.Request) {
+	if !a.authorizeNetworkMutation(w, r) {
+		return
+	}
+	if !roleManagementIngress(r) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": network.ErrDHCPWANControl.Error()})
+		return
+	}
+	var request network.WANProviderRequest
+	if decodeJSON(w, r, &request) != nil || request.Revision == nil ||
+		network.ValidateWANProvider(request.WANProviderConfig) != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_wan_dhcp_provider"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 18*time.Second)
+	defer cancel()
+	reply, err := privilegedagent.SendWANProvider(ctx, agentSocketPath(), request)
+	if err != nil || reply.Error != "" || reply.StaticWANTransaction == nil {
+		writePPPoEChangeError(w, reply.Error, "wan_provider_apply_failed")
+		return
+	}
+	writeJSON(w, http.StatusAccepted, reply.StaticWANTransaction)
+}
+
 func (a *api) wanDHCP(operation string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !a.authorizeNetworkMutation(w, r) {
