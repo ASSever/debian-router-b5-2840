@@ -172,7 +172,7 @@ func (m *StaticWANManager) ReadWANProfile(ctx context.Context) (WanProfile, erro
 		}
 		device := roles.Active().WAN
 		result = observeWANProfile(device, input)
-		result.CanSwitchIPv4 = m.supportsWANModeChange(input)
+		result.CanSwitchIPv4 = m.supportsWANModeChange(input) || input.protocol == "pppoe" && !input.foreign
 		j, err := readTransactionJournal(m.statePath)
 		if err != nil {
 			return err

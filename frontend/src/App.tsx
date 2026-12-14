@@ -25,7 +25,6 @@ import ConfigAuditPanel from "./ConfigAuditPanel";
 import { apiFetch } from "./api";
 import { useApi, useAuth, type Access } from "./auth";
 import Dashboard from "./Dashboard";
-import PPPoEPanel from "./PPPoEPanel";
 import PortRoleChange from "./PortRoleChange";
 import WANDiagnosticPanel, { type InternetCheck } from "./WANDiagnosticPanel";
 
@@ -393,7 +392,6 @@ function RouterApp() {
                 {path === "/internet" && (
                   <WANProfilePanel>
                     <WANLinePanel />
-                    <PPPoEPanel />
                   </WANProfilePanel>
                 )}
               </div>

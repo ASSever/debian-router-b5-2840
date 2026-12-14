@@ -436,10 +436,10 @@ if [ "$mode" != --check ]; then
     agent_current=$prefix/agent-current
     exec 9>/run/lock/debian-router-install.lock
     flock -x 9
-    for role_state in /var/lib/debian-router-agent/role-changes/*.json /var/lib/debian-router-agent/role-lan-hold \
-        /var/lib/debian-router-agent/dhcp-release.json; do
-        if [ -e "$role_state" ] || [ -L "$role_state" ]; then
-            echo 'Finish any pending role change, WAN disconnect, or LAN isolation before upgrading.' >&2
+    for pending in /var/lib/debian-router-agent/role-changes/*.json /var/lib/debian-router-agent/role-lan-hold \
+        /var/lib/debian-router-agent/dhcp-release.json /var/lib/debian-router-agent/wan-pppoe/*; do
+        if [ -e "$pending" ] || [ -L "$pending" ]; then
+            echo 'Finish any pending role change, WAN disconnect, PPPoE change, or LAN isolation before upgrading.' >&2
             exit 7
         fi
     done

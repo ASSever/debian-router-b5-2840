@@ -40,7 +40,7 @@ type api struct {
 	readPPPoEStatus       func(context.Context) (networkinventory.PPPoEStatus, error)
 	confirmPPPoE          func(context.Context, string) error
 	rollbackPPPoE         func(context.Context, string) error
-	reconnectPPPoE        func(context.Context) error
+	reconnectPPPoE        func(context.Context, *uint64) error
 }
 
 func newAPI(db *sql.DB) http.Handler {
@@ -175,6 +175,7 @@ func newAPIWithNetworkOperations(
 	mux.HandleFunc("POST /api/network/wan/pppoe", a.auditConfigAction("apply", "pppoe", a.applyPPPoESettings))
 	mux.HandleFunc("POST /api/network/wan/pppoe/confirm", a.auditConfigAction("confirm", "pppoe", a.confirmPPPoESettings))
 	mux.HandleFunc("POST /api/network/wan/pppoe/rollback", a.auditConfigAction("rollback", "pppoe", a.rollbackPPPoESettings))
+	mux.HandleFunc("POST /api/network/wan/pppoe/disconnect", a.auditConfigAction("disconnect", "pppoe", a.disconnectPPPoE))
 	mux.HandleFunc("POST /api/network/wan/pppoe/reconnect", a.auditConfigAction("reconnect", "pppoe", a.reconnectPPPoESettings))
 	mux.HandleFunc("GET /api/proxy/subscription", a.readProxySubscription)
 	mux.HandleFunc("POST /api/proxy/subscription", a.auditConfigAction("import", "proxy-subscription", a.importProxySubscription))
@@ -293,16 +294,7 @@ func (a *api) applyStaticWANSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	config, err := networkinventory.NormalizeStaticWAN(request.StaticWANConfig, request.Mask)
 	if err != nil {
-		switch {
-		case errors.Is(err, networkinventory.ErrStaticWANAddress):
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_static_address"})
-		case errors.Is(err, networkinventory.ErrStaticWANGateway):
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_static_gateway"})
-		case errors.Is(err, networkinventory.ErrStaticWANDNS):
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_static_dns"})
-		default:
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_static_config"})
-		}
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": staticWANInputCode(err)})
 		return
 	}
 	if a.applyStaticWAN == nil {
@@ -332,6 +324,19 @@ func (a *api) applyStaticWANSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusAccepted, transaction)
+}
+
+func staticWANInputCode(err error) string {
+	switch {
+	case errors.Is(err, networkinventory.ErrStaticWANAddress):
+		return "invalid_static_address"
+	case errors.Is(err, networkinventory.ErrStaticWANGateway):
+		return "invalid_static_gateway"
+	case errors.Is(err, networkinventory.ErrStaticWANDNS):
+		return "invalid_static_dns"
+	default:
+		return "invalid_static_config"
+	}
 }
 
 func (a *api) confirmStaticWANSettings(w http.ResponseWriter, r *http.Request) {

@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ApiError, jsonBody, type ApiRequest } from "./api";
 import { useApi } from "./auth";
 import { useNetworkTransaction } from "./networkTransaction";
-import type { WanProfile } from "./wanProfile";
+import { pppoeDisconnectPath, type WanProfile } from "./wanProfile";
 
 const REQUEST_TIMEOUT_MS = 25_000;
 
@@ -124,12 +124,13 @@ export default function StaticWANPanel({
     document: Record<string, unknown>;
     etag: string;
   } | null>(null);
+  const activeIPv4 = profile?.protocol === "pppoe" ? null : profile?.ipv4;
   const fields = edited ??
     draftFields(draft?.document) ?? {
-      address: profile?.ipv4.addresses[0] ?? "",
+      address: activeIPv4?.addresses[0] ?? "",
       mask: "",
-      gateway: profile?.ipv4.gateways[0] ?? "",
-      dns: profile?.ipv4.dns.join(", ") ?? "",
+      gateway: activeIPv4?.gateways[0] ?? "",
+      dns: activeIPv4?.dns.join(", ") ?? "",
     };
   const [isBusy, setIsBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
@@ -208,11 +209,16 @@ export default function StaticWANPanel({
         setFeedbackIsError(false);
         return;
       }
-      const response = await postJSON(api, "/api/network/wan/static", {
-        ...config,
-        ...(mask ? { mask } : {}),
-        revision: profile?.revision,
-      });
+      const leavingPPPoE = profile?.protocol === "pppoe";
+      const response = await postJSON(
+        api,
+        leavingPPPoE ? pppoeDisconnectPath : "/api/network/wan/static",
+        {
+          ...(leavingPPPoE ? { mode: "static", static: config } : config),
+          ...(mask ? { mask } : {}),
+          revision: profile?.revision,
+        },
+      );
       if (!response.ok) {
         const value = await readJSON(response);
         throw new Error(
