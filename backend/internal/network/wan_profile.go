@@ -181,6 +181,15 @@ func (m *StaticWANManager) ReadWANProfile(ctx context.Context) (WanProfile, erro
 		if result.State == "leased" {
 			result.DHCPLease = observedWANLease(input.dhcpStatus())
 		}
+		if result.Protocol == "pppoe" {
+			// pppd owns this unmanaged link. networkctl can report its address
+			// but omit the default route installed by pppd.
+			routes, err := m.ipRoutes(ctx, "table", "main", "default", "dev", roles.WANPPP)
+			if err != nil {
+				return err
+			}
+			observePPPoEIPv4Default(&result.IPv4, routes)
+		}
 		if j != nil && j.Kind == dhcpReleaseKind && j.Stage == pending && result.Protocol == "dhcp" {
 			result.State = "released"
 			result.DHCPLease = nil
@@ -197,6 +206,23 @@ func (m *StaticWANManager) ReadWANProfile(ctx context.Context) (WanProfile, erro
 		return nil
 	})
 	return result, err
+}
+
+func observePPPoEIPv4Default(ipv4 *wanIPProfile, routes []firewallRoute) {
+	ipv4.DefaultRoute = false
+	ipv4.Gateways = []string{}
+	for _, route := range routes {
+		if route.Device != roles.WANPPP || route.Destination != "default" ||
+			(route.Type != "" && route.Type != "unicast") ||
+			slices.Contains(route.Flags, "linkdown") || slices.Contains(route.Flags, "dead") {
+			continue
+		}
+		ipv4.DefaultRoute = true
+		if gateway, err := netip.ParseAddr(route.Gateway); err == nil && gateway.Is4() {
+			ipv4.Gateways = append(ipv4.Gateways, gateway.String())
+		}
+	}
+	ipv4.Gateways = uniqueSorted(ipv4.Gateways)
 }
 
 // Callers hold wan.lock while using the selected configuration and live link.

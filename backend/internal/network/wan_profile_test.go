@@ -156,3 +156,20 @@ func TestWANManagedIPv6DropIn(t *testing.T) {
 		t.Fatalf("unexpected IPv6 policy observation: %+v", observed)
 	}
 }
+
+// The PPPoE device is configured by pppd. Its direct default cannot be inferred
+// from DHCP/networkd state or from the management route.
+func TestObservePPPoEIPv4Default(t *testing.T) {
+	status := wanIPProfile{}
+	observePPPoEIPv4Default(&status, []firewallRoute{
+		{Device: "wlp3s0", Destination: "default", Gateway: "192.0.2.1"},
+		{Device: "ppp0", Destination: "default", Flags: []string{"linkdown"}},
+	})
+	if status.DefaultRoute {
+		t.Fatal("management or inactive route shown as PPPoE default")
+	}
+	observePPPoEIPv4Default(&status, []firewallRoute{{Device: "ppp0", Destination: "default"}})
+	if !status.DefaultRoute || len(status.Gateways) != 0 {
+		t.Fatalf("direct PPPoE default not reflected: %+v", status)
+	}
+}
