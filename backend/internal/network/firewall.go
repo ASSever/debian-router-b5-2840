@@ -678,7 +678,10 @@ func (m *StaticWANManager) MaintainFirewall(ctx context.Context) {
 				if journal == nil || journal.Stage != pending {
 					return nil
 				}
-				if journal.Kind != "roles" {
+				if journal.Kind == "pppoe" && !m.now().Before(journal.Deadline) {
+					return nil
+				}
+				if journal.Kind != "roles" && journal.Kind != "pppoe" {
 					active, err := m.pendingWANModeChange(journal)
 					if err != nil || !active {
 						return err

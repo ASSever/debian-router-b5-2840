@@ -4,8 +4,10 @@ import { useApi } from "./auth";
 import { useLocale } from "./locale";
 import { useNetworkTransaction } from "./networkTransaction";
 import StaticWANPanel from "./StaticWANPanel";
+import PPPoEPanel from "./PPPoEPanel";
 import {
   readWanProfile,
+  pppoeDisconnectPath,
   wanProtocols,
   wanStates,
   type WanProfile,
@@ -28,6 +30,7 @@ const actionMessages: Record<string, string> = {
   dhcp_wan_requires_managed_dhcp:
     "This operation requires a managed WAN DHCP profile.",
   network_change_conflict: "Finish the pending network transaction first.",
+  pppoe_not_configured: "PPPoE is no longer configured.",
 };
 
 export default function WANProfilePanel({
@@ -50,24 +53,34 @@ export default function WANProfilePanel({
     setReleaseRevision(null);
     setFeedback("");
     try {
-      const response = await api(`/api/network/wan/dhcp/${action}`, {
-        ...jsonBody({
-          revision: profile.revision,
-          ...(action === "select" && profile.protocol === "static"
-            ? { switch_mode: true }
-            : {}),
-          ...(action === "release" ? { confirmed: true } : {}),
-        }),
-        method: "POST",
-        timeoutMs: 19_000,
-      });
+      const leavingPPPoE = action === "select" && profile.protocol === "pppoe";
+      const response = await api(
+        leavingPPPoE ? pppoeDisconnectPath : `/api/network/wan/dhcp/${action}`,
+        {
+          ...jsonBody({
+            revision: profile.revision,
+            ...(leavingPPPoE ? { mode: "dhcp" } : {}),
+            ...(action === "select" && profile.protocol === "static"
+              ? { switch_mode: true }
+              : {}),
+            ...(action === "release" ? { confirmed: true } : {}),
+          }),
+          method: "POST",
+          timeoutMs: 19_000,
+        },
+      );
       const result = (await response.json()) as {
         status?: string;
         error?: string;
       };
       setFeedback(
-        actionMessages[(response.ok ? result.status : result.error) ?? ""] ??
-          "Unable to complete the WAN DHCP operation.",
+        actionMessages[
+          (response.ok
+            ? leavingPPPoE
+              ? "pending"
+              : result.status
+            : result.error) ?? ""
+        ] ?? "Unable to complete the WAN DHCP operation.",
       );
     } catch {
       setFeedback("Unable to complete the WAN DHCP operation.");
@@ -191,18 +204,23 @@ export default function WANProfilePanel({
                 </div>
               )}
             </dl>
-            {profile.protocol === "static" && profile.can_switch_ipv4 && (
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={
-                  blocked || updating || profile.physical_carrier !== true
-                }
-                onClick={() => void act("select")}
-              >
-                {t("Switch to DHCP temporarily")}
-              </button>
-            )}
+            {(profile.protocol === "static" || profile.protocol === "pppoe") &&
+              profile.can_switch_ipv4 && (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={
+                    blocked || updating || profile.physical_carrier !== true
+                  }
+                  onClick={() => void act("select")}
+                >
+                  {t(
+                    profile.protocol === "pppoe"
+                      ? "Disconnect PPPoE and switch to DHCP"
+                      : "Switch to DHCP temporarily",
+                  )}
+                </button>
+              )}
             {profile.protocol === "dhcp" && (
               <div className="static-wan-form">
                 <div className="static-wan-actions">
@@ -273,6 +291,7 @@ export default function WANProfilePanel({
           profile={typeof profile === "object" ? profile : null}
         />
         {children}
+        <PPPoEPanel profile={typeof profile === "object" ? profile : null} />
       </details>
     </>
   );

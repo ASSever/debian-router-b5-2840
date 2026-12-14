@@ -457,6 +457,15 @@ export const russian: Readonly<Record<string, string>> = {
   "PPPoE is temporary. Confirm only after the session connects; otherwise restore WAN.":
     "PPPoE применён временно. Подтвердите после подключения или восстановите WAN.",
   "PPPoE login": "Логин PPPoE",
+  "PPPoE status unavailable": "Состояние PPPoE недоступно",
+  "Keep the saved PPPoE password": "Сохранить прежний пароль PPPoE",
+  "Update PPPoE account temporarily": "Временно обновить учётную запись PPPoE",
+  "Enter a PPPoE password. The saved password is unavailable.":
+    "Введите пароль PPPoE. Сохранённый пароль недоступен.",
+  "Disable managed routed IPv6 before switching to PPPoE.":
+    "Перед переключением на PPPoE отключите управляемый маршрутизируемый IPv6.",
+  "Disconnect PPPoE and switch to DHCP": "Отключить PPPoE и перейти на DHCP",
+  "PPPoE is no longer configured.": "Профиль PPPoE больше не настроен.",
   "PPPoE password": "Пароль PPPoE",
   "PPPoE reconnect failed.": "Не удалось переподключить PPPoE.",
   "PPPoE settings confirmed.": "Настройки PPPoE подтверждены.",

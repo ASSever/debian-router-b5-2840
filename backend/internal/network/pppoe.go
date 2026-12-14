@@ -2,7 +2,6 @@ package network
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -27,15 +26,17 @@ const (
 var (
 	ErrPPPoEUsername     = errors.New("invalid PPPoE username")
 	ErrPPPoEPassword     = errors.New("invalid PPPoE password")
-	ErrPPPoEPending      = errors.New("a WAN change is already pending or PPPoE is active")
+	ErrPPPoEPending      = errors.New("a WAN change is already pending")
 	ErrPPPoETransaction  = errors.New("PPPoE transaction is unavailable")
 	ErrPPPoENotConnected = errors.New("PPPoE session is not connected")
 	ErrPPPoELinkDown     = errors.New("WAN link is down")
 )
 
 type PPPoEConfig struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
+	Username     string  `json:"username"`
+	Password     string  `json:"password,omitempty"`
+	KeepPassword bool    `json:"keep_password,omitempty"`
+	Revision     *uint64 `json:"revision,omitempty"`
 }
 
 type PPPoETransaction struct {
@@ -44,6 +45,7 @@ type PPPoETransaction struct {
 }
 
 type PPPoEStatus struct {
+	Configured  bool   `json:"configured"`
 	State       string `json:"state"`
 	Interface   string `json:"interface"`
 	Address     string `json:"address,omitempty"`
@@ -51,6 +53,7 @@ type PPPoEStatus struct {
 }
 
 type PPPoEManager struct {
+	base       *StaticWANManager
 	configPath string
 	statePath  string
 	activePath string
@@ -66,7 +69,8 @@ func ValidatePPPoEConfig(config PPPoEConfig) error {
 	if !validPPPoEWord(config.Username) {
 		return ErrPPPoEUsername
 	}
-	if !validPPPoEWord(config.Password) {
+	if config.KeepPassword && (config.Password != "" || config.Revision == nil) ||
+		!config.KeepPassword && !validPPPoEWord(config.Password) {
 		return ErrPPPoEPassword
 	}
 	return nil
@@ -92,7 +96,11 @@ func NewPPPoEManager() (*PPPoEManager, error) {
 	if resolved, err := filepath.EvalSymlinks(executable); err == nil {
 		executable = resolved
 	}
-	return &PPPoEManager{configPath: staticWANConfigPath, statePath: pppoeStatePath,
+	base, err := NewStaticWANManager()
+	if err != nil {
+		return nil, err
+	}
+	return &PPPoEManager{base: base, configPath: staticWANConfigPath, statePath: pppoeStatePath,
 		activePath: pppoeActivePath, executable: executable, now: time.Now,
 		run: runCommand, readWAN: ReadActiveNetworkStatus, readPPP: readPPPoEInterface}, nil
 }
@@ -132,42 +140,32 @@ func (m *PPPoEManager) Apply(ctx context.Context, config PPPoEConfig) (PPPoETran
 	if err := ValidatePPPoEConfig(config); err != nil {
 		return PPPoETransaction{}, err
 	}
-	status, err := m.readWAN(roles.Active().WAN)
-	if err != nil || status.LinkState != "carrier" {
-		return PPPoETransaction{}, ErrPPPoELinkDown
-	}
-	if err := m.ensureDirs(); err != nil {
-		return PPPoETransaction{}, err
-	}
 	var transaction PPPoETransaction
-	err = withFileLock(wanLockPath(m.statePath), func() error {
-		busy, err := pppoeModeBusy(filepath.Dir(m.statePath))
-		if err != nil {
-			return err
+	err := m.withProfileChange(ctx, config.Revision, func(oldOptions []byte) error {
+		if len(oldOptions) > 0 && config.Revision == nil {
+			return ErrDHCPWANRevision
 		}
-		if busy {
-			return ErrPPPoEPending
+		if config.KeepPassword {
+			if len(oldOptions) == 0 {
+				return ErrPPPoENoSavedPassword
+			}
+			previous, err := parsePPPoEOptions(oldOptions)
+			if err != nil {
+				return err
+			}
+			config.Password = previous.Password
+			config.KeepPassword = false
 		}
-		static, err := (&StaticWANManager{statePath: filepath.Join(filepath.Dir(m.statePath), "wan-static")}).hasPendingTransaction()
-		if errors.Is(err, fs.ErrNotExist) {
-			err = nil
-		}
-		if err != nil {
-			return err
-		}
-		if static {
-			return ErrPPPoEPending
-		}
-		if active, err := wanLineActive(m.configPath); err != nil || active {
-			return ErrPPPoEPending
-		}
-		transaction, err = m.startTransaction(ctx, config)
+		var err error
+		transaction, err = m.startTransaction(ctx, oldOptions, nil, func(_ string) error {
+			return m.applyProfile(ctx, config, len(oldOptions) > 0)
+		})
 		return err
 	})
 	return transaction, err
 }
 
-func (m *PPPoEManager) startTransaction(ctx context.Context, config PPPoEConfig) (PPPoETransaction, error) {
+func (m *PPPoEManager) startTransaction(ctx context.Context, oldOptions []byte, target *staticWANRecord, apply func(string) error) (PPPoETransaction, error) {
 	id, err := newStaticWANTransactionID()
 	if err != nil {
 		return PPPoETransaction{}, errors.New("create PPPoE transaction")
@@ -178,7 +176,7 @@ func (m *PPPoEManager) startTransaction(ctx context.Context, config PPPoEConfig)
 		return PPPoETransaction{}, err
 	}
 	directory := filepath.Join(m.statePath, id)
-	err = m.prepareSnapshot(directory)
+	err = m.prepareSnapshot(ctx, directory, oldOptions, target)
 	if err == nil {
 		err = m.startRollback(ctx, id)
 	}
@@ -186,7 +184,7 @@ func (m *PPPoEManager) startTransaction(ctx context.Context, config PPPoEConfig)
 		err = journal.set(m.statePath, applying)
 	}
 	if err == nil {
-		err = m.applyProfile(ctx, config)
+		err = apply(directory)
 	}
 	if err == nil {
 		err = journal.set(m.statePath, pending)
@@ -204,7 +202,14 @@ func (m *PPPoEManager) startTransaction(ctx context.Context, config PPPoEConfig)
 	return PPPoETransaction{ID: id, ExpiresAt: deadline}, nil
 }
 
-func (m *PPPoEManager) prepareSnapshot(directory string) error {
+type pppoeBackup struct {
+	staticWANBackup
+	RestoreOptions bool             `json:"restore_options,omitempty"`
+	RestartService bool             `json:"restart_service,omitempty"`
+	Target         *staticWANRecord `json:"target,omitempty"`
+}
+
+func (m *PPPoEManager) prepareSnapshot(ctx context.Context, directory string, options []byte, target *staticWANRecord) error {
 	if err := os.Mkdir(directory, 0700); err != nil {
 		return errors.New("create PPPoE transaction directory")
 	}
@@ -217,9 +222,21 @@ func (m *PPPoEManager) prepareSnapshot(directory string) error {
 			return err
 		}
 	}
-	backup := staticWANBackup{OriginalExists: exists}
+	backup := pppoeBackup{staticWANBackup: staticWANBackup{OriginalExists: exists}, Target: target}
 	if exists {
 		backup.OriginalMode = uint32(mode.Mode().Perm())
+	}
+	if len(options) > 0 {
+		if err := writeSecureFile(filepath.Join(directory, "previous-options"), options, 0600); err != nil {
+			return errors.New("snapshot PPPoE credentials")
+		}
+		state, err := m.run(ctx, "/usr/bin/systemctl", "--system", "show", "--property=ActiveState", "--value", pppoeService)
+		if err != nil {
+			return errors.New("read PPPoE service state")
+		}
+		state = strings.TrimSpace(state)
+		backup.RestoreOptions = true
+		backup.RestartService = state == "active" || state == "activating"
 	}
 	if err := writeJSONFile(filepath.Join(directory, "backup.json"), backup); err != nil {
 		return err
@@ -227,26 +244,22 @@ func (m *PPPoEManager) prepareSnapshot(directory string) error {
 	return syncTransactionSnapshot(m.statePath, directory)
 }
 
-func (m *PPPoEManager) applyProfile(ctx context.Context, config PPPoEConfig) error {
-	// The only password copy is root-readable options; the timer was armed first.
-	if err := writeSecureFile(filepath.Join(m.activePath, "options"), []byte(renderPPPoEOptions(config)), 0600); err != nil {
+func (m *PPPoEManager) applyProfile(ctx context.Context, config PPPoEConfig, editing bool) error {
+	if editing {
+		if err := m.stopService(ctx); err != nil {
+			return err
+		}
+	}
+	// Any displaced credentials remain in the root-only rollback snapshot.
+	if err := writeSecureFile(m.optionsPath(), []byte(renderPPPoEOptions(config)), 0600); err != nil {
 		return errors.New("write PPPoE credentials")
 	}
-	profile := renderPPPoEPhysicalProfile(roles.Active().WAN)
-	err := ensureRegularParent(m.configPath)
-	if err == nil {
-		err = writeAtomicFile(m.configPath, profile, 0644)
+	if !editing {
+		if err := m.writeWANProfile(ctx, renderPPPoEPhysicalProfile(roles.Active().WAN)); err != nil {
+			return err
+		}
 	}
-	if err == nil {
-		_, err = m.run(ctx, "/usr/bin/networkctl", "reload")
-	}
-	if err == nil {
-		_, err = m.run(ctx, "/usr/bin/networkctl", "reconfigure", roles.Active().WAN)
-	}
-	if err == nil {
-		_, err = m.run(ctx, "/usr/bin/systemctl", "--system", "start", pppoeService)
-	}
-	if err != nil {
+	if _, err := m.run(ctx, "/usr/bin/systemctl", "--system", "start", pppoeService); err != nil {
 		return errors.New("start PPPoE connection")
 	}
 	return nil
@@ -269,9 +282,14 @@ func quotePPPoEWord(value string) string {
 
 // ValidateRestoredPPPoEOptions accepts only the template generated by the router.
 func ValidateRestoredPPPoEOptions(data []byte) error {
+	_, err := parsePPPoEOptions(data)
+	return err
+}
+
+func parsePPPoEOptions(data []byte) (PPPoEConfig, error) {
 	lines := strings.Split(string(data), "\n")
 	if len(lines) < 3 {
-		return ErrPPPoEUsername
+		return PPPoEConfig{}, ErrPPPoEUsername
 	}
 	user, userOK := strings.CutPrefix(lines[len(lines)-3], "user ")
 	pass, passOK := strings.CutPrefix(lines[len(lines)-2], "password ")
@@ -280,9 +298,9 @@ func ValidateRestoredPPPoEOptions(data []byte) error {
 	cfg := PPPoEConfig{Username: username, Password: password}
 	if !userOK || !passOK || userErr != nil || passErr != nil ||
 		ValidatePPPoEConfig(cfg) != nil || renderPPPoEOptions(cfg) != string(data) {
-		return ErrPPPoEUsername
+		return PPPoEConfig{}, ErrPPPoEUsername
 	}
-	return nil
+	return cfg, nil
 }
 
 func (m *PPPoEManager) Confirm(ctx context.Context, id string) error {
@@ -306,7 +324,11 @@ func (m *PPPoEManager) Confirm(ctx context.Context, id string) error {
 		if err != nil {
 			return err
 		}
-		if !m.HasActiveSession(ctx) {
+		backup, err := readPPPoEBackup(directory)
+		if err != nil {
+			return err
+		}
+		if !m.matchesCandidate(ctx, backup) {
 			return ErrPPPoENotConnected
 		}
 		if journal != nil {
@@ -389,20 +411,20 @@ func (m *PPPoEManager) rollback(ctx context.Context, id string, fromTimer, allow
 }
 
 func (m *PPPoEManager) restore(ctx context.Context, directory string) error {
-	data, err := os.ReadFile(filepath.Join(directory, "backup.json"))
+	backup, err := readPPPoEBackup(directory)
 	if err != nil {
-		return errors.New("read PPPoE rollback metadata")
+		return err
 	}
-	var backup staticWANBackup
-	if json.Unmarshal(data, &backup) != nil || backup.OriginalMode&^uint32(0777) != 0 || (!backup.OriginalExists && backup.OriginalMode != 0) {
-		return errors.New("invalid PPPoE rollback metadata")
+	var options []byte
+	if backup.RestoreOptions {
+		options, err = loadPPPoEOptions(filepath.Join(directory, "previous-options"))
+		if err != nil || len(options) == 0 {
+			return errors.New("invalid PPPoE rollback credentials")
+		}
 	}
-	if _, err := m.run(ctx, "/usr/bin/systemctl", "--system", "stop", pppoeService); err != nil {
-		return errors.New("stop PPPoE service")
+	if err := m.stopService(ctx); err != nil {
+		return err
 	}
-	// pppd may exit nonzero after SIGTERM even when systemctl stop succeeds.
-	// Clear that stale failure so the restored DHCP mode reports PPPoE inactive.
-	_, _ = m.run(ctx, "/usr/bin/systemctl", "--system", "reset-failed", pppoeService)
 	if backup.OriginalExists {
 		original, exists, _, err := readStaticWANFile(filepath.Join(directory, "original"))
 		if err != nil || !exists {
@@ -414,14 +436,21 @@ func (m *PPPoEManager) restore(ctx context.Context, directory string) error {
 	} else if err := removeRegularFile(m.configPath); err != nil {
 		return err
 	}
-	if _, err := m.run(ctx, "/usr/bin/networkctl", "reload"); err != nil {
-		return errors.New("reload restored WAN configuration")
-	}
-	if _, err := m.run(ctx, "/usr/bin/networkctl", "reconfigure", roles.Active().WAN); err != nil {
-		return errors.New("reconfigure restored WAN")
-	}
-	if err := removeRegularFile(filepath.Join(m.activePath, "options")); err != nil {
+	if err := m.reloadWAN(ctx); err != nil {
 		return err
+	}
+	if !backup.RestoreOptions {
+		return removeRegularFile(m.optionsPath())
+	}
+	if err := writeSecureFile(m.optionsPath(), options, 0600); err != nil {
+		return errors.New("restore PPPoE credentials")
+	}
+	if backup.RestartService {
+		// During agent startup pppd is ordered after the agent. Queue it
+		// without waiting for the agent to finish its own recovery.
+		if _, err := m.run(ctx, "/usr/bin/systemctl", "--system", "--no-block", "start", pppoeService); err != nil {
+			return errors.New("resume restored PPPoE service")
+		}
 	}
 	return nil
 }
@@ -449,17 +478,10 @@ func (m *PPPoEManager) RecoverPending(ctx context.Context) error {
 	return nil
 }
 
-func (m *PPPoEManager) Reconnect(ctx context.Context) error {
-	return withFileLock(wanLockPath(m.statePath), func() error {
-		if err := requireStableNetwork(m.statePath); err != nil {
-			return err
-		}
-		info, err := os.Lstat(filepath.Join(m.activePath, "options"))
-		if errors.Is(err, fs.ErrNotExist) {
+func (m *PPPoEManager) Reconnect(ctx context.Context, revision *uint64) error {
+	return m.withProfileChange(ctx, revision, func(options []byte) error {
+		if len(options) == 0 {
 			return ErrPPPoENotConnected
-		}
-		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0600 {
-			return errors.New("PPPoE credential file is unsafe")
 		}
 		if _, err := m.run(ctx, "/usr/bin/systemctl", "--system", "restart", pppoeService); err != nil {
 			return errors.New("restart PPPoE service")
@@ -477,6 +499,7 @@ func (m *PPPoEManager) Status() (PPPoEStatus, error) {
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0600 {
 		return result, errors.New("PPPoE credential file is unsafe")
 	}
+	result.Configured = true
 	address, peer, err := m.readPPP()
 	service, serviceErr := m.run(context.Background(), "/usr/bin/systemctl", "--system", "is-active", pppoeService)
 	if err == nil && address != "" && serviceErr == nil && strings.TrimSpace(service) == "active" {
@@ -553,7 +576,7 @@ func (m *PPPoEManager) transactionDirectory(id string) (string, error) {
 }
 
 func (m *PPPoEManager) removeTransaction(directory string) error {
-	return removeTransactionSnapshot(directory, "original", "backup.json")
+	return removeTransactionSnapshot(directory, "original", "previous-options", "retired-options", "backup.json")
 }
 
 func (m *PPPoEManager) startRollback(ctx context.Context, id string) error {

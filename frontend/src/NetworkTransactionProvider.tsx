@@ -251,7 +251,7 @@ function TransactionBanner({
         </div>
       )}
       {transaction?.kind === "pppoe" && counting && !expired && !canConfirm && (
-        <p>{t("Confirm PPPoE after the session connects.")}</p>
+        <p>{t("Check the WAN connection before confirming.")}</p>
       )}
       {transaction?.kind === "static-wan" && canConfirm && current && (
         <p>{t("Check the WAN connection before confirming.")}</p>

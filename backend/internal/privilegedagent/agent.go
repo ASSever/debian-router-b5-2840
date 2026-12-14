@@ -28,6 +28,8 @@ const (
 
 // Request is the only message accepted by the privileged agent.
 type Request struct {
+	PPPoELeave        *networkinventory.PPPoELeave        `json:"pppoe_leave,omitempty"`
+	PPPoERevision     *uint64                             `json:"pppoe_revision,omitempty"`
 	StaticWANRevision *uint64                             `json:"static_wan_revision,omitempty"`
 	WANDHCPAction     *networkinventory.WANDHCPAction     `json:"wan_dhcp_action,omitempty"`
 	RoleChange        *RoleChangeRequest                  `json:"role_change,omitempty"`
@@ -90,7 +92,8 @@ type pppoeOperations interface {
 	Apply(context.Context, networkinventory.PPPoEConfig) (networkinventory.PPPoETransaction, error)
 	Confirm(context.Context, string) error
 	Rollback(context.Context, string) error
-	Reconnect(context.Context) error
+	Reconnect(context.Context, *uint64) error
+	Leave(context.Context, networkinventory.PPPoELeave) (networkinventory.PPPoETransaction, error)
 	Status() (networkinventory.PPPoEStatus, error)
 }
 
@@ -279,8 +282,12 @@ func SendRollbackPPPoE(ctx context.Context, socketPath, transactionID string) (R
 	return sendRequest(ctx, socketPath, Request{Operation: "pppoe-rollback", TransactionID: transactionID})
 }
 
-func SendReconnectPPPoE(ctx context.Context, socketPath string) (Response, error) {
-	return sendRequest(ctx, socketPath, Request{Operation: "pppoe-reconnect"})
+func SendReconnectPPPoE(ctx context.Context, socketPath string, revision *uint64) (Response, error) {
+	return sendRequest(ctx, socketPath, Request{Operation: "pppoe-reconnect", PPPoERevision: revision})
+}
+
+func SendLeavePPPoE(ctx context.Context, socketPath string, change networkinventory.PPPoELeave) (Response, error) {
+	return sendRequest(ctx, socketPath, Request{Operation: "pppoe-leave", PPPoELeave: &change})
 }
 
 func sendRequest(ctx context.Context, socketPath string, request Request) (Response, error) {
@@ -414,7 +421,9 @@ func handleConnectionWithAllOperations(
 		return
 	}
 	if (request.WANDHCPAction != nil && !strings.HasPrefix(request.Operation, "wan-dhcp-")) ||
-		(request.StaticWANRevision != nil && request.Operation != "static-wan-apply") {
+		(request.StaticWANRevision != nil && request.Operation != "static-wan-apply") ||
+		(request.PPPoELeave != nil && request.Operation != "pppoe-leave") ||
+		(request.PPPoERevision != nil && request.Operation != "pppoe-reconnect") {
 		writeResponse(connection, Response{Error: "invalid_request"})
 		return
 	}
@@ -456,7 +465,7 @@ func handleConnectionWithAllOperations(
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()
 			manager, ok := pppoe.(*networkinventory.PPPoEManager)
-			status.CanConfirm = ok && manager.HasActiveSession(ctx)
+			status.CanConfirm = ok && manager.CandidateReady(ctx, status.Transaction.ID)
 		}
 		writeResponse(connection, Response{TransactionStatus: &status})
 	case "proxy-profile-status", "proxy-profile-apply":
@@ -709,12 +718,27 @@ func handleConnectionWithAllOperations(
 		ctx, cancel := context.WithTimeout(context.Background(), connectionTimeout)
 		defer cancel()
 		transaction, err := pppoe.Apply(ctx, *request.PPPoEConfig)
-		if errors.Is(err, networkinventory.ErrStaticWANPending) || errors.Is(err, networkinventory.ErrPPPoEPending) {
-			writeResponse(connection, Response{Error: "network_change_conflict"})
+		if err != nil {
+			writeResponse(connection, Response{Error: pppoeChangeError(err, "pppoe_apply_failed")})
 			return
 		}
+		writeResponse(connection, Response{PPPoETransaction: &transaction})
+	case "pppoe-leave":
+		change := request.PPPoELeave
+		request.Operation, request.PPPoELeave = "", nil
+		if request != (Request{}) || change == nil || networkinventory.ValidatePPPoELeave(*change) != nil {
+			writeResponse(connection, Response{Error: "invalid_request"})
+			return
+		}
+		if pppoe == nil {
+			writeResponse(connection, Response{Error: "unsupported_operation"})
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), connectionTimeout)
+		defer cancel()
+		transaction, err := pppoe.Leave(ctx, *change)
 		if err != nil {
-			writeResponse(connection, Response{Error: "pppoe_apply_failed"})
+			writeResponse(connection, Response{Error: pppoeChangeError(err, "pppoe_leave_failed")})
 			return
 		}
 		writeResponse(connection, Response{PPPoETransaction: &transaction})
@@ -753,13 +777,33 @@ func handleConnectionWithAllOperations(
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), connectionTimeout)
 		defer cancel()
-		if err := pppoe.Reconnect(ctx); err != nil {
-			writeResponse(connection, Response{Error: "pppoe_reconnect_failed"})
+		if err := pppoe.Reconnect(ctx, request.PPPoERevision); err != nil {
+			writeResponse(connection, Response{Error: pppoeChangeError(err, "pppoe_reconnect_failed")})
 			return
 		}
 		writeResponse(connection, Response{Status: "reconnecting"})
 	default:
 		writeResponse(connection, Response{Error: "unsupported_operation"})
+	}
+}
+
+func pppoeChangeError(err error, fallback string) string {
+	switch {
+	case errors.Is(err, networkinventory.ErrStaticWANPending), errors.Is(err, networkinventory.ErrPPPoEPending):
+		return "network_change_conflict"
+	case errors.Is(err, networkinventory.ErrPPPoELinkDown):
+		return "link_down"
+	case errors.Is(err, networkinventory.ErrPPPoENotConnected):
+		return "pppoe_not_configured"
+	default:
+		for _, known := range []error{networkinventory.ErrDHCPWANRevision, networkinventory.ErrDHCPWANControl,
+			networkinventory.ErrWANMode, networkinventory.ErrPPPoENoSavedPassword,
+			networkinventory.ErrPPPoERoutedIPv6, networkinventory.ErrStaticWANOverlap} {
+			if errors.Is(err, known) {
+				return known.Error()
+			}
+		}
+		return fallback
 	}
 }
 
@@ -828,7 +872,7 @@ func networkWriteOperation(operation string) bool {
 	case "lan-apply", "lan-confirm", "reservation-change", "lan-dns-save", "lan-dns-clear",
 		"firewall-apply", "firewall-confirm", "firewall-rollback", "firewall-rules-apply",
 		"routing-apply", "wan-line-apply", "static-wan-apply", "static-wan-confirm", "static-wan-rollback",
-		"pppoe-apply", "pppoe-confirm", "pppoe-rollback", "pppoe-reconnect":
+		"pppoe-apply", "pppoe-leave", "pppoe-confirm", "pppoe-rollback", "pppoe-reconnect":
 		return true
 	}
 	return false

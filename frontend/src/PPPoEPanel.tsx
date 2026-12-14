@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ApiError, jsonBody, requireOK, type ApiRequest } from "./api";
 import { useApi } from "./auth";
 import { useNetworkTransaction } from "./networkTransaction";
+import type { WanProfile } from "./wanProfile";
 
 type PPPoEStatus = {
   state:
@@ -13,8 +14,9 @@ type PPPoEStatus = {
     | "no_peer"
     | "reconnecting";
   interface: string;
-  address: string;
-  peer_address: string;
+  configured: boolean;
+  address?: string;
+  peer_address?: string;
 };
 
 const labels: Record<PPPoEStatus["state"], string> = {
@@ -38,7 +40,11 @@ function postJSON(
   return api(path, { ...jsonBody(body), method: "POST", timeoutMs: 25_000 });
 }
 
-export default function PPPoEPanel() {
+export default function PPPoEPanel({
+  profile,
+}: {
+  profile: WanProfile | null;
+}) {
   const { t } = useLocale();
   const api = useApi();
   const {
@@ -48,9 +54,18 @@ export default function PPPoEPanel() {
   } = useNetworkTransaction();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [status, setStatus] = useState<PPPoEStatus | null>(null);
+  const [keepPassword, setKeepPassword] = useState(false);
+  const [status, setStatus] = useState<PPPoEStatus | "loading" | null>(
+    "loading",
+  );
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
+  const configured =
+    profile?.protocol === "pppoe" &&
+    status !== null &&
+    status !== "loading" &&
+    status.configured;
+  const useSavedPassword = configured && keepPassword;
 
   useEffect(() => {
     let active = true;
@@ -63,14 +78,21 @@ export default function PPPoEPanel() {
             response.ok &&
             object(value) &&
             typeof value.state === "string" &&
-            value.state in labels &&
-            typeof value.address === "string" &&
-            typeof value.peer_address === "string"
+            Object.hasOwn(labels, value.state) &&
+            typeof value.configured === "boolean" &&
+            (value.address === undefined ||
+              typeof value.address === "string") &&
+            (value.peer_address === undefined ||
+              typeof value.peer_address === "string")
           ) {
             setStatus(value as PPPoEStatus);
+          } else if (active) {
+            setStatus(null);
           }
         })
-        .catch(() => undefined);
+        .catch(() => {
+          if (active) setStatus(null);
+        });
     };
     refresh();
     const timer = window.setInterval(refresh, 3000);
@@ -82,13 +104,24 @@ export default function PPPoEPanel() {
 
   async function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (blocked || busy) return;
+    if (
+      blocked ||
+      busy ||
+      !profile?.can_switch_ipv4 ||
+      profile.physical_carrier !== true
+    )
+      return;
     setBusy(true);
     setFeedback("");
     setPassword("");
+    setKeepPassword(false);
     try {
       await requireOK(
-        await postJSON(api, "/api/network/wan/pppoe", { username, password }),
+        await postJSON(api, "/api/network/wan/pppoe", {
+          username,
+          revision: profile.revision,
+          ...(useSavedPassword ? { keep_password: true } : { password }),
+        }),
       );
     } catch (error) {
       if (
@@ -102,6 +135,28 @@ export default function PPPoEPanel() {
         setFeedback(
           "The apply response was lost. Check the router's transaction state.",
         );
+      } else if (
+        error instanceof ApiError &&
+        error.code === "dhcp_wan_revision_conflict"
+      ) {
+        setFeedback("The WAN profile changed. Review it and try again.");
+      } else if (
+        error instanceof ApiError &&
+        error.code === "pppoe_no_saved_password"
+      ) {
+        setFeedback(
+          "Enter a PPPoE password. The saved password is unavailable.",
+        );
+      } else if (
+        error instanceof ApiError &&
+        error.code === "pppoe_requires_ipv6_profile_disabled"
+      ) {
+        setFeedback("Disable managed routed IPv6 before switching to PPPoE.");
+      } else if (
+        error instanceof ApiError &&
+        error.code === "dhcp_wan_management_required"
+      ) {
+        setFeedback("A separate management connection is required.");
       } else {
         setFeedback("PPPoE could not be applied.");
       }
@@ -112,14 +167,13 @@ export default function PPPoEPanel() {
   }
 
   async function reconnect() {
+    if (!profile || !configured || blocked || busy) return;
     setBusy(true);
     setFeedback("");
     try {
-      const response = await postJSON(
-        api,
-        "/api/network/wan/pppoe/reconnect",
-        {},
-      );
+      const response = await postJSON(api, "/api/network/wan/pppoe/reconnect", {
+        revision: profile.revision,
+      });
       if (!response.ok) throw new Error("PPPoE reconnect failed.");
       setFeedback("Reconnect requested.");
     } catch (error) {
@@ -138,8 +192,16 @@ export default function PPPoEPanel() {
       </p>
       <p className="port-feedback" role="status">
         {t("Session:") + " "}
-        {t(status ? labels[status.state] : "Reading status…")}
-        {status?.state === "connected" ? ` (${status.address})` : ""}
+        {t(
+          status === "loading"
+            ? "Reading status…"
+            : status
+              ? labels[status.state]
+              : "PPPoE status unavailable",
+        )}
+        {status && status !== "loading" && status.address
+          ? ` (${status.address})`
+          : ""}
       </p>
       <form className="static-wan-form" onSubmit={(event) => void apply(event)}>
         <div className="static-wan-fields">
@@ -150,6 +212,7 @@ export default function PPPoEPanel() {
               value={username}
               onChange={(event) => setUsername(event.target.value)}
               disabled={busy || transactionActive}
+              maxLength={256}
               required
             />
           </label>
@@ -160,11 +223,26 @@ export default function PPPoEPanel() {
               autoComplete="new-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              disabled={busy || transactionActive}
-              required
+              disabled={busy || transactionActive || useSavedPassword}
+              maxLength={256}
+              required={!useSavedPassword}
             />
           </label>
         </div>
+        {configured && (
+          <label>
+            <input
+              type="checkbox"
+              checked={keepPassword}
+              disabled={busy || transactionActive}
+              onChange={(event) => {
+                setKeepPassword(event.target.checked);
+                setPassword("");
+              }}
+            />{" "}
+            {t("Keep the saved PPPoE password")}
+          </label>
+        )}
         <p className="static-wan-note">
           {t("Settings affect") + " "}
           <strong>{t("WAN port")}</strong>
@@ -173,15 +251,29 @@ export default function PPPoEPanel() {
           )}
         </p>
         <div className="static-wan-actions">
-          <button className="primary-button" disabled={busy || blocked}>
-            {t("Apply temporarily")}
+          <button
+            className="primary-button"
+            disabled={
+              busy ||
+              blocked ||
+              !profile?.can_switch_ipv4 ||
+              profile.physical_carrier !== true
+            }
+          >
+            {t(
+              configured
+                ? "Update PPPoE account temporarily"
+                : "Apply temporarily",
+            )}
           </button>
         </div>
       </form>
       <button
         type="button"
         className="refresh-button"
-        disabled={busy || blocked || status?.state === "disconnected"}
+        disabled={
+          busy || blocked || !configured || profile?.physical_carrier !== true
+        }
         onClick={() => void reconnect()}
       >
         {t("Reconnect PPPoE")}

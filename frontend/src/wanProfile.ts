@@ -1,5 +1,7 @@
 import type { ApiRequest } from "./api";
 
+export const pppoeDisconnectPath = "/api/network/wan/pppoe/disconnect";
+
 export const wanProtocols = {
   dhcp: "DHCP",
   static: "Static IPv4",

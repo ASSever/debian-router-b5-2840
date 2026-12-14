@@ -39,7 +39,7 @@ func pppoeCommandStub(commands *[]string) commandRunner {
 			}
 			return "active", nil
 		}
-		if strings.Contains(joined, " stop ") {
+		if strings.Contains(joined, " stop ") && strings.Contains(joined, ".timer") {
 			stopped = true
 		}
 		if strings.Contains(joined, "is-active") {
@@ -118,6 +118,9 @@ func TestPPPoEConfirmRequiresLiveSessionAndRecoveryRestores(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if manager.CandidateReady(t.Context(), transaction.ID) {
+		t.Fatal("transaction advertised readiness without a live PPP session")
+	}
 	if !errors.Is(manager.Confirm(context.Background(), transaction.ID), ErrPPPoENotConnected) {
 		t.Fatal("confirmation succeeded without a live PPP session")
 	}
@@ -191,5 +194,54 @@ func TestPPPoERejectsPendingStaticWAN(t *testing.T) {
 	_, err := manager.Apply(context.Background(), PPPoEConfig{Username: "u", Password: "p"})
 	if !errors.Is(err, ErrPPPoEPending) || len(commands) != 0 {
 		t.Fatalf("Apply = %v, commands = %#v", err, commands)
+	}
+}
+
+func TestPPPoEEditKeepsPasswordOnlyOnRequestAndRestoresOldAccount(t *testing.T) {
+	var commands []string
+	manager, path, active := pppoeTestManager(t, pppoeCommandStub(&commands),
+		func() (string, string, error) { return "", "", ErrPPPoENotConnected })
+	if err := manager.ensureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	old := PPPoEConfig{Username: "old-fixture", Password: "old-fixture-password"}
+	oldOptions := []byte(renderPPPoEOptions(old))
+	if err := os.WriteFile(path, renderPPPoEPhysicalProfile("enp1s0"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	options := filepath.Join(active, "options")
+	if err := os.WriteFile(options, oldOptions, 0600); err != nil {
+		t.Fatal(err)
+	}
+	revision := uint64(0)
+	if _, err := manager.Apply(t.Context(), PPPoEConfig{Username: "new-fixture", Revision: &revision}); !errors.Is(err, ErrPPPoEPassword) {
+		t.Fatalf("implicit keep failed with unexpected error %v", err)
+	}
+	tx, err := manager.Apply(t.Context(), PPPoEConfig{Username: "new-fixture", KeepPassword: true, Revision: &revision})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(options)
+	if err != nil || string(data) != renderPPPoEOptions(PPPoEConfig{Username: "new-fixture", Password: old.Password}) {
+		t.Fatal("account was not staged with the saved password")
+	}
+	dir := filepath.Join(manager.statePath, tx.ID)
+	saved, err := os.ReadFile(filepath.Join(dir, "previous-options"))
+	if err != nil || string(saved) != string(oldOptions) {
+		t.Fatal("previous options were not retained")
+	}
+	metadata, err := os.ReadFile(filepath.Join(dir, "backup.json"))
+	if err != nil || strings.Contains(string(metadata), old.Password) {
+		t.Fatal("invalid PPPoE snapshot metadata")
+	}
+	if err := manager.RollbackFromTimer(t.Context(), tx.ID); err != nil {
+		t.Fatal(err)
+	}
+	data, err = os.ReadFile(options)
+	if err != nil || string(data) != string(oldOptions) {
+		t.Fatal("previous account was not restored")
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("previous credential snapshot remains after rollback")
 	}
 }
