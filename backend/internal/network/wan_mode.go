@@ -162,7 +162,7 @@ func (m *StaticWANManager) wanModeMatches(ctx context.Context, record staticWANR
 // The route reconciler takes the WAN lock and restores routing from live state
 // after rollback, using the same path it uses for subsequent DHCP changes.
 func (m *StaticWANManager) pendingWANModeChange(journal *transactionJournal) (bool, error) {
-	if journal.Kind != "static-wan" || !m.now().Before(journal.Deadline) {
+	if journal.Kind != "static-wan" && journal.Kind != "wan-line" || !m.now().Before(journal.Deadline) {
 		return false, nil
 	}
 	_, record, err := m.loadTransaction(journal.ID)

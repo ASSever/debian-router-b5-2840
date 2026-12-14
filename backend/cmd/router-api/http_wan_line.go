@@ -62,7 +62,7 @@ func (a *api) applyWANLineSettings(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusAccepted, struct {
 			networkinventory.StaticWANTransaction
 			Kind string `json:"kind"`
-		}{*tx, "static-wan"})
+		}{*tx, "wan-line"})
 		return
 	}
 	writePPPoEChangeError(w, "", "wan_line_apply_failed")

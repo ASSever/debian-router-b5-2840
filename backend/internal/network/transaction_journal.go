@@ -69,7 +69,7 @@ func (m *StaticWANManager) TransactionStatus() (TransactionStatus, error) {
 		ID: j.ID, Kind: j.Kind, BaseRevision: j.BaseRevision,
 		CandidateRevision: j.CandidateRevision, Deadline: j.Deadline, Stage: j.Stage,
 	}
-	status.CanConfirm = (j.Kind == "static-wan" || j.Kind == "pppoe" || j.Kind == "roles") &&
+	status.CanConfirm = (j.Kind == "static-wan" || j.Kind == "wan-line" || j.Kind == "pppoe" || j.Kind == "roles") &&
 		j.Stage == pending && status.ServerTime.Before(j.Deadline)
 	return status, nil
 }

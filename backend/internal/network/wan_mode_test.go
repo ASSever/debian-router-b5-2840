@@ -77,3 +77,26 @@ func TestPendingWANModeChangeAllowsForwardingRefresh(t *testing.T) {
 		}
 	}
 }
+
+func TestPendingWANLineAllowsForwardingRefresh(t *testing.T) {
+	root := t.TempDir()
+	state := filepath.Join(root, "wan-static")
+	manager := newStaticWANManagerForTest(filepath.Join(root, "10-wan.network"), state, nil, nil)
+	if err := manager.ensureStateDirectory(); err != nil {
+		t.Fatal(err)
+	}
+	id, err := newStaticWANTransactionID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := wanLineProfile{Config: WANLineConfig{VLANID: 73}, Baseline: wanLinkSettings{MAC: "02:22:73:00:00:15", MTU: 1500}}
+	record := staticWANRecord{Line: &line}
+	if err := manager.prepareSnapshot(filepath.Join(state, id), record, manager.configPath); err != nil {
+		t.Fatal(err)
+	}
+	journal := transactionJournal{ID: id, Kind: record.kind(), Stage: pending, Deadline: manager.now().Add(time.Minute)}
+	allowed, err := manager.pendingWANModeChange(&journal)
+	if err != nil || !allowed {
+		t.Fatalf("pending line change must refresh forwarding: %t, %v", allowed, err)
+	}
+}

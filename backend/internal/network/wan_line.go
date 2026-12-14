@@ -443,6 +443,15 @@ func (m *StaticWANManager) lineMatches(ctx context.Context, p wanLineProfile) bo
 	return m.wanModeMatches(ctx, staticWANRecord{DHCP: p.mode() == "dhcp", Config: lineStatic(p)})
 }
 
+// LineCandidateReady reports actual connectivity without deciding the transaction.
+func (m *StaticWANManager) LineCandidateReady(ctx context.Context, id string) bool {
+	if !validStaticWANTransactionID(id) {
+		return false
+	}
+	_, record, err := m.loadTransaction(id)
+	return err == nil && record.Line != nil && m.lineMatches(ctx, *record.Line)
+}
+
 func (m *StaticWANManager) staticVLANGatewayPresent(ctx context.Context, p wanLineProfile) bool {
 	out, err := m.run(ctx, "/usr/sbin/ip", "-4", "-json", "neigh", "show", "to", p.Static.Gateway, "dev", p.interfaceName())
 	type neighbor struct {

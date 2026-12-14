@@ -15,6 +15,6 @@
 
 PPPoE поддерживает MTU и MRU от 1280 до 1492 в пределах MTU Ethernet минус 8 байт. Пустое поле использует размер по умолчанию для текущей линии. Настроенный MTU проверяется с учётом согласования с peer. При подключении по VLAN используется выделенный Ethernet-интерфейс VLAN, который создаётся до запуска pppd.
 
-`POST /api/network/wan/line` принимает `vlan_id`, `priority`, `mtu`, `mac` и текущую `revision` из `GET /api/network/wan/line`. Ответ возвращает ID транзакции и её `kind`. Для `static-wan` используйте `/api/network/wan/static/{confirm,rollback}`, для `pppoe` — `/api/network/wan/pppoe/{confirm,rollback}`.
+`POST /api/network/wan/line` принимает `vlan_id`, `priority`, `mtu`, `mac` и текущую `revision` из `GET /api/network/wan/line`. Ответ возвращает ID транзакции и её `kind`. Для `wan-line` используйте `/api/network/wan/line/{confirm,rollback}`, для `pppoe` — `/api/network/wan/pppoe/{confirm,rollback}`.
 
 [Текущий профиль WAN](network-wan-profile.md) · [PPPoE](network-pppoe.md) · [systemd.netdev в Debian 13](https://manpages.debian.org/trixie/systemd/systemd.netdev.5.en.html) · [pppd в Debian 13](https://manpages.debian.org/trixie/ppp/pppd.8.en.html)

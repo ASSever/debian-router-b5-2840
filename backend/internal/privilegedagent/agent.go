@@ -467,6 +467,11 @@ func handleConnectionWithAllOperations(
 			manager, ok := pppoe.(*networkinventory.PPPoEManager)
 			status.CanConfirm = ok && manager.CandidateReady(ctx, status.Transaction.ID)
 		}
+		if status.CanConfirm && status.Transaction.Kind == "wan-line" {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			status.CanConfirm = manager.LineCandidateReady(ctx, status.Transaction.ID)
+		}
 		writeResponse(connection, Response{TransactionStatus: &status})
 	case "proxy-profile-status", "proxy-profile-apply":
 		if (request.Operation == "proxy-profile-apply") != (request.ProxyProfile != nil) ||
