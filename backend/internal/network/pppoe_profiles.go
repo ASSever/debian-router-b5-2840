@@ -188,13 +188,6 @@ func (m *PPPoEManager) ApplyLine(ctx context.Context, config WANLineConfig) (PPP
 		if config.Revision == nil {
 			return ErrDHCPWANRevision
 		}
-		if input.line == nil {
-			settings, err := interfaceSettings(input.transportDevice())
-			if err != nil {
-				return err
-			}
-			input.settings = settings
-		}
 		line, err := m.base.lineCandidate(input, config)
 		if err != nil {
 			return err
@@ -348,7 +341,7 @@ func (m *PPPoEManager) matchesCandidate(ctx context.Context, backup pppoeBackup)
 	if account.MTU != 0 {
 		maximum = min(maximum, account.MTU)
 	}
-	if input.settings.MTU <= 0 || input.settings.MTU > maximum {
+	if input.pppoeMTU <= 0 || input.pppoeMTU > maximum {
 		return false
 	}
 	route, err := m.base.preferredWAN(ctx)

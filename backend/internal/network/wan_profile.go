@@ -58,6 +58,7 @@ type wanProfileInput struct {
 	protocol       string
 	static         StaticWANConfig
 	pppoeConnected bool
+	pppoeMTU       int
 	vlan           *wanVLANProfile
 	line           *wanLineProfile
 	routedIPv6     bool
@@ -86,6 +87,7 @@ func observeWANProfile(device string, input wanProfileInput) WanProfile {
 		result.EffectiveDevice = ""
 	case input.protocol == "pppoe":
 		result.EffectiveDevice, status = roles.WANPPP, input.effective
+		result.MTU = input.pppoeMTU
 	case input.vlan != nil:
 		result.EffectiveDevice, status = roles.WANVLAN, input.effective
 	}
@@ -359,7 +361,7 @@ func (m *StaticWANManager) observePPPoELink(ctx context.Context, input *wanProfi
 	service, err := m.run(ctx, "/usr/bin/systemctl", "--system", "is-active", pppoeService)
 	input.pppoeConnected = err == nil && strings.TrimSpace(service) == "active"
 	if settings, err := interfaceSettings(roles.WANPPP); err == nil {
-		input.settings.MTU = settings.MTU
+		input.pppoeMTU = settings.MTU
 	}
 }
 
