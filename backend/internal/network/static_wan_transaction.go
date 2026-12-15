@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -53,15 +54,16 @@ type staticWANRecord struct {
 }
 
 type staticWANBackup struct {
-	WANProvider    bool            `json:"wan_provider,omitempty"`
-	Firewall       bool            `json:"firewall,omitempty"`
-	FirewallRules  bool            `json:"firewall_rules,omitempty"`
-	Routing        bool            `json:"routing,omitempty"`
-	DNS            bool            `json:"dns_change,omitempty"`
-	OriginalExists bool            `json:"original_exists"`
-	OriginalMode   uint32          `json:"original_mode"`
-	Line           *wanLineProfile `json:"line,omitempty"`
-	LAN            *LANConfig      `json:"lan,omitempty"`
+	WANProvider       bool            `json:"wan_provider,omitempty"`
+	Firewall          bool            `json:"firewall,omitempty"`
+	FirewallRules     bool            `json:"firewall_rules,omitempty"`
+	Routing           bool            `json:"routing,omitempty"`
+	DNS               bool            `json:"dns_change,omitempty"`
+	OriginalExists    bool            `json:"original_exists"`
+	OriginalMode      uint32          `json:"original_mode"`
+	Line              *wanLineProfile `json:"line,omitempty"`
+	LAN               *LANConfig      `json:"lan,omitempty"`
+	LANAddressExisted *bool           `json:"lan_address_existed,omitempty"`
 }
 
 // StaticWANManager applies only to the assigned WAN port and keeps an exact rollback copy.
@@ -355,6 +357,14 @@ func (m *StaticWANManager) prepareSnapshot(directory string, record staticWANRec
 		OriginalMode:   originalPermissions,
 		Line:           record.Line,
 		LAN:            record.LAN,
+	}
+	if record.LAN != nil && !originalExists {
+		status, err := m.readStatus(roles.Active().LAN)
+		if err != nil {
+			return err
+		}
+		existed := slices.Contains(status.Addresses, record.LAN.Address)
+		backup.LANAddressExisted = &existed
 	}
 	if err := writeJSONFile(filepath.Join(directory, "backup.json"), backup); err != nil {
 		return err

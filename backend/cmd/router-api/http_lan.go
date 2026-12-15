@@ -22,21 +22,43 @@ func (a *api) readLANSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) applyLANSettings(w http.ResponseWriter, r *http.Request) {
+	a.changeLANSettings(w, r, false)
+}
+
+func (a *api) previewLANSettings(w http.ResponseWriter, r *http.Request) {
+	a.changeLANSettings(w, r, true)
+}
+
+func (a *api) changeLANSettings(w http.ResponseWriter, r *http.Request, preview bool) {
 	if !a.authorizeNetworkMutation(w, r) {
 		return
 	}
-	var config network.LANConfig
-	if decodeJSON(w, r, &config) != nil {
+	var request struct {
+		network.LANConfig
+		Revision *string `json:"revision,omitempty"`
+	}
+	if decodeJSON(w, r, &request) != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_request"})
 		return
 	}
-	if err := network.ValidateLAN(config); err != nil {
+	config, err := network.NormalizeLAN(request.LANConfig)
+	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
+	if preview && request.Revision != nil || !preview && (request.Revision == nil || !network.ValidLANRevision(*request.Revision)) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "lan_preview_required"})
+		return
+	}
+	operation := "lan-apply"
+	if preview {
+		operation = "lan-preview"
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 18*time.Second)
 	defer cancel()
-	response, err := privilegedagent.SendLAN(ctx, agentSocketPath(), privilegedagent.Request{Operation: "lan-apply", LANConfig: &config})
+	response, err := privilegedagent.SendLAN(ctx, agentSocketPath(), privilegedagent.Request{
+		Operation: operation, LANConfig: &config, LANRevision: request.Revision,
+	})
 	switch {
 	case response.LANConflict != nil:
 		writeJSON(w, http.StatusConflict, struct {
@@ -45,12 +67,16 @@ func (a *api) applyLANSettings(w http.ResponseWriter, r *http.Request) {
 		}{"lan_overlap", response.LANConflict})
 	case response.Error == "network_change_pending", response.Error == "lan_reservation_conflict",
 		response.Error == "lan_dns_address_conflict", response.Error == "lan_firewall_target_conflict",
-		response.Error == "lan_routing_conflict":
+		response.Error == "lan_routing_conflict", response.Error == "lan_preview_conflict":
 		writeJSON(w, http.StatusConflict, map[string]string{"error": response.Error})
-	case err != nil || response.StaticWANTransaction == nil:
+	case err != nil:
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "lan_apply_failed"})
-	default:
+	case preview && response.LANPreview != nil:
+		writeJSON(w, http.StatusOK, response.LANPreview)
+	case !preview && response.StaticWANTransaction != nil:
 		writeJSON(w, http.StatusAccepted, response.StaticWANTransaction)
+	default:
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "lan_apply_failed"})
 	}
 }
 

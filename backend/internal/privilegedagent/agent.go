@@ -41,6 +41,7 @@ type Request struct {
 	DNSConfig         *networkinventory.LANDNSConfig       `json:"dns_config,omitempty"`
 	ReservationChange *networkinventory.ReservationChange  `json:"reservation_change,omitempty"`
 	LANConfig         *networkinventory.LANConfig          `json:"lan_config,omitempty"`
+	LANRevision       *string                              `json:"lan_revision,omitempty"`
 	LANDestination    string                               `json:"lan_destination,omitempty"`
 	WANLineConfig     *networkinventory.WANLineConfig      `json:"wan_line_config,omitempty"`
 	Interface         string                               `json:"interface,omitempty"`
@@ -69,6 +70,7 @@ type Response struct {
 	DNSStatus            *networkinventory.LANDNSStatus         `json:"dns_status,omitempty"`
 	Reservations         *networkinventory.DHCPReservations     `json:"reservations,omitempty"`
 	LANStatus            *networkinventory.LANStatus            `json:"lan_status,omitempty"`
+	LANPreview           *networkinventory.LANPreview           `json:"lan_preview,omitempty"`
 	LANConflict          *networkinventory.LANConflict          `json:"lan_conflict,omitempty"`
 	WANLineStatus        *networkinventory.WANLineStatus        `json:"wan_line_status,omitempty"`
 	WANProfile           *networkinventory.WanProfile           `json:"wan_profile,omitempty"`
@@ -443,7 +445,8 @@ func handleConnectionWithAllOperations(
 		request.RoutingConfig != nil && request.Operation != "routing-apply" ||
 		request.FirewallRules != nil && request.Operation != "firewall-rules-apply" ||
 		request.ReservationChange != nil && request.Operation != "reservation-change" ||
-		(request.LANConfig != nil && request.Operation != "lan-apply") ||
+		(request.LANConfig != nil && request.Operation != "lan-apply" && request.Operation != "lan-preview") ||
+		(request.LANRevision != nil && (request.Operation != "lan-apply" || !networkinventory.ValidLANRevision(*request.LANRevision))) ||
 		(request.LANDestination != "" && request.Operation != "lan-confirm") {
 		writeResponse(connection, Response{Error: "invalid_request"})
 		return
@@ -526,10 +529,11 @@ func handleConnectionWithAllOperations(
 		}
 		writeResponse(connection, Response{ProxyProfile: &profile})
 		return
-	case "lan-status", "lan-apply", "lan-confirm", "reservation-list", "reservation-change", "lan-dns-status", "lan-dns-save", "lan-dns-clear",
+	case "lan-status", "lan-preview", "lan-apply", "lan-confirm", "reservation-list", "reservation-change", "lan-dns-status", "lan-dns-save", "lan-dns-clear",
 		"firewall-status", "firewall-apply", "firewall-rules-status", "firewall-rules-apply", "routing-status", "routing-apply", "traffic-status":
 		if request.Interface != "" || request.StaticWANConfig != nil || request.PPPoEConfig != nil || request.WANLineConfig != nil ||
-			(request.Operation == "lan-apply") != (request.LANConfig != nil) ||
+			(request.Operation == "lan-apply" || request.Operation == "lan-preview") != (request.LANConfig != nil) ||
+			(request.Operation == "lan-apply") != (request.LANRevision != nil) ||
 			(request.Operation == "lan-dns-save") != (request.DNSConfig != nil) ||
 			(request.Operation == "firewall-rules-apply") != (request.FirewallRules != nil) ||
 			(request.Operation == "routing-apply") != (request.RoutingConfig != nil) ||
@@ -1059,8 +1063,21 @@ func handleLANRequest(ctx context.Context, manager *networkinventory.StaticWANMa
 			return Response{Error: "lan_status_unavailable"}
 		}
 		return Response{LANStatus: &status}
-	case "lan-apply":
-		transaction, err := manager.ApplyLAN(ctx, *request.LANConfig)
+	case "lan-preview", "lan-apply":
+		config, err := networkinventory.NormalizeLAN(*request.LANConfig)
+		if err != nil {
+			return Response{Error: err.Error()}
+		}
+		var result Response
+		if request.Operation == "lan-preview" {
+			preview, previewErr := manager.PreviewLAN(ctx, config)
+			err = previewErr
+			result.LANPreview = &preview
+		} else {
+			transaction, applyErr := manager.ApplyLAN(ctx, config, *request.LANRevision)
+			err = applyErr
+			result.StaticWANTransaction = &transaction
+		}
 		if err != nil {
 			var conflict *networkinventory.LANConflict
 			if errors.As(err, &conflict) {
@@ -1081,10 +1098,13 @@ func handleLANRequest(ctx context.Context, manager *networkinventory.StaticWANMa
 			if errors.Is(err, networkinventory.ErrStaticWANPending) {
 				return Response{Error: "network_change_pending"}
 			}
-			log.Printf("apply LAN settings: %v", err)
+			if errors.Is(err, networkinventory.ErrLANRevision) {
+				return Response{Error: err.Error()}
+			}
+			log.Printf("%s: %v", request.Operation, err)
 			return Response{Error: "lan_apply_failed"}
 		}
-		return Response{StaticWANTransaction: &transaction}
+		return result
 	case "lan-confirm":
 		if err := manager.ConfirmLAN(ctx, request.TransactionID, request.LANDestination); err != nil {
 			return Response{Error: "lan_confirmation_failed"}

@@ -7,6 +7,78 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("blocks incompatible dependencies and applies a clean preview with its revision", async () => {
+  const config = {
+    address: "192.0.2.1/24",
+    pool_start: "192.0.2.100",
+    pool_end: "192.0.2.200",
+  };
+  const revision = "a".repeat(64);
+  let blocked = true;
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockImplementation((url, init) => {
+      if (url === "/api/network/lan/preview") {
+        return response(200, {
+          candidate: config,
+          current: config,
+          revision,
+          endpoint: {
+            gateway: "192.0.2.1",
+            subnet: "192.0.2.0/24",
+            prefix: 24,
+            url: "https://router.home.arpa:8443/lan",
+          },
+          reservations: 1,
+          port_forwards: 0,
+          blocked_count: blocked ? 1 : 0,
+          blocked: blocked
+            ? [{ code: "lan_reservation_conflict", address: "198.51.100.8" }]
+            : [],
+        });
+      }
+      if (init?.method === "POST") {
+        return response(202, {
+          transaction_id: "abcd",
+          expires_at: new Date(Date.now() + 300_000).toISOString(),
+        });
+      }
+      return response(200, {
+        config,
+        addresses: [],
+        managed: true,
+        ready: true,
+        wan_online: true,
+      });
+    });
+  vi.stubGlobal("fetch", fetch);
+  render(<LANPanel />);
+  await screen.findByText(/Active addresses/);
+  const previewButton = screen.getByRole("button", {
+    name: "Preview LAN change",
+  });
+  fireEvent.click(previewButton);
+  expect(await screen.findByText(/198.51.100.8/)).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Apply LAN temporarily" }),
+  ).toBeDisabled();
+  blocked = false;
+  fireEvent.click(previewButton);
+  expect(
+    await screen.findByText(
+      "Existing reservations and port forwards remain valid.",
+    ),
+  ).toBeVisible();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Apply LAN temporarily" }),
+  );
+  expect(await screen.findByRole("timer")).toBeVisible();
+  expect(JSON.parse(String(fetch.mock.calls.at(-1)?.[1]?.body))).toEqual({
+    ...config,
+    revision,
+  });
+});
+
 function response(status: number, body: unknown) {
   return Promise.resolve({
     ok: status < 400,
@@ -45,15 +117,12 @@ it("shows the overlapping interfaces and fills the suggested subnet and pool", a
   vi.stubGlobal("fetch", fetch);
   render(<LANPanel />);
   expect(await screen.findByText(/Active addresses/)).toBeInTheDocument();
-  fireEvent.click(
-    screen.getByRole("button", { name: "Apply LAN temporarily" }),
-  );
+  fireEvent.click(screen.getByRole("button", { name: "Preview LAN change" }));
   expect(await screen.findByText(/enp1s0, wlp3s0/)).toBeInTheDocument();
   expect(fetch.mock.calls[1][1]?.body).toBe(JSON.stringify(config));
   fireEvent.click(screen.getByRole("button", { name: "Use 192.168.10.1/24" }));
-  expect(screen.getByLabelText("LAN IPv4 address / prefix")).toHaveValue(
-    suggested.address,
-  );
+  expect(screen.getByLabelText("LAN IPv4 gateway")).toHaveValue("192.168.10.1");
+  expect(screen.getByLabelText("LAN prefix or subnet mask")).toHaveValue("24");
   expect(screen.getByLabelText("DHCP pool start")).toHaveValue(
     suggested.pool_start,
   );
