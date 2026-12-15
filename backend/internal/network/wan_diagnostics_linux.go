@@ -4,52 +4,60 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
+	"net/http"
 	"net/netip"
 	"os/exec"
 	"slices"
+	"strings"
 	"syscall"
 	"time"
 )
 
-// RunWANDiagnostic uses the configured networkd IPv4 Ethernet uplink.
-// All packets are bound to that link, independent of the host's default WAN.
-func RunWANDiagnostic(ctx context.Context, state WANProbeState) (WANDiagnostic, error) {
-	device, status := state.Interface, state.Status
+// RunWANDiagnostic binds the probes to the effective WAN selected by the agent.
+func RunWANDiagnostic(ctx context.Context, status WANStatus, public bool) (WANDiagnostic, error) {
+	device := status.EffectiveDevice
 	var (
-		gateway string
-		err     error
+		gateway  string
+		hasRoute bool
+		err      error
 	)
-	if len(status.Addresses) != 0 {
-		gateway, err = diagnosticGateway(ctx, device)
+	if device != "" && status.Internet != "down" && status.Carrier != nil && *status.Carrier && len(status.IPv4.Addresses) != 0 {
+		gateway, hasRoute, err = diagnosticGateway(ctx, device)
 		if err != nil {
 			return WANDiagnostic{}, err
 		}
-	}
-	return diagnoseWAN(ctx, device, gateway, status, wanProbes{probeGateway, probeWANResolver, probeWANExternal}), nil
-}
-
-func diagnosticGateway(ctx context.Context, device string) (string, error) {
-	output, err := runCommand(ctx, ipBinary, "-4", "-json", "route", "show", "table", "main", "default", "dev", device)
-	if err != nil {
-		return "", err
-	}
-	var routes []firewallRoute
-	if err := json.Unmarshal([]byte(output), &routes); err != nil {
-		return "", err
-	}
-	var selected *firewallRoute
-	for _, route := range routes {
-		ip, err := netip.ParseAddr(route.Gateway)
-		if err == nil && ip.Is4() && isUsableIPv4(ip) && !slices.Contains(route.Flags, "linkdown") &&
-			(selected == nil || route.Metric < selected.Metric) {
-			selected = &route
+		if gateway == "" && hasRoute && status.Protocol == "pppoe" && len(status.IPv4.Gateways) == 1 {
+			gateway = validWANIPv4(status.IPv4.Gateways[0])
 		}
 	}
-	if selected != nil {
-		return selected.Gateway, nil
+	probes := wanProbes{probeGateway, probeWANResolver, probeWANTCP, probeWANHTTPS, observePublicWANIPv4}
+	return diagnoseWAN(ctx, status, gateway, hasRoute, public, probes), nil
+}
+
+func diagnosticGateway(ctx context.Context, device string) (string, bool, error) {
+	// Match the output-interface constraint used by SO_BINDTODEVICE. The
+	// kernel resolves the route through its policy rules and all their tables.
+	output, err := exec.CommandContext(ctx, ipBinary,
+		"-4", "-json", "route", "get", wanProbeAddress, "oif", device).Output()
+	if err != nil {
+		var unavailable *exec.ExitError
+		if ctx.Err() == nil && errors.As(err, &unavailable) && unavailable.ExitCode() == 2 {
+			return "", false, nil
+		}
+		return "", false, err
 	}
-	return "", nil
+	var routes []firewallRoute
+	if err := json.Unmarshal(output, &routes); err != nil {
+		return "", false, err
+	}
+	for _, route := range routes {
+		if route.Device == device && (route.Type == "" || route.Type == "unicast") {
+			return validWANIPv4(route.Gateway), true, nil
+		}
+	}
+	return "", false, nil
 }
 
 func probeGateway(ctx context.Context, device, gateway string) string {
@@ -99,13 +107,20 @@ func probeWANResolver(ctx context.Context, device, server string) bool {
 	}
 	query, cancel := context.WithTimeout(ctx, 1300*time.Millisecond)
 	defer cancel()
-	addresses, err := resolver.LookupNetIP(query, "ip4", "example.com.")
-	return err == nil && len(addresses) != 0
+	// NS queries always use DNS, including on hosts with a local hosts entry.
+	records, err := resolver.LookupNS(query, "example.com.")
+	return err == nil && len(records) != 0
 }
 
-func probeWANExternal(ctx context.Context, device string) bool {
+const (
+	wanProbeHost    = "one.one.one.one"
+	wanProbeAddress = "1.1.1.1"
+	wanProbeIP      = wanProbeAddress + ":443"
+)
+
+func probeWANTCP(ctx context.Context, device string) bool {
 	dialer := wanDialer(device)
-	for _, target := range []string{"1.1.1.1:443", "8.8.8.8:443"} {
+	for _, target := range []string{wanProbeIP, "8.8.8.8:443"} {
 		connection, err := dialer.DialContext(ctx, "tcp4", target)
 		if err == nil {
 			connection.Close()
@@ -113,4 +128,63 @@ func probeWANExternal(ctx context.Context, device string) bool {
 		}
 	}
 	return false
+}
+
+func wanHTTPSResponse(ctx context.Context, device, method, path string) (*http.Response, error) {
+	dialer := wanDialer(device)
+	transport := &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return dialer.DialContext(ctx, "tcp4", wanProbeIP)
+		},
+		DisableKeepAlives:      true,
+		MaxResponseHeaderBytes: 16 << 10,
+	}
+	client := &http.Client{
+		Transport: transport,
+		Timeout:   3 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	request, err := http.NewRequestWithContext(ctx, method, "https://"+wanProbeHost+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	return client.Do(request)
+}
+
+func probeWANHTTPS(ctx context.Context, device string) bool {
+	response, err := wanHTTPSResponse(ctx, device, http.MethodHead, "/")
+	if err != nil {
+		return false
+	}
+	defer response.Body.Close()
+	return response.StatusCode >= 200 && response.StatusCode < 400
+}
+
+func observePublicWANIPv4(ctx context.Context, device string) string {
+	response, err := wanHTTPSResponse(ctx, device, http.MethodGet, "/cdn-cgi/trace")
+	if err != nil {
+		return ""
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return ""
+	}
+	data, err := io.ReadAll(io.LimitReader(response.Body, 4097))
+	if err != nil || len(data) > 4096 {
+		return ""
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		raw, found := strings.CutPrefix(line, "ip=")
+		if !found {
+			continue
+		}
+		address, err := netip.ParseAddr(raw)
+		if err == nil && address.Is4() && wanIPv4Scope([]string{address.String() + "/32"}) == "public" {
+			return address.String()
+		}
+		return ""
+	}
+	return ""
 }

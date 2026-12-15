@@ -3,7 +3,11 @@ import { useEffect, useState } from "react";
 import { Link as PageLink } from "react-router";
 import type { ApiRequest } from "./api";
 import { useApi } from "./auth";
-import type { InternetCheck } from "./WANDiagnosticPanel";
+import {
+  internetStates,
+  wanStatusStaleMs,
+  type InternetCheck,
+} from "./wanStatus";
 import {
   readWanProfile,
   wanProtocols,
@@ -183,12 +187,6 @@ const apiStates: Record<Readiness, string> = {
   offline: "Connection lost",
   checking: "Checking connection",
 };
-const checkStates: Record<string, string> = {
-  ok: "External TCP check passed",
-  failed: "External TCP check failed",
-  unverified: "External TCP was not verified",
-};
-
 function RouterAvailability({
   health,
   checkedAt,
@@ -219,10 +217,8 @@ function RouterAvailability({
   };
   const lastCheck =
     internetCheck &&
-    ((checkedAt !== undefined &&
-      checkedAt.getTime() - internetCheck.checkedAt.getTime() >
-        3 * refreshInterval) ||
-      (internetCheck.status === "ok" && carrier === false));
+    checkedAt !== undefined &&
+    checkedAt.getTime() - internetCheck.checkedAt.getTime() > wanStatusStaleMs;
   const sampleState = (text: string) =>
     stale && sample ? t("{value} · stale sample", { value: text }) : text;
   const currentWAN = (text: string) => (wanStatus ? text : sampleState(text));
@@ -274,11 +270,11 @@ function RouterAvailability({
         <div>
           <dt>{t("Internet check")}</dt>
           <dd>
-            {internetCheck ? (
+            {carrier === false && wanStatus ? (
+              t(internetStates.down)
+            ) : internetCheck ? (
               <>
-                {sampleStateForCheck(
-                  t(checkStates[internetCheck.status] ?? "Unverified"),
-                )}
+                {sampleStateForCheck(t(internetStates[internetCheck.status]))}
                 {" · "}
                 <time dateTime={internetCheck.checkedAt.toISOString()}>
                   {internetCheck.checkedAt.toLocaleTimeString(language)}

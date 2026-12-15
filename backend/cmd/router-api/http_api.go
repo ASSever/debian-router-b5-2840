@@ -148,6 +148,7 @@ func newAPIWithNetworkOperations(
 	mux.HandleFunc("POST /api/network/wan/dhcp/provider", a.auditConfigAction("apply", "wan-dhcp", a.applyWANProvider))
 	mux.HandleFunc("POST /api/network/wan/dhcp/renew", a.auditConfigAction("renew", "wan-dhcp", a.wanDHCP("renew")))
 	mux.HandleFunc("POST /api/network/wan/dhcp/release", a.auditConfigAction("release", "wan-dhcp", a.wanDHCP("release")))
+	mux.HandleFunc("GET /api/network/wan/status", a.administratorRead(wanStatus))
 	mux.HandleFunc("POST /api/network/wan/diagnostic", a.wanDiagnostic)
 	mux.HandleFunc("POST /api/network/wan/line", a.auditConfigAction("apply", "wan-line", a.applyWANLineSettings))
 	mux.HandleFunc("POST /api/network/wan/line/confirm", a.auditConfigAction("confirm", "wan-line", a.confirmStaticWANSettings))

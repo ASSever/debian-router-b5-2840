@@ -29,6 +29,7 @@ var (
 type WANLease struct {
 	Server           string  `json:"server,omitempty"`
 	RemainingSeconds *uint64 `json:"remaining_seconds,omitempty"`
+	AgeSeconds       *uint64 `json:"age_seconds,omitempty"`
 }
 
 type WANDHCPResult struct {
@@ -83,6 +84,10 @@ func wanLeaseDetails(status networkctlStatus, uptimeUSec uint64) *WANLease {
 			continue
 		}
 		lease := &WANLease{}
+		if stamp := status.leaseStamp(); uptimeUSec >= stamp {
+			seconds := (uptimeUSec - stamp) / 1_000_000
+			lease.AgeSeconds = &seconds
+		}
 		if server := wanIPAddress(address.ConfigProvider, 2); server.IsValid() && isUsableIPv4(server) {
 			lease.Server = server.String()
 		}
@@ -93,7 +98,7 @@ func wanLeaseDetails(status networkctlStatus, uptimeUSec uint64) *WANLease {
 			seconds := (until - uptimeUSec + 999_999) / 1_000_000
 			lease.RemainingSeconds = &seconds
 		}
-		if lease.Server != "" || lease.RemainingSeconds != nil {
+		if lease.Server != "" || lease.RemainingSeconds != nil || lease.AgeSeconds != nil {
 			return lease
 		}
 	}

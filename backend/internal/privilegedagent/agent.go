@@ -62,6 +62,7 @@ type Response struct {
 	Traffic              *networkinventory.TrafficSnapshot      `json:"traffic,omitempty"`
 	ProxyProfile         *proxy.Profile                         `json:"proxy_profile,omitempty"`
 	WANProbeState        *networkinventory.WANProbeState        `json:"wan_probe_state,omitempty"`
+	WANStatus            *networkinventory.WANStatus            `json:"wan_status,omitempty"`
 	RoutingStatus        *networkinventory.RoutingStatus        `json:"routing_status,omitempty"`
 	RuleSettings         *networkinventory.FirewallRulesStatus  `json:"firewall_rules,omitempty"`
 	Firewall             *networkinventory.FirewallStatus       `json:"firewall,omitempty"`
@@ -618,6 +619,24 @@ func handleConnectionWithAllOperations(
 			return
 		}
 		writeResponse(connection, Response{WANProfile: &profile})
+	case "wan-status":
+		if request != (Request{Operation: "wan-status"}) {
+			writeResponse(connection, Response{Error: "invalid_request"})
+			return
+		}
+		manager, ok := staticWAN.(*networkinventory.StaticWANManager)
+		if !ok {
+			writeResponse(connection, Response{Error: "unsupported_operation"})
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		status, err := manager.ReadWANStatus(ctx)
+		if err != nil {
+			writeResponse(connection, Response{Error: "network_status_unavailable"})
+			return
+		}
+		writeResponse(connection, Response{WANStatus: &status})
 	case "wan-probe-state":
 		if request.Interface != "" || request.StaticWANConfig != nil || request.PPPoEConfig != nil || request.TransactionID != "" {
 			writeResponse(connection, Response{Error: "invalid_request"})
