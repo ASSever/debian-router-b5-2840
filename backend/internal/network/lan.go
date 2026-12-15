@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -32,11 +33,15 @@ type LANConfig struct {
 }
 
 type LANStatus struct {
-	Config    LANConfig             `json:"config"`
-	Addresses []string              `json:"addresses"`
-	Managed   bool                  `json:"managed"`
-	WANOnline bool                  `json:"wan_online"`
-	Pending   *StaticWANTransaction `json:"pending,omitempty"`
+	Interface  string                `json:"interface"`
+	Endpoint   *LANEndpoint          `json:"endpoint,omitempty"`
+	Ready      bool                  `json:"ready"`
+	Transition *NetworkTransaction   `json:"transition,omitempty"`
+	Config     LANConfig             `json:"config"`
+	Addresses  []string              `json:"addresses"`
+	Managed    bool                  `json:"managed"`
+	WANOnline  bool                  `json:"wan_online"`
+	Pending    *StaticWANTransaction `json:"pending,omitempty"`
 }
 
 type LANConflict struct {
@@ -196,15 +201,16 @@ func (m *StaticWANManager) lanPath() string {
 	return filepath.Join(filepath.Dir(m.configPath), filepath.Base(LANProfilePath))
 }
 
-func (m *StaticWANManager) ApplyLAN(ctx context.Context, config LANConfig) (StaticWANTransaction, error) {
-	if err := ValidateLAN(config); err != nil {
+func (m *StaticWANManager) ApplyLAN(ctx context.Context, config LANConfig, revision string) (StaticWANTransaction, error) {
+	config, err := NormalizeLAN(config)
+	if err != nil {
 		return StaticWANTransaction{}, err
 	}
 	if err := m.ensureStateDirectory(); err != nil {
 		return StaticWANTransaction{}, err
 	}
 	var transaction StaticWANTransaction
-	err := withFileLock(wanLockPath(m.statePath), func() error {
+	err = withFileLock(wanLockPath(m.statePath), func() error {
 		for _, path := range []string{m.statePath, filepath.Join(filepath.Dir(m.statePath), "wan-pppoe")} {
 			pending, err := (&StaticWANManager{statePath: path}).hasPendingTransaction()
 			if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -214,53 +220,23 @@ func (m *StaticWANManager) ApplyLAN(ctx context.Context, config LANConfig) (Stat
 				return ErrStaticWANPending
 			}
 		}
-		if _, err := net.InterfaceByName(roles.Active().LAN); err != nil {
-			return err
-		}
-		upstream, err := m.upstreamLANPrefixes(ctx)
+		preview, err := m.planLAN(ctx, config)
 		if err != nil {
 			return err
 		}
-		if conflict := overlappingLAN(config, upstream); conflict != nil {
-			return conflict
+		if revision != preview.Revision {
+			return ErrLANRevision
 		}
-		_, reservations, err := m.readReservations()
-		if err != nil {
-			return err
-		}
-		for _, reservation := range reservations {
-			if !validReservationAddress(config, reservation.Address) {
+		if len(preview.Blocked) != 0 {
+			switch preview.Blocked[0].Code {
+			case "lan_reservation_conflict":
 				return ErrReservationConflict
-			}
-		}
-		dnsConfig, err := m.readLANDNS()
-		if err != nil {
-			return err
-		}
-		if lanUsesDNSAddress(config, dnsConfig) {
-			return ErrInvalidLANDNS
-		}
-		rules, err := m.readFirewallRules()
-		if err != nil {
-			return err
-		}
-		if _, err := normalizeFirewallRules(config, rules); err != nil {
-			return err
-		}
-		if _, err := m.routingConfig(config); err != nil {
-			return err
-		}
-		data, exists, _, err := readStaticWANFile(m.lanPath())
-		if err != nil {
-			return err
-		}
-		if exists {
-			old, err := ParseManagedLAN(data)
-			if err != nil {
-				return err
-			}
-			if old == nil && !bytes.HasPrefix(data, []byte("[Match]\nName="+roles.Active().LAN+"\n\n")) {
-				return errors.New("existing LAN profile is not scoped to the LAN port")
+			case "lan_dns_address_conflict":
+				return ErrInvalidLANDNS
+			case "lan_firewall_target_conflict":
+				return ErrInvalidFirewallRules
+			case "lan_routing_conflict":
+				return ErrRoutingOverlap
 			}
 		}
 		transaction, err = m.startTransaction(ctx, staticWANRecord{LAN: &config}, m.lanPath(), func() error {
@@ -275,17 +251,23 @@ func (m *StaticWANManager) ApplyLAN(ctx context.Context, config LANConfig) (Stat
 }
 
 func (m *StaticWANManager) LANStatus(ctx context.Context) (LANStatus, error) {
-	result := LANStatus{Config: defaultLAN, Addresses: []string{}}
-	err := withFileLock(wanLockPath(m.statePath), func() error {
+	result := LANStatus{Config: defaultLAN, Addresses: []string{}, Interface: roles.Active().LAN}
+	err := withSharedFileLock(wanLockPath(m.statePath), func() error {
 		config, err := ManagedLAN(m.lanPath())
 		if err != nil {
 			return err
 		}
 		if config != nil {
 			result.Config, result.Managed = *config, true
+			endpoint := lanEndpoint(*config)
+			result.Endpoint = &endpoint
 		}
 		if status, err := m.readStatus(roles.Active().LAN); err == nil {
 			result.Addresses = status.Addresses
+			if config != nil && status.LinkState == "carrier" && slices.Contains(result.Addresses, config.Address) {
+				_, err := m.run(ctx, "/usr/bin/systemctl", "--system", "is-active", lanDNSUnit)
+				result.Ready = err == nil
+			}
 		}
 		upstream, err := m.upstreamLANPrefixes(ctx)
 		if err != nil {
@@ -296,6 +278,13 @@ func (m *StaticWANManager) LANStatus(ctx context.Context) (LANStatus, error) {
 				result.WANOnline = true
 			}
 		}
+		transaction, err := m.TransactionStatus()
+		if err != nil {
+			return err
+		}
+		if transaction.Transaction != nil && transaction.Transaction.Kind == "lan" {
+			result.Transition = transaction.Transaction
+		}
 		entries, err := os.ReadDir(m.statePath)
 		if err != nil {
 			return err
@@ -305,7 +294,7 @@ func (m *StaticWANManager) LANStatus(ctx context.Context) (LANStatus, error) {
 				continue
 			}
 			_, record, err := m.loadTransaction(entry.Name())
-			if err == nil && record.LAN != nil {
+			if err == nil && record.LAN != nil && record.LANExpiry != nil {
 				result.Pending = &StaticWANTransaction{ID: entry.Name(), ExpiresAt: *record.LANExpiry}
 				break
 			}
@@ -359,7 +348,8 @@ func (m *StaticWANManager) restoreLAN(ctx context.Context, directory string, bac
 	if err := m.syncLAN(ctx, config, true); err != nil {
 		return err
 	}
-	if backup.OriginalExists {
+	// Older snapshots have no evidence that the candidate introduced this address.
+	if backup.OriginalExists || backup.LANAddressExisted == nil || *backup.LANAddressExisted {
 		return nil
 	}
 	status, err := m.readStatus(roles.Active().LAN)

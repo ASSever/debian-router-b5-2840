@@ -171,6 +171,7 @@ func newAPIWithNetworkOperations(
 	mux.HandleFunc("PATCH /api/network/lan/reservations", a.auditConfigAction("update", "dhcp-reservation", a.changeDHCPReservation))
 	mux.HandleFunc("DELETE /api/network/lan/reservations", a.auditConfigAction("delete", "dhcp-reservation", a.changeDHCPReservation))
 	mux.HandleFunc("POST /api/network/lan", a.auditConfigAction("apply", "lan", a.applyLANSettings))
+	mux.HandleFunc("POST /api/network/lan/preview", a.previewLANSettings)
 	mux.HandleFunc("POST /api/network/lan/confirm", a.auditConfigAction("confirm", "lan", a.confirmLANSettings))
 	mux.HandleFunc("POST /api/network/lan/rollback", a.auditConfigAction("rollback", "lan", a.rollbackStaticWANSettings))
 	mux.HandleFunc("GET /api/network/wan/pppoe", a.administratorRead(a.pppoeStatus))

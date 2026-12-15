@@ -7,13 +7,45 @@ const endpoint = "/api/network/lan";
 const lanURL = "https://router.home.arpa:8443";
 
 type Settings = { address: string; pool_start: string; pool_end: string };
+type Draft = Omit<Settings, "address"> & { gateway: string; mask: string };
+
+function draftFrom(config: Settings): Draft {
+  const [gateway, mask] = config.address.split("/");
+  return {
+    gateway,
+    mask,
+    pool_start: config.pool_start,
+    pool_end: config.pool_end,
+  };
+}
 type Transaction = { transaction_id: string; expires_at: string };
+type Endpoint = {
+  gateway: string;
+  subnet: string;
+  prefix: number;
+  url: string;
+};
+type Preview = {
+  revision: string;
+  interface: string;
+  current: Settings | null;
+  candidate: Settings;
+  endpoint: Endpoint;
+  reservations: number;
+  port_forwards: number;
+  blocked_count: number;
+  blocked: { code: string; address?: string }[];
+};
 type Status = {
   config: Settings;
   addresses: string[];
   managed: boolean;
   wan_online: boolean;
   pending?: Transaction;
+  interface: string;
+  endpoint?: Endpoint;
+  ready: boolean;
+  transition?: { stage: string };
 };
 type Conflict = { interfaces: string[]; prefix: string; suggestion?: Settings };
 
@@ -36,6 +68,9 @@ class LANError extends Error {
         "Remove port forwards whose destinations would fall outside the new LAN or use its gateway address.",
       lan_routing_conflict:
         "Remove static routes whose destination overlaps the new LAN subnet.",
+      lan_preview_required: "Preview the LAN change before applying it.",
+      lan_preview_conflict:
+        "The LAN or its dependencies changed. Preview the change again.",
       lan_confirmation_requires_new_address:
         "Reconnect the LAN client and open the new address before confirming.",
       lan_confirmation_failed:
@@ -72,8 +107,9 @@ export default function LANPanel() {
   const { t, measure, message: localize } = useLocale();
   const api = useApi();
   const [status, setStatus] = useState<Status | null>(null);
-  const [form, setForm] = useState<Settings>({
-    address: "",
+  const [form, setForm] = useState<Draft>({
+    gateway: "",
+    mask: "",
     pool_start: "",
     pool_end: "",
   });
@@ -82,6 +118,7 @@ export default function LANPanel() {
   const [seconds, setSeconds] = useState(0);
   const [message, setMessage] = useState<Message>("");
   const [suggestion, setSuggestion] = useState<Settings>();
+  const [preview, setPreview] = useState<Preview>();
   const [recheck, setRecheck] = useState(0);
 
   useEffect(() => {
@@ -92,7 +129,8 @@ export default function LANPanel() {
           .then((value) => {
             if (!active) return;
             setStatus(value);
-            setForm(value.config);
+            setForm(draftFrom(value.config));
+            setPending(value.pending ?? null);
             if (value.pending) {
               setPending(value.pending);
               setSeconds(
@@ -128,6 +166,7 @@ export default function LANPanel() {
       if (remaining === 0) {
         setPending(null);
         setStatus(null);
+        setRecheck((old) => old + 1);
         setMessage(
           "Confirmation time expired. Reconnect to the previous LAN to check the restored settings.",
         );
@@ -136,19 +175,26 @@ export default function LANPanel() {
     return () => window.clearInterval(interval);
   }, [pending]);
 
-  async function update(action: "apply" | "confirm" | "rollback") {
+  async function update(action: "preview" | "apply" | "confirm" | "rollback") {
     setBusy(true);
     setMessage("");
     setSuggestion(undefined);
     try {
-      if (action === "apply") {
-        const values = {
-          address: form.address.trim(),
+      if (action === "preview") {
+        setPreview(undefined);
+        const planned = await request<Preview>(api, "/preview", {
+          address: `${form.gateway.trim()}/${form.mask.trim()}`,
           pool_start: form.pool_start.trim(),
           pool_end: form.pool_end.trim(),
-        };
-        const result = await request<Transaction>(api, "", values);
-        setForm(values);
+        });
+        setPreview(planned);
+        setForm(draftFrom(planned.candidate));
+      } else if (action === "apply" && preview && !preview.blocked_count) {
+        const result = await request<Transaction>(api, "", {
+          ...preview.candidate,
+          revision: preview.revision,
+        });
+        setPreview(undefined);
         setSeconds(
           Math.max(
             0,
@@ -170,6 +216,7 @@ export default function LANPanel() {
         );
       }
     } catch (error) {
+      if (action === "apply") setPreview(undefined);
       const conflict = error instanceof LANError ? error.conflict : undefined;
       setSuggestion(conflict?.suggestion);
       setMessage(
@@ -192,14 +239,48 @@ export default function LANPanel() {
     }
   }
 
-  function apply(event: FormEvent<HTMLFormElement>) {
+  function plan(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void update("apply");
+    void update("preview");
   }
+  const openLAN = status?.endpoint?.url ?? lanURL + "/lan";
 
   return (
-    <form className="static-wan-form" onSubmit={apply}>
+    <form className="static-wan-form" onSubmit={plan}>
       <h3>{t("Network / LAN")}</h3>
+      {status?.interface && (
+        <p>
+          {t("Logical LAN")} · {status.interface} ·{" "}
+          {t(
+            status.managed
+              ? status.ready
+                ? "LAN ready"
+                : "LAN not ready"
+              : "LAN profile unmanaged",
+          )}
+        </p>
+      )}
+      {status?.transition?.stage === "rolled-back" && !pending && (
+        <p role="status">
+          {t("The router restored the previous LAN settings.")}
+        </p>
+      )}
+      {status?.transition?.stage === "confirmed" && !pending && !message && (
+        <p role="status">{t("The router confirmed the LAN profile.")}</p>
+      )}
+      {status?.transition?.stage === "failed" && !pending && (
+        <p role="alert">
+          {t(
+            "The router could not complete LAN recovery. Check through the management connection.",
+          )}
+        </p>
+      )}
+      {status?.endpoint && !pending && (
+        <p>
+          {t("Gateway")} {status.endpoint.gateway} · {t("Subnet")}{" "}
+          {status.endpoint.subnet} · <a href={openLAN}>{openLAN}</a>
+        </p>
+      )}
       {status && !pending && (
         <p className="static-wan-note">
           {t("Active addresses:")} {status.addresses.join(", ") || "—"}.
@@ -213,7 +294,8 @@ export default function LANPanel() {
       <div className="static-wan-fields">
         {(
           [
-            ["address", "LAN IPv4 address / prefix"],
+            ["gateway", "LAN IPv4 gateway"],
+            ["mask", "LAN prefix or subnet mask"],
             ["pool_start", "DHCP pool start"],
             ["pool_end", "DHCP pool end"],
           ] as const
@@ -225,20 +307,78 @@ export default function LANPanel() {
               autoComplete="off"
               value={form[field]}
               disabled={busy || !!pending || !status}
-              onChange={(event) =>
-                setForm({ ...form, [field]: event.target.value })
-              }
+              onChange={(event) => {
+                setPreview(undefined);
+                setSuggestion(undefined);
+                setForm({ ...form, [field]: event.target.value });
+              }}
             />
           </label>
         ))}
       </div>
+      {!pending && (
+        <p>
+          {t(
+            "Enter a prefix length such as 24 or a subnet mask such as 255.255.255.0.",
+          )}
+        </p>
+      )}
+      {preview && (
+        <section aria-label={t("LAN change preview")}>
+          <h4>{t("LAN change preview")}</h4>
+          <p>
+            {t("Gateway")} · {preview.current?.address ?? t("Unmanaged")} →{" "}
+            {preview.candidate.address} · {t("Subnet")}{" "}
+            {preview.endpoint.subnet}
+          </p>
+          <p>
+            {t("DHCP pool")} ·{" "}
+            {preview.current
+              ? preview.current.pool_start + "–" + preview.current.pool_end
+              : t("Unmanaged")}{" "}
+            → {preview.candidate.pool_start}–{preview.candidate.pool_end}
+          </p>
+          <p>
+            {t("DHCP reservations: {count}", { count: preview.reservations })} ·{" "}
+            {t("Port forwards: {count}", { count: preview.port_forwards })}
+          </p>
+          <p>
+            {t("Management URL")} · {preview.endpoint.url} ·{" "}
+            {preview.endpoint.gateway}
+          </p>
+          {preview.blocked_count > 0 ? (
+            <ul>
+              {preview.blocked.map(({ code, address }, index) => (
+                <li key={code + index}>
+                  {address && address + " · "}
+                  {t(new LANError(code).message)}
+                </li>
+              ))}
+              {preview.blocked_count > preview.blocked.length && (
+                <li>
+                  {t("Additional blocked dependencies: {count}", {
+                    count: preview.blocked_count - preview.blocked.length,
+                  })}
+                </li>
+              )}
+            </ul>
+          ) : (
+            <p>{t("Existing reservations and port forwards remain valid.")}</p>
+          )}
+        </section>
+      )}
       {pending ? (
         <div className="pending-banner">
           <p role="status">
             {t("Renew the LAN client's DHCP lease, then open")}{" "}
-            <a href={lanURL}>{lanURL}</a>
+            <a href={openLAN}>{openLAN}</a>
             {" " + t("at") + " "}
-            {form.address}.
+            {form.gateway}/{form.mask}.
+          </p>
+          <p>
+            {t(
+              "Sign in again after reconnecting. If the page stays unreachable, wait for rollback, renew the lease again and reopen the previous LAN, or use the management tunnel to restore it.",
+            )}
           </p>
           <p role="timer">
             {t(
@@ -275,20 +415,32 @@ export default function LANPanel() {
             </button>
           </>
         ) : (
-          <button
-            className="primary-button"
-            type="submit"
-            disabled={busy || !status}
-          >
-            {t("Apply LAN temporarily")}
-          </button>
+          <>
+            <button
+              type="submit"
+              className="refresh-button"
+              disabled={busy || !status}
+            >
+              {t("Preview LAN change")}
+            </button>
+            {preview && (
+              <button
+                type="button"
+                className="primary-button"
+                disabled={busy || !!preview.blocked_count}
+                onClick={() => void update("apply")}
+              >
+                {t("Apply LAN temporarily")}
+              </button>
+            )}
+          </>
         )}
         {suggestion && (
           <button
             className="refresh-button"
             type="button"
             onClick={() => {
-              setForm(suggestion);
+              setForm(draftFrom(suggestion));
               setSuggestion(undefined);
               setMessage("");
             }}

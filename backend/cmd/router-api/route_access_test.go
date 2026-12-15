@@ -133,6 +133,7 @@ func TestRouteAccessContract(t *testing.T) {
 		{"PATCH", "/api/network/lan/reservations", 400},
 		{"DELETE", "/api/network/lan/reservations", 400},
 		{"POST", "/api/network/lan", 400},
+		{"POST", "/api/network/lan/preview", 400},
 		{"POST", "/api/network/lan/confirm", 400},
 		{"POST", "/api/network/lan/rollback", 400},
 		{"POST", "/api/network/wan/pppoe", 400},

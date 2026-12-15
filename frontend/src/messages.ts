@@ -853,6 +853,34 @@ export const russian: Readonly<Record<string, string>> = {
     "Не удалось применить настройки WAN. Проверьте соединение на порту WAN и повторите попытку.",
   "WAN source address lists": "Списки адресов источников WAN",
   "WAN transaction failed.": "Операция изменения WAN завершилась ошибкой.",
+  "Logical LAN": "Логическая сеть LAN",
+  "LAN ready": "LAN готова",
+  "LAN not ready": "LAN ещё не готова",
+  "The router confirmed the LAN profile.": "Роутер подтвердил профиль LAN.",
+  "LAN profile unmanaged": "Профиль LAN не управляется панелью",
+  "The router restored the previous LAN settings.":
+    "Роутер восстановил прежние настройки LAN.",
+  "The router could not complete LAN recovery. Check through the management connection.":
+    "Роутер не завершил восстановление LAN. Проверьте состояние через подключение для управления.",
+  "Preview LAN change": "Предпросмотр изменения LAN",
+  "Preview the LAN change before applying it.":
+    "Проверьте изменения LAN перед применением.",
+  "The LAN or its dependencies changed. Preview the change again.":
+    "LAN или зависимые настройки изменились. Повторите предпросмотр.",
+  "LAN change preview": "Предпросмотр изменения LAN",
+  "LAN IPv4 gateway": "IPv4-шлюз LAN",
+  "LAN prefix or subnet mask": "Префикс или маска подсети LAN",
+  "Enter a prefix length such as 24 or a subnet mask such as 255.255.255.0.":
+    "Укажите длину префикса, например 24, или маску, например 255.255.255.0.",
+  "DHCP reservations: {count}": "Резервации DHCP: {count}",
+  "Port forwards: {count}": "Правила перенаправления портов: {count}",
+  "Additional blocked dependencies: {count}":
+    "Другие несовместимые записи: {count}",
+  "Existing reservations and port forwards remain valid.":
+    "Текущие резервации и правила перенаправления совместимы.",
+  "Management URL": "URL панели управления",
+  "Sign in again after reconnecting. If the page stays unreachable, wait for rollback, renew the lease again and reopen the previous LAN, or use the management tunnel to restore it.":
+    "После переподключения войдите снова. Если страница недоступна, дождитесь отката, обновите аренду и откройте прежнюю LAN. Через туннель управления можно запустить откат сразу.",
   "WAN status and diagnostics": "Состояние и диагностика WAN",
   "WAN status is unavailable.": "Состояние WAN недоступно.",
   Unknown: "Неизвестно",
