@@ -76,6 +76,11 @@ func (input wanProfileInput) transportDevice() string {
 }
 
 func observeWANProfile(device string, input wanProfileInput) WanProfile {
+	// Linux returns EINVAL for sysfs carrier on an administratively down port.
+	if input.carrier == nil && (input.physical.CarrierState == "off" || input.physical.CarrierState == "no-carrier") {
+		down := false
+		input.carrier = &down
+	}
 	result := WanProfile{
 		Protocol: input.protocol, Source: "managed", State: "waiting",
 		PhysicalDevice: device, EffectiveDevice: device, PhysicalCarrier: input.carrier,

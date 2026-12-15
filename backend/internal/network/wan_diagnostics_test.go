@@ -93,6 +93,14 @@ func TestReleasedDHCPDoesNotProbeOldAddress(t *testing.T) {
 	}
 }
 
+func TestWANProfileRecognizesAdministrativelyDownPort(t *testing.T) {
+	input := wanProfileInput{protocol: "dhcp", physical: networkctlStatus{CarrierState: "off"}}
+	got := observeWANProfile("enp1s0", input)
+	if got.State != "link_down" || got.PhysicalCarrier == nil || *got.PhysicalCarrier {
+		t.Fatalf("administratively down WAN was not detected: %+v", got)
+	}
+}
+
 func TestPPPoEJournalSession(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	stamp := now.Add(-45 * time.Second).UnixMicro()
