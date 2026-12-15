@@ -130,7 +130,7 @@ it("renders stored rates, blanks missing values and identifies stale measurement
   expect(
     within(availability).getByText("DHCP · WAN link is down"),
   ).toBeInTheDocument();
-  expect(within(availability).getByText("Not checked")).toBeInTheDocument();
+  expect(within(availability).getByText("Internet down")).toBeInTheDocument();
   expect(
     within(availability).getByText("Current session reachable"),
   ).toBeInTheDocument();
