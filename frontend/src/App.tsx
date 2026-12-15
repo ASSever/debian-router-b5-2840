@@ -25,7 +25,8 @@ import { apiFetch } from "./api";
 import { useApi, useAuth, type Access } from "./auth";
 import Dashboard from "./Dashboard";
 import PortRoleChange from "./PortRoleChange";
-import WANDiagnosticPanel, { type InternetCheck } from "./WANDiagnosticPanel";
+import WANDiagnosticPanel from "./WANDiagnosticPanel";
+import type { InternetCheck } from "./wanStatus";
 
 const CHECK_INTERVAL_MS = 5_000;
 const REQUEST_TIMEOUT_MS = 4_000;
@@ -388,7 +389,16 @@ function RouterApp() {
             <NetworkPortWizard access={access} sessionKey={sessionKey} />
             {authorized ? (
               <div className="ui-page" key={sessionKey}>
-                {path === "/internet" && <WANProfilePanel />}
+                {path === "/internet" && (
+                  <>
+                    <p>
+                      <Link to="/diagnostics">
+                        {t("WAN status and diagnostics")}
+                      </Link>
+                    </p>
+                    <WANProfilePanel />
+                  </>
+                )}
               </div>
             ) : (
               <LockedPanel title={t("Static IPv4 settings")} />
@@ -414,6 +424,7 @@ function RouterApp() {
               </div>
               <div className="ui-page" hidden={path !== "/diagnostics"}>
                 <WANDiagnosticPanel
+                  active={path === "/diagnostics"}
                   onChecked={(result) =>
                     setInternetCheck({ sessionKey, result })
                   }

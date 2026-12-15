@@ -1,0 +1,112 @@
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import WANDiagnosticPanel from "./WANDiagnosticPanel";
+import { wanStatusRefreshMs } from "./wanStatus";
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const observed = "2026-12-15T12:00:00Z";
+const status = {
+  observed_at: observed,
+  protocol: "dhcp",
+  state: "leased",
+  physical_device: "enp1s0",
+  effective_device: "enp1s0",
+  carrier: true,
+  speed_mbps: 1000,
+  ipv4: {
+    addresses: ["100.76.10.100/24"],
+    gateways: ["100.76.10.1"],
+    dns: ["100.76.10.1"],
+    default_route: true,
+  },
+  ipv6: { addresses: [], gateways: [], dns: [], default_route: false },
+  ipv4_scope: "cgnat",
+  public_ipv4_status: "unknown",
+  internet: "unknown",
+};
+
+it("shows CGNAT and opts in to a public observation for exactly one probe", async () => {
+  const request = vi.fn(async (path: string) => {
+    if (path.endsWith("/status")) return Response.json(status);
+    const optIn = path.endsWith("?public_ipv4=1");
+    return Response.json({
+      ...status,
+      result: "online",
+      internet: "up",
+      checks: [],
+      public_ipv4: optIn ? "93.184.215.14" : undefined,
+    });
+  });
+  vi.stubGlobal("fetch", request);
+  const onChecked = vi.fn();
+  render(<WANDiagnosticPanel active onChecked={onChecked} />);
+  expect(await screen.findByText(/Shared IPv4 \(CGNAT\)/)).toBeVisible();
+  expect(screen.getByText("Unknown")).toBeVisible();
+  const button = screen.getByRole("button", { name: "Run WAN diagnostics" });
+  fireEvent.click(button);
+  expect(await screen.findByText("Internet up")).toBeVisible();
+  expect(request.mock.calls[1][0]).toBe("/api/network/wan/diagnostic");
+  const checkbox = screen.getByRole("checkbox");
+  fireEvent.click(checkbox);
+  fireEvent.click(button);
+  expect(await screen.findByText("93.184.215.14")).toBeVisible();
+  expect(request.mock.calls[2][0]).toBe(
+    "/api/network/wan/diagnostic?public_ipv4=1",
+  );
+  expect(checkbox).not.toBeChecked();
+  expect(onChecked).toHaveBeenLastCalledWith({
+    status: "up",
+    checkedAt: expect.any(Date),
+  });
+});
+
+it("marks a previous diagnosis stale when management sees WAN go down", async () => {
+  let link = true;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string) => {
+      if (path.endsWith("/status"))
+        return Response.json(
+          link
+            ? status
+            : {
+                ...status,
+                observed_at: "2026-12-15T12:00:30Z",
+                carrier: false,
+                state: "link_down",
+                internet: "down",
+                last_error: "link_down",
+              },
+        );
+      return Response.json({
+        ...status,
+        result: "online",
+        internet: "up",
+        checks: [],
+      });
+    }),
+  );
+  vi.useFakeTimers();
+  render(<WANDiagnosticPanel active onChecked={vi.fn()} />);
+  await act(async () => {});
+  fireEvent.click(screen.getByRole("button", { name: "Run WAN diagnostics" }));
+  await act(async () => {});
+  expect(screen.getByText("Internet up")).toBeVisible();
+  link = false;
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(wanStatusRefreshMs);
+  });
+  expect(screen.getByText("Internet down")).toBeVisible();
+  expect(screen.getByText(/Stale diagnostic result/)).toBeVisible();
+});

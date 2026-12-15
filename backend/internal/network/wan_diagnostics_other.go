@@ -7,6 +7,6 @@ import (
 	"errors"
 )
 
-func RunWANDiagnostic(context.Context, WANProbeState) (WANDiagnostic, error) {
+func RunWANDiagnostic(context.Context, WANStatus, bool) (WANDiagnostic, error) {
 	return WANDiagnostic{}, errors.New("WAN diagnostics require Linux")
 }

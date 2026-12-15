@@ -10,6 +10,7 @@ import (
 )
 
 type WANDiagnostic struct {
+	WANStatus
 	Interface string     `json:"interface"`
 	Address   string     `json:"address,omitempty"`
 	Gateway   string     `json:"gateway,omitempty"`
@@ -54,27 +55,46 @@ type WANCheck struct {
 }
 
 type wanProbes struct {
-	gateway  func(context.Context, string, string) string
-	dns      func(context.Context, string, string) bool
-	external func(context.Context, string) bool
+	gateway func(context.Context, string, string) string
+	dns     func(context.Context, string, string) bool
+	tcp     func(context.Context, string) bool
+	https   func(context.Context, string) bool
+	public  func(context.Context, string) string
 }
 
-func diagnoseWAN(ctx context.Context, device, gateway string, status ActiveNetworkStatus, probes wanProbes) WANDiagnostic {
-	report := WANDiagnostic{Interface: device}
+func diagnoseWAN(ctx context.Context, status WANStatus, gateway string, defaultRoute, public bool, probes wanProbes) WANDiagnostic {
+	device := status.EffectiveDevice
+	report := WANDiagnostic{WANStatus: status, Interface: device, Gateway: gateway}
 	finish := func(result string, checks ...WANCheck) WANDiagnostic {
 		report.Result = result
 		report.Checks = append(report.Checks, checks...)
+		switch result {
+		case "online":
+			report.Internet = "up"
+		case "link_unknown", "path_unknown":
+			report.Internet = "unknown"
+		default:
+			report.Internet = "down"
+			if report.LastError == "" {
+				report.LastError = result
+			}
+		}
 		return report
 	}
-	switch status.LinkState {
-	case "carrier", "degraded-carrier":
-	case "no-carrier", "off", "dormant", "lower-layer-down":
-		return finish("link_down", WANCheck{"link", "failed"})
-	default:
+	switch {
+	case status.Carrier == nil:
 		return finish("link_unknown", WANCheck{"link", "unverified"})
+	case !*status.Carrier:
+		return finish("link_down", WANCheck{"link", "failed"})
 	}
 	report.Checks = append(report.Checks, WANCheck{"link", "ok"})
-	for _, raw := range status.Addresses {
+	if device == "" {
+		return finish("path_unknown")
+	}
+	if status.Internet == "down" {
+		return finish("no_address", WANCheck{"address", "failed"})
+	}
+	for _, raw := range status.IPv4.Addresses {
 		if prefix, err := netip.ParsePrefix(raw); err == nil && prefix.Addr().Is4() && isUsableIPv4(prefix.Addr()) {
 			report.Address = raw
 			break
@@ -84,44 +104,52 @@ func diagnoseWAN(ctx context.Context, device, gateway string, status ActiveNetwo
 		return finish("no_address", WANCheck{"address", "failed"})
 	}
 	report.Checks = append(report.Checks, WANCheck{"address", "ok"})
-	report.Gateway = gateway
-	if gateway == "" {
+	if !defaultRoute {
 		return finish("gateway_failed", WANCheck{"gateway", "failed"})
 	}
 
-	gatewayStatus := probes.gateway(ctx, device, gateway)
-	type dnsResult struct {
-		server string
-		ok     bool
-	}
-	dns := make(chan dnsResult, 1)
-	external := make(chan bool, 1)
+	gatewayResult := make(chan string, 1)
+	dns := make(chan string, 1)
+	tcp := make(chan bool, 1)
+	https := make(chan bool, 1)
+	go func() {
+		if gateway == "" {
+			gatewayResult <- "unverified"
+			return
+		}
+		gatewayResult <- probes.gateway(ctx, device, gateway)
+	}()
 	go func() {
 		dnsCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
 		defer cancel()
-		for _, server := range status.DNS {
-			target, err := netip.ParseAddr(server)
-			if err == nil && target.Is4() && isUsableIPv4(target) && probes.dns(dnsCtx, device, server) {
-				dns <- dnsResult{server, true}
+		for _, server := range status.IPv4.DNS {
+			if validWANIPv4(server) != "" && probes.dns(dnsCtx, device, server) {
+				dns <- server
 				return
 			}
 		}
-		dns <- dnsResult{}
+		dns <- ""
 	}()
-	go func() { external <- probes.external(ctx, device) }()
-	resolved, online := <-dns, <-external
-	report.Resolver = resolved.server
+	go func() { tcp <- probes.tcp(ctx, device) }()
+	go func() { https <- probes.https(ctx, device) }()
+	gatewayStatus, resolver, tcpOK, httpsOK := <-gatewayResult, <-dns, <-tcp, <-https
+	report.Resolver = resolver
 	checks := []WANCheck{
-		{"gateway", gatewayStatus}, {"dns", wanProbeStatus(resolved.ok)}, {"external", wanProbeStatus(online)},
+		{"gateway", gatewayStatus}, {"dns", wanProbeStatus(resolver != "")},
+		{"tcp", wanProbeStatus(tcpOK)}, {"https", wanProbeStatus(httpsOK)},
+	}
+	if public {
+		report.PublicIPv4 = probes.public(ctx, device)
+		report.PublicIPv4Status = wanProbeStatus(report.PublicIPv4 != "")
 	}
 	switch {
-	case gatewayStatus == "failed":
+	case !httpsOK && gatewayStatus == "failed":
 		return finish("gateway_failed", checks...)
-	case gatewayStatus == "unverified" && !online:
-		return finish("gateway_unverified", checks...)
-	case !online:
-		return finish("external_failed", checks...)
-	case !resolved.ok:
+	case !httpsOK && !tcpOK:
+		return finish("tcp_failed", checks...)
+	case !httpsOK:
+		return finish("https_failed", checks...)
+	case resolver == "":
 		return finish("dns_failed", checks...)
 	default:
 		return finish("online", checks...)
