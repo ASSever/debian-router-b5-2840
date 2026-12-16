@@ -292,6 +292,19 @@ export const russian: Readonly<Record<string, string>> = {
   "A lease records an address assignment. Device connectivity is not checked here.":
     "Аренда показывает выданный адрес. Подключение устройства здесь не проверяется.",
   "Search leases": "Поиск по арендам",
+  "LAN neighbors": "Соседи в LAN",
+  "ARP and NDP states describe the router's neighbor cache. Device connectivity is not checked here.":
+    "Состояния ARP и NDP взяты из кэша соседей маршрутизатора. Подключение устройства здесь не проверяется.",
+  "Refresh neighbors": "Обновить список соседей",
+  "LAN neighbors are unavailable.": "Не удалось получить соседей LAN.",
+  "Loading LAN neighbors…": "Загрузка списка соседей LAN…",
+  "Observed {time}": "Снимок получен {time}",
+  "Only the first 256 LAN neighbors are shown.":
+    "Показаны только первые 256 соседей LAN.",
+  "No LAN neighbors in the router cache.":
+    "В кэше маршрутизатора нет соседей LAN.",
+  "Interface index": "Индекс интерфейса",
+  "NUD state": "Состояние NUD",
   "IP address": "IP-адрес",
   Hostname: "Имя узла",
   "MAC address": "MAC-адрес",

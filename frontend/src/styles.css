@@ -278,7 +278,8 @@ h1 {
   background: var(--color-inset);
 }
 
-.dhcp-leases-table {
+.dhcp-leases-table,
+.lan-neighbors-table {
   overflow-wrap: anywhere;
 }
 
