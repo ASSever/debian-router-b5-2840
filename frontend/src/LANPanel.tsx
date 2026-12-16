@@ -6,7 +6,21 @@ import { useEffect, useState, type FormEvent } from "react";
 const endpoint = "/api/network/lan";
 const lanURL = "https://router.home.arpa:8443";
 
-type Settings = { address: string; pool_start: string; pool_end: string };
+type DHCP = {
+  enabled: boolean;
+  lease_seconds: number;
+  gateway?: string;
+  dns?: string[];
+  domain?: string;
+  ntp?: string[];
+};
+type Settings = {
+  address: string;
+  pool_start: string;
+  pool_end: string;
+  dhcp?: DHCP;
+};
+const legacyDHCP: DHCP = { enabled: true, lease_seconds: 43200 };
 type Draft = Omit<Settings, "address"> & { gateway: string; mask: string };
 
 function draftFrom(config: Settings): Draft {
@@ -16,6 +30,7 @@ function draftFrom(config: Settings): Draft {
     mask,
     pool_start: config.pool_start,
     pool_end: config.pool_end,
+    dhcp: config.dhcp,
   };
 }
 type Transaction = { transaction_id: string; expires_at: string };
@@ -58,6 +73,10 @@ class LANError extends Error {
       invalid_lan_address: "Enter a usable IPv4 address and prefix.",
       invalid_lan_pool:
         "Enter an ordered pool within the LAN subnet, excluding the router, network and broadcast addresses.",
+      invalid_lan_dhcp:
+        "Check the DHCP lease time, gateway, DNS addresses, domain and NTP addresses.",
+      confirm_lan_dhcp_disabled:
+        "Acknowledge the loss of DHCP before applying this LAN profile.",
       network_change_pending:
         "Finish the current network change before applying LAN settings.",
       lan_reservation_conflict:
@@ -119,6 +138,7 @@ export default function LANPanel() {
   const [message, setMessage] = useState<Message>("");
   const [suggestion, setSuggestion] = useState<Settings>();
   const [preview, setPreview] = useState<Preview>();
+  const [confirmDHCPDisabled, setConfirmDHCPDisabled] = useState(false);
   const [recheck, setRecheck] = useState(0);
 
   useEffect(() => {
@@ -182,17 +202,34 @@ export default function LANPanel() {
     try {
       if (action === "preview") {
         setPreview(undefined);
+        setConfirmDHCPDisabled(false);
+        const dhcp = form.dhcp && {
+          ...form.dhcp,
+          gateway: form.dhcp.gateway?.trim(),
+          dns: form.dhcp.dns?.map((address) => address.trim()).filter(Boolean),
+          domain: form.dhcp.domain?.trim(),
+          ntp: form.dhcp.ntp?.map((address) => address.trim()).filter(Boolean),
+        };
         const planned = await request<Preview>(api, "/preview", {
           address: `${form.gateway.trim()}/${form.mask.trim()}`,
           pool_start: form.pool_start.trim(),
           pool_end: form.pool_end.trim(),
+          dhcp,
         });
         setPreview(planned);
         setForm(draftFrom(planned.candidate));
-      } else if (action === "apply" && preview && !preview.blocked_count) {
+      } else if (
+        action === "apply" &&
+        preview &&
+        !preview.blocked_count &&
+        (preview.candidate.dhcp?.enabled !== false || confirmDHCPDisabled)
+      ) {
         const result = await request<Transaction>(api, "", {
           ...preview.candidate,
           revision: preview.revision,
+          ...(preview.candidate.dhcp?.enabled === false && {
+            confirm_dhcp_disabled: confirmDHCPDisabled,
+          }),
         });
         setPreview(undefined);
         setSeconds(
@@ -244,6 +281,12 @@ export default function LANPanel() {
     void update("preview");
   }
   const openLAN = status?.endpoint?.url ?? lanURL + "/lan";
+  const dhcp = form.dhcp ?? legacyDHCP;
+  function changeDHCP(patch: Partial<DHCP>) {
+    setPreview(undefined);
+    setConfirmDHCPDisabled(false);
+    setForm({ ...form, dhcp: { ...dhcp, ...patch } });
+  }
 
   return (
     <form className="static-wan-form" onSubmit={plan}>
@@ -316,6 +359,67 @@ export default function LANPanel() {
           </label>
         ))}
       </div>
+      <fieldset disabled={busy || !!pending || !status}>
+        <legend>{t("LAN DHCP server")}</legend>
+        <label>
+          <input
+            type="checkbox"
+            checked={dhcp.enabled}
+            onChange={(event) => changeDHCP({ enabled: event.target.checked })}
+          />
+          {t("Offer DHCP leases")}
+        </label>
+        <div className="static-wan-fields">
+          <label className="static-wan-field">
+            {t("DHCP lease time in seconds")}
+            <input
+              type="number"
+              min={120}
+              max={604800}
+              step={1}
+              required
+              value={dhcp.lease_seconds}
+              onChange={(event) =>
+                changeDHCP({ lease_seconds: Number(event.target.value) })
+              }
+            />
+          </label>
+          <label className="static-wan-field">
+            {t("DHCP advertised gateway")}
+            <input
+              value={dhcp.gateway ?? ""}
+              placeholder={form.gateway}
+              onChange={(event) => changeDHCP({ gateway: event.target.value })}
+            />
+          </label>
+          <label className="static-wan-field">
+            {t("DHCP advertised DNS (comma separated)")}
+            <input
+              value={dhcp.dns?.join(",") ?? ""}
+              placeholder={form.gateway}
+              onChange={(event) =>
+                changeDHCP({ dns: event.target.value.split(",") })
+              }
+            />
+          </label>
+          <label className="static-wan-field">
+            {t("DHCP domain name")}
+            <input
+              value={dhcp.domain ?? ""}
+              onChange={(event) => changeDHCP({ domain: event.target.value })}
+            />
+          </label>
+          <label className="static-wan-field">
+            {t("DHCP NTP servers (comma separated)")}
+            <input
+              value={dhcp.ntp?.join(",") ?? ""}
+              onChange={(event) =>
+                changeDHCP({ ntp: event.target.value.split(",") })
+              }
+            />
+          </label>
+        </div>
+      </fieldset>
       {!pending && (
         <p>
           {t(
@@ -338,6 +442,23 @@ export default function LANPanel() {
               : t("Unmanaged")}{" "}
             → {preview.candidate.pool_start}–{preview.candidate.pool_end}
           </p>
+          {preview.candidate.dhcp?.enabled !== false && (
+            <p>
+              {t("DHCP lease time in seconds")} ·{" "}
+              {preview.candidate.dhcp?.lease_seconds ??
+                legacyDHCP.lease_seconds}{" "}
+              · {t("Gateway")}{" "}
+              {preview.candidate.dhcp?.gateway || preview.endpoint.gateway} ·
+              DNS{" "}
+              {preview.candidate.dhcp?.dns?.join(", ") ||
+                preview.endpoint.gateway}
+              {preview.candidate.dhcp?.domain &&
+                " · " + preview.candidate.dhcp.domain}
+              {preview.candidate.dhcp?.ntp?.length
+                ? " · NTP " + preview.candidate.dhcp.ntp.join(", ")
+                : null}
+            </p>
+          )}
           <p>
             {t("DHCP reservations: {count}", { count: preview.reservations })} ·{" "}
             {t("Port forwards: {count}", { count: preview.port_forwards })}
@@ -346,6 +467,21 @@ export default function LANPanel() {
             {t("Management URL")} · {preview.endpoint.url} ·{" "}
             {preview.endpoint.gateway}
           </p>
+          {preview.candidate.dhcp?.enabled === false && (
+            <label>
+              <input
+                type="checkbox"
+                disabled={busy}
+                checked={confirmDHCPDisabled}
+                onChange={(event) =>
+                  setConfirmDHCPDisabled(event.target.checked)
+                }
+              />
+              {t(
+                "Stop DHCP offers on this LAN. A static IP or another DHCP server is needed to reconnect. Router DNS stays available.",
+              )}
+            </label>
+          )}
           {preview.blocked_count > 0 ? (
             <ul>
               {preview.blocked.map(({ code, address }, index) => (
@@ -370,14 +506,18 @@ export default function LANPanel() {
       {pending ? (
         <div className="pending-banner">
           <p role="status">
-            {t("Renew the LAN client's DHCP lease, then open")}{" "}
+            {t(
+              dhcp.enabled
+                ? "Renew the LAN client's DHCP lease, then open"
+                : "Reconnect the LAN client using a static address or another DHCP server, then open",
+            )}{" "}
             <a href={openLAN}>{openLAN}</a>
             {" " + t("at") + " "}
             {form.gateway}/{form.mask}.
           </p>
           <p>
             {t(
-              "Sign in again after reconnecting. If the page stays unreachable, wait for rollback, renew the lease again and reopen the previous LAN, or use the management tunnel to restore it.",
+              "Sign in again after reconnecting. If the page stays unreachable, wait for rollback and reconnect to the previous LAN, or use the management tunnel to restore it.",
             )}
           </p>
           <p role="timer">
@@ -389,7 +529,7 @@ export default function LANPanel() {
         </div>
       ) : (
         <p className="static-wan-note">
-          {t("Applying changes the LAN gateway and DHCP pool. Open")}{" "}
+          {t("After applying the LAN profile, open")}{" "}
           <a href={lanURL}>{lanURL}</a>
           {" " + t("from the LAN to confirm within five minutes.")}
         </p>
@@ -427,7 +567,12 @@ export default function LANPanel() {
               <button
                 type="button"
                 className="primary-button"
-                disabled={busy || !!preview.blocked_count}
+                disabled={
+                  busy ||
+                  !!preview.blocked_count ||
+                  (preview.candidate.dhcp?.enabled === false &&
+                    !confirmDHCPDisabled)
+                }
                 onClick={() => void update("apply")}
               >
                 {t("Apply LAN temporarily")}
@@ -440,7 +585,7 @@ export default function LANPanel() {
             className="refresh-button"
             type="button"
             onClick={() => {
-              setForm(draftFrom(suggestion));
+              setForm({ ...draftFrom(suggestion), dhcp: form.dhcp });
               setSuggestion(undefined);
               setMessage("");
             }}

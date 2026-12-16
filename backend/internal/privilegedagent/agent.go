@@ -49,6 +49,8 @@ type Request struct {
 	StaticWANConfig   *networkinventory.StaticWANConfig    `json:"static_wan_config,omitempty"`
 	PPPoEConfig       *networkinventory.PPPoEConfig        `json:"pppoe_config,omitempty"`
 	TransactionID     string                               `json:"transaction_id,omitempty"`
+
+	LANConfirmDHCPDisabled bool `json:"lan_confirm_dhcp_disabled,omitempty"`
 }
 
 // Response carries operation-specific data. BackupConfigs can contain private credentials.
@@ -446,6 +448,7 @@ func handleConnectionWithAllOperations(
 		request.FirewallRules != nil && request.Operation != "firewall-rules-apply" ||
 		request.ReservationChange != nil && request.Operation != "reservation-change" ||
 		(request.LANConfig != nil && request.Operation != "lan-apply" && request.Operation != "lan-preview") ||
+		(request.LANConfirmDHCPDisabled && request.Operation != "lan-apply") ||
 		(request.LANRevision != nil && (request.Operation != "lan-apply" || !networkinventory.ValidLANRevision(*request.LANRevision))) ||
 		(request.LANDestination != "" && request.Operation != "lan-confirm") {
 		writeResponse(connection, Response{Error: "invalid_request"})
@@ -1074,7 +1077,7 @@ func handleLANRequest(ctx context.Context, manager *networkinventory.StaticWANMa
 			err = previewErr
 			result.LANPreview = &preview
 		} else {
-			transaction, applyErr := manager.ApplyLAN(ctx, config, *request.LANRevision)
+			transaction, applyErr := manager.ApplyLAN(ctx, config, *request.LANRevision, request.LANConfirmDHCPDisabled)
 			err = applyErr
 			result.StaticWANTransaction = &transaction
 		}
@@ -1098,7 +1101,7 @@ func handleLANRequest(ctx context.Context, manager *networkinventory.StaticWANMa
 			if errors.Is(err, networkinventory.ErrStaticWANPending) {
 				return Response{Error: "network_change_pending"}
 			}
-			if errors.Is(err, networkinventory.ErrLANRevision) {
+			if errors.Is(err, networkinventory.ErrLANRevision) || errors.Is(err, networkinventory.ErrLANDHCPDisableConfirmation) {
 				return Response{Error: err.Error()}
 			}
 			log.Printf("%s: %v", request.Operation, err)
