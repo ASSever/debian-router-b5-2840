@@ -13,6 +13,14 @@ jobs:
         run: python3 -m unittest discover -s tests -p test_config_inventory.py
       - name: Check entry point on an unsupported Linux distribution
         run: sh tests/bootstrap.sh
+      - name: Fetch the Debian 13 test image
+        run: |
+          if ! docker pull debian:13-slim; then
+            # Digest published by docker-library/repo-info for debian:13-slim.
+            mirror=mirror.gcr.io/library/debian@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+            docker pull "$mirror"
+            docker image tag "$mirror" debian:13-slim
+          fi
       - name: Check entry point as an unprivileged user on minimal Debian 13
         run: docker run --rm --user 65534:65534 --read-only --network none -v "$PWD:/project:ro" -w /project debian:13-slim sh tests/bootstrap.sh
       - name: Exercise removal in a disposable Debian 13 filesystem

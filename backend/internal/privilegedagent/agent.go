@@ -72,6 +72,7 @@ type Response struct {
 	DNSStatus            *networkinventory.LANDNSStatus         `json:"dns_status,omitempty"`
 	Reservations         *networkinventory.DHCPReservations     `json:"reservations,omitempty"`
 	DHCPLeases           *networkinventory.LANDHCPLeases        `json:"dhcp_leases,omitempty"`
+	LANNeighbors         *networkinventory.LANNeighbors         `json:"lan_neighbors,omitempty"`
 	LANStatus            *networkinventory.LANStatus            `json:"lan_status,omitempty"`
 	LANPreview           *networkinventory.LANPreview           `json:"lan_preview,omitempty"`
 	LANConflict          *networkinventory.LANConflict          `json:"lan_conflict,omitempty"`
@@ -329,6 +330,9 @@ func sendRequest(ctx context.Context, socketPath string, request Request) (Respo
 	if request.Operation == "lan-dhcp-leases" {
 		responseLimit = networkinventory.LANDHCPLeaseResponseLimit
 	}
+	if request.Operation == "lan-neighbors" {
+		responseLimit = networkinventory.LANNeighborResponseLimit
+	}
 	if request.Operation == "backup-configs" {
 		responseLimit = 2 * MaxBackupConfigBytes
 	}
@@ -479,6 +483,18 @@ func handleConnectionWithAllOperations(
 	case "wan-dhcp-select", "wan-dhcp-renew", "wan-dhcp-release":
 		manager, _ := staticWAN.(*networkinventory.StaticWANManager)
 		writeResponse(connection, handleWANDHCPRequest(request, manager))
+	case "lan-neighbors":
+		request.Operation = ""
+		if request != (Request{}) {
+			writeResponse(connection, Response{Error: "invalid_request"})
+			return
+		}
+		result, err := networkinventory.ReadLANNeighbors(context.Background())
+		if err != nil {
+			writeResponse(connection, Response{Error: networkinventory.ErrLANNeighborsUnavailable.Error()})
+			return
+		}
+		writeResponse(connection, Response{LANNeighbors: &result})
 	case "network-transaction-status":
 		request.Operation = ""
 		if request != (Request{}) {
