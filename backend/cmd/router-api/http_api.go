@@ -18,6 +18,7 @@ import (
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/admin"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/authsession"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/configplan"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/devices"
 	networkinventory "github.com/ASSever/debian-router-b5-2840/backend/internal/network"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/privilegedagent"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
@@ -27,6 +28,7 @@ const sessionCookieName = "__Host-router_session"
 
 type api struct {
 	db                    *sql.DB
+	devices               *devices.Registry
 	plans                 *configplan.Planner
 	passwords             passwordLimiter
 	proxyImportLock       sync.Mutex
@@ -45,6 +47,11 @@ type api struct {
 
 func newAPI(db *sql.DB) http.Handler {
 	return newAPIWithUI(db, os.Getenv("ROUTER_UI_DIR"))
+}
+
+func newAPIWithRegistry(db *sql.DB, registry *devices.Registry) http.Handler {
+	return newAPIWithNetworkOperations(db, os.Getenv("ROUTER_UI_DIR"), networkinventory.ReadHardwareInterfaces,
+		readDHCPStatusFromAgent, applyStaticWANToAgent, confirmStaticWANAtAgent, rollbackStaticWANAtAgent, registry)
 }
 
 func newAPIWithUI(db *sql.DB, uiDirectory string) http.Handler {
@@ -92,6 +99,7 @@ func newAPIWithNetworkReaders(
 		applyStaticWANToAgent,
 		confirmStaticWANAtAgent,
 		rollbackStaticWANAtAgent,
+		nil,
 	)
 }
 
@@ -103,9 +111,14 @@ func newAPIWithNetworkOperations(
 	applyStaticWAN func(context.Context, networkinventory.StaticWANConfig, *uint64) (networkinventory.StaticWANTransaction, error),
 	confirmStaticWAN func(context.Context, string) error,
 	rollbackStaticWAN func(context.Context, string) error,
+	registry *devices.Registry,
 ) http.Handler {
+	if registry == nil {
+		registry = devices.New(db)
+	}
 	a := &api{
 		db:                    db,
+		devices:               registry,
 		plans:                 configplan.New(configplan.Observe),
 		now:                   time.Now,
 		readNetworkInterfaces: readNetworkInterfaces,
@@ -169,6 +182,8 @@ func newAPIWithNetworkOperations(
 	mux.HandleFunc("GET /api/network/lan/reservations", a.administratorRead(a.readDHCPReservations))
 	mux.HandleFunc("GET /api/network/lan/leases", a.administratorRead(a.readLANDHCPLeases))
 	mux.HandleFunc("GET /api/network/lan/neighbors", a.administratorRead(a.readLANNeighbors))
+	mux.HandleFunc("GET /api/network/lan/devices", a.administratorRead(a.readDevices))
+	mux.HandleFunc("PATCH /api/network/lan/devices", a.auditConfigAction("update", "device-profile", a.saveDevice))
 	mux.HandleFunc("POST /api/network/lan/reservations", a.auditConfigAction("apply", "dhcp-reservation", a.changeDHCPReservation))
 	mux.HandleFunc("PATCH /api/network/lan/reservations", a.auditConfigAction("update", "dhcp-reservation", a.changeDHCPReservation))
 	mux.HandleFunc("DELETE /api/network/lan/reservations", a.auditConfigAction("delete", "dhcp-reservation", a.changeDHCPReservation))

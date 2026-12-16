@@ -116,7 +116,8 @@ func snapshotBackupDB(ctx context.Context, db *sql.DB, path string) error {
 	}
 	if _, err := snapshot.ExecContext(ctx, `DROP TABLE IF EXISTS config_audit;
 		DROP TABLE IF EXISTS desired_revisions;
-		DELETE FROM schema_migrations WHERE version = 3; VACUUM`); err != nil {
+		DROP TABLE IF EXISTS device_profiles;
+		DELETE FROM schema_migrations WHERE version > 2; VACUUM`); err != nil {
 		return err
 	}
 	var integrity string

@@ -13,6 +13,7 @@ import (
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/admin"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/database"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/devices"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/metrics"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 )
@@ -86,7 +87,17 @@ func main() {
 	if executable, err := os.Executable(); err == nil {
 		version = readPackageVersion(executable)
 	}
-	server := newHTTPServer(listenAddress, withDashboard(newAPI(db), db, history, version))
+	registry := devices.New(db)
+	registryDone := make(chan struct{})
+	go func() {
+		defer close(registryDone)
+		collectDeviceRegistry(stop, registry)
+	}()
+	defer func() {
+		cancel()
+		<-registryDone
+	}()
+	server := newHTTPServer(listenAddress, withDashboard(newAPIWithRegistry(db, registry), db, history, version))
 
 	if os.Getenv("ROUTER_LAN_HTTPS") == "yes" {
 		if err := serveLAN(stop, dataDir, server.Handler); err != nil {

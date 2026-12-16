@@ -1,0 +1,87 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"time"
+
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/devices"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/privilegedagent"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
+)
+
+func collectDeviceRegistry(ctx context.Context, registry *devices.Registry) {
+	ticker := time.NewTicker(devices.SampleInterval)
+	defer ticker.Stop()
+	for ctx.Err() == nil {
+		sample, cancel := context.WithTimeout(ctx, 14*time.Second)
+		read := func(operation string) privilegedagent.Response {
+			request, cancel := context.WithTimeout(sample, 3*time.Second)
+			defer cancel()
+			result, err := privilegedagent.SendRequest(request, agentSocketPath(), operation)
+			if err != nil {
+				return privilegedagent.Response{}
+			}
+			return result
+		}
+		source := devices.Sources{
+			Zone: roles.Active().LAN, Leases: read("lan-dhcp-leases").DHCPLeases,
+			Neighbors: read("lan-neighbors").LANNeighbors, Reservations: read("reservation-list").Reservations,
+			Traffic: read("device-traffic").DeviceTraffic,
+		}
+		if err := registry.Observe(sample, source, time.Now()); err != nil && ctx.Err() == nil {
+			log.Print("device registry could not record observations")
+		}
+		cancel()
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func (a *api) readDevices(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+	list, err := a.devices.List(ctx, a.now())
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "device_registry_unavailable"})
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+func (a *api) saveDevice(w http.ResponseWriter, r *http.Request) {
+	if !a.authorizeNetworkMutation(w, r) {
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	var request struct {
+		devices.Key
+		devices.Settings
+		Revision *uint64 `json:"revision"`
+	}
+	if decodeJSON(w, r, &request) != nil || request.Revision == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": devices.ErrInvalid.Error()})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+	profile, err := a.devices.Save(ctx, request.Key, request.Settings, *request.Revision)
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, profile)
+	case errors.Is(err, devices.ErrInvalid):
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+	case errors.Is(err, devices.ErrMissing):
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+	case errors.Is(err, devices.ErrConflict), errors.Is(err, devices.ErrLimit):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+	default:
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "device_registry_unavailable"})
+	}
+}

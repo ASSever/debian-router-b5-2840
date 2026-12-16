@@ -45,6 +45,27 @@ type TrafficSnapshot struct {
 	Clients      []ClientTraffic    `json:"clients"`
 }
 
+type DeviceTraffic struct {
+	IFIndex int             `json:"ifindex"`
+	Since   time.Time       `json:"since"`
+	Clients []ClientTraffic `json:"clients"`
+}
+
+// ObservedDeviceTraffic reads existing counters without reconciling nftables.
+func (m *StaticWANManager) ObservedDeviceTraffic(ctx context.Context) (DeviceTraffic, error) {
+	m.traffic.mu.Lock()
+	defer m.traffic.mu.Unlock()
+	if m.traffic.index < 1 || m.traffic.since.IsZero() {
+		return DeviceTraffic{}, fmt.Errorf("LAN counters unavailable")
+	}
+	output, err := m.trafficNFT(ctx, "-j", "list", "table", "inet", trafficTable)
+	if err != nil {
+		return DeviceTraffic{}, err
+	}
+	clients, err := parseClientTraffic(output)
+	return DeviceTraffic{IFIndex: m.traffic.index, Since: m.traffic.since, Clients: clients}, err
+}
+
 type trafficState struct {
 	mu    sync.Mutex
 	scope []netip.Prefix

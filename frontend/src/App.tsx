@@ -17,6 +17,7 @@ import LANDNSPanel from "./LANDNSPanel";
 import DHCPReservationsPanel from "./DHCPReservationsPanel";
 import DHCPLeasesPanel from "./DHCPLeasesPanel";
 import LANNeighborsPanel from "./LANNeighborsPanel";
+import DeviceRegistryPanel from "./DeviceRegistryPanel";
 import FirewallPanel from "./FirewallPanel";
 import ProxySubscriptionPanel from "./ProxySubscriptionPanel";
 import AdministratorSession from "./AdministratorSession";
@@ -413,6 +414,7 @@ function RouterApp() {
                 <LANDNSPanel />
               </div>
               <div className="ui-page" hidden={path !== "/devices"}>
+                {path === "/devices" && <DeviceRegistryPanel />}
                 <DHCPReservationsPanel />
                 {path === "/devices" && <DHCPLeasesPanel />}
                 {path === "/devices" && <LANNeighborsPanel />}
