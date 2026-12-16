@@ -25,6 +25,13 @@ func main() {
 }
 
 func run(arguments []string) error {
+	if len(arguments) == 1 && arguments[0] == "read-lan-dhcp-leases" {
+		snapshot, err := network.ReadLANDHCPLeaseFile()
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(snapshot)
+	}
 	if len(arguments) == 2 && arguments[0] == "roles-config" {
 		assignment := roles.LegacyB5()
 		if arguments[1] != "--legacy" {

@@ -278,6 +278,10 @@ h1 {
   background: var(--color-inset);
 }
 
+.dhcp-leases-table {
+  overflow-wrap: anywhere;
+}
+
 .port-card {
   margin-top: 24px;
   padding: 26px 30px 24px;

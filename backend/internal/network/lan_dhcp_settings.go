@@ -91,8 +91,8 @@ func appendLANDHCP(content []byte, config LANConfig, device, address, hosts stri
 			lease = fmt.Sprintf("%ds", dhcp.LeaseSeconds)
 		}
 	}
-	content = fmt.Appendf(content, "dhcp-authoritative\ndhcp-range=%s,%s,%s\ndhcp-option=option:router,%s\ndhcp-option=option:dns-server,%s\ndhcp-leasefile=/var/lib/debian-router-lan/leases/dnsmasq.leases\ndhcp-hostsfile=%s\n",
-		config.PoolStart, config.PoolEnd, lease, gateway, dns, hosts)
+	content = fmt.Appendf(content, "dhcp-authoritative\ndhcp-range=%s,%s,%s\ndhcp-option=option:router,%s\ndhcp-option=option:dns-server,%s\ndhcp-leasefile=%s\ndhcp-hostsfile=%s\n",
+		config.PoolStart, config.PoolEnd, lease, gateway, dns, lanLeaseFile, hosts)
 	if dhcp != nil {
 		if dhcp.Domain != "" {
 			content = fmt.Appendf(content, "dhcp-option=option:domain-name,%s\n", dhcp.Domain)
