@@ -71,6 +71,7 @@ type Response struct {
 	Firewall             *networkinventory.FirewallStatus       `json:"firewall,omitempty"`
 	DNSStatus            *networkinventory.LANDNSStatus         `json:"dns_status,omitempty"`
 	Reservations         *networkinventory.DHCPReservations     `json:"reservations,omitempty"`
+	DHCPLeases           *networkinventory.LANDHCPLeases        `json:"dhcp_leases,omitempty"`
 	LANStatus            *networkinventory.LANStatus            `json:"lan_status,omitempty"`
 	LANPreview           *networkinventory.LANPreview           `json:"lan_preview,omitempty"`
 	LANConflict          *networkinventory.LANConflict          `json:"lan_conflict,omitempty"`
@@ -325,6 +326,9 @@ func sendRequest(ctx context.Context, socketPath string, request Request) (Respo
 	if request.Operation == "traffic-status" {
 		responseLimit = 1 << 20
 	}
+	if request.Operation == "lan-dhcp-leases" {
+		responseLimit = networkinventory.LANDHCPLeaseResponseLimit
+	}
 	if request.Operation == "backup-configs" {
 		responseLimit = 2 * MaxBackupConfigBytes
 	}
@@ -532,7 +536,7 @@ func handleConnectionWithAllOperations(
 		}
 		writeResponse(connection, Response{ProxyProfile: &profile})
 		return
-	case "lan-status", "lan-preview", "lan-apply", "lan-confirm", "reservation-list", "reservation-change", "lan-dns-status", "lan-dns-save", "lan-dns-clear",
+	case "lan-status", "lan-preview", "lan-apply", "lan-confirm", "lan-dhcp-leases", "reservation-list", "reservation-change", "lan-dns-status", "lan-dns-save", "lan-dns-clear",
 		"firewall-status", "firewall-apply", "firewall-rules-status", "firewall-rules-apply", "routing-status", "routing-apply", "traffic-status":
 		if request.Interface != "" || request.StaticWANConfig != nil || request.PPPoEConfig != nil || request.WANLineConfig != nil ||
 			(request.Operation == "lan-apply" || request.Operation == "lan-preview") != (request.LANConfig != nil) ||
@@ -1066,6 +1070,12 @@ func handleLANRequest(ctx context.Context, manager *networkinventory.StaticWANMa
 			return Response{Error: "lan_status_unavailable"}
 		}
 		return Response{LANStatus: &status}
+	case "lan-dhcp-leases":
+		status, err := manager.LANDHCPLeases(ctx)
+		if err != nil {
+			return Response{Error: networkinventory.ErrLANDHCPLeasesUnavailable.Error()}
+		}
+		return Response{DHCPLeases: &status}
 	case "lan-preview", "lan-apply":
 		config, err := networkinventory.NormalizeLAN(*request.LANConfig)
 		if err != nil {
