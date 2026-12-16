@@ -266,6 +266,27 @@ export const russian: Readonly<Record<string, string>> = {
   "DHCP lease acquired": "Аренда DHCP получена",
   "DHCP pool end": "Конец диапазона DHCP",
   "DHCP pool start": "Начало диапазона DHCP",
+  "LAN DHCP server": "Сервер DHCP для LAN",
+  "Offer DHCP leases": "Выдавать адреса по DHCP",
+  "DHCP lease time in seconds": "Срок аренды DHCP в секундах",
+  "DHCP advertised gateway": "Шлюз для клиентов DHCP",
+  "DHCP advertised DNS (comma separated)":
+    "DNS для клиентов DHCP (через запятую)",
+  "DHCP domain name": "Доменное имя для клиентов DHCP",
+  "DHCP NTP servers (comma separated)":
+    "Серверы NTP для клиентов DHCP (через запятую)",
+  "Stop DHCP offers on this LAN. A static IP or another DHCP server is needed to reconnect. Router DNS stays available.":
+    "Прекратить выдачу адресов по DHCP в этой LAN. Для подключения потребуется статический IP или другой сервер DHCP. DNS маршрутизатора останется доступен.",
+  "Check the DHCP lease time, gateway, DNS addresses, domain and NTP addresses.":
+    "Проверьте срок аренды DHCP, шлюз, адреса DNS, домен и адреса NTP.",
+  "Acknowledge the loss of DHCP before applying this LAN profile.":
+    "Перед применением профиля подтвердите отключение DHCP.",
+  "Reconnect the LAN client using a static address or another DHCP server, then open":
+    "Переподключите клиент LAN со статическим адресом или через другой сервер DHCP, затем откройте",
+  "Sign in again after reconnecting. If the page stays unreachable, wait for rollback and reconnect to the previous LAN, or use the management tunnel to restore it.":
+    "Войдите после переподключения. Если страница недоступна, дождитесь отката и подключитесь к прежней LAN или восстановите её через туннель управления.",
+  "After applying the LAN profile, open":
+    "После применения профиля LAN откройте",
   "DHCP reservations": "Резервирования DHCP",
   "DHCP provider settings": "Настройки DHCP провайдера",
   "DHCP client identifier": "Идентификатор клиента DHCP",

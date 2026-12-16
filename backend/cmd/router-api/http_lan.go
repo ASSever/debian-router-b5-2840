@@ -35,7 +35,8 @@ func (a *api) changeLANSettings(w http.ResponseWriter, r *http.Request, preview 
 	}
 	var request struct {
 		network.LANConfig
-		Revision *string `json:"revision,omitempty"`
+		Revision            *string `json:"revision,omitempty"`
+		ConfirmDHCPDisabled bool    `json:"confirm_dhcp_disabled,omitempty"`
 	}
 	if decodeJSON(w, r, &request) != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_request"})
@@ -50,6 +51,10 @@ func (a *api) changeLANSettings(w http.ResponseWriter, r *http.Request, preview 
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "lan_preview_required"})
 		return
 	}
+	if preview && request.ConfirmDHCPDisabled || !preview && config.DHCPDisabled() && !request.ConfirmDHCPDisabled {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": network.ErrLANDHCPDisableConfirmation.Error()})
+		return
+	}
 	operation := "lan-apply"
 	if preview {
 		operation = "lan-preview"
@@ -58,6 +63,7 @@ func (a *api) changeLANSettings(w http.ResponseWriter, r *http.Request, preview 
 	defer cancel()
 	response, err := privilegedagent.SendLAN(ctx, agentSocketPath(), privilegedagent.Request{
 		Operation: operation, LANConfig: &config, LANRevision: request.Revision,
+		LANConfirmDHCPDisabled: request.ConfirmDHCPDisabled,
 	})
 	switch {
 	case response.LANConflict != nil:
@@ -69,6 +75,8 @@ func (a *api) changeLANSettings(w http.ResponseWriter, r *http.Request, preview 
 		response.Error == "lan_dns_address_conflict", response.Error == "lan_firewall_target_conflict",
 		response.Error == "lan_routing_conflict", response.Error == "lan_preview_conflict":
 		writeJSON(w, http.StatusConflict, map[string]string{"error": response.Error})
+	case response.Error == network.ErrLANDHCPDisableConfirmation.Error():
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": response.Error})
 	case err != nil:
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "lan_apply_failed"})
 	case preview && response.LANPreview != nil:

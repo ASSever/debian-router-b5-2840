@@ -27,9 +27,10 @@ const (
 )
 
 type LANConfig struct {
-	Address   string `json:"address"`
-	PoolStart string `json:"pool_start"`
-	PoolEnd   string `json:"pool_end"`
+	Address   string           `json:"address"`
+	PoolStart string           `json:"pool_start"`
+	PoolEnd   string           `json:"pool_end"`
+	DHCP      *LANDHCPSettings `json:"dhcp,omitempty"`
 }
 
 type LANStatus struct {
@@ -52,7 +53,7 @@ type LANConflict struct {
 
 func (*LANConflict) Error() string { return "lan_overlap" }
 
-var defaultLAN = LANConfig{"192.168.10.1/24", "192.168.10.100", "192.168.10.200"}
+var defaultLAN = LANConfig{Address: "192.168.10.1/24", PoolStart: "192.168.10.100", PoolEnd: "192.168.10.200"}
 
 func ValidateLAN(config LANConfig) error {
 	prefix, err := netip.ParsePrefix(config.Address)
@@ -67,7 +68,7 @@ func ValidateLAN(config LANConfig) error {
 		first.Compare(prefix.Addr()) <= 0 && last.Compare(prefix.Addr()) >= 0 {
 		return errors.New("invalid_lan_pool")
 	}
-	return nil
+	return validateLANDHCP(config, prefix)
 }
 
 func usableLANAddress(subnet netip.Prefix, address netip.Addr) bool {
@@ -149,9 +150,9 @@ func overlappingLAN(config LANConfig, upstream []upstreamPrefix) *LANConflict {
 	if conflict != nil {
 		for _, candidate := range []LANConfig{
 			defaultLAN,
-			{"192.168.50.1/24", "192.168.50.100", "192.168.50.200"},
-			{"172.23.50.1/24", "172.23.50.100", "172.23.50.200"},
-			{"10.77.50.1/24", "10.77.50.100", "10.77.50.200"},
+			{Address: "192.168.50.1/24", PoolStart: "192.168.50.100", PoolEnd: "192.168.50.200"},
+			{Address: "172.23.50.1/24", PoolStart: "172.23.50.100", PoolEnd: "172.23.50.200"},
+			{Address: "10.77.50.1/24", PoolStart: "10.77.50.100", PoolEnd: "10.77.50.200"},
 		} {
 			candidatePrefix := netip.MustParsePrefix(candidate.Address).Masked()
 			safe := true
@@ -201,10 +202,13 @@ func (m *StaticWANManager) lanPath() string {
 	return filepath.Join(filepath.Dir(m.configPath), filepath.Base(LANProfilePath))
 }
 
-func (m *StaticWANManager) ApplyLAN(ctx context.Context, config LANConfig, revision string) (StaticWANTransaction, error) {
+func (m *StaticWANManager) ApplyLAN(ctx context.Context, config LANConfig, revision string, confirmDHCPDisabled bool) (StaticWANTransaction, error) {
 	config, err := NormalizeLAN(config)
 	if err != nil {
 		return StaticWANTransaction{}, err
+	}
+	if config.DHCPDisabled() && !confirmDHCPDisabled {
+		return StaticWANTransaction{}, ErrLANDHCPDisableConfirmation
 	}
 	if err := m.ensureStateDirectory(); err != nil {
 		return StaticWANTransaction{}, err
@@ -243,7 +247,7 @@ func (m *StaticWANManager) ApplyLAN(ctx context.Context, config LANConfig, revis
 			if err := writeAtomicFile(m.lanPath(), renderLANNetwork(config), 0644); err != nil {
 				return err
 			}
-			return m.syncLAN(ctx, &config, true)
+			return m.syncLAN(ctx, &config, preview.Current == nil || preview.Current.Address != config.Address)
 		})
 		return err
 	})
@@ -308,6 +312,10 @@ func (m *StaticWANManager) lanMatches(ctx context.Context, config LANConfig, des
 	if destination != netip.MustParsePrefix(config.Address).Addr().String() {
 		return false
 	}
+	data, err := os.ReadFile(m.lanPath())
+	if err != nil || !bytes.Equal(data, renderLANNetwork(config)) {
+		return false
+	}
 	upstream, err := m.upstreamLANPrefixes(ctx)
 	if err != nil || overlappingLAN(config, upstream) != nil {
 		return false
@@ -345,7 +353,7 @@ func (m *StaticWANManager) restoreLAN(ctx context.Context, directory string, bac
 	} else if err := removeRegularFile(m.lanPath()); err != nil {
 		return err
 	}
-	if err := m.syncLAN(ctx, config, true); err != nil {
+	if err := m.syncLAN(ctx, config, config == nil || config.Address != backup.LAN.Address); err != nil {
 		return err
 	}
 	// Older snapshots have no evidence that the candidate introduced this address.
@@ -491,9 +499,9 @@ func (m *StaticWANManager) syncLAN(ctx context.Context, config *LANConfig, recon
 			return err
 		}
 	}
-	content := fmt.Appendf(nil, "interface=%s\nexcept-interface=lo\nbind-dynamic\nuser=nobody\ngroup=nogroup\nlocal=/%s/\nhost-record=%s,%s\ndhcp-authoritative\ndhcp-range=%s,%s,12h\ndhcp-option=option:router,%s\ndhcp-option=option:dns-server,%s\ndhcp-leasefile=/var/lib/debian-router-lan/leases/dnsmasq.leases\n",
-		roles.Active().LAN, LANHostname, LANHostname, address, config.PoolStart, config.PoolEnd, address, address)
-	content = fmt.Appendf(content, "dhcp-hostsfile=%s\n", hosts)
+	content := fmt.Appendf(nil, "interface=%s\nexcept-interface=lo\nbind-dynamic\nuser=nobody\ngroup=nogroup\nlocal=/%s/\nhost-record=%s,%s\n",
+		roles.Active().LAN, LANHostname, LANHostname, address)
+	content = appendLANDHCP(content, *config, roles.Active().LAN, address.String(), hosts)
 	content = appendLANDNS(content, dnsConfig)
 	if input, err := m.readWANProfileInput(ctx); err == nil {
 		content = append(content, renderWANForwarders(input, dnsConfig)...)
