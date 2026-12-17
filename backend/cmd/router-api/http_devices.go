@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/devices"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/network"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/privilegedagent"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 )
@@ -30,6 +31,10 @@ func collectDeviceRegistry(ctx context.Context, registry *devices.Registry) {
 			Zone: roles.Active().LAN, Leases: read("lan-dhcp-leases").DHCPLeases,
 			Neighbors: read("lan-neighbors").LANNeighbors, Reservations: read("reservation-list").Reservations,
 			Traffic: read("device-traffic").DeviceTraffic,
+		}
+		if source.Neighbors != nil && source.Neighbors.Interface == network.LANDevice() {
+			// Profiles use the physical LAN role as their stable zone.
+			source.Neighbors.Interface = source.Zone
 		}
 		if err := registry.Observe(sample, source, time.Now()); err != nil && ctx.Err() == nil {
 			log.Print("device registry could not record observations")

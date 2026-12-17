@@ -231,7 +231,7 @@ func (m *StaticWANManager) checkReservationBinding(ctx context.Context, config L
 		return err
 	}
 	neighbors, err := ReadLANNeighbors(ctx)
-	if err != nil || neighbors.Interface != change.Zone || neighbors.Truncated {
+	if err != nil || neighbors.Interface != LANDevice() || neighbors.Truncated {
 		return ErrReservationsUnavailable
 	}
 	mac := normalizeReservationMAC(change.Reservation.MAC)

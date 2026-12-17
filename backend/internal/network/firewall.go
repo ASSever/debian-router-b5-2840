@@ -100,7 +100,7 @@ table inet %[1]s {
   type filter hook input priority filter; policy accept;
 `)
 	if ipv6 != nil {
-		fmt.Fprintf(&out, "  ip6 daddr %s iifname != { %q, \"lo\" } counter drop\n", ipv6.LANPrefix, roles.Active().LAN)
+		fmt.Fprintf(&out, "  ip6 daddr %s iifname != { %q, \"lo\" } counter drop\n", ipv6.LANPrefix, LANDevice())
 	}
 	out.WriteString(`
   iifname @wan_devices tcp dport { 22, 80, 443, 8080, 8081, 8443 } counter drop
@@ -128,7 +128,7 @@ table inet %[1]s {
   iifname "%[1]s" oifname @wan_devices ip saddr %[2]s counter masquerade
  }
 }
-`, roles.Active().LAN, subnet)
+`, LANDevice(), subnet)
 	return []byte(out.String())
 }
 
@@ -189,7 +189,7 @@ func (m *StaticWANManager) policyRuleStatus(ctx context.Context) (matching, fore
 		if rule.Priority != wanPolicyPriority {
 			continue
 		}
-		own := rule.Input == roles.Active().LAN && rule.Source == "all" &&
+		own := rule.Input == LANDevice() && rule.Source == "all" &&
 			strings.Trim(string(rule.Table), `"`) == wanRouteTable
 		matching = matching || own
 		foreign = foreign || !own
@@ -445,11 +445,11 @@ func (m *StaticWANManager) syncFirewallRoute(ctx context.Context, state *firewal
 	}
 	if !rule {
 		if err := m.lanNetAdmin(ctx, "/usr/sbin/ip", "-4", "rule", "add", "priority", strconv.Itoa(wanPolicyPriority),
-			"iif", roles.Active().LAN, "lookup", wanRouteTable); err != nil {
+			"iif", LANDevice(), "lookup", wanRouteTable); err != nil {
 			return err
 		}
 	}
-	if err := m.enableForwarding(ctx, state, roles.Active().LAN, route.Device); err != nil {
+	if err := m.enableForwarding(ctx, state, LANDevice(), route.Device); err != nil {
 		return err
 	}
 	lan, err := ManagedLAN(m.lanPath())
@@ -577,7 +577,7 @@ func (m *StaticWANManager) firewallReady(ctx context.Context) bool {
 	if err != nil || !rule || foreign {
 		return false
 	}
-	for _, name := range []string{roles.Active().LAN, route.Device} {
+	for _, name := range []string{LANDevice(), route.Device} {
 		if value, err := readInterfaceSetting(name, "forwarding"); err != nil || value != "1" {
 			return false
 		}
@@ -616,7 +616,7 @@ func (m *StaticWANManager) restoreFirewall(ctx context.Context) error {
 	var settings []string
 	if boot == state.Boot {
 		for name, old := range state.Interfaces {
-			if name != roles.Active().LAN && !isFirewallWAN(name) {
+			if name != roles.Active().LAN && name != lanBridgeName && !isFirewallWAN(name) {
 				return errors.New("unexpected interface in firewall snapshot")
 			}
 			if (old.Forwarding != "0" && old.Forwarding != "1") || (old.RPFilter != "0" && old.RPFilter != "1" && old.RPFilter != "2") {
@@ -639,7 +639,7 @@ func (m *StaticWANManager) restoreFirewall(ctx context.Context) error {
 	}
 	if rule {
 		if err := m.lanNetAdmin(ctx, "/usr/sbin/ip", "-4", "rule", "del", "priority", strconv.Itoa(wanPolicyPriority),
-			"iif", roles.Active().LAN, "lookup", wanRouteTable); err != nil {
+			"iif", LANDevice(), "lookup", wanRouteTable); err != nil {
 			return err
 		}
 	}

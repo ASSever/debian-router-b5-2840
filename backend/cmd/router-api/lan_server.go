@@ -32,22 +32,41 @@ func serveLAN(ctx context.Context, dataDir string, handler http.Handler) error {
 	if err != nil {
 		return err
 	}
-	listenerConfig := net.ListenConfig{Control: bindLANDevice}
-	listener, err := listenerConfig.Listen(ctx, "tcp4", ":"+network.LANPort)
-	if err != nil {
-		return err
-	}
-	server := newHTTPServer(listener.Addr().String(), lanIngress(handler))
-	server.TLSConfig.Certificates = []tls.Certificate{certificate}
 	go func() {
-		<-ctx.Done()
-		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = server.Shutdown(shutdown)
-	}()
-	go func() {
-		if err := server.ServeTLS(listener, "", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Printf("serve LAN HTTPS: %v", err)
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		var server *http.Server
+		defer func() {
+			if server != nil {
+				_ = server.Close()
+			}
+		}()
+		var bound string
+		for ctx.Err() == nil {
+			device := network.LANDevice()
+			if device != bound {
+				if server != nil {
+					_ = server.Close()
+					server, bound = nil, ""
+				}
+				listenerConfig := net.ListenConfig{Control: bindLANDevice(device)}
+				listener, err := listenerConfig.Listen(ctx, "tcp4", ":"+network.LANPort)
+				if err == nil {
+					active := newHTTPServer(listener.Addr().String(), lanIngress(handler))
+					active.TLSConfig.Certificates = []tls.Certificate{certificate}
+					server, bound = active, device
+					go func() {
+						if err := active.ServeTLS(listener, "", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
+							log.Printf("serve LAN HTTPS: %v", err)
+						}
+					}()
+				}
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
 		}
 	}()
 	return nil

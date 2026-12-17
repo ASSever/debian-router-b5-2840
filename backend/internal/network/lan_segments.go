@@ -93,6 +93,7 @@ func (m *StaticWANManager) InspectLANSegments(ctx context.Context, plan *LANSegm
 			return err
 		}
 		if segment != nil {
+			r.LAN = segment.L2
 			result.Segments = append(result.Segments, *segment)
 		}
 		if plan == nil {
@@ -151,6 +152,7 @@ func (m *StaticWANManager) importLANSegment(lan string) (*LANSegment, error) {
 	}
 	var address netip.Prefix
 	if config != nil {
+		segment.L2 = lanDevice(config)
 		address = netip.MustParsePrefix(config.Address)
 		enabled := true
 		options := LANDHCPSettings{Enabled: &enabled, LeaseSeconds: lanDefaultLeaseSeconds}

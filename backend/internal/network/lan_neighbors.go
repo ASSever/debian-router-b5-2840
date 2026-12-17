@@ -36,7 +36,7 @@ type LANNeighbors struct {
 
 func ReadLANNeighbors(ctx context.Context) (LANNeighbors, error) {
 	active := roles.Active()
-	device, err := net.InterfaceByName(active.LAN)
+	device, err := net.InterfaceByName(LANDevice())
 	if err != nil || active.LAN == active.WAN || active.LAN == active.Management || device.Flags&net.FlagLoopback != 0 {
 		return LANNeighbors{}, ErrLANNeighborsUnavailable
 	}

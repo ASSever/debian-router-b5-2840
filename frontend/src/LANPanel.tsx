@@ -19,6 +19,7 @@ type Settings = {
   pool_start: string;
   pool_end: string;
   dhcp?: DHCP;
+  bridge?: { members: string[]; stp: boolean };
 };
 const legacyDHCP: DHCP = { enabled: true, lease_seconds: 43200 };
 type Draft = Omit<Settings, "address"> & { gateway: string; mask: string };
@@ -31,6 +32,7 @@ function draftFrom(config: Settings): Draft {
     pool_start: config.pool_start,
     pool_end: config.pool_end,
     dhcp: config.dhcp,
+    bridge: config.bridge,
   };
 }
 type Transaction = { transaction_id: string; expires_at: string };
@@ -61,6 +63,12 @@ type Status = {
   endpoint?: Endpoint;
   ready: boolean;
   transition?: { stage: string };
+  bridges?: {
+    name: string;
+    members: string[];
+    stp: boolean;
+    managed: boolean;
+  }[];
 };
 type Conflict = { interfaces: string[]; prefix: string; suggestion?: Settings };
 
@@ -71,6 +79,10 @@ class LANError extends Error {
   ) {
     const messages: Record<string, string> = {
       invalid_lan_address: "Enter a usable IPv4 address and prefix.",
+      invalid_lan_bridge:
+        "Enter unique Ethernet ports including the assigned LAN port.",
+      lan_bridge_conflict:
+        "Check bridge ownership, existing port configuration and routed IPv6 before retrying.",
       invalid_lan_pool:
         "Enter an ordered pool within the LAN subnet, excluding the router, network and broadcast addresses.",
       invalid_lan_dhcp:
@@ -215,6 +227,7 @@ export default function LANPanel() {
           pool_start: form.pool_start.trim(),
           pool_end: form.pool_end.trim(),
           dhcp,
+          bridge: form.bridge,
         });
         setPreview(planned);
         setForm(draftFrom(planned.candidate));
@@ -303,6 +316,18 @@ export default function LANPanel() {
           )}
         </p>
       )}
+      {!!status?.bridges?.length && (
+        <ul aria-label={t("Linux bridges")}>
+          {status.bridges.map((bridge) => (
+            <li key={bridge.name}>
+              {bridge.name} ·{" "}
+              {t(bridge.managed ? "Managed bridge" : "External bridge")} ·{" "}
+              {bridge.members.join(", ") || "—"} ·{" "}
+              {bridge.stp ? t("STP enabled") : t("STP disabled")}
+            </li>
+          ))}
+        </ul>
+      )}
       {status?.transition?.stage === "rolled-back" && !pending && (
         <p role="status">
           {t("The router restored the previous LAN settings.")}
@@ -359,6 +384,71 @@ export default function LANPanel() {
           </label>
         ))}
       </div>
+      <fieldset disabled={busy || !!pending || !status?.managed}>
+        <legend>{t("LAN bridge")}</legend>
+        <label>
+          <input
+            type="checkbox"
+            checked={!!form.bridge}
+            onChange={(event) => {
+              setPreview(undefined);
+              setForm({
+                ...form,
+                bridge: event.target.checked
+                  ? {
+                      members: status?.config.bridge?.members ?? [
+                        status?.interface ?? "",
+                      ],
+                      stp: true,
+                    }
+                  : undefined,
+              });
+            }}
+          />
+          {t("Use a managed LAN bridge")}
+        </label>
+        {form.bridge && (
+          <>
+            <label className="static-wan-field">
+              {t("Bridge Ethernet ports, separated by commas")}
+              <input
+                autoComplete="off"
+                required
+                value={form.bridge.members.join(",")}
+                onChange={(event) => {
+                  setPreview(undefined);
+                  setForm({
+                    ...form,
+                    bridge: {
+                      members: event.target.value
+                        .split(",")
+                        .map((name) => name.trim()),
+                      stp: form.bridge?.stp ?? true,
+                    },
+                  });
+                }}
+              />
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={form.bridge.stp}
+                onChange={(event) => {
+                  setPreview(undefined);
+                  setForm({
+                    ...form,
+                    bridge: {
+                      members: form.bridge?.members ?? [],
+                      stp: event.target.checked,
+                    },
+                  });
+                }}
+              />
+              {t("Enable STP")}
+            </label>
+          </>
+        )}
+      </fieldset>
       <fieldset disabled={busy || !!pending || !status}>
         <legend>{t("LAN DHCP server")}</legend>
         <label>
