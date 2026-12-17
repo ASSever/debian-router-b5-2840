@@ -288,6 +288,25 @@ export const russian: Readonly<Record<string, string>> = {
   "After applying the LAN profile, open":
     "После применения профиля LAN откройте",
   "DHCP reservations": "Резервирования DHCP",
+  "LAN segments": "Сегменты LAN",
+  "Management port": "Порт управления",
+  "DHCP disabled": "DHCP отключён",
+  "DNS policy": "Политика DNS",
+  "DNS records": "Записи DNS",
+  Routes: "Маршруты",
+  "One active LAN segment is supported.":
+    "Поддерживается один активный сегмент LAN.",
+  "Refresh LAN segments": "Обновить сегменты LAN",
+  "The LAN segment inventory is unavailable.":
+    "Список сегментов LAN недоступен.",
+  "Loading LAN segments…": "Загрузка сегментов LAN…",
+  "No IPv4 LAN segment is currently assigned.":
+    "Сегмент LAN с IPv4 пока не назначен.",
+  "Segment removal plan": "План удаления сегмента",
+  "Review dependencies before removing a segment.":
+    "Перед удалением сегмента проверьте его зависимости.",
+  "Removing the active LAN segment is unavailable.":
+    "Удаление активного сегмента LAN пока недоступно.",
   "Device DHCP reservation": "Резервация DHCP для устройства",
   "Loading DHCP reservations…": "Загрузка резерваций DHCP…",
   "Confirmed client IPv4 address": "Подтверждённый IPv4 клиента",
