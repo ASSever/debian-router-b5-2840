@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 )
 
 const maxReservations = 128
@@ -19,8 +21,11 @@ type DHCPReservation struct {
 }
 
 type ReservationChange struct {
-	PreviousMAC string           `json:"previous_mac,omitempty"`
-	Reservation *DHCPReservation `json:"reservation,omitempty"`
+	PreviousMAC     string           `json:"previous_mac,omitempty"`
+	PreviousAddress string           `json:"previous_address,omitempty"`
+	Reservation     *DHCPReservation `json:"reservation,omitempty"`
+	Zone            string           `json:"zone,omitempty"`
+	ObservedAddress string           `json:"observed_address,omitempty"`
 }
 
 type DHCPReservations struct {
@@ -29,12 +34,44 @@ type DHCPReservations struct {
 }
 
 var (
-	ErrReservationInvalid      = errors.New("invalid_reservation")
-	ErrReservationConflict     = errors.New("reservation_conflict")
-	ErrReservationMissing      = errors.New("reservation_missing")
-	ErrReservationLimit        = errors.New("reservation_limit")
-	ErrReservationsUnavailable = errors.New("reservations_unavailable")
+	ErrReservationInvalid       = errors.New("invalid_reservation")
+	ErrReservationConflict      = errors.New("reservation_conflict")
+	ErrReservationMissing       = errors.New("reservation_missing")
+	ErrReservationLimit         = errors.New("reservation_limit")
+	ErrReservationChanged       = errors.New("reservation_changed")
+	ErrReservationLeaseConflict = errors.New("reservation_lease_conflict")
+	ErrReservationUnconfirmed   = errors.New("reservation_device_unconfirmed")
+	ErrReservationsUnavailable  = errors.New("reservations_unavailable")
 )
+
+func ValidateReservationChange(change ReservationChange) error {
+	if change.PreviousMAC != "" && normalizeReservationMAC(change.PreviousMAC) == "" ||
+		change.PreviousAddress != "" && (change.PreviousMAC == "" || !reservationIPv4(change.PreviousAddress)) ||
+		change.ObservedAddress != "" && (change.Zone == "" || change.Reservation == nil || !reservationIPv4(change.ObservedAddress)) ||
+		len(change.Zone) > 15 {
+		return ErrReservationInvalid
+	}
+	if change.Zone != "" {
+		if change.PreviousMAC != "" && change.PreviousAddress == "" ||
+			change.Reservation != nil && (change.ObservedAddress == "" ||
+				change.PreviousMAC != "" && normalizeReservationMAC(change.PreviousMAC) != normalizeReservationMAC(change.Reservation.MAC)) {
+			return ErrReservationInvalid
+		}
+	}
+	if change.Reservation == nil {
+		if change.PreviousMAC == "" {
+			return ErrReservationInvalid
+		}
+	} else if normalizeReservationMAC(change.Reservation.MAC) == "" || !reservationIPv4(change.Reservation.Address) {
+		return ErrReservationInvalid
+	}
+	return nil
+}
+
+func reservationIPv4(value string) bool {
+	ip, err := netip.ParseAddr(value)
+	return err == nil && ip.Is4()
+}
 
 func normalizeReservationMAC(value string) string {
 	if !validWANMAC(value) {
@@ -93,7 +130,13 @@ func updateReservations(config LANConfig, entries []DHCPReservation, change Rese
 		}
 		index := slices.IndexFunc(entries, func(entry DHCPReservation) bool { return entry.MAC == old })
 		if index < 0 {
+			if change.PreviousAddress != "" {
+				return nil, ErrReservationChanged
+			}
 			return nil, ErrReservationMissing
+		}
+		if change.PreviousAddress != "" && entries[index].Address != change.PreviousAddress {
+			return nil, ErrReservationChanged
 		}
 		entries = slices.Delete(entries, index, index+1)
 	}
@@ -122,6 +165,9 @@ func updateReservations(config LANConfig, entries []DHCPReservation, change Rese
 }
 
 func (m *StaticWANManager) ChangeDHCPReservation(ctx context.Context, change ReservationChange) error {
+	if err := ValidateReservationChange(change); err != nil {
+		return err
+	}
 	return withFileLock(wanLockPath(m.statePath), func() error {
 		if err := requireStableNetwork(m.statePath); err != nil {
 			return err
@@ -133,6 +179,9 @@ func (m *StaticWANManager) ChangeDHCPReservation(ctx context.Context, change Res
 		if config == nil {
 			return ErrReservationsUnavailable
 		}
+		if change.Zone != "" && change.Zone != roles.Active().LAN {
+			return ErrReservationUnconfirmed
+		}
 		if _, err := m.run(ctx, "/usr/bin/systemctl", "--system", "is-active", lanDNSUnit); err != nil {
 			return ErrReservationsUnavailable
 		}
@@ -143,6 +192,11 @@ func (m *StaticWANManager) ChangeDHCPReservation(ctx context.Context, change Res
 		entries, err = updateReservations(*config, entries, change)
 		if err != nil {
 			return err
+		}
+		if change.Reservation != nil {
+			if err := m.checkReservationBinding(ctx, *config, change); err != nil {
+				return err
+			}
 		}
 		var content strings.Builder
 		for _, entry := range entries {
@@ -162,4 +216,53 @@ func (m *StaticWANManager) ChangeDHCPReservation(ctx context.Context, change Res
 		}
 		return nil
 	})
+}
+
+func (m *StaticWANManager) checkReservationBinding(ctx context.Context, config LANConfig, change ReservationChange) error {
+	if change.ObservedAddress != "" && !validReservationAddress(config, change.ObservedAddress) {
+		return ErrReservationUnconfirmed
+	}
+	leases, err := m.LANDHCPLeases(ctx)
+	if err != nil || leases.SkippedRows != 0 {
+		return ErrReservationsUnavailable
+	}
+	confirmed, err := reservationLeaseBinding(change, leases.Entries)
+	if err != nil || change.ObservedAddress == "" {
+		return err
+	}
+	neighbors, err := ReadLANNeighbors(ctx)
+	if err != nil || neighbors.Interface != change.Zone || neighbors.Truncated {
+		return ErrReservationsUnavailable
+	}
+	mac := normalizeReservationMAC(change.Reservation.MAC)
+	for _, entry := range neighbors.Entries {
+		if entry.Address != change.ObservedAddress || entry.State != "REACHABLE" {
+			continue
+		}
+		if entry.MAC != mac {
+			return ErrReservationUnconfirmed
+		}
+		confirmed = true
+	}
+	if !confirmed {
+		return ErrReservationUnconfirmed
+	}
+	return nil
+}
+
+func reservationLeaseBinding(change ReservationChange, leases []LANDHCPLease) (bool, error) {
+	mac := normalizeReservationMAC(change.Reservation.MAC)
+	confirmed := false
+	for _, lease := range leases {
+		if lease.Address == change.Reservation.Address && lease.MAC != mac {
+			return false, ErrReservationLeaseConflict
+		}
+		if lease.Address == change.ObservedAddress {
+			if lease.MAC != mac {
+				return false, ErrReservationUnconfirmed
+			}
+			confirmed = true
+		}
+	}
+	return confirmed, nil
 }

@@ -288,6 +288,20 @@ export const russian: Readonly<Record<string, string>> = {
   "After applying the LAN profile, open":
     "После применения профиля LAN откройте",
   "DHCP reservations": "Резервирования DHCP",
+  "Device DHCP reservation": "Резервация DHCP для устройства",
+  "Loading DHCP reservations…": "Загрузка резерваций DHCP…",
+  "Confirmed client IPv4 address": "Подтверждённый IPv4 клиента",
+  "Select an IPv4 address": "Выберите IPv4-адрес",
+  "A confirmed IPv4 address is required to add or edit a reservation.":
+    "Для создания или изменения резервации требуется подтверждённый IPv4-адрес.",
+  "Another client has an active lease for this address.":
+    "На этот адрес действует аренда другого клиента.",
+  "The reservation changed. Refresh and review it before saving.":
+    "Резервация изменилась. Обновите список и проверьте её перед сохранением.",
+  "The router could not confirm this MAC and IPv4 address. Refresh the device observations.":
+    "Маршрутизатор не подтвердил привязку MAC к IPv4-адресу. Обновите наблюдения.",
+  "Edit reservation": "Изменить резервацию",
+  "Remove reservation": "Удалить резервацию",
   "Active DHCP leases": "Действующие аренды DHCP",
   "A lease records an address assignment. Device connectivity is not checked here.":
     "Аренда показывает выданный адрес. Подключение устройства здесь не проверяется.",

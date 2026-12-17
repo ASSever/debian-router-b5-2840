@@ -10,6 +10,7 @@ import (
 )
 
 func (a *api) readDHCPReservations(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
 	defer cancel()
 	response, err := privilegedagent.SendLAN(ctx, agentSocketPath(), privilegedagent.Request{Operation: "reservation-list"})
@@ -27,7 +28,8 @@ func (a *api) changeDHCPReservation(w http.ResponseWriter, r *http.Request) {
 	var change network.ReservationChange
 	if decodeJSON(w, r, &change) != nil ||
 		(r.Method == http.MethodPost) != (change.PreviousMAC == "") ||
-		(r.Method == http.MethodDelete) != (change.Reservation == nil) {
+		(r.Method == http.MethodDelete) != (change.Reservation == nil) ||
+		network.ValidateReservationChange(change) != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_reservation"})
 		return
 	}
@@ -44,7 +46,8 @@ func (a *api) changeDHCPReservation(w http.ResponseWriter, r *http.Request) {
 	switch response.Error {
 	case "invalid_reservation":
 		status = http.StatusBadRequest
-	case "reservation_conflict", "network_change_pending", "reservation_limit":
+	case "reservation_conflict", "reservation_changed", "reservation_lease_conflict",
+		"reservation_device_unconfirmed", "network_change_pending", "reservation_limit":
 		status = http.StatusConflict
 	case "reservation_missing":
 		status = http.StatusNotFound

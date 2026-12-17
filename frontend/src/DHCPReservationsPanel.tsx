@@ -1,28 +1,20 @@
 import { knownMessage, useLocale } from "./locale";
-import type { ApiRequest } from "./api";
 import { useApi } from "./auth";
 import { useEffect, useState, type FormEvent } from "react";
-
-type Reservation = { mac: string; address: string };
-type List = { managed: boolean; entries: Reservation[] };
-
-const endpoint = "/api/network/lan/reservations";
+import {
+  changeReservation,
+  loadReservations,
+  type Reservation,
+  type ReservationList,
+} from "./dhcpReservations";
 const empty = { mac: "", address: "" };
-
-async function loadReservations(api: ApiRequest): Promise<List> {
-  const response = await api(endpoint, {
-    timeoutMs: 8_000,
-  });
-  if (!response.ok) throw new Error("Could not load DHCP reservations.");
-  return response.json();
-}
 
 export default function DHCPReservationsPanel() {
   const { t } = useLocale();
   const api = useApi();
-  const [list, setList] = useState<List>();
+  const [list, setList] = useState<ReservationList>();
   const [form, setForm] = useState<Reservation>(empty);
-  const [editing, setEditing] = useState<string>();
+  const [editing, setEditing] = useState<Reservation>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -54,39 +46,19 @@ export default function DHCPReservationsPanel() {
 
   async function change(
     method: "POST" | "PATCH" | "DELETE",
-    previous?: string,
+    previous?: Reservation,
   ) {
     setBusy(true);
     setMessage("");
     try {
-      const response = await api(endpoint, {
+      await changeReservation(
+        api,
         method,
-        timeoutMs: 18_000,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          previous_mac: previous,
-          reservation:
-            method === "DELETE"
-              ? undefined
-              : { mac: form.mac.trim(), address: form.address.trim() },
-        }),
-      });
-      if (!response.ok) {
-        const { error } = await response.json();
-        const messages: Record<string, string> = {
-          invalid_reservation:
-            "Enter a unicast Ethernet MAC and a usable IPv4 address in the LAN subnet.",
-          reservation_conflict:
-            "Another reservation already uses this MAC or IPv4 address.",
-          reservation_missing:
-            "This reservation was removed. Refresh the list.",
-          reservation_limit: "The reservation list is full.",
-          network_change_pending: "Finish the pending LAN change first.",
-        };
-        throw new Error(
-          messages[error] ?? "Could not update DHCP reservations.",
-        );
-      }
+        previous,
+        method === "DELETE"
+          ? undefined
+          : { mac: form.mac.trim(), address: form.address.trim() },
+      );
       setForm(empty);
       setEditing(undefined);
       setList(undefined);
@@ -134,7 +106,7 @@ export default function DHCPReservationsPanel() {
                 disabled={disabled}
                 aria-label={t("Edit {mac}", { mac: entry.mac })}
                 onClick={() => {
-                  setEditing(entry.mac);
+                  setEditing(entry);
                   setForm(entry);
                 }}
               >
@@ -144,7 +116,7 @@ export default function DHCPReservationsPanel() {
                 type="button"
                 disabled={disabled}
                 aria-label={t("Delete {mac}", { mac: entry.mac })}
-                onClick={() => void change("DELETE", entry.mac)}
+                onClick={() => void change("DELETE", entry)}
               >
                 {t("Delete")}
               </button>
