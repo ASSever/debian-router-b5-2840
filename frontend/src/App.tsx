@@ -13,6 +13,7 @@ import {
 import { FailureReport, SystemPanel } from "./AdministrationPanels";
 import WANProfilePanel from "./WANProfilePanel";
 import LANPanel from "./LANPanel";
+import LANSegments from "./LANSegments";
 import LANDNSPanel from "./LANDNSPanel";
 import DHCPReservationsPanel from "./DHCPReservationsPanel";
 import DHCPLeasesPanel from "./DHCPLeasesPanel";
@@ -411,6 +412,7 @@ function RouterApp() {
             <div key={sessionKey}>
               <div className="ui-page" hidden={path !== "/lan"}>
                 <LANPanel />
+                {path === "/lan" && <LANSegments />}
                 <LANDNSPanel />
               </div>
               <div className="ui-page" hidden={path !== "/devices"}>

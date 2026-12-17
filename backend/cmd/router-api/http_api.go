@@ -180,6 +180,8 @@ func newAPIWithNetworkOperations(
 	mux.HandleFunc("PUT /api/network/lan/dns", a.auditConfigAction("save", "lan-dns", a.changeLANDNS))
 	mux.HandleFunc("POST /api/network/lan/dns/clear-cache", a.auditConfigAction("clear-cache", "lan-dns", a.changeLANDNS))
 	mux.HandleFunc("GET /api/network/lan/reservations", a.administratorRead(a.readDHCPReservations))
+	mux.HandleFunc("GET /api/network/lan/segments", a.administratorRead(a.lanSegments))
+	mux.HandleFunc("POST /api/network/lan/segments/plan", a.lanSegments)
 	mux.HandleFunc("GET /api/network/lan/leases", a.administratorRead(a.readLANDHCPLeases))
 	mux.HandleFunc("GET /api/network/lan/neighbors", a.administratorRead(a.readLANNeighbors))
 	mux.HandleFunc("GET /api/network/lan/devices", a.administratorRead(a.readDevices))

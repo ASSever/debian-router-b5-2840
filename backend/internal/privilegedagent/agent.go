@@ -40,6 +40,7 @@ type Request struct {
 	FirewallRules     *networkinventory.FirewallRules      `json:"firewall_rules,omitempty"`
 	DNSConfig         *networkinventory.LANDNSConfig       `json:"dns_config,omitempty"`
 	ReservationChange *networkinventory.ReservationChange  `json:"reservation_change,omitempty"`
+	LANSegmentPlan    *networkinventory.LANSegmentPlan     `json:"lan_segment_plan,omitempty"`
 	LANConfig         *networkinventory.LANConfig          `json:"lan_config,omitempty"`
 	LANRevision       *string                              `json:"lan_revision,omitempty"`
 	LANDestination    string                               `json:"lan_destination,omitempty"`
@@ -72,6 +73,7 @@ type Response struct {
 	Firewall             *networkinventory.FirewallStatus       `json:"firewall,omitempty"`
 	DNSStatus            *networkinventory.LANDNSStatus         `json:"dns_status,omitempty"`
 	Reservations         *networkinventory.DHCPReservations     `json:"reservations,omitempty"`
+	LANSegments          *networkinventory.LANSegmentInventory  `json:"lan_segments,omitempty"`
 	DHCPLeases           *networkinventory.LANDHCPLeases        `json:"dhcp_leases,omitempty"`
 	LANNeighbors         *networkinventory.LANNeighbors         `json:"lan_neighbors,omitempty"`
 	LANStatus            *networkinventory.LANStatus            `json:"lan_status,omitempty"`
@@ -456,6 +458,7 @@ func handleConnectionWithAllOperations(
 		request.RoutingConfig != nil && request.Operation != "routing-apply" ||
 		request.FirewallRules != nil && request.Operation != "firewall-rules-apply" ||
 		request.ReservationChange != nil && request.Operation != "reservation-change" ||
+		request.LANSegmentPlan != nil && request.Operation != "lan-segment-plan" ||
 		(request.LANConfig != nil && request.Operation != "lan-apply" && request.Operation != "lan-preview") ||
 		(request.LANConfirmDHCPDisabled && request.Operation != "lan-apply") ||
 		(request.LANRevision != nil && (request.Operation != "lan-apply" || !networkinventory.ValidLANRevision(*request.LANRevision))) ||
@@ -572,7 +575,7 @@ func handleConnectionWithAllOperations(
 		}
 		writeResponse(connection, Response{ProxyProfile: &profile})
 		return
-	case "lan-status", "lan-preview", "lan-apply", "lan-confirm", "lan-dhcp-leases", "reservation-list", "reservation-change", "lan-dns-status", "lan-dns-save", "lan-dns-clear",
+	case "lan-status", "lan-preview", "lan-apply", "lan-confirm", "lan-segments", "lan-segment-plan", "lan-dhcp-leases", "reservation-list", "reservation-change", "lan-dns-status", "lan-dns-save", "lan-dns-clear",
 		"firewall-status", "firewall-apply", "firewall-rules-status", "firewall-rules-apply", "routing-status", "routing-apply", "traffic-status":
 		if request.Interface != "" || request.StaticWANConfig != nil || request.PPPoEConfig != nil || request.WANLineConfig != nil ||
 			(request.Operation == "lan-apply" || request.Operation == "lan-preview") != (request.LANConfig != nil) ||
@@ -581,6 +584,7 @@ func handleConnectionWithAllOperations(
 			(request.Operation == "firewall-rules-apply") != (request.FirewallRules != nil) ||
 			(request.Operation == "routing-apply") != (request.RoutingConfig != nil) ||
 			(request.Operation == "reservation-change") != (request.ReservationChange != nil) ||
+			(request.Operation == "lan-segment-plan") != (request.LANSegmentPlan != nil) ||
 			(request.Operation == "lan-confirm") != (request.TransactionID != "" && request.LANDestination != "") ||
 			(request.Operation != "lan-confirm" && request.TransactionID != "") {
 			writeResponse(connection, Response{Error: "invalid_request"})
@@ -1102,6 +1106,20 @@ func handleLANRequest(ctx context.Context, manager *networkinventory.StaticWANMa
 		default:
 			log.Printf("change DHCP reservation: %v", err)
 			return Response{Error: "reservations_unavailable"}
+		}
+	case "lan-segments", "lan-segment-plan":
+		result, err := manager.InspectLANSegments(ctx, request.LANSegmentPlan)
+		switch {
+		case err == nil:
+			return Response{LANSegments: &result}
+		case errors.Is(err, networkinventory.ErrLANSegmentInvalid),
+			errors.Is(err, networkinventory.ErrLANSegmentReference),
+			errors.Is(err, networkinventory.ErrLANSegmentOverlap),
+			errors.Is(err, networkinventory.ErrLANSegmentActiveLimit),
+			errors.Is(err, networkinventory.ErrLANSegmentDeleteBlocked):
+			return Response{Error: err.Error()}
+		default:
+			return Response{Error: "lan_segments_unavailable"}
 		}
 	case "lan-status":
 		status, err := manager.LANStatus(ctx)
