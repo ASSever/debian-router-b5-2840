@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useApi } from "./auth";
 import { useLocale } from "./locale";
+import DeviceReservationForm from "./DeviceReservationForm";
 
 type Settings = {
   name: string;
@@ -366,6 +367,24 @@ export default function DeviceRegistryPanel() {
               {t("Edit device profile")}
             </button>
           )}
+          <DeviceReservationForm
+            key={deviceKey(selected)}
+            zone={selected.zone}
+            mac={selected.mac}
+            observedAddresses={
+              readFailed || snapshot?.stale || snapshot?.truncated
+                ? []
+                : selected.addresses
+                    .filter(
+                      (address) =>
+                        !address.ip.includes(":") &&
+                        address.confidence !== "conflict" &&
+                        (address.leased || address.confidence === "observed"),
+                    )
+                    .map((address) => address.ip)
+            }
+            onChange={() => setRefresh((value) => value + 1)}
+          />
         </section>
       )}
     </section>

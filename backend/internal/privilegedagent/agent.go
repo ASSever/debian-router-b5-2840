@@ -1093,6 +1093,9 @@ func handleLANRequest(ctx context.Context, manager *networkinventory.StaticWANMa
 			return Response{Error: "network_change_pending"}
 		case errors.Is(err, networkinventory.ErrReservationInvalid),
 			errors.Is(err, networkinventory.ErrReservationConflict),
+			errors.Is(err, networkinventory.ErrReservationChanged),
+			errors.Is(err, networkinventory.ErrReservationLeaseConflict),
+			errors.Is(err, networkinventory.ErrReservationUnconfirmed),
 			errors.Is(err, networkinventory.ErrReservationMissing),
 			errors.Is(err, networkinventory.ErrReservationLimit):
 			return Response{Error: err.Error()}
