@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
@@ -20,6 +21,12 @@ var ErrLANRevision = errors.New("lan_preview_conflict")
 // NormalizeLAN accepts the existing CIDR input and an IPv4 gateway followed
 // by a dotted, contiguous mask. Persistent profiles always use CIDR.
 func NormalizeLAN(config LANConfig) (LANConfig, error) {
+	if config.Bridge != nil {
+		bridge := *config.Bridge
+		bridge.Members = slices.Clone(bridge.Members)
+		slices.Sort(bridge.Members)
+		config.Bridge = &bridge
+	}
 	config.Address = strings.TrimSpace(config.Address)
 	config.PoolStart = strings.TrimSpace(config.PoolStart)
 	config.PoolEnd = strings.TrimSpace(config.PoolEnd)
@@ -114,6 +121,13 @@ func (m *StaticWANManager) planLAN(ctx context.Context, config LANConfig) (LANPr
 			return preview, errors.New("existing LAN profile is not scoped to the LAN port")
 		}
 	}
+	if err := m.validateBridgeTransition(ctx, bridgeOf(preview.Current), config.Bridge); err != nil {
+		return preview, err
+	}
+	if config.Bridge != nil && preview.Current == nil {
+		return preview, ErrLANBridgeConflict
+	}
+	preview.Interface = lanDevice(&config)
 	_, reservations, err := m.readReservations()
 	if err != nil {
 		return preview, err
@@ -129,6 +143,9 @@ func (m *StaticWANManager) planLAN(ctx context.Context, config LANConfig) (LANPr
 	routing, err := m.readRouting()
 	if err != nil {
 		return preview, err
+	}
+	if routing.IPv6 != nil && !sameLANBridge(bridgeOf(preview.Current), config.Bridge) {
+		return preview, ErrLANBridgeConflict
 	}
 	preview.Reservations, preview.PortForwards = len(reservations), len(rules.Forwards)
 	for _, reservation := range reservations {

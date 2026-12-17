@@ -13,8 +13,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 )
 
 const trafficTable = "router_traffic"
@@ -79,7 +77,7 @@ func lanTrafficScope() (int, []netip.Prefix, error) {
 		return 0, nil, err
 	}
 	for _, link := range links {
-		if link.Name != roles.Active().LAN {
+		if link.Name != LANDevice() {
 			continue
 		}
 		addresses, err := link.Addrs()
@@ -133,7 +131,7 @@ func renderTraffic(scope []netip.Prefix) string {
 			if local.Addr().Is4() {
 				proto = "ip"
 			}
-			fmt.Fprintf(&rules, "  %s %q %s %s %s return\n", direction.selector, roles.Active().LAN, proto, direction.field, local.Addr())
+			fmt.Fprintf(&rules, "  %s %q %s %s %s return\n", direction.selector, LANDevice(), proto, direction.field, local.Addr())
 		}
 		for _, proto := range []string{"ip", "ip6"} {
 			var prefixes []string
@@ -149,10 +147,10 @@ func renderTraffic(scope []netip.Prefix) string {
 			if proto == "ip" {
 				version = 4
 				fmt.Fprintf(&rules, "  %s %q fib %s type broadcast return\n",
-					direction.selector, roles.Active().LAN, direction.field)
+					direction.selector, LANDevice(), direction.field)
 			}
 			fmt.Fprintf(&rules, "  %s %q %s %s { %s } update @%s%d { %s %s counter }\n",
-				direction.selector, roles.Active().LAN, proto, direction.field, strings.Join(prefixes, ", "), direction.name, version, proto, direction.field)
+				direction.selector, LANDevice(), proto, direction.field, strings.Join(prefixes, ", "), direction.name, version, proto, direction.field)
 		}
 		rules.WriteString(" }\n")
 	}

@@ -1168,7 +1168,8 @@ func handleLANRequest(ctx context.Context, manager *networkinventory.StaticWANMa
 			if errors.Is(err, networkinventory.ErrStaticWANPending) {
 				return Response{Error: "network_change_pending"}
 			}
-			if errors.Is(err, networkinventory.ErrLANRevision) || errors.Is(err, networkinventory.ErrLANDHCPDisableConfirmation) {
+			if errors.Is(err, networkinventory.ErrLANRevision) || errors.Is(err, networkinventory.ErrLANDHCPDisableConfirmation) ||
+				errors.Is(err, networkinventory.ErrLANBridge) || errors.Is(err, networkinventory.ErrLANBridgeConflict) {
 				return Response{Error: err.Error()}
 			}
 			log.Printf("%s: %v", request.Operation, err)

@@ -289,6 +289,20 @@ export const russian: Readonly<Record<string, string>> = {
     "После применения профиля LAN откройте",
   "DHCP reservations": "Резервирования DHCP",
   "LAN segments": "Сегменты LAN",
+  "LAN bridge": "Мост LAN",
+  "Linux bridges": "Мосты Linux",
+  "Managed bridge": "Управляемый мост",
+  "External bridge": "Сторонний мост",
+  "Use a managed LAN bridge": "Использовать управляемый мост LAN",
+  "Bridge Ethernet ports, separated by commas":
+    "Порты Ethernet моста через запятую",
+  "Enable STP": "Включить STP",
+  "STP enabled": "STP включён",
+  "STP disabled": "STP отключён",
+  "Enter unique Ethernet ports including the assigned LAN port.":
+    "Укажите уникальные порты Ethernet, включая назначенный порт LAN.",
+  "Check bridge ownership, existing port configuration and routed IPv6 before retrying.":
+    "Проверьте принадлежность моста, настройки портов и маршрутизацию IPv6.",
   "Management port": "Порт управления",
   "DHCP disabled": "DHCP отключён",
   "DNS policy": "Политика DNS",

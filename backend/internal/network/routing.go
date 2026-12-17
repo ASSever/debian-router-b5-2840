@@ -211,7 +211,7 @@ func (m *StaticWANManager) checkRouting(ctx context.Context, config RoutingConfi
 	wan6 := netip.MustParsePrefix(config.IPv6.WANAddress)
 	lan6 := netip.MustParsePrefix(config.IPv6.LANPrefix)
 	for _, link := range interfaces {
-		if link.Name == roles.Active().WAN || link.Name == roles.Active().LAN {
+		if link.Name == roles.Active().WAN || link.Name == LANDevice() {
 			continue
 		}
 		addresses, err := interfacePrefixes(link.Name)
@@ -448,5 +448,5 @@ func renderIPv6Forward(out *strings.Builder, config *RoutedIPv6) {
 	fmt.Fprintf(out, `  iifname "%[1]s" oifname "%[2]s" ip6 saddr %[3]s ct state new,established,related counter accept
   iifname "%[2]s" oifname "%[1]s" ip6 daddr %[3]s ct state established,related counter accept
   meta nfproto ipv6 counter drop
-`, roles.Active().LAN, roles.Active().WAN, config.LANPrefix)
+`, LANDevice(), roles.Active().WAN, config.LANPrefix)
 }

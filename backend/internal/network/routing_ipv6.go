@@ -108,7 +108,7 @@ func (m *StaticWANManager) enableIPv6Forwarding(ctx context.Context, state *ipv6
 		// accept_ra is 2. Preserve host routes before toggling the global flag.
 		var prepare []string
 		for name, flags := range state.Links {
-			if flags.AcceptRA == "1" && name != roles.Active().WAN && name != roles.Active().LAN && ipv6SnapshotMatches(name, flags) {
+			if flags.AcceptRA == "1" && name != roles.Active().WAN && name != LANDevice() && ipv6SnapshotMatches(name, flags) {
 				prepare = append(prepare, ipv6Sysctl(name, "accept_ra", "2"))
 			}
 		}
@@ -119,7 +119,7 @@ func (m *StaticWANManager) enableIPv6Forwarding(ctx context.Context, state *ipv6
 	}
 	settings := []string{ipv6Sysctl("default", "forwarding", state.Default)}
 	for name, flags := range state.Links {
-		if name != roles.Active().WAN && name != roles.Active().LAN && ipv6SnapshotMatches(name, flags) {
+		if name != roles.Active().WAN && name != LANDevice() && ipv6SnapshotMatches(name, flags) {
 			settings = append(settings, ipv6Sysctl(name, "forwarding", flags.Forwarding),
 				ipv6Sysctl(name, "accept_ra", flags.AcceptRA))
 		}
@@ -261,7 +261,7 @@ func (m *StaticWANManager) ipv6PolicyRule(ctx context.Context) (exists, foreign 
 		if rule.Priority != 24226 {
 			continue
 		}
-		ours := rule.Input == roles.Active().LAN && rule.Source == "all" && strings.Trim(string(rule.Table), `"`) == ipv6PolicyTable
+		ours := rule.Input == LANDevice() && rule.Source == "all" && strings.Trim(string(rule.Table), `"`) == ipv6PolicyTable
 		exists, foreign = exists || ours, foreign || !ours
 	}
 	return exists, foreign, nil
@@ -347,7 +347,7 @@ func (m *StaticWANManager) syncIPv6Policy(ctx context.Context, config RoutedIPv6
 		}
 	}
 	if !rule {
-		return m.lanNetAdmin(ctx, ipBinary, "-6", "rule", "add", "priority", ipv6PolicyTable, "iif", roles.Active().LAN,
+		return m.lanNetAdmin(ctx, ipBinary, "-6", "rule", "add", "priority", ipv6PolicyTable, "iif", LANDevice(),
 			"lookup", ipv6PolicyTable)
 	}
 	return nil
@@ -368,7 +368,7 @@ func (m *StaticWANManager) removeIPv6Policy(ctx context.Context) error {
 		}
 	}
 	if rule {
-		return m.lanNetAdmin(ctx, ipBinary, "-6", "rule", "del", "priority", ipv6PolicyTable, "iif", roles.Active().LAN,
+		return m.lanNetAdmin(ctx, ipBinary, "-6", "rule", "del", "priority", ipv6PolicyTable, "iif", LANDevice(),
 			"lookup", ipv6PolicyTable)
 	}
 	return nil
@@ -386,7 +386,7 @@ func (m *StaticWANManager) syncIPv6(ctx context.Context, config *RoutedIPv6, sta
 		if err := m.restoreIPv6Forwarding(ctx, state); err != nil {
 			return err
 		}
-		if err := m.syncIPv6Link(ctx, m.lanPath(), roles.Active().LAN, nil, netip.Prefix{}); err != nil {
+		if err := m.syncIPv6Link(ctx, m.lanPath(), LANDevice(), nil, netip.Prefix{}); err != nil {
 			return err
 		}
 		if err := m.syncIPv6Link(ctx, m.configPath, roles.Active().WAN, nil, netip.Prefix{}); err != nil {
@@ -432,7 +432,7 @@ func (m *StaticWANManager) syncIPv6(ctx context.Context, config *RoutedIPv6, sta
 		return err
 	}
 	// Announce the default to LAN clients only once the guarded path is ready.
-	return m.syncIPv6Link(ctx, m.lanPath(), roles.Active().LAN, renderLANIPv6(*config), config.lanAddress())
+	return m.syncIPv6Link(ctx, m.lanPath(), LANDevice(), renderLANIPv6(*config), config.lanAddress())
 }
 
 func (m *StaticWANManager) ipv6Ready(ctx context.Context, config RoutedIPv6) bool {
@@ -504,7 +504,7 @@ type ipv6Address struct {
 
 func ipv6Addresses(config RoutedIPv6) [2]ipv6Address {
 	return [2]ipv6Address{
-		{roles.Active().LAN, config.lanAddress()},
+		{LANDevice(), config.lanAddress()},
 		{roles.Active().WAN, netip.MustParsePrefix(config.WANAddress)},
 	}
 }

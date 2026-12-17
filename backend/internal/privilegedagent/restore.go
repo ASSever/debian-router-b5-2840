@@ -195,6 +195,15 @@ func applyConfigRestore(directory, journalPath string, request RestoreRequest) (
 		if before.Exists && bytes.Equal(before.Data, data) {
 			continue
 		}
+		if name == "etc/systemd/network/20-lan.network" && before.Exists {
+			lan, err := network.ParseManagedLAN(before.Data)
+			if err != nil {
+				return false, err
+			}
+			if lan != nil && lan.Bridge != nil {
+				return false, errors.New("replace the bridge through the LAN transaction before restoring another LAN profile")
+			}
+		}
 		if err := validateConfigRestore(name, data); err != nil {
 			return false, err
 		}

@@ -98,7 +98,7 @@ func (m *StaticWANManager) startWANModeChange(ctx context.Context, input wanProf
 }
 
 func (m *StaticWANManager) checkWANLANOverlap(wanAddresses []string) error {
-	lan, err := net.InterfaceByName(roles.Active().LAN)
+	lan, err := net.InterfaceByName(LANDevice())
 	if err != nil {
 		return err
 	}

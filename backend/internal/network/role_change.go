@@ -96,6 +96,9 @@ func (m *StaticWANManager) readRoleChange(id string) (roleChangeRecord, error) {
 
 func (m *StaticWANManager) buildRoleChange(ctx context.Context, binding RoleBinding, revision uint64) (roleChangeRecord, error) {
 	var record roleChangeRecord
+	if config, err := ManagedLAN(m.lanPath()); err != nil || bridgeOf(config) != nil {
+		return record, ErrRoleExternalProfile
+	}
 	if roles.InstalledSnapshot(m.executable) == "" {
 		return record, ErrRoleExternalProfile
 	}
