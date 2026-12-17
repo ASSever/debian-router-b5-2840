@@ -289,6 +289,11 @@ export const russian: Readonly<Record<string, string>> = {
     "После применения профиля LAN откройте",
   "DHCP reservations": "Резервирования DHCP",
   "LAN segments": "Сегменты LAN",
+  "Management port": "Порт управления",
+  "DHCP disabled": "DHCP отключён",
+  "DNS policy": "Политика DNS",
+  "DNS records": "Записи DNS",
+  Routes: "Маршруты",
   "One active LAN segment is supported.":
     "Поддерживается один активный сегмент LAN.",
   "Refresh LAN segments": "Обновить сегменты LAN",
