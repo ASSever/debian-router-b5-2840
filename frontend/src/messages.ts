@@ -293,6 +293,48 @@ export const russian: Readonly<Record<string, string>> = {
     "Аренда показывает выданный адрес. Подключение устройства здесь не проверяется.",
   "Search leases": "Поиск по арендам",
   "LAN neighbors": "Соседи в LAN",
+  "Device registry": "Реестр устройств",
+  "Search devices": "Поиск устройств",
+  Device: "Устройство",
+  "Device presence": "Состояние устройства",
+  "All devices": "Все устройства",
+  "Seen in neighbor cache": "Замечено в кэше соседей",
+  "Likely offline": "Вероятно не подключено",
+  "Refresh devices": "Обновить список устройств",
+  "The device registry is unavailable.": "Реестр устройств недоступен.",
+  "Loading devices…": "Загрузка списка устройств…",
+  "Device observations are stale or unavailable.":
+    "Данные об устройствах устарели или недоступны.",
+  "Unavailable sources: {sources}": "Недоступные источники: {sources}",
+  "Some device observations were omitted.":
+    "Часть наблюдений не вошла в снимок.",
+  "No matching devices.": "Подходящих устройств нет.",
+  "Device details": "Карточка устройства",
+  "First seen": "Впервые замечено",
+  "Last seen": "Последнее наблюдение",
+  "DHCP leases": "Аренды DHCP",
+  "ARP/NDP confirmed": "Подтверждено ARP/NDP",
+  "Unconfirmed binding": "Связь не подтверждена",
+  "Conflicting bindings": "Связи противоречат друг другу",
+  Reserved: "Резервация",
+  "Interval traffic: {up} B sent, {down} B received":
+    "За интервал отправлено {up} Б, получено {down} Б",
+  "Device name": "Имя устройства",
+  "Device comment": "Комментарий об устройстве",
+  "Offline threshold in minutes (0 disables estimates)":
+    "Порог офлайна в минутах (0 отключает оценку)",
+  "Save device profile": "Сохранить профиль устройства",
+  "Edit device profile": "Изменить профиль устройства",
+  "Check the name, comment and offline threshold.":
+    "Проверьте имя, комментарий и порог офлайна.",
+  "The router no longer has this device in the registry.":
+    "Устройства больше нет в реестре маршрутизатора.",
+  "The device profile changed. Open the updated profile before editing.":
+    "Профиль изменился. Откройте обновлённый профиль перед редактированием.",
+  "The device registry has reached its profile limit.":
+    "Достигнут лимит профилей устройств.",
+  "Could not save the device profile.":
+    "Не удалось сохранить профиль устройства.",
   "ARP and NDP states describe the router's neighbor cache. Device connectivity is not checked here.":
     "Состояния ARP и NDP взяты из кэша соседей маршрутизатора. Подключение устройства здесь не проверяется.",
   "Refresh neighbors": "Обновить список соседей",

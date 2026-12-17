@@ -163,6 +163,7 @@ func newStaticWANAPITestServer(
 		apply,
 		confirm,
 		rollback,
+		nil,
 	)
 	server := httptest.NewTLSServer(handler)
 	t.Cleanup(server.Close)

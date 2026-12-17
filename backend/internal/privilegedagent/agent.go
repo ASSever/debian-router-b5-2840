@@ -63,6 +63,7 @@ type Response struct {
 	Diagnostic           *DiagnosticSnapshot                    `json:"diagnostic,omitempty"`
 	ServiceStates        *[]ServiceState                        `json:"service_states,omitempty"`
 	Traffic              *networkinventory.TrafficSnapshot      `json:"traffic,omitempty"`
+	DeviceTraffic        *networkinventory.DeviceTraffic        `json:"device_traffic,omitempty"`
 	ProxyProfile         *proxy.Profile                         `json:"proxy_profile,omitempty"`
 	WANProbeState        *networkinventory.WANProbeState        `json:"wan_probe_state,omitempty"`
 	WANStatus            *networkinventory.WANStatus            `json:"wan_status,omitempty"`
@@ -324,7 +325,7 @@ func sendRequest(ctx context.Context, socketPath string, request Request) (Respo
 	}
 
 	responseLimit := int64(maxResponseBytes)
-	if request.Operation == "traffic-status" {
+	if request.Operation == "traffic-status" || request.Operation == "device-traffic" {
 		responseLimit = 1 << 20
 	}
 	if request.Operation == "lan-dhcp-leases" {
@@ -495,6 +496,25 @@ func handleConnectionWithAllOperations(
 			return
 		}
 		writeResponse(connection, Response{LANNeighbors: &result})
+	case "device-traffic":
+		request.Operation = ""
+		if request != (Request{}) {
+			writeResponse(connection, Response{Error: "invalid_request"})
+			return
+		}
+		manager, ok := staticWAN.(*networkinventory.StaticWANManager)
+		if !ok {
+			writeResponse(connection, Response{Error: "unsupported_operation"})
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		result, err := manager.ObservedDeviceTraffic(ctx)
+		if err != nil {
+			writeResponse(connection, Response{Error: "traffic_unavailable"})
+			return
+		}
+		writeResponse(connection, Response{DeviceTraffic: &result})
 	case "network-transaction-status":
 		request.Operation = ""
 		if request != (Request{}) {

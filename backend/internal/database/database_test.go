@@ -120,3 +120,55 @@ func TestRejectsNewerSchema(t *testing.T) {
 		t.Fatal("expected newer schema to be rejected")
 	}
 }
+
+func TestDeviceMigrationFromVersionThree(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "router.db")
+	db, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`DROP TABLE device_profiles; DELETE FROM schema_migrations WHERE version=4;
+		INSERT INTO settings(key,value) VALUES ('v3.marker','saved');
+		INSERT INTO sessions(token_hash,expires_at) VALUES (X'0102', 1900000000)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var version, sessions int
+	var marker string
+	if err := db.QueryRow(`SELECT max(version), (SELECT count(*) FROM sessions),
+		(SELECT value FROM settings WHERE key='v3.marker') FROM schema_migrations`).Scan(&version, &sessions, &marker); err != nil || version != 4 || sessions != 1 || marker != "saved" {
+		t.Fatalf("migration result version=%d sessions=%d marker=%q: %v", version, sessions, marker, err)
+	}
+}
+
+func TestDeviceMigrationFailureKeepsVersionThree(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "router.db")
+	db, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("DELETE FROM schema_migrations WHERE version=4"); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	if db, err := Open(path); err == nil {
+		db.Close()
+		t.Fatal("expected conflicting table to fail migration")
+	}
+	db, err = sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var version int
+	if err := db.QueryRow("SELECT max(version) FROM schema_migrations").Scan(&version); err != nil || version != 3 {
+		t.Fatalf("migration partially recorded version=%d: %v", version, err)
+	}
+}

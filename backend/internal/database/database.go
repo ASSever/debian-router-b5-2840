@@ -9,7 +9,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 3
+const schemaVersion = 4
 const backupSchemaVersion = 2
 
 // Open opens the persistent application database and applies pending migrations.
@@ -91,6 +91,19 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		);
 		INSERT INTO schema_migrations(version) VALUES (3)`); err != nil {
 			return fmt.Errorf("migrate configuration audit: %w", err)
+		}
+	}
+	if current < 4 {
+		if _, err := tx.ExecContext(ctx, `CREATE TABLE device_profiles (
+			zone TEXT NOT NULL, mac TEXT NOT NULL, name TEXT NOT NULL DEFAULT '',
+			comment TEXT NOT NULL DEFAULT '', offline_after_minutes INTEGER NOT NULL DEFAULT 15
+				CHECK (offline_after_minutes BETWEEN 0 AND 10080),
+			first_seen INTEGER NOT NULL DEFAULT 0, last_seen INTEGER NOT NULL DEFAULT 0,
+			revision INTEGER NOT NULL DEFAULT 0,
+			PRIMARY KEY (zone, mac)
+		);
+		INSERT INTO schema_migrations(version) VALUES (4)`); err != nil {
+			return fmt.Errorf("migrate device profiles: %w", err)
 		}
 	}
 	if err := tx.Commit(); err != nil {
