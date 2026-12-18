@@ -6,7 +6,13 @@ export type IPv6Observation = {
   wan_defaults: string[] | null;
   lan_defaults: string[] | null;
   lan_prefixes: string[] | null;
-  delegation: "not_requested";
+  delegation:
+    "not_requested" | "unknown" | "waiting" | "delegated" | "deprecated";
+  lease?: {
+    prefix: string;
+    preferred_seconds: number | null;
+    valid_seconds: number | null;
+  };
   policy_rule: boolean | null;
   forwarding: boolean | null;
   ra_profile: boolean | null;
@@ -29,6 +35,15 @@ export default function IPv6Diagnostics({
   function presence(value: boolean | null) {
     return t(value == null ? "Unknown" : value ? "Present" : "Absent");
   }
+  const states = {
+    not_requested: "Not requested by B5",
+    unknown: "Unknown",
+    waiting: "Waiting for a usable prefix",
+    delegated: "Delegated",
+    deprecated: "Deprecated prefix",
+  };
+  const lifetime = (seconds: number | null) =>
+    seconds === null ? t("Unlimited") : String(seconds);
   const rows = [
     [
       t("Physical WAN addresses") + " (" + data.wan + ")",
@@ -45,10 +60,19 @@ export default function IPv6Diagnostics({
     [t("LAN policy rule"), presence(data.policy_rule)],
     [
       t("Prefix delegation (DHCPv6-PD)"),
-      t(
-        data.delegation === "not_requested" ? "Not requested by B5" : "Unknown",
-      ),
+      t(states[data.delegation] ?? "Unknown"),
     ],
+    ...(data.lease
+      ? [
+          [t("Delegated prefix"), data.lease.prefix],
+          [
+            t("Preferred / valid lifetime (s)"),
+            lifetime(data.lease.preferred_seconds) +
+              " / " +
+              lifetime(data.lease.valid_seconds),
+          ],
+        ]
+      : []),
     [t("Observed LAN prefixes"), list(data.lan_prefixes, "No LAN prefix")],
     [t("LAN RA profile"), presence(data.ra_profile)],
     [
@@ -76,9 +100,13 @@ export default function IPv6Diagnostics({
       {configured && (
         <p>
           {t(
-            active
-              ? "Static IPv6 path matches the profile."
-              : "Static IPv6 path is unconfirmed.",
+            data.delegation !== "not_requested"
+              ? active
+                ? "Automatic IPv6 path detected."
+                : "Automatic IPv6 path is unconfirmed."
+              : active
+                ? "Static IPv6 path matches the profile."
+                : "Static IPv6 path is unconfirmed.",
           )}
         </p>
       )}

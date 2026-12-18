@@ -236,7 +236,7 @@ func (m *StaticWANManager) lanSegmentDependencies() ([]LANSegmentDependency, err
 		return nil, err
 	}
 	routes := len(routing.Routes)
-	if routing.IPv6 != nil {
+	if routing.IPv6 != nil || routing.IPv6Auto {
 		routes++
 	}
 	policy := 0

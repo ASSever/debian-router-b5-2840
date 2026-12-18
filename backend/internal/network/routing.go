@@ -2,6 +2,7 @@ package network
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,6 +23,7 @@ const (
 )
 
 var (
+	ErrRoutingRevision  = errors.New("routing_revision_conflict")
 	ErrInvalidRouting   = errors.New("invalid_routing")
 	ErrRoutingGateway   = errors.New("routing_gateway_unreachable")
 	ErrRoutingOverlap   = errors.New("routing_overlap")
@@ -41,11 +43,14 @@ type RoutedIPv6 struct {
 }
 
 type RoutingConfig struct {
-	Routes []StaticRoute `json:"routes"`
-	IPv6   *RoutedIPv6   `json:"ipv6"`
+	IPv6Auto bool          `json:"ipv6_auto,omitempty"`
+	Revision string        `json:"revision,omitempty"`
+	Routes   []StaticRoute `json:"routes"`
+	IPv6     *RoutedIPv6   `json:"ipv6"`
 }
 
 type RoutingStatus struct {
+	Revision        string          `json:"revision"`
 	IPv6Diagnostics IPv6Diagnostics `json:"ipv6_diagnostics"`
 	Config          RoutingConfig   `json:"config"`
 	IPv6Active      bool            `json:"ipv6_active"`
@@ -68,11 +73,31 @@ func (config RoutedIPv6) lanAddress() netip.Prefix {
 	return netip.PrefixFrom(prefix.Addr().Next(), prefix.Bits())
 }
 
+func (c RoutingConfig) revision() string {
+	c.Revision = ""
+	data, _ := json.Marshal(c)
+	return fmt.Sprintf("%x", sha256.Sum256(data))
+}
+
+// ValidRequest checks the wire envelope at both trust boundaries.
+// Legacy static clients do not send a revision.
+func (c RoutingConfig) ValidRequest() bool {
+	if len(c.Routes) > 24 || c.IPv6Auto && c.IPv6 != nil || (c.Revision != "" || c.IPv6Auto) && !ValidLANRevision(c.Revision) {
+		return false
+	}
+	for _, r := range c.Routes {
+		if len(r.Destination) > 64 || len(r.Gateway) > 64 {
+			return false
+		}
+	}
+	return c.IPv6 == nil || len(c.IPv6.WANAddress) <= 64 && len(c.IPv6.WANGateway) <= 64 && len(c.IPv6.LANPrefix) <= 64
+}
+
 func normalizeRouting(lan LANConfig, requested RoutingConfig) (RoutingConfig, error) {
-	if len(requested.Routes) > 24 {
+	if len(requested.Routes) > 24 || requested.IPv6Auto && requested.IPv6 != nil {
 		return RoutingConfig{}, ErrInvalidRouting
 	}
-	result := RoutingConfig{Routes: make([]StaticRoute, 0, len(requested.Routes))}
+	result := RoutingConfig{IPv6Auto: requested.IPv6Auto, Routes: make([]StaticRoute, 0, len(requested.Routes))}
 	var wan6, lan6 netip.Prefix
 	if config := requested.IPv6; config != nil {
 		wan, wanErr := netip.ParsePrefix(config.WANAddress)
@@ -190,7 +215,7 @@ func (m *StaticWANManager) checkRouting(ctx context.Context, config RoutingConfi
 	if err != nil {
 		return err
 	}
-	if config.IPv6 != nil && wan.Device != roles.Active().WAN {
+	if (config.IPv6 != nil || config.IPv6Auto) && wan.Device != roles.Active().WAN {
 		return ErrRoutingWAN
 	}
 	var upstream []netip.Prefix
@@ -204,6 +229,16 @@ func (m *StaticWANManager) checkRouting(ctx context.Context, config RoutingConfi
 		if netip.MustParseAddr(route.Gateway).Is4() && !usableWANRoute(route, upstream) {
 			return ErrRoutingGateway
 		}
+	}
+	if config.IPv6Auto {
+		input, err := m.readWANProfileInput(ctx)
+		if err != nil {
+			return err
+		}
+		if input.foreign || input.transportDevice() != roles.Active().WAN || (input.protocol != "dhcp" && input.protocol != "static") || LANDevice() != roles.Active().LAN {
+			return ErrRoutingWAN
+		}
+		return m.checkIPv6Resources(ctx)
 	}
 	if config.IPv6 == nil {
 		return nil
@@ -239,7 +274,11 @@ func (m *StaticWANManager) RoutingStatus(ctx context.Context) (RoutingStatus, er
 			return err
 		}
 		result.Config = config
+		result.Revision = config.revision()
 		result.IPv6Diagnostics, result.IPv6Active = m.ipv6Diagnostics(ctx, config.IPv6)
+		if config.IPv6Auto {
+			result.IPv6Active = m.observeAutoIPv6(ctx, &result.IPv6Diagnostics)
+		}
 		return nil
 	})
 	return result, err
@@ -268,9 +307,24 @@ func (m *StaticWANManager) ApplyRouting(ctx context.Context, requested RoutingCo
 				return ErrStaticWANPending
 			}
 		}
+		if !requested.ValidRequest() {
+			return ErrInvalidRouting
+		}
+		current, err := m.readRouting()
+		if err != nil {
+			return err
+		}
+		if (current.IPv6Auto || requested.Revision != "") && requested.Revision != current.revision() {
+			return ErrRoutingRevision
+		}
 		config, err := normalizeRouting(*lan, requested)
 		if err != nil {
 			return err
+		}
+		if current.IPv6Auto || config.IPv6Auto {
+			if err := m.checkAutoLinks(ctx); err != nil {
+				return err
+			}
 		}
 		if err := m.checkRouting(ctx, config); err != nil {
 			return err
@@ -288,7 +342,11 @@ func (m *StaticWANManager) ApplyRouting(ctx context.Context, requested RoutingCo
 
 func (m *StaticWANManager) setRouting(ctx context.Context, lan LANConfig, state *firewallState, config RoutingConfig, save func() error) error {
 	// Keep the IPv6 guard loaded until the forwarding change is reverted.
-	if config.IPv6 == nil {
+	runtime, err := m.readIPv6Runtime()
+	if err != nil {
+		return err
+	}
+	if !config.IPv6Auto && config.IPv6 == nil || runtime != nil && runtime.Auto != config.IPv6Auto {
 		if err := m.syncIPv6(ctx, nil, nil); err != nil {
 			return err
 		}
@@ -337,7 +395,7 @@ func (m *StaticWANManager) restoreRouting(ctx context.Context, directory string,
 
 func (m *StaticWANManager) routingReady(ctx context.Context) bool {
 	config, err := m.readRouting()
-	if err != nil || config.IPv6 != nil && !m.ipv6Ready(ctx, *config.IPv6) {
+	if err != nil || config.IPv6Auto && !m.autoReady(ctx) || config.IPv6 != nil && !m.ipv6Ready(ctx, *config.IPv6) {
 		return false
 	}
 	wan, err := m.preferredWAN(ctx)
@@ -432,7 +490,7 @@ func (m *StaticWANManager) syncRouting(ctx context.Context, config RoutingConfig
 	if wan != "" && wan != roles.Active().WAN {
 		return m.syncIPv6(ctx, nil, nil)
 	}
-	return m.syncIPv6(ctx, config.IPv6, config.Routes)
+	return m.syncIPv6Mode(ctx, config.IPv6, config.Routes, config.IPv6Auto)
 }
 
 func routingDestination(value string) string {

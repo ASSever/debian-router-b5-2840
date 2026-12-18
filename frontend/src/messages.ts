@@ -475,6 +475,7 @@ export const russian: Readonly<Record<string, string>> = {
   "No active DHCP leases.": "Действующих аренд DHCP нет.",
   "No matching DHCP leases.": "Подходящих аренд DHCP нет.",
   "Lease expiry": "Окончание аренды",
+  Unlimited: "Без ограничения",
   "Unlimited lease": "Бессрочная аренда",
   "DHCP provider settings": "Настройки DHCP провайдера",
   "DHCP client identifier": "Идентификатор клиента DHCP",
@@ -521,6 +522,23 @@ export const russian: Readonly<Record<string, string>> = {
   "Edit proxy profile": "Изменить профиль прокси",
   "Enable Firewall and NAT before editing routing.":
     "Включите межсетевой экран и NAT перед настройкой маршрутов.",
+  "IPv6 requires a supported physical Ethernet profile.":
+    "Для IPv6 нужен поддерживаемый профиль физического Ethernet.",
+  "Routing settings changed. Reload before applying.":
+    "Маршруты изменились. Обновите страницу перед применением.",
+  "Automatic IPv6 on Ethernet (SLAAC and DHCPv6-PD)":
+    "Автоматический IPv6 на Ethernet (SLAAC и DHCPv6-PD)",
+  "LAN requires a delegated prefix. Remove static IPv6 routes before switching.":
+    "Для LAN нужен делегированный префикс. Удалите статические маршруты IPv6 перед переключением.",
+  "Waiting for a usable prefix": "Ожидание подходящего префикса",
+  Delegated: "Префикс делегирован",
+  "Deprecated prefix": "Префикс устарел",
+  "Delegated prefix": "Делегированный префикс",
+  "Preferred / valid lifetime (s)": "Срок предпочтения / действия (с)",
+  "Automatic IPv6 path detected.":
+    "Обнаружен автоматически настроенный маршрут IPv6.",
+  "Automatic IPv6 path is unconfirmed.":
+    "Автоматический маршрут IPv6 не подтверждён.",
   "Enable static IPv6": "Включить статический IPv6",
   Enabled: "Включено",
   enslaved: "в составе интерфейса",

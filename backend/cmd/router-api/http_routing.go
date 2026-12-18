@@ -16,7 +16,7 @@ func (a *api) routingSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var config network.RoutingConfig
-		if decodeJSON(w, r, &config) != nil {
+		if decodeJSON(w, r, &config) != nil || !config.ValidRequest() {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_routing"})
 			return
 		}
@@ -32,7 +32,7 @@ func (a *api) routingSettings(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusAccepted, response.StaticWANTransaction)
 	case response.Error == "invalid_routing", response.Error == "routing_gateway_unreachable":
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": response.Error})
-	case response.Error == "network_change_pending", response.Error == "routing_overlap",
+	case response.Error == "network_change_pending", response.Error == "routing_overlap", response.Error == "routing_revision_conflict",
 		response.Error == "routing_resources_in_use", response.Error == "routing_requires_wan":
 		writeJSON(w, http.StatusConflict, map[string]string{"error": response.Error})
 	default:

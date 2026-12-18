@@ -66,6 +66,7 @@ type wanProfileInput struct {
 	line           *wanLineProfile
 	provider       *WANProviderConfig
 	routedIPv6     bool
+	autoIPv6       bool
 }
 
 func (input wanProfileInput) transportDevice() string {
@@ -275,6 +276,13 @@ func (m *StaticWANManager) readWANProfileInput(ctx context.Context) (wanProfileI
 	} else if len(status.NetworkFileDropins) != 0 {
 		input.routedIPv6 = m.ownsWANIPv6DropIn(status)
 		input.foreign = !input.routedIPv6
+		if input.routedIPv6 {
+			routing, err := m.readRouting()
+			if err != nil {
+				return input, err
+			}
+			input.autoIPv6 = routing.IPv6Auto
+		}
 	}
 	if !input.foreign {
 		err = m.importWANProfile(ctx, &input, device)
@@ -296,12 +304,16 @@ func observeWANIPv6Policy(ipv6 *wanIPProfile, device string, routes []firewallRo
 }
 
 func (m *StaticWANManager) ownsWANIPv6DropIn(status networkctlStatus) bool {
-	if status.NetworkFile != m.configPath ||
-		!slices.Equal(status.NetworkFileDropins, []string{m.ipv6DropIn(m.configPath)}) {
+	if status.NetworkFile != m.configPath && status.NetworkFile != wanLinePath(m.configPath) ||
+		!slices.Equal(status.NetworkFileDropins, []string{m.ipv6DropIn(status.NetworkFile)}) {
 		return false
 	}
 	config, err := m.readRouting()
-	if err != nil || config.IPv6 == nil {
+	if err == nil && config.IPv6Auto {
+		expected, err := autoWANProfile(status.NetworkFile)
+		return err == nil && m.loadedIPv6(status, status.NetworkFile, expected)
+	}
+	if err != nil || config.IPv6 == nil || status.NetworkFile != m.configPath {
 		return false
 	}
 	dropIn, err := readWANProfileFile(m.ipv6DropIn(m.configPath))
