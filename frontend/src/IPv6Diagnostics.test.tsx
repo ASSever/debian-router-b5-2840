@@ -151,3 +151,73 @@ it("keeps the original form revision and submits auto without static addresses",
     routes: [],
   });
 });
+
+it("filters actual routes, looks up LAN traffic and preserves the edited metric", async () => {
+  const row = {
+    family: "IPv4",
+    table: "24224",
+    gateway: "192.0.2.1",
+    destination: "203.0.113.0/24",
+    protocol: "static",
+    scope: "global",
+    device: "enp1s0",
+    interface: "ethernet",
+    metric: 26,
+    type: "unicast",
+  };
+  const value = {
+    ...snapshot,
+    revision: "d".repeat(64),
+    observed_routes: [row],
+    config: {
+      ...snapshot.config,
+      routes: [
+        {
+          destination: row.destination,
+          gateway: row.gateway,
+          metric: 26,
+          interface: "wan",
+        },
+      ],
+    },
+  };
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json(value))
+    .mockResolvedValueOnce(Response.json({ ...value, lookup: row }))
+    .mockResolvedValueOnce(
+      Response.json({ transaction_id: "test" }, { status: 202 }),
+    );
+  vi.stubGlobal("fetch", fetch);
+  render(<RoutingPanel readOnly={false} onPending={vi.fn()} />);
+  fireEvent.click(await screen.findByText("Kernel routing table"));
+  expect(screen.getByText("24224")).toBeVisible();
+  fireEvent.change(screen.getByLabelText("Metric"), {
+    target: { value: "42" },
+  });
+  fireEvent.change(screen.getByLabelText("Route comment"), {
+    target: { value: " backup " },
+  });
+  fireEvent.change(screen.getByLabelText("Address family"), {
+    target: { value: "IPv6" },
+  });
+  expect(screen.getByText("No matching routes.")).toBeVisible();
+  fireEvent.change(screen.getByLabelText("LAN client IP"), {
+    target: { value: "198.18.0.2" },
+  });
+  fireEvent.change(screen.getByLabelText("Destination IP"), {
+    target: { value: "203.0.113.8" },
+  });
+  fireEvent.click(screen.getByText("Look up route"));
+  expect(await screen.findByText("24224")).toBeVisible();
+  expect(fetch.mock.calls[1][0]).toBe(
+    "/api/network/routing?source=198.18.0.2&destination=203.0.113.8",
+  );
+  fireEvent.click(screen.getByText("Apply routing temporarily"));
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+  expect(JSON.parse(fetch.mock.calls[2][1].body).routes[0]).toEqual({
+    ...value.config.routes[0],
+    metric: 42,
+    comment: "backup",
+  });
+});

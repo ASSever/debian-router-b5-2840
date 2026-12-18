@@ -51,6 +51,7 @@ type firewallState struct {
 }
 
 type firewallRoute struct {
+	Scope       string          `json:"scope"`
 	Protocol    string          `json:"protocol"`
 	Device      string          `json:"dev"`
 	Gateway     string          `json:"gateway"`
@@ -406,6 +407,12 @@ func (m *StaticWANManager) syncPolicyWANLinks(ctx context.Context, device string
 		if route.Metric != wanLinkMetric || !isFirewallWAN(route.Device) || destination == "" {
 			continue
 		}
+		if route.Gateway != "" || route.Protocol != "" && route.Protocol != "boot" {
+			if wanted[destination] {
+				return ErrRoutingResources
+			}
+			continue
+		}
 		if !wanted[destination] {
 			if err := m.lanNetAdmin(ctx, "/usr/sbin/ip", "-4", "route", "del", destination,
 				"dev", route.Device, "table", wanRouteTable, "metric", metric); err != nil {
@@ -729,7 +736,7 @@ func (m *StaticWANManager) restoreFirewall(ctx context.Context) error {
 		return err
 	}
 	if len(routes) > 0 {
-		if err := m.lanNetAdmin(ctx, "/usr/sbin/ip", "-4", "route", "flush", "table", wanRouteTable); err != nil {
+		if err := m.releasePolicyRoutes(ctx, "-4", wanRouteTable, routes); err != nil {
 			return err
 		}
 	}

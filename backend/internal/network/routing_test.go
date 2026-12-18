@@ -12,8 +12,8 @@ func TestRoutingValidatesFamiliesAndConnectedPrefixes(t *testing.T) {
 	config, err := normalizeRouting(defaultLAN, RoutingConfig{
 		IPv6: ipv6,
 		Routes: []StaticRoute{
-			{"198.51.100.8/24", "192.0.2.1"},
-			{"fd26:4::8/64", "fe80::1"},
+			{Destination: "198.51.100.8/24", Gateway: "192.0.2.1"},
+			{Destination: "fd26:4::8/64", Gateway: "fe80::1"},
 		},
 	})
 	if err != nil || config.IPv6.lanAddress().String() != "fd26:2::1/64" ||
@@ -24,12 +24,12 @@ func TestRoutingValidatesFamiliesAndConnectedPrefixes(t *testing.T) {
 		config RoutingConfig
 		want   error
 	}{
-		{RoutingConfig{Routes: []StaticRoute{{"0.0.0.0/0", "192.0.2.1"}}}, ErrInvalidRouting},
-		{RoutingConfig{Routes: []StaticRoute{{"198.51.100.0/24", "fe80::1"}}}, ErrInvalidRouting},
-		{RoutingConfig{Routes: []StaticRoute{{"fd26:4::/64", "fe80::1"}}}, ErrInvalidRouting},
-		{RoutingConfig{Routes: []StaticRoute{{"192.168.10.8/32", "192.0.2.1"}}}, ErrRoutingOverlap},
+		{RoutingConfig{Routes: []StaticRoute{{Destination: "0.0.0.0/0", Gateway: "192.0.2.1"}}}, ErrInvalidRouting},
+		{RoutingConfig{Routes: []StaticRoute{{Destination: "198.51.100.0/24", Gateway: "fe80::1"}}}, ErrInvalidRouting},
+		{RoutingConfig{Routes: []StaticRoute{{Destination: "fd26:4::/64", Gateway: "fe80::1"}}}, ErrInvalidRouting},
+		{RoutingConfig{Routes: []StaticRoute{{Destination: "192.168.10.8/32", Gateway: "192.0.2.1"}}}, ErrRoutingOverlap},
 		{RoutingConfig{IPv6: &RoutedIPv6{WANAddress: "fd26:1::2/64", WANGateway: "fe80::1", LANPrefix: "fd26:1::/64"}}, ErrRoutingOverlap},
-		{RoutingConfig{IPv6: ipv6, Routes: []StaticRoute{{"fd26:2::/64", "fe80::1"}}}, ErrRoutingOverlap},
+		{RoutingConfig{IPv6: ipv6, Routes: []StaticRoute{{Destination: "fd26:2::/64", Gateway: "fe80::1"}}}, ErrRoutingOverlap},
 	} {
 		if _, err := normalizeRouting(defaultLAN, test.config); !errors.Is(err, test.want) {
 			t.Errorf("normalizeRouting(%+v) = %v, want %v", test.config, err, test.want)
@@ -43,10 +43,10 @@ func TestRoutingIPv4GatewaysStayOnTheWANLink(t *testing.T) {
 		route StaticRoute
 		want  bool
 	}{
-		{StaticRoute{"198.51.100.0/24", "192.0.2.1"}, true},
-		{StaticRoute{"198.51.100.0/24", "192.0.2.11"}, false},
-		{StaticRoute{"198.51.100.0/24", "203.0.113.1"}, false},
-		{StaticRoute{"192.0.2.0/25", "192.0.2.1"}, false},
+		{StaticRoute{Destination: "198.51.100.0/24", Gateway: "192.0.2.1"}, true},
+		{StaticRoute{Destination: "198.51.100.0/24", Gateway: "192.0.2.11"}, false},
+		{StaticRoute{Destination: "198.51.100.0/24", Gateway: "203.0.113.1"}, false},
+		{StaticRoute{Destination: "192.0.2.0/25", Gateway: "192.0.2.1"}, false},
 	} {
 		if got := usableWANRoute(test.route, upstream); got != test.want {
 			t.Errorf("usableWANRoute(%+v) = %t, want %t", test.route, got, test.want)

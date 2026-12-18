@@ -31,7 +31,7 @@ func TestRoutingAutoRevision(t *testing.T) {
 		t.Fatal("conflicting static profile")
 	}
 	c.IPv6 = nil
-	c.Routes = []StaticRoute{{"2001:db8:20::/64", "fe80::1"}}
+	c.Routes = []StaticRoute{{Destination: "2001:db8:20::/64", Gateway: "fe80::1"}}
 	if _, err := normalizeRouting(defaultLAN, c); err == nil {
 		t.Fatal("static v6 route in auto")
 	}

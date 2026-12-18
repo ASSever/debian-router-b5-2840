@@ -28,6 +28,7 @@ const (
 
 // Request is the only message accepted by the privileged agent.
 type Request struct {
+	RouteLookup          *networkinventory.RouteLookup        `json:"route_lookup,omitempty"`
 	WANProvider          *networkinventory.WANProviderRequest `json:"wan_provider,omitempty"`
 	PPPoELeave           *networkinventory.PPPoELeave         `json:"pppoe_leave,omitempty"`
 	PPPoERevision        *uint64                              `json:"pppoe_revision,omitempty"`
@@ -331,7 +332,7 @@ func sendRequest(ctx context.Context, socketPath string, request Request) (Respo
 	if request.Operation == "firewall-rules-status" {
 		responseLimit = networkinventory.FirewallRulesWireLimit
 	}
-	if request.Operation == "traffic-status" || request.Operation == "device-traffic" {
+	if request.Operation == "routing-status" || request.Operation == "traffic-status" || request.Operation == "device-traffic" {
 		responseLimit = 1 << 20
 	}
 	if request.Operation == "lan-dhcp-leases" {
@@ -459,6 +460,7 @@ func handleConnectionWithAllOperations(
 	}
 	if request.DNSConfig != nil && request.Operation != "lan-dns-save" ||
 		request.ProxyProfile != nil && request.Operation != "proxy-profile-apply" ||
+		request.RouteLookup != nil && (request.Operation != "routing-status" || !request.RouteLookup.Valid()) ||
 		request.RoutingConfig != nil && request.Operation != "routing-apply" ||
 		request.FirewallRules != nil && request.Operation != "firewall-rules-apply" ||
 		request.ReservationChange != nil && request.Operation != "reservation-change" ||
@@ -1029,6 +1031,9 @@ func handleLANRequest(ctx context.Context, manager *networkinventory.StaticWANMa
 		result, err := manager.RoutingStatus(ctx)
 		if err != nil {
 			return Response{Error: "routing_unavailable"}
+		}
+		if request.RouteLookup != nil {
+			result.Lookup = manager.LookupRoute(ctx, *request.RouteLookup)
 		}
 		return Response{RoutingStatus: &result}
 	case "routing-apply":

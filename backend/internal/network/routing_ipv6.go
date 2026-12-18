@@ -347,6 +347,12 @@ func (m *StaticWANManager) syncIPv6Policy(ctx context.Context, config RoutedIPv6
 			continue
 		}
 		prefix := routingDestination(route.Destination)
+		if route.Gateway != "" || route.Protocol != "" && route.Protocol != "boot" {
+			if prefix == wanSubnet {
+				return ErrRoutingResources
+			}
+			continue
+		}
 		if prefix == wanSubnet {
 			connected = true
 		} else if prefix != "" {
@@ -407,7 +413,7 @@ func (m *StaticWANManager) removeIPv6Policy(ctx context.Context, auto bool, devi
 			}
 		}
 	} else if len(routes) != 0 {
-		if err := m.lanNetAdmin(ctx, ipBinary, "-6", "route", "flush", "table", ipv6PolicyTable); err != nil {
+		if err := m.releasePolicyRoutes(ctx, "-6", ipv6PolicyTable, routes); err != nil {
 			return err
 		}
 	}
