@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"net"
 	"net/netip"
 	"slices"
 	"strings"
@@ -64,12 +65,18 @@ func selectDelegation(prefixes []networkdPrefix, now uint64) *IPv6Lease {
 // A networkd reconfigure can remove foreign addresses. Refuse to take
 // over links with an unrelated profile, drop-in or global IPv6 address.
 func (m *StaticWANManager) checkAutoLinks(ctx context.Context) error {
-	for _, dev := range []string{roles.Active().WAN, LANDevice()} {
+	device := m.ipv6Device()
+	for _, dev := range []string{device, LANDevice()} {
+		if dev == roles.WANPPP {
+			if _, err := net.InterfaceByName(dev); err != nil {
+				continue
+			}
+		}
 		link, err := readWANNetwork(ctx, dev)
 		if err != nil {
 			return err
 		}
-		if dev == LANDevice() && link.NetworkFile != m.lanPath() || dev == roles.Active().WAN && link.NetworkFile != m.configPath && link.NetworkFile != wanLinePath(m.configPath) {
+		if dev == LANDevice() && link.NetworkFile != m.lanPath() || dev == device && !m.validIPv6Profile(device, link.NetworkFile) {
 			return ErrRoutingResources
 		}
 		for _, path := range link.NetworkFileDropins {
@@ -78,7 +85,7 @@ func (m *StaticWANManager) checkAutoLinks(ctx context.Context) error {
 			}
 		}
 		for _, a := range link.Addresses {
-			if a.Family == 10 && a.ConfigSource == "foreign" && !wanIPAddress(a.Address, 10).IsLinkLocalUnicast() {
+			if a.Family == 10 && a.ConfigSource == "foreign" && !wanIPAddress(a.Address, 10).IsLinkLocalUnicast() && !pppSLAAC(dev, a) {
 				return ErrRoutingResources
 			}
 		}
@@ -87,6 +94,12 @@ func (m *StaticWANManager) checkAutoLinks(ctx context.Context) error {
 }
 
 func (m *StaticWANManager) ipv6WANPath(state *ipv6Runtime) string {
+	switch state.device() {
+	case roles.WANVLAN:
+		return m.wanVLANPath(".network")
+	case roles.WANPPP:
+		return m.pppNetwork()
+	}
 	if state.Line {
 		return wanLinePath(m.configPath)
 	}
@@ -146,7 +159,7 @@ Announce=yes
 EmitDNS=no
 EmitDomains=no
 RouterLifetimeSec=%d
-`, roles.Active().WAN, lifetime)
+`, state.device(), lifetime)
 	// networkd 257 omits a PIO with zero valid lifetime. Deprecate a
 	// withdrawn /64 immediately, without assigning it back to this link.
 	if p, err := netip.ParsePrefix(state.Withdrawn); err == nil && p.Bits() == 64 && routableIPv6(p.Addr()) && p == p.Masked() {
@@ -165,14 +178,14 @@ func (m *StaticWANManager) loadedIPv6(link networkctlStatus, profile string, exp
 }
 
 func (m *StaticWANManager) delegation(ctx context.Context, state *ipv6Runtime) (*IPv6Lease, bool) {
-	wan, err := readWANNetwork(ctx, roles.Active().WAN)
+	wan, err := readWANNetwork(ctx, state.device())
 	if err != nil {
 		return nil, false
 	}
 	path := m.ipv6WANPath(state)
 	profile, err := autoWANProfile(path)
 	uptime := hostmetrics.UptimeSeconds()
-	if err != nil || !m.loadedIPv6(wan, path, profile) || uptime == nil {
+	if err != nil || !m.loadedIPv6(wan, path, profile) || uptime == nil || state.device() == roles.WANPPP && !hasIPv6CP(wan) {
 		return nil, false
 	}
 	if wan.DHCPv6Client == nil {
@@ -210,7 +223,12 @@ func (m *StaticWANManager) delegatedLAN(ctx context.Context, lease *IPv6Lease, l
 
 func (m *StaticWANManager) firewallIPv6(ctx context.Context, c RoutingConfig) *RoutedIPv6 {
 	if !c.IPv6Auto {
-		return c.IPv6
+		if c.IPv6 == nil {
+			return nil
+		}
+		cfg := *c.IPv6
+		cfg.device = m.ipv6Device()
+		return &cfg
 	}
 	state, err := m.readIPv6Runtime()
 	if err != nil || state == nil || !state.Auto {
@@ -224,14 +242,18 @@ func (m *StaticWANManager) firewallIPv6(ctx context.Context, c RoutingConfig) *R
 	if err != nil || !m.loadedIPv6(lan, m.lanPath(), autoLANProfile(state)) {
 		return nil
 	}
-	return m.delegatedLAN(ctx, lease, lan)
+	cfg := m.delegatedLAN(ctx, lease, lan)
+	if cfg != nil {
+		cfg.device = state.device()
+	}
+	return cfg
 }
 
 func autoFallback(r firewallRoute) bool {
 	return r.Destination == "default" && r.Type == "unreachable" && r.Metric == 32767
 }
 
-func (m *StaticWANManager) autoGuard(ctx context.Context) (bool, error) {
+func (m *StaticWANManager) autoGuard(ctx context.Context, device string) (bool, error) {
 	rule, foreign, err := m.ipv6PolicyRule(ctx)
 	if err != nil {
 		return false, err
@@ -244,7 +266,7 @@ func (m *StaticWANManager) autoGuard(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	for _, r := range routes {
-		if !autoFallback(r) && (r.Protocol != "ra" || r.Device != roles.Active().WAN) {
+		if !autoFallback(r) && (r.Protocol != "ra" || r.Device != device) {
 			return false, ErrRoutingResources
 		}
 	}
@@ -259,7 +281,7 @@ func (m *StaticWANManager) autoGuard(ctx context.Context) (bool, error) {
 		}
 	}
 	for _, r := range routes {
-		if r.Protocol == "ra" && usableIPv6Default(r, roles.Active().WAN) {
+		if r.Protocol == "ra" && usableIPv6Default(r, device) {
 			return true, nil
 		}
 	}
@@ -267,7 +289,7 @@ func (m *StaticWANManager) autoGuard(ctx context.Context) (bool, error) {
 }
 
 func (m *StaticWANManager) syncAutoIPv6(ctx context.Context, state *ipv6Runtime) error {
-	gateway, err := m.autoGuard(ctx)
+	gateway, err := m.autoGuard(ctx, state.device())
 	if err != nil {
 		return err
 	}
@@ -276,14 +298,14 @@ func (m *StaticWANManager) syncAutoIPv6(ctx context.Context, state *ipv6Runtime)
 	if err != nil {
 		return err
 	}
-	if err = m.syncIPv6Link(ctx, path, roles.Active().WAN, profile, netip.Prefix{}); err != nil {
+	if err = m.syncIPv6Link(ctx, path, state.device(), profile, netip.Prefix{}); err != nil {
 		return err
 	}
 	if err = m.enableIPv6Forwarding(ctx, state); err != nil {
 		return err
 	}
 	lease, ok := m.delegation(ctx, state)
-	if ok && state.updateAnnouncement(lease, gateway, m.now().Unix()) {
+	if (ok || state.device() == roles.WANPPP) && state.updateAnnouncement(lease, gateway, m.now().Unix()) {
 		if err := m.checkAutoLinks(ctx); err != nil {
 			return err
 		}
@@ -352,6 +374,9 @@ func (m *StaticWANManager) autoReady(ctx context.Context) bool {
 	routes, err := m.ipv6Routes(ctx)
 	if err != nil || !slices.ContainsFunc(routes, autoFallback) || d.PolicyRule == nil || !*d.PolicyRule || d.Forwarding == nil || !*d.Forwarding || d.RAProfile == nil || !*d.RAProfile {
 		return false
+	}
+	if d.WAN == roles.WANPPP {
+		return active
 	}
 	if d.Delegation == "waiting" || d.Delegation == "deprecated" {
 		return true

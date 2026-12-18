@@ -8,7 +8,7 @@ import (
 )
 
 func TestRoutingValidatesFamiliesAndConnectedPrefixes(t *testing.T) {
-	ipv6 := &RoutedIPv6{"fd26:1::2/64", "fe80::1", "fd26:2::/64"}
+	ipv6 := &RoutedIPv6{WANAddress: "fd26:1::2/64", WANGateway: "fe80::1", LANPrefix: "fd26:2::/64"}
 	config, err := normalizeRouting(defaultLAN, RoutingConfig{
 		IPv6: ipv6,
 		Routes: []StaticRoute{
@@ -28,7 +28,7 @@ func TestRoutingValidatesFamiliesAndConnectedPrefixes(t *testing.T) {
 		{RoutingConfig{Routes: []StaticRoute{{"198.51.100.0/24", "fe80::1"}}}, ErrInvalidRouting},
 		{RoutingConfig{Routes: []StaticRoute{{"fd26:4::/64", "fe80::1"}}}, ErrInvalidRouting},
 		{RoutingConfig{Routes: []StaticRoute{{"192.168.10.8/32", "192.0.2.1"}}}, ErrRoutingOverlap},
-		{RoutingConfig{IPv6: &RoutedIPv6{"fd26:1::2/64", "fe80::1", "fd26:1::/64"}}, ErrRoutingOverlap},
+		{RoutingConfig{IPv6: &RoutedIPv6{WANAddress: "fd26:1::2/64", WANGateway: "fe80::1", LANPrefix: "fd26:1::/64"}}, ErrRoutingOverlap},
 		{RoutingConfig{IPv6: ipv6, Routes: []StaticRoute{{"fd26:2::/64", "fe80::1"}}}, ErrRoutingOverlap},
 	} {
 		if _, err := normalizeRouting(defaultLAN, test.config); !errors.Is(err, test.want) {
@@ -55,7 +55,7 @@ func TestRoutingIPv4GatewaysStayOnTheWANLink(t *testing.T) {
 }
 
 func TestRoutedIPv6FirewallRestrictsTransitAndLANManagement(t *testing.T) {
-	ipv6 := &RoutedIPv6{"fd26:1::2/64", "fe80::1", "fd26:2::/64"}
+	ipv6 := &RoutedIPv6{WANAddress: "fd26:1::2/64", WANGateway: "fe80::1", LANPrefix: "fd26:2::/64"}
 	rules := string(renderFirewall(defaultLAN, FirewallRules{}, firewallIngress{}, ipv6, false))
 	order := []string{
 		`ip6 daddr fd26:2::/64 iifname != { "enp2s0", "lo" } counter drop`,

@@ -68,7 +68,7 @@ func (m *StaticWANManager) wanModeInput(ctx context.Context) (wanProfileInput, e
 }
 
 func (m *StaticWANManager) supportsWANModeChange(input wanProfileInput) bool {
-	return !input.autoIPv6 && !input.foreign && (input.physical.NetworkFile == m.configPath || input.line != nil) &&
+	return !input.autoIPv6 && !(input.routedIPv6 && input.vlan != nil) && !input.foreign && (input.physical.NetworkFile == m.configPath || input.line != nil) &&
 		(input.protocol == "dhcp" || input.protocol == "static")
 }
 

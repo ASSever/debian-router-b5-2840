@@ -39,9 +39,9 @@ async function request<T>(api: ApiRequest, config?: Config): Promise<T> {
         "Check the destination prefixes and gateways. Use a separate /64 for LAN IPv6.",
       routing_overlap: "The route or IPv6 prefix overlaps a connected network.",
       routing_gateway_unreachable:
-        "Each IPv4 next hop must be directly reachable on the active WAN.",
+        "Check the IPv4 next hop or the IPv6CP peer address on PPPoE.",
       routing_requires_wan:
-        "IPv6 requires a supported physical Ethernet profile.",
+        "Check the active WAN and MTU. PPPoE requires IPv6CP.",
       routing_revision_conflict:
         "Routing settings changed. Reload before applying.",
       routing_resources_in_use:
@@ -253,7 +253,9 @@ export default function RoutingPanel({
                   setEnabled(false);
                 }}
               />
-              {t("Automatic IPv6 on Ethernet (SLAAC and DHCPv6-PD)")}
+              {t(
+                "Automatic IPv6 on Ethernet, VLAN or PPPoE (SLAAC and DHCPv6-PD)",
+              )}
             </label>
             {auto && (
               <p>
@@ -297,7 +299,7 @@ export default function RoutingPanel({
                 </label>
                 <p>
                   {t(
-                    "Enter a link-local gateway without %interface. B5 uses the physical WAN.",
+                    "Enter a link-local gateway without %interface. B5 uses the active WAN.",
                   )}
                 </p>
                 <label className="static-wan-field">

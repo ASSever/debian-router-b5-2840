@@ -7,8 +7,6 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
-
-	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 )
 
 // nil means the observation failed. Empty lists mean a successful lookup
@@ -94,7 +92,7 @@ func linkLocal(prefix netip.Prefix) bool {
 // Keep the confirmation gate independent of networkd and nft inventory.
 // A main-table route (including the management path) cannot satisfy it.
 func (m *StaticWANManager) observeIPv6Path(ctx context.Context, config *RoutedIPv6) (IPv6Diagnostics, bool) {
-	d := IPv6Diagnostics{WAN: roles.Active().WAN, Delegation: "not_requested"}
+	d := IPv6Diagnostics{WAN: m.ipv6Device(), Delegation: "not_requested"}
 	wan, wanErr := m.usableIPv6Addresses(ctx, d.WAN)
 	lan, lanErr := m.usableIPv6Addresses(ctx, LANDevice())
 	d.WANAddresses = ipv6Networks(wan, wanErr, false)

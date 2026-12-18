@@ -67,7 +67,7 @@ func TestIPv6DiagnosticsPartialObservation(t *testing.T) {
 
 func TestIPv6DiagnosticsRARequiresSelectedProfile(t *testing.T) {
 	m := StaticWANManager{configPath: filepath.Join(t.TempDir(), "wan.network")}
-	config := RoutedIPv6{"2001:db8:1::1/64", "fe80::1", "2001:db8:2::/64"}
+	config := RoutedIPv6{WANAddress: "2001:db8:1::1/64", WANGateway: "fe80::1", LANPrefix: "2001:db8:2::/64"}
 	path := m.ipv6DropIn(m.lanPath())
 	if err := os.Mkdir(filepath.Dir(path), 0755); err != nil {
 		t.Fatal(err)

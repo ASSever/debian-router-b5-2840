@@ -513,8 +513,8 @@ export const russian: Readonly<Record<string, string>> = {
   Download: "Загрузка",
   "Download backup": "Скачать резервную копию",
   "Download failure report": "Скачать отчёт о сбое",
-  "Each IPv4 next hop must be directly reachable on the active WAN.":
-    "Каждый следующий узел IPv4 должен быть доступен напрямую через активный WAN.",
+  "Check the IPv4 next hop or the IPv6CP peer address on PPPoE.":
+    "Проверьте следующий узел IPv4 или адрес удалённого узла IPv6CP на PPPoE.",
   Edit: "Изменить",
   "Edit {mac}": "Изменить {mac}",
   "Edit or remove DHCP reservations that fall outside the new LAN or use its gateway address.":
@@ -522,12 +522,12 @@ export const russian: Readonly<Record<string, string>> = {
   "Edit proxy profile": "Изменить профиль прокси",
   "Enable Firewall and NAT before editing routing.":
     "Включите межсетевой экран и NAT перед настройкой маршрутов.",
-  "IPv6 requires a supported physical Ethernet profile.":
-    "Для IPv6 нужен поддерживаемый профиль физического Ethernet.",
+  "Check the active WAN and MTU. PPPoE requires IPv6CP.":
+    "Проверьте активный WAN и MTU. Для PPPoE нужен IPv6CP.",
   "Routing settings changed. Reload before applying.":
     "Маршруты изменились. Обновите страницу перед применением.",
-  "Automatic IPv6 on Ethernet (SLAAC and DHCPv6-PD)":
-    "Автоматический IPv6 на Ethernet (SLAAC и DHCPv6-PD)",
+  "Automatic IPv6 on Ethernet, VLAN or PPPoE (SLAAC and DHCPv6-PD)":
+    "Автоматический IPv6 на Ethernet, VLAN или PPPoE (SLAAC и DHCPv6-PD)",
   "LAN requires a delegated prefix. Remove static IPv6 routes before switching.":
     "Для LAN нужен делегированный префикс. Удалите статические маршруты IPv6 перед переключением.",
   "Waiting for a usable prefix": "Ожидание подходящего префикса",
@@ -636,8 +636,8 @@ export const russian: Readonly<Record<string, string>> = {
   "Refresh IPv6 diagnostics": "Обновить диагностику IPv6",
   "Could not refresh IPv6 diagnostics.":
     "Не удалось обновить диагностику IPv6.",
-  "Enter a link-local gateway without %interface. B5 uses the physical WAN.":
-    "Введите link-local шлюз без %интерфейса. B5 использует физический WAN.",
+  "Enter a link-local gateway without %interface. B5 uses the active WAN.":
+    "Введите link-local шлюз без %интерфейса. B5 использует активный WAN.",
   "LAN client traffic": "Трафик клиентов LAN",
   "LAN DNS": "DNS для LAN",
   "LAN DNS settings saved.": "Настройки DNS для LAN сохранены.",

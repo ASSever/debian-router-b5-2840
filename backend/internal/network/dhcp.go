@@ -30,6 +30,8 @@ type DHCPStatus struct {
 }
 
 type networkctlAddress struct {
+	Peer              []int
+	Flags             uint32
 	Family            int
 	Address           []int
 	PrefixLength      int
