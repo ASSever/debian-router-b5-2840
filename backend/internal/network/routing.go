@@ -110,6 +110,9 @@ func normalizeRouting(lan LANConfig, requested RoutingConfig) (RoutingConfig, er
 			if destination.Overlaps(lan4) {
 				return RoutingConfig{}, ErrRoutingOverlap
 			}
+			if err := validateVLANStaticRoutes(lan, destination); err != nil {
+				return RoutingConfig{}, err
+			}
 		} else {
 			if result.IPv6 == nil || !validIPv6Gateway(gateway, wan6) || !routableIPv6(destination.Addr()) {
 				return RoutingConfig{}, ErrInvalidRouting

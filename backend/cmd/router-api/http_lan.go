@@ -74,7 +74,7 @@ func (a *api) changeLANSettings(w http.ResponseWriter, r *http.Request, preview 
 	case response.Error == "network_change_pending", response.Error == "lan_reservation_conflict",
 		response.Error == "lan_dns_address_conflict", response.Error == "lan_firewall_target_conflict",
 		response.Error == "lan_routing_conflict", response.Error == "lan_preview_conflict",
-		response.Error == "lan_bridge_conflict":
+		response.Error == "lan_bridge_conflict", response.Error == "lan_vlan_conflict", response.Error == "lan_segment_overlap":
 		writeJSON(w, http.StatusConflict, map[string]string{"error": response.Error})
 	case response.Error == network.ErrLANDHCPDisableConfirmation.Error():
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": response.Error})

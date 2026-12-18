@@ -8,6 +8,7 @@ type Segment = {
   gateway: string;
   l2: string;
   managed: boolean;
+  vlan_id?: number;
   dhcp: { enabled: boolean; pool_start: string; pool_end: string } | null;
   dependencies: { kind: string; count: number }[];
 };
@@ -55,7 +56,6 @@ export default function LANSegments() {
   return (
     <section className="static-wan-form" aria-label={t("LAN segments")}>
       <h4>{t("LAN segments")}</h4>
-      <p>{t("One active LAN segment is supported.")}</p>
       <button type="button" onClick={() => setRefresh((value) => value + 1)}>
         {t("Refresh LAN segments")}
       </button>
@@ -98,7 +98,13 @@ export default function LANSegments() {
                     </ul>
                   </>
                 )}
-                <p>{t("Removing the active LAN segment is unavailable.")}</p>
+                <p>
+                  {t(
+                    segment.vlan_id === undefined
+                      ? "Removing the active LAN segment is unavailable."
+                      : "Remove this VLAN in the bridge settings, then preview and apply the LAN profile.",
+                  )}
+                </p>
               </details>
             </div>
           ))}

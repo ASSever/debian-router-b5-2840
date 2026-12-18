@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -22,8 +23,9 @@ const lanBridgeName = "br-router-lan"
 const lanBridgeMarker = "# debian-router LAN bridge\n"
 
 type LANBridge struct {
-	Members []string `json:"members"`
-	STP     bool     `json:"stp"`
+	Members []string     `json:"members"`
+	STP     bool         `json:"stp"`
+	VLAN    *LANVLANPlan `json:"vlan,omitempty"`
 }
 
 type ObservedLANBridge struct {
@@ -135,16 +137,33 @@ func bridgeFiles(b *LANBridge) map[string][]byte {
 	}
 	files["19-router-lan-bridge.netdev"] = fmt.Appendf(nil,
 		"%s[NetDev]\nName=%s\nKind=bridge\nMACAddress=%s\n\n[Bridge]\nSTP=%s\n", lanBridgeMarker, lanBridgeName, bridgeMAC(), stp)
+	if b.VLAN != nil {
+		files["19-router-lan-bridge.netdev"] = append(files["19-router-lan-bridge.netdev"], "VLANFiltering=yes\nDefaultPVID=none\n"...)
+		for _, segment := range b.VLAN.Segments {
+			name := vlanDevice(segment.VID)
+			files["19-"+name+".netdev"] = fmt.Appendf(nil, "%s[NetDev]\nName=%s\nKind=vlan\n\n[VLAN]\nId=%d\n", lanBridgeMarker, name, segment.VID)
+			files["19-"+name+".network"] = fmt.Appendf(nil,
+				"%s[Match]\nName=%s\n\n[Link]\nRequiredForOnline=no\nActivationPolicy=manual\n\n[Network]\nAddress=%s\nDHCP=no\nLinkLocalAddressing=no\nIPv6AcceptRA=no\nIPv4Forwarding=no\nConfigureWithoutCarrier=yes\n",
+				lanBridgeMarker, name, segment.Address)
+		}
+	}
 	for _, name := range b.Members {
 		files["19-router-lan-member-"+name+".network"] = fmt.Appendf(nil,
 			"%s[Match]\nName=%s\n\n[Link]\nRequiredForOnline=no\n\n[Network]\nBridge=%s\nDHCP=no\nLinkLocalAddressing=no\nIPv6AcceptRA=no\n",
 			lanBridgeMarker, name, lanBridgeName)
 	}
+	if b.VLAN != nil {
+		for _, port := range b.VLAN.Ports {
+			name := "19-router-lan-member-" + port.Name + ".network"
+			files[name] = append(files[name], renderBridgeVLANs(port)...)
+		}
+	}
 	return files
 }
 
 func sameLANBridge(a, b *LANBridge) bool {
-	return a == nil && b == nil || a != nil && b != nil && a.STP == b.STP && slices.Equal(a.Members, b.Members)
+	return a == nil && b == nil || a != nil && b != nil && a.STP == b.STP &&
+		slices.Equal(a.Members, b.Members) && reflect.DeepEqual(a.VLAN, b.VLAN)
 }
 
 func (m *StaticWANManager) validateBridgeTransition(ctx context.Context, old, next *LANBridge) error {
@@ -250,6 +269,9 @@ func (m *StaticWANManager) reconfigureBridge(ctx context.Context, old, next *LAN
 	if _, err := m.run(ctx, "/usr/bin/networkctl", "reload"); err != nil {
 		return err
 	}
+	if err := m.removeVLANDevices(ctx, old, next); err != nil {
+		return err
+	}
 	members := []string{roles.Active().LAN}
 	if old != nil && bridgeOwned() {
 		for _, name := range old.Members {
@@ -285,6 +307,16 @@ func (m *StaticWANManager) reconfigureBridge(ctx context.Context, old, next *LAN
 		if err := m.lanNetAdmin(ctx, ipBinary, "link", "set", "dev", lanBridgeName, "type", "bridge", "stp_state", stp); err != nil {
 			return err
 		}
+		if vlanPlan(old) != nil || vlanPlan(next) != nil {
+			pvid, enabled := "1", "0"
+			if vlanPlan(next) != nil {
+				pvid, enabled = "0", "1"
+			}
+			if err := m.lanNetAdmin(ctx, ipBinary, "link", "set", "dev", lanBridgeName, "type", "bridge",
+				"vlan_default_pvid", pvid, "vlan_filtering", enabled); err != nil {
+				return err
+			}
+		}
 		members = append(slices.Clone(next.Members), lanBridgeName)
 	} else if old != nil && bridgeExists(lanBridgeName) {
 		if !bridgeOwned() {
@@ -294,8 +326,10 @@ func (m *StaticWANManager) reconfigureBridge(ctx context.Context, old, next *LAN
 			return err
 		}
 	}
-	_, err := m.run(ctx, "/usr/bin/networkctl", append([]string{"reconfigure"}, members...)...)
-	return err
+	if _, err := m.run(ctx, "/usr/bin/networkctl", append([]string{"reconfigure"}, members...)...); err != nil {
+		return err
+	}
+	return m.activateVLANDevices(ctx, next)
 }
 
 func (m *StaticWANManager) prepareLANDeviceChange(ctx context.Context, from, to *LANConfig) error {
@@ -329,13 +363,36 @@ func (m *StaticWANManager) prepareLANDeviceChange(ctx context.Context, from, to 
 	return m.writeBridgeFiles(bridgeOf(from), bridgeOf(to))
 }
 
-func (m *StaticWANManager) syncLANAndFirewall(ctx context.Context, config *LANConfig) error {
+func (m *StaticWANManager) syncLANAndFirewall(ctx context.Context, config *LANConfig, vlanChanged bool) error {
+	if vlanChanged {
+		held, err := m.RoleLANHeld()
+		if err != nil {
+			return err
+		}
+		if held {
+			return ErrLANVLANConflict
+		}
+	}
 	if err := m.syncLAN(ctx, config, false); err != nil {
 		return err
 	}
 	state, err := m.readFirewall()
-	if err != nil || state == nil {
+	if err != nil {
 		return err
 	}
-	return m.syncFirewallRoute(ctx, state)
+	if state != nil {
+		if err := m.syncFirewallRoute(ctx, state); err != nil {
+			return err
+		}
+	}
+	if vlanChanged {
+		if vlanPlan(bridgeOf(config)) != nil && !m.vlanReady(ctx, config) {
+			return ErrLANVLANConflict
+		}
+		if state != nil && vlanPlan(bridgeOf(config)) == nil && !m.vlanFirewallReady(ctx, nil) {
+			return ErrLANVLANConflict
+		}
+		return m.finishVLANTransition(ctx, config)
+	}
+	return nil
 }

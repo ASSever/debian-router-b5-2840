@@ -15,8 +15,9 @@ type Status = {
   zone_revision?: number;
   zones_active?: boolean;
   zones?: {
-    name: "lan" | "wan" | "management" | "unknown";
+    name: string;
     interfaces: string[];
+    role?: "guest" | "iot";
   }[];
 };
 
@@ -170,7 +171,7 @@ export default function FirewallPanel({
               )}
             </p>
             <ul aria-label={t("Firewall zones")}>
-              {status.zones.map(({ name, interfaces }) => (
+              {status.zones.map(({ name, interfaces, role }) => (
                 <li key={name}>
                   {name === "management"
                     ? t("Management zone")
@@ -179,6 +180,8 @@ export default function FirewallPanel({
                       : name.toUpperCase()}
                   {" · "}
                   {interfaces.join(", ") || "—"}
+                  {role &&
+                    ` · ${t(role === "guest" ? "Guest VLAN" : "IoT VLAN")}`}
                 </li>
               ))}
             </ul>

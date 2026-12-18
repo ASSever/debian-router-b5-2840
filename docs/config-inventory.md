@@ -17,6 +17,8 @@
 | file | `/etc/systemd/network/09-router-wan-vlan.network` | conditional | Агент WAN line, производный файл дочернего интерфейса | — |
 | file | `/etc/systemd/network/09-router-wan-vlan.netdev` | conditional | Агент WAN line, производный файл VLAN | — |
 | file | `/etc/systemd/network/20-lan.network` | conditional | Агент LAN | `# router-lan ` |
+| file | `/etc/systemd/network/19-router-lan.<VID>.netdev` | conditional | Агент LAN, дочерний 802.1Q-интерфейс | `# debian-router LAN bridge` |
+| file | `/etc/systemd/network/19-router-lan.<VID>.network` | conditional | Агент LAN, адрес и forwarding дочернего интерфейса | `# debian-router LAN bridge` |
 | file | `/etc/systemd/network/20-router-dhcp.hosts` | conditional | Агент DHCP reservations, только для управляемого LAN | — |
 | file | `/etc/systemd/network/10-wan.network.d/50-router-ipv6.conf` | conditional | Агент routed IPv6 | `# Managed by debian-router-b5-2840 (routed IPv6)\n` |
 | file | `/etc/systemd/network/20-lan.network.d/50-router-ipv6.conf` | conditional | Агент routed IPv6 | `# Managed by debian-router-b5-2840 (routed IPv6)\n` |
@@ -25,6 +27,8 @@
 | file | `/var/lib/debian-router-agent/pppoe-active/options` | managed | Агент PPPoE пишет, pppd читает | — |
 | file | `/var/lib/debian-router-agent/lan-dns-settings.json` | managed | Агент LAN DNS | — |
 | file | `/var/lib/debian-router-agent/lan-dnsmasq.conf` | managed | Агент формирует после применения LAN/DNS | — |
+| file | `/var/lib/debian-router-agent/lan-vlan-dnsmasq.conf` | managed | Агент LAN, отдельные VLAN DHCP/DNS | — |
+| file | `/var/lib/debian-router-agent/lan-vlan-guard.nft` | managed | Агент LAN, временное ограждение при смене VLAN | — |
 | file | `/var/lib/debian-router-agent/lan-nftables.conf` | managed | Агент компилирует из LAN/DNS | — |
 | file | `/run/debian-router-lan/dnsmasq.pid` | managed | LAN dnsmasq и systemd RuntimeDirectory | — |
 | file | `/var/lib/debian-router-lan/leases/dnsmasq.leases` | managed | LAN dnsmasq, наблюдаемая аренда | — |
@@ -73,6 +77,7 @@
 | unit | `debian-router-agent.service` | managed | install.sh, привилегированный агент | — |
 | unit | `debian-router-pppoe.service` | managed | install.sh, агент управляет экземпляром pppd | — |
 | unit | `debian-router-lan-dnsmasq.service` | managed | Агент создаёт transient unit | — |
+| unit | `debian-router-lan-vlans-dnsmasq.service` | managed | Агент создаёт transient unit для VLAN DHCP/DNS | — |
 | unit | `debian-router-wan-static-<id>.timer` | managed | Агент, сторожевой таймер сетевой транзакции | — |
 | unit | `debian-router-wan-static-<id>.service` | managed | systemd-run, откат WAN/LAN/firewall/routing | — |
 | unit | `debian-router-wan-pppoe-<id>.timer` | managed | Агент, сторожевой таймер PPPoE | — |
@@ -93,6 +98,7 @@
 | unit | `systemd-resolved.service` | external | Debian, системный resolver | — |
 | nft | `inet:debian_router_lan` | managed | Агент LAN, доступ к DHCP/DNS и management LAN | — |
 | nft | `inet:debian_router_edge` | managed | Агент firewall, WAN ACL и IPv4 NAT | — |
+| nft | `inet:debian_router_vlan_guard` | managed | Агент LAN, временное ограждение на время транзакции VLAN | — |
 | nft | `inet:router_traffic` | managed | Агент counters, отдельные таблица и накопление | — |
 | nft | `inet:b5_zapret` | managed | system/zapret-nft.sh, связан с unit Zapret | — |
 | nft | `ip:b5_failover` | managed | router-failover, транзакционная подмена своей таблицы | — |
