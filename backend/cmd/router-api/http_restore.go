@@ -29,7 +29,10 @@ type apiRestoreJournal struct {
 }
 
 func guardRestore(handler http.Handler) http.Handler {
-	var writes sync.RWMutex
+	return guardRestoreWithLock(handler, new(sync.RWMutex))
+}
+
+func guardRestoreWithLock(handler http.Handler, writes *sync.RWMutex) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodGet || r.Method == http.MethodHead:

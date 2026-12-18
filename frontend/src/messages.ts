@@ -1,5 +1,21 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Save schedule": "Сохранить расписание",
+  "Interval in minutes (0 disables scheduling)":
+    "Интервал в минутах (0 отключает расписание)",
+  "Save the HTTPS URL privately for refreshes":
+    "Сохранить HTTPS-адрес в закрытом хранилище для обновлений",
+  "Use the operator-pinned internal HTTPS source":
+    "Использовать внутренний HTTPS-источник, заданный администратором ОС",
+  "Refresh subscription now": "Обновить подписку сейчас",
+  "Next attempt": "Следующая попытка",
+  "Last attempt": "Последняя попытка",
+  "Current interval in minutes": "Текущий интервал в минутах",
+  "Public HTTPS": "Публичный HTTPS",
+  "Pinned internal HTTPS": "Внутренний HTTPS с привязкой к адресу",
+  "Subscription updates": "Обновления подписки",
+  "Wait ten seconds between refreshes.":
+    "Подождите десять секунд между обновлениями.",
   "Cannot check active profile dependencies.":
     "Не удалось проверить зависимости активного профиля.",
   "Remove this server from the active profile before replacing or deleting it.":

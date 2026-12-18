@@ -32,6 +32,7 @@ type api struct {
 	plans                 *configplan.Planner
 	passwords             passwordLimiter
 	proxyImportLock       sync.Mutex
+	writes                sync.RWMutex
 	now                   func() time.Time
 	readNetworkInterfaces func() ([]networkinventory.Interface, error)
 	readNetworkDHCPStatus func(string) (networkinventory.DHCPStatus, error)
@@ -45,11 +46,16 @@ type api struct {
 	reconnectPPPoE        func(context.Context, *uint64) error
 }
 
+type apiHandler struct {
+	http.Handler
+	owner *api
+}
+
 func newAPI(db *sql.DB) http.Handler {
 	return newAPIWithUI(db, os.Getenv("ROUTER_UI_DIR"))
 }
 
-func newAPIWithRegistry(db *sql.DB, registry *devices.Registry) http.Handler {
+func newAPIWithRegistry(db *sql.DB, registry *devices.Registry) *apiHandler {
 	return newAPIWithNetworkOperations(db, os.Getenv("ROUTER_UI_DIR"), networkinventory.ReadHardwareInterfaces,
 		readDHCPStatusFromAgent, applyStaticWANToAgent, confirmStaticWANAtAgent, rollbackStaticWANAtAgent, registry)
 }
@@ -112,7 +118,7 @@ func newAPIWithNetworkOperations(
 	confirmStaticWAN func(context.Context, string) error,
 	rollbackStaticWAN func(context.Context, string) error,
 	registry *devices.Registry,
-) http.Handler {
+) *apiHandler {
 	if registry == nil {
 		registry = devices.New(db)
 	}
@@ -219,7 +225,7 @@ func newAPIWithNetworkOperations(
 		mux.Handle("GET "+path+"/{$}", ui)
 	}
 	mux.Handle("GET /assets/", ui)
-	return requireHTTPS(securityHeaders(guardRestore(mux)))
+	return &apiHandler{requireHTTPS(securityHeaders(guardRestoreWithLock(mux, &a.writes))), a}
 }
 
 func applyStaticWANToAgent(ctx context.Context, config networkinventory.StaticWANConfig, revision *uint64) (networkinventory.StaticWANTransaction, error) {

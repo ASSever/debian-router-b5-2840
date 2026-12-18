@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"os"
+	"strings"
 	"time"
 )
 
@@ -35,16 +37,35 @@ var (
 
 // Fetch downloads one public HTTPS resource. Its errors never include the URL, response or network error text.
 func Fetch(ctx context.Context, source string) (string, error) {
+	return FetchSource(ctx, source, false)
+}
+
+// Internal feeds require both an explicit request and an operator-pinned
+// hostname and private address. The public importer never uses this policy.
+func FetchSource(ctx context.Context, source string, internal bool) (string, error) {
+	if len(source) > 4096 {
+		return "", ErrInvalidURL
+	}
 	parsed, err := url.Parse(source)
 	if err != nil || parsed.Scheme != "https" || parsed.User != nil || parsed.Fragment != "" ||
 		!validHost(parsed.Hostname()) || !oneOf(parsed.Port(), "", "443") {
 		return "", ErrInvalidURL
 	}
-	if ip, err := netip.ParseAddr(parsed.Hostname()); err == nil && !publicAddress(ip) {
+	var pin netip.Addr
+	if internal {
+		host, raw, ok := strings.Cut(os.Getenv("ROUTER_PROXY_INTERNAL_SOURCE"), "=")
+		pin, err = netip.ParseAddr(raw)
+		if !ok || err != nil || !strings.EqualFold(host, parsed.Hostname()) || pin.Zone() != "" || !pin.IsPrivate() || pin.Is4In6() {
+			return "", ErrInvalidURL
+		}
+	}
+	if ip, err := netip.ParseAddr(parsed.Hostname()); err == nil && !allowedFeedAddress(ip, pin) {
 		return "", ErrInvalidURL
 	}
 	transport := &http.Transport{
-		DialContext:            dialPublicHTTPS,
+		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			return dialFeed(ctx, network, address, pin)
+		},
 		ForceAttemptHTTP2:      true,
 		TLSHandshakeTimeout:    5 * time.Second,
 		MaxResponseHeaderBytes: 32 << 10,
@@ -97,7 +118,14 @@ func publicAddress(ip netip.Addr) bool {
 	return true
 }
 
-func dialPublicHTTPS(ctx context.Context, network, address string) (net.Conn, error) {
+func allowedFeedAddress(ip, pin netip.Addr) bool {
+	if pin.IsValid() {
+		return ip.Unmap() == pin
+	}
+	return publicAddress(ip)
+}
+
+func dialFeed(ctx context.Context, network, address string, pin netip.Addr) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(address)
 	if err != nil || port != "443" {
 		return nil, errLocalDestination
@@ -108,13 +136,18 @@ func dialPublicHTTPS(ctx context.Context, network, address string) (net.Conn, er
 	}
 	// Dial the validated IPs directly so a second DNS lookup cannot change the destination.
 	for _, ip := range ips {
-		if !publicAddress(ip) {
+		if !allowedFeedAddress(ip, pin) {
 			return nil, errLocalDestination
 		}
 	}
 	dialer := net.Dialer{Timeout: 3 * time.Second}
 	for _, ip := range ips {
 		if conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port)); err == nil {
+			peer, ok := conn.RemoteAddr().(*net.TCPAddr)
+			if !ok || peer.Port != 443 || peer.AddrPort().Addr().Unmap() != ip.Unmap() {
+				conn.Close()
+				return nil, errLocalDestination
+			}
 			return conn, nil
 		}
 	}
