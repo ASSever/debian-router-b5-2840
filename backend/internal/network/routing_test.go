@@ -56,7 +56,7 @@ func TestRoutingIPv4GatewaysStayOnTheWANLink(t *testing.T) {
 
 func TestRoutedIPv6FirewallRestrictsTransitAndLANManagement(t *testing.T) {
 	ipv6 := &RoutedIPv6{"fd26:1::2/64", "fe80::1", "fd26:2::/64"}
-	rules := string(renderFirewall(defaultLAN, FirewallRules{}, firewallIngress{}, ipv6))
+	rules := string(renderFirewall(defaultLAN, FirewallRules{}, firewallIngress{}, ipv6, false))
 	order := []string{
 		`ip6 daddr fd26:2::/64 iifname != { "enp2s0", "lo" } counter drop`,
 		`iifname "enp2s0" oifname "enp1s0" ip6 saddr fd26:2::/64 ct state new,established,related counter accept`,

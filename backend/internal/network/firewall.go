@@ -30,9 +30,12 @@ const (
 var ErrFirewallUnavailable = errors.New("firewall_unavailable")
 
 type FirewallStatus struct {
-	Enabled bool                  `json:"enabled"`
-	WAN     string                `json:"wan,omitempty"`
-	Pending *StaticWANTransaction `json:"pending,omitempty"`
+	Enabled      bool                  `json:"enabled"`
+	WAN          string                `json:"wan,omitempty"`
+	Pending      *StaticWANTransaction `json:"pending,omitempty"`
+	ZoneRevision int                   `json:"zone_revision"`
+	ZonesActive  bool                  `json:"zones_active"`
+	Zones        []FirewallZoneStatus  `json:"zones,omitempty"`
 }
 
 type forwardingSnapshot struct {
@@ -42,8 +45,9 @@ type forwardingSnapshot struct {
 }
 
 type firewallState struct {
-	Boot       string                        `json:"boot"`
-	Interfaces map[string]forwardingSnapshot `json:"interfaces"`
+	Boot         string                        `json:"boot"`
+	Interfaces   map[string]forwardingSnapshot `json:"interfaces"`
+	ZoneRevision int                           `json:"zone_revision,omitempty"`
 }
 
 type firewallRoute struct {
@@ -83,8 +87,9 @@ func selectWANRoute(routes []firewallRoute) firewallRoute {
 	return selected
 }
 
-func renderFirewall(lan LANConfig, rules FirewallRules, ingress firewallIngress, ipv6 *RoutedIPv6) []byte {
+func renderFirewall(lan LANConfig, rules FirewallRules, ingress firewallIngress, ipv6 *RoutedIPv6, zoned bool) []byte {
 	subnet := netip.MustParsePrefix(lan.Address).Masked()
+	zones := currentFirewallZones(lan)
 	var out strings.Builder
 	fmt.Fprintf(&out, `destroy table inet %[1]s
 table inet %[1]s {
@@ -92,15 +97,20 @@ table inet %[1]s {
   type ifname
   elements = { "%[2]s", "%[3]s", "%[4]s" }
  }
-`, firewallTable, roles.Active().WAN, roles.WANVLAN, roles.WANPPP)
+`, firewallTable, zones.wan[0], zones.wan[1], zones.wan[2])
+	if zoned {
+		zones.renderManaged(&out)
+	}
 	renderForwardCounters(&out, rules)
 	renderForwardNAT(&out, rules, ingress)
 	out.WriteString(`
  chain input {
   type filter hook input priority filter; policy accept;
 `)
-	if ipv6 != nil {
-		fmt.Fprintf(&out, "  ip6 daddr %s iifname != { %q, \"lo\" } counter drop\n", ipv6.LANPrefix, LANDevice())
+	if zoned {
+		renderZoneInput(&out, lan, ipv6)
+	} else if ipv6 != nil {
+		fmt.Fprintf(&out, "  ip6 daddr %s iifname != { %q, \"lo\" } counter drop\n", ipv6.LANPrefix, zones.lan)
 	}
 	out.WriteString(`
   iifname @wan_devices tcp dport { 22, 80, 443, 8080, 8081, 8443 } counter drop
@@ -113,8 +123,11 @@ table inet %[1]s {
  chain forward {
   type filter hook forward priority filter; policy accept;
 `)
-	renderForwardAllows(&out, rules, ingress)
-	renderIPv6Forward(&out, ipv6)
+	renderForwardAllows(&out, rules, ingress, zones.lan)
+	renderIPv6Forward(&out, ipv6, zones, zoned)
+	if zoned {
+		fmt.Fprintf(&out, "  iifname %q counter drop\n  oifname %q counter drop\n", zones.management, zones.management)
+	}
 	fmt.Fprintf(&out, `  iifname @wan_devices oifname "%[1]s" ct status dnat counter drop
   iifname "%[1]s" oifname @wan_devices ip saddr %[2]s ct state new,established,related counter accept
   iifname @wan_devices oifname "%[1]s" ip daddr %[2]s ct state established,related counter accept
@@ -128,7 +141,7 @@ table inet %[1]s {
   iifname "%[1]s" oifname @wan_devices ip saddr %[2]s counter masquerade
  }
 }
-`, LANDevice(), subnet)
+`, zones.lan, subnet)
 	return []byte(out.String())
 }
 
@@ -142,7 +155,8 @@ func (m *StaticWANManager) readFirewall() (*firewallState, error) {
 		return nil, err
 	}
 	var state firewallState
-	if err := json.Unmarshal(data, &state); err != nil || state.Boot == "" || state.Interfaces == nil {
+	if err := json.Unmarshal(data, &state); err != nil || state.Boot == "" || state.Interfaces == nil ||
+		state.ZoneRevision < 0 || state.ZoneRevision > firewallZonesRevision {
 		return nil, errors.New("invalid firewall state")
 	}
 	return &state, nil
@@ -263,7 +277,11 @@ func (m *StaticWANManager) firewallContent(ctx context.Context, lan LANConfig) (
 	if err != nil {
 		return nil, err
 	}
-	return renderFirewall(lan, rules, ingress, routing.IPv6), nil
+	state, err := m.readFirewall()
+	if err != nil {
+		return nil, err
+	}
+	return renderFirewall(lan, rules, ingress, routing.IPv6, state != nil && state.ZoneRevision == firewallZonesRevision), nil
 }
 
 func (m *StaticWANManager) appliedFirewallPath() string {
@@ -466,7 +484,7 @@ func (m *StaticWANManager) syncFirewallRoute(ctx context.Context, state *firewal
 	return m.syncRouting(ctx, config, route.Device)
 }
 
-func (m *StaticWANManager) ApplyFirewall(ctx context.Context) (StaticWANTransaction, error) {
+func (m *StaticWANManager) ApplyFirewall(ctx context.Context, zoneRevision *int) (StaticWANTransaction, error) {
 	var txn StaticWANTransaction
 	err := withFileLock(wanLockPath(m.statePath), func() error {
 		lan, err := ManagedLAN(m.lanPath())
@@ -487,6 +505,13 @@ func (m *StaticWANManager) ApplyFirewall(ctx context.Context) (StaticWANTransact
 		}
 		state, err := m.readFirewall()
 		if err != nil {
+			return err
+		}
+		if zoneRevision != nil {
+			if state == nil || state.ZoneRevision != *zoneRevision || state.ZoneRevision != 0 {
+				return ErrFirewallZoneRevision
+			}
+			txn, err = m.migrateFirewallZones(ctx, *lan, state)
 			return err
 		}
 		if state != nil {
@@ -514,7 +539,7 @@ func (m *StaticWANManager) ApplyFirewall(ctx context.Context) (StaticWANTransact
 		}
 		now := m.now()
 		txn, err = m.startTransaction(ctx, staticWANRecord{FirewallExpiry: &now}, m.firewallPath(), func() error {
-			state := firewallState{Boot: boot, Interfaces: map[string]forwardingSnapshot{}}
+			state := firewallState{Boot: boot, Interfaces: map[string]forwardingSnapshot{}, ZoneRevision: firewallZonesRevision}
 			if err := writeJSONFile(m.firewallPath(), &state); err != nil {
 				return err
 			}
@@ -536,6 +561,17 @@ func (m *StaticWANManager) FirewallStatus(ctx context.Context) (FirewallStatus, 
 			return err
 		}
 		result.Enabled = state != nil
+		if state != nil {
+			lan, err := ManagedLAN(m.lanPath())
+			if err != nil {
+				return err
+			}
+			if lan != nil {
+				result.ZoneRevision = state.ZoneRevision
+				result.ZonesActive = state.ZoneRevision == firewallZonesRevision && m.installedFirewallZones(ctx)
+				result.Zones = currentFirewallZones(*lan).status()
+			}
+		}
 		route, err := m.preferredWAN(ctx)
 		if err != nil {
 			return err
@@ -586,7 +622,7 @@ func (m *StaticWANManager) firewallReady(ctx context.Context) bool {
 		if candidate.Destination == "default" && candidate.Device == route.Device &&
 			candidate.Gateway == route.Gateway && candidate.Metric == wanRouteMetric {
 			exists, err := m.firewallTableExists(ctx)
-			return err == nil && exists
+			return err == nil && exists && (state.ZoneRevision == 0 || m.installedFirewallZones(ctx))
 		}
 	}
 	return false

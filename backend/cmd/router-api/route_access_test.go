@@ -126,6 +126,7 @@ func TestRouteAccessContract(t *testing.T) {
 		{"POST", "/api/network/wan/line/confirm", 400},
 		{"POST", "/api/network/wan/line/rollback", 400},
 		{"POST", "/api/network/firewall", 503},
+		{"POST", "/api/network/firewall/zones", 400},
 		{"PUT", "/api/network/firewall/rules", 400},
 		{"PUT", "/api/network/routing", 400},
 		{"POST", "/api/network/firewall/confirm", 400},
