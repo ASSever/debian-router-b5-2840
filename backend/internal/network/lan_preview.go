@@ -151,7 +151,7 @@ func (m *StaticWANManager) planLAN(ctx context.Context, config LANConfig) (LANPr
 	if err != nil {
 		return preview, err
 	}
-	if (routing.IPv6 != nil || routing.IPv6Auto) && !sameLANBridge(bridgeOf(preview.Current), config.Bridge) {
+	if (routing.IPv6 != nil || routing.IPv6Auto || len(routing.Paths) > 0) && !sameLANBridge(bridgeOf(preview.Current), config.Bridge) {
 		return preview, ErrLANBridgeConflict
 	}
 	preview.Reservations, preview.PortForwards = len(reservations), len(rules.Forwards)
@@ -175,7 +175,7 @@ func (m *StaticWANManager) planLAN(ctx context.Context, config LANConfig) (LANPr
 		}
 	}
 	if _, err := normalizeRouting(config, routing); err != nil {
-		if !errors.Is(err, ErrRoutingOverlap) {
+		if !errors.Is(err, ErrRoutingOverlap) && !errors.Is(err, ErrInvalidRouting) {
 			return preview, err
 		}
 		preview.Blocked = append(preview.Blocked, LANImpact{Code: "lan_routing_conflict"})

@@ -106,6 +106,17 @@
 | route-table | `ipv6:24226` | managed | Агент routed IPv6, default, connected, статические и unreachable | — |
 | rule | `ipv4:24224` | managed | Агент firewall, LAN ingress выбирает 24224 | — |
 | rule | `ipv6:24226` | managed | Агент routed IPv6, LAN ingress выбирает 24226 | — |
+| file | `/var/lib/debian-router-agent/pbr-runtime.json` | managed | Агент, boot ID и владелец маршрутов PBR | — |
+| route-table | `ipv4:24180` | managed | Агент, PBR и резервное действие при потере шлюза | — |
+| rule | `ipv4:24180` | managed | Агент, PBR и резервное действие при потере шлюза | — |
+| route-table | `ipv4:24181` | managed | Агент, PBR и резервное действие при потере шлюза | — |
+| rule | `ipv4:24181` | managed | Агент, PBR и резервное действие при потере шлюза | — |
+| route-table | `ipv6:24180` | managed | Агент, PBR и резервное действие при потере шлюза | — |
+| rule | `ipv6:24180` | managed | Агент, PBR и резервное действие при потере шлюза | — |
+| route-table | `ipv6:24181` | managed | Агент, PBR и резервное действие при потере шлюза | — |
+| rule | `ipv6:24181` | managed | Агент, PBR и резервное действие при потере шлюза | — |
+| mark | `0x04000000` | managed | Агент, PBR в ct mark и meta mark, оба бита вместе означают прямой путь | — |
+| mark | `0x08000000` | managed | Агент, PBR в ct mark и meta mark, оба бита вместе означают прямой путь | — |
 | mark | `0x01000000` | managed | router-failover пишет SO_MARK, Zapret читает | — |
 | mark | `0x02000000` | managed | Zapret nft ставит и очищает перед NFQUEUE | — |
 | mark | `0x40000000` | managed | nfqws помечает созданные им пакеты, Zapret nft читает | — |
