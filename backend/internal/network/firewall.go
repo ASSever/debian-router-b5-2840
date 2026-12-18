@@ -129,6 +129,11 @@ table inet %[1]s {
  chain forward {
   type filter hook forward priority filter; policy accept;
 `)
+	if zoned {
+		// Native LAN peers communicate on-link. Never send their traffic to the WAN
+		// when the policy table lacks a local route, including after VLAN removal.
+		fmt.Fprintf(&out, "  iifname %q oifname @wan_devices ip daddr %s counter drop\n", zones.lan, subnet)
+	}
 	if zoned && len(rules.Policy) > 0 {
 		out.WriteString("  jump zone_policy\n")
 	}

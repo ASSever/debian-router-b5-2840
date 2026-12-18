@@ -1,6 +1,7 @@
 package network
 
 import (
+	"net/netip"
 	"slices"
 	"strings"
 	"testing"
@@ -68,6 +69,10 @@ func TestFirewallPoliciesRenderInManagedForwardPath(t *testing.T) {
 	if strings.Contains(rendered, "policy_3") || strings.Contains(rendered, "NO_RAW_COMMENT") ||
 		strings.Index(rendered, "counter name policy_1 drop") > strings.Index(rendered, "counter name policy_2 accept") {
 		t.Fatal("disabled rule, comment or unexpected rule order")
+	}
+	guard := strings.Index(rendered, "ip daddr "+netip.MustParsePrefix(defaultLAN.Address).Masked().String()+" counter drop")
+	if guard < 0 || guard > strings.Index(rendered, "jump zone_policy") {
+		t.Fatal("local LAN destination needs a WAN guard before the policy jump")
 	}
 	if legacy := string(renderFirewall(defaultLAN, rules, firewallIngress{}, ipv6, false)); strings.Contains(legacy, "zone_policy") {
 		t.Fatal("zone policy installed into legacy firewall")
