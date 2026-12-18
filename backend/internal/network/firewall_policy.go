@@ -63,7 +63,10 @@ func ValidateFirewallPolicyRequest(rules FirewallRules) error {
 			return err
 		}
 	}
-	if rules.Policy == nil && !rules.advancedForwards() {
+	if _, err := normalizeDevices(rules.Devices, nil); err != nil {
+		return err
+	}
+	if rules.Devices == nil && rules.Policy == nil && !rules.advancedForwards() {
 		return nil
 	}
 	if len(rules.Revision) != 64 || strings.IndexFunc(rules.Revision, func(r rune) bool {

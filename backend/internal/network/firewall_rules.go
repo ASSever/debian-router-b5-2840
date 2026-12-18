@@ -34,11 +34,12 @@ type PortForward struct {
 }
 
 type FirewallRules struct {
-	Forwards []PortForward `json:"forwards"`
-	Allow    []string      `json:"allow"`
-	Block    []string      `json:"block"`
-	Policy   []PolicyRule  `json:"policy"`
-	Revision string        `json:"revision,omitempty"`
+	Devices  []DeviceInternetRule `json:"devices"`
+	Forwards []PortForward        `json:"forwards"`
+	Allow    []string             `json:"allow"`
+	Block    []string             `json:"block"`
+	Policy   []PolicyRule         `json:"policy"`
+	Revision string               `json:"revision,omitempty"`
 }
 
 type RuleCounter struct {
@@ -47,6 +48,7 @@ type RuleCounter struct {
 }
 
 type FirewallRulesStatus struct {
+	DeviceStates   []DeviceInternetState  `json:"device_states,omitempty"`
 	NATWarning     string                 `json:"nat_warning,omitempty"`
 	Enabled        bool                   `json:"enabled"`
 	Rules          FirewallRules          `json:"rules"`
@@ -120,6 +122,10 @@ func normalizeFirewallRules(lan LANConfig, rules FirewallRules) (FirewallRules, 
 		return FirewallRules{}, err
 	}
 	rules.Block, err = normalizedSources(rules.Block)
+	if err != nil {
+		return FirewallRules{}, err
+	}
+	rules.Devices, err = normalizeDevices(rules.Devices, policyZones(lan))
 	if err != nil {
 		return FirewallRules{}, err
 	}
@@ -262,7 +268,7 @@ func (m *StaticWANManager) firewallCounters(ctx context.Context, rules FirewallR
 	}
 	result := map[string]RuleCounter{}
 	for _, item := range inventory.Entries {
-		if counter := item.Counter; counter != nil && keys[counter.Name] {
+		if counter := item.Counter; counter != nil && (keys[counter.Name] || strings.HasPrefix(counter.Name, "device_")) {
 			result[counter.Name] = RuleCounter{Packets: counter.Packets, Bytes: counter.Bytes}
 		}
 	}
@@ -307,6 +313,11 @@ func (m *StaticWANManager) FirewallRulesStatus(ctx context.Context) (FirewallRul
 					return err
 				}
 				result.IPv6Routed = routing.IPv6 != nil
+				result.DeviceStates, err = m.installedDeviceStates(ctx, *lan, result.Rules.Devices, result.Counters)
+				if err != nil {
+					return err
+				}
+				m.deviceAddresses(ctx, *lan, routing.IPv6, result.Rules.Devices, result.DeviceStates)
 			}
 		}
 		return nil
@@ -341,14 +352,17 @@ func (m *StaticWANManager) ApplyFirewallRules(ctx context.Context, requested Fir
 		if err != nil {
 			return err
 		}
-		if ValidateFirewallPolicyRequest(requested) != nil || requested.Policy != nil && state.ZoneRevision != firewallZonesRevision {
+		if ValidateFirewallPolicyRequest(requested) != nil || (requested.Policy != nil || requested.Devices != nil) && state.ZoneRevision != firewallZonesRevision {
 			return ErrInvalidFirewallRules
 		}
-		if (requested.Revision != "" || current.advancedForwards()) && requested.Revision != ruleRevision(current) {
+		if (requested.Revision != "" || current.advancedForwards() || len(current.Devices) > 0) && requested.Revision != ruleRevision(current) {
 			return ErrFirewallRulesRevision
 		}
 		if requested.Policy == nil {
 			requested.Policy = current.Policy
+		}
+		if requested.Devices == nil {
+			requested.Devices = current.Devices
 		}
 		requested.Revision = ""
 		rules, err := normalizeFirewallRules(*lan, requested)
@@ -366,13 +380,16 @@ func (m *StaticWANManager) ApplyFirewallRules(ctx context.Context, requested Fir
 			if err := m.syncVLANSwitchRoutes(ctx, *lan); err != nil {
 				return err
 			}
-			if len(rules.Policy) > 0 || len(rules.Forwards) > 0 {
+			if len(rules.Policy) > 0 || len(rules.Forwards) > 0 || len(rules.Devices) > 0 || len(current.Devices) > 0 {
 				routing, err := m.routingConfig(*lan)
 				if err != nil {
 					return err
 				}
 				counters, err := m.firewallCounters(ctx, rules)
 				if err != nil {
+					return err
+				}
+				if _, err := m.installedDeviceStates(ctx, *lan, rules.Devices, counters); err != nil {
 					return err
 				}
 				for _, rule := range rules.Forwards {
