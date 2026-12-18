@@ -98,6 +98,7 @@ func main() {
 		<-registryDone
 	}()
 	handler := newAPIWithRegistry(db, registry)
+	defer handler.owner.probes.stop("")
 	refreshDone := make(chan struct{})
 	go func() { defer close(refreshDone); handler.owner.scheduleFeeds(stop) }()
 	defer func() { cancel(); <-refreshDone }()

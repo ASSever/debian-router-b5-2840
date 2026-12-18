@@ -1,5 +1,15 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Batch HTTPS checks": "Групповая проверка HTTPS",
+  "Select up to 32 servers. Two checks run at a time.":
+    "Выберите до 32 серверов. Одновременно проверяются два.",
+  "Cancel checks": "Отменить проверки",
+  "Check selected servers": "Проверить выбранные серверы",
+  Queued: "В очереди",
+  "Unable to read check results.": "Не удалось получить результаты проверок.",
+  "Passed in batch": "Успешно в группе проверок",
+  "Failed in batch": "Безуспешно в группе проверок",
+  "Selected member": "Выбранный участник",
   "Save schedule": "Сохранить расписание",
   "Interval in minutes (0 disables scheduling)":
     "Интервал в минутах (0 отключает расписание)",

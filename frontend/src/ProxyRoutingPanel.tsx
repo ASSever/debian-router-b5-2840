@@ -27,8 +27,10 @@ const errors: Record<string, string> = {
 export default function ProxyRoutingPanel({
   subscriptionID,
   servers = [],
+  batchStatus = {},
 }: {
   subscriptionID: string;
+  batchStatus?: Record<number, string>;
   servers?: { line: number; label?: string; protocol?: string }[];
 }) {
   const { t } = useLocale();
@@ -171,6 +173,21 @@ export default function ProxyRoutingPanel({
               <fieldset key={i} className="static-wan-form proxy-fields">
                 <legend>
                   {t("Server group")} {i + 1}
+                  {g.members.some((id) => batchStatus[id]) && (
+                    <span>
+                      {" "}
+                      · {t("Passed in batch")}{" "}
+                      {
+                        g.members.filter((id) => batchStatus[id] === "passed")
+                          .length
+                      }
+                      /{g.members.length} · {t("Failed in batch")}{" "}
+                      {
+                        g.members.filter((id) => batchStatus[id] === "failed")
+                          .length
+                      }
+                    </span>
+                  )}
                 </legend>
                 <label className="static-wan-field">
                   {t("Group name")}

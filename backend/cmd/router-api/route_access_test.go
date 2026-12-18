@@ -102,6 +102,7 @@ func TestRouteAccessContract(t *testing.T) {
 		{"/api/network/lan/devices", 200},
 		{"/api/network/wan/pppoe", 503},
 		{"/api/proxy/subscription", 200},
+		{"/api/proxy/subscription/batch", 200},
 		{"/api/proxy/profile", 503},
 	}
 	writes := []struct {
@@ -148,6 +149,7 @@ func TestRouteAccessContract(t *testing.T) {
 		{"POST", "/api/network/wan/pppoe/disconnect", 403},
 		{"POST", "/api/proxy/subscription", 400},
 		{"POST", "/api/proxy/subscription/check", 400},
+		{"POST", "/api/proxy/subscription/batch", 400},
 		{"PUT", "/api/proxy/profile", 400},
 	}
 	probeSession := func(name string, cookie *http.Cookie, denial int, reason string, passwordChangeRequired bool) {
