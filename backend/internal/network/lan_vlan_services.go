@@ -136,7 +136,12 @@ func (m *StaticWANManager) syncVLANSwitchRoutes(ctx context.Context, lan LANConf
 	type linkRoute struct{ prefix, device string }
 	var wanted []linkRoute
 	segments := vlanSegments(lan.Bridge)
-	if len(segments) > 0 {
+	rules, err := m.readFirewallRules()
+	if err != nil {
+		return err
+	}
+	// DNAT and the reverse SNAT lookup both run before LAN policy routing.
+	if len(segments) > 0 || rules.hasHairpin() {
 		wanted = append(wanted, linkRoute{netip.MustParsePrefix(lan.Address).Masked().String(), lanDevice(&lan)})
 		for _, segment := range segments {
 			wanted = append(wanted, linkRoute{netip.MustParsePrefix(segment.Address).Masked().String(), vlanDevice(segment.VID)})
@@ -151,7 +156,7 @@ func (m *StaticWANManager) syncVLANSwitchRoutes(ctx context.Context, lan LANConf
 		if strconv.Itoa(route.Metric) != vlanLinkRouteMetric {
 			continue
 		}
-		ours := route.Device == lanBridgeName
+		ours := route.Device == lanBridgeName || route.Device == lanDevice(nil)
 		if suffix, ok := strings.CutPrefix(route.Device, "router-lan."); ok {
 			vid, err := strconv.Atoi(suffix)
 			ours = err == nil && vid >= 2 && vid <= 4094 && route.Device == vlanDevice(vid)

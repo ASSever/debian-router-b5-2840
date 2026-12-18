@@ -52,7 +52,18 @@ func isSegmentZone(name string) bool {
 
 // ValidateFirewallPolicyRequest checks the wire grammar before contacting the agent.
 func ValidateFirewallPolicyRequest(rules FirewallRules) error {
-	if rules.Policy == nil {
+	if _, err := normalizeForwards(rules.Forwards); err != nil {
+		return err
+	}
+	for _, sources := range [][]string{rules.Allow, rules.Block} {
+		if len(sources) > maxFirewallEntries {
+			return ErrInvalidFirewallRules
+		}
+		if _, err := normalizedSources(sources); err != nil {
+			return err
+		}
+	}
+	if rules.Policy == nil && !rules.advancedForwards() {
 		return nil
 	}
 	if len(rules.Revision) != 64 || strings.IndexFunc(rules.Revision, func(r rune) bool {
