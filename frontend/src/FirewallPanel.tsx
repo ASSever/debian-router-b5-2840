@@ -8,7 +8,17 @@ import FirewallRulesPanel, {
 import RoutingPanel from "./RoutingPanel";
 
 const endpoint = "/api/network/firewall";
-type Status = { enabled: boolean; wan?: string; pending?: FirewallTransaction };
+type Status = {
+  enabled: boolean;
+  wan?: string;
+  pending?: FirewallTransaction;
+  zone_revision?: number;
+  zones_active?: boolean;
+  zones?: {
+    name: "lan" | "wan" | "management" | "unknown";
+    interfaces: string[];
+  }[];
+};
 
 async function request<T>(
   api: ApiRequest,
@@ -28,6 +38,8 @@ async function request<T>(
   if (!response.ok) {
     const details: Record<string, string> = {
       network_change_pending: "Finish the current network change first.",
+      firewall_zone_revision_conflict:
+        "Refresh the firewall status and try again.",
       firewall_unavailable:
         "Check that LAN settings are confirmed and WAN has an IPv4 route.",
       static_wan_transaction_failed:
@@ -104,12 +116,23 @@ export default function FirewallPanel({
     setStatus((previous) => ({ ...previous, enabled: true, pending: value }));
   }
 
-  async function update(action: "apply" | "confirm" | "rollback" | "refresh") {
+  async function update(
+    action: "apply" | "migrate" | "confirm" | "rollback" | "refresh",
+  ) {
     setBusy(true);
     setMessage("");
     try {
-      if (action === "apply") {
-        showPending(await request<FirewallTransaction>(api, "", true));
+      if (action === "apply" || action === "migrate") {
+        showPending(
+          await request<FirewallTransaction>(
+            api,
+            action === "migrate" ? "/zones" : "",
+            true,
+            action === "migrate"
+              ? { zone_revision: status?.zone_revision }
+              : undefined,
+          ),
+        );
       } else {
         if (action !== "refresh" && pending) {
           await request(api, "/" + action, true, {
@@ -135,6 +158,32 @@ export default function FirewallPanel({
       <div hidden={routing && !pending}>
         <h3>{t("Firewall and NAT")}</h3>
         {status?.wan && <p>WAN {status.wan}</p>}
+        {!!status?.zones?.length && (
+          <>
+            <p>
+              {t(
+                status.zones_active
+                  ? "Firewall zone policy active"
+                  : status.zone_revision === 0
+                    ? "Legacy firewall policy"
+                    : "Firewall zone policy unavailable",
+              )}
+            </p>
+            <ul aria-label={t("Firewall zones")}>
+              {status.zones.map(({ name, interfaces }) => (
+                <li key={name}>
+                  {name === "management"
+                    ? t("Management zone")
+                    : name === "unknown"
+                      ? t("Unknown zone")
+                      : name.toUpperCase()}
+                  {" · "}
+                  {interfaces.join(", ") || "—"}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
         {pending ? (
           <div className="pending-banner">
             <p role="status">
@@ -169,7 +218,18 @@ export default function FirewallPanel({
         ) : (
           <div className="static-wan-actions">
             {status?.enabled ? (
-              <p>{t("Firewall and IPv4 NAT are configured.")}</p>
+              status.zone_revision === 0 ? (
+                <button
+                  type="button"
+                  className="primary-button"
+                  disabled={busy || !status.wan}
+                  onClick={() => void update("migrate")}
+                >
+                  {t("Apply firewall zones temporarily")}
+                </button>
+              ) : (
+                <p>{t("Firewall and IPv4 NAT are configured.")}</p>
+              )
             ) : (
               <button
                 type="button"

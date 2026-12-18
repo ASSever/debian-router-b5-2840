@@ -176,13 +176,13 @@ func renderForwardNAT(out *strings.Builder, rules FirewallRules, ingress firewal
 	out.WriteString(" }\n")
 }
 
-func renderForwardAllows(out *strings.Builder, rules FirewallRules, ingress firewallIngress) {
+func renderForwardAllows(out *strings.Builder, rules FirewallRules, ingress firewallIngress, lan string) {
 	if len(ingress.IPv4) == 0 {
 		return
 	}
 	for _, rule := range rules.Forwards {
 		fmt.Fprintf(out, "  iifname %q oifname %q ct status dnat ct original ip daddr @forward_wan_ipv4 ip daddr %s %s dport %d ct original proto-dst %d counter name %s accept\n",
-			ingress.Device, LANDevice(), rule.LANAddress, rule.Protocol, rule.LANPort, rule.WANPort, forwardCounter(rule))
+			ingress.Device, lan, rule.LANAddress, rule.Protocol, rule.LANPort, rule.WANPort, forwardCounter(rule))
 	}
 }
 

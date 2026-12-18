@@ -441,12 +441,14 @@ func routingDestination(value string) string {
 	return ""
 }
 
-func renderIPv6Forward(out *strings.Builder, config *RoutedIPv6) {
+func renderIPv6Forward(out *strings.Builder, config *RoutedIPv6, zones firewallZones, zoned bool) {
 	if config == nil {
 		return
 	}
 	fmt.Fprintf(out, `  iifname "%[1]s" oifname "%[2]s" ip6 saddr %[3]s ct state new,established,related counter accept
   iifname "%[2]s" oifname "%[1]s" ip6 daddr %[3]s ct state established,related counter accept
-  meta nfproto ipv6 counter drop
-`, LANDevice(), roles.Active().WAN, config.LANPrefix)
+`, zones.lan, zones.wan[0], config.LANPrefix)
+	if !zoned {
+		out.WriteString("  meta nfproto ipv6 counter drop\n")
+	}
 }

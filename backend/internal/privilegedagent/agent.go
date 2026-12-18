@@ -28,28 +28,29 @@ const (
 
 // Request is the only message accepted by the privileged agent.
 type Request struct {
-	WANProvider       *networkinventory.WANProviderRequest `json:"wan_provider,omitempty"`
-	PPPoELeave        *networkinventory.PPPoELeave         `json:"pppoe_leave,omitempty"`
-	PPPoERevision     *uint64                              `json:"pppoe_revision,omitempty"`
-	StaticWANRevision *uint64                              `json:"static_wan_revision,omitempty"`
-	WANDHCPAction     *networkinventory.WANDHCPAction      `json:"wan_dhcp_action,omitempty"`
-	RoleChange        *RoleChangeRequest                   `json:"role_change,omitempty"`
-	Restore           *RestoreRequest                      `json:"restore,omitempty"`
-	ProxyProfile      *proxy.ProfileChange                 `json:"proxy_profile,omitempty"`
-	RoutingConfig     *networkinventory.RoutingConfig      `json:"routing_config,omitempty"`
-	FirewallRules     *networkinventory.FirewallRules      `json:"firewall_rules,omitempty"`
-	DNSConfig         *networkinventory.LANDNSConfig       `json:"dns_config,omitempty"`
-	ReservationChange *networkinventory.ReservationChange  `json:"reservation_change,omitempty"`
-	LANSegmentPlan    *networkinventory.LANSegmentPlan     `json:"lan_segment_plan,omitempty"`
-	LANConfig         *networkinventory.LANConfig          `json:"lan_config,omitempty"`
-	LANRevision       *string                              `json:"lan_revision,omitempty"`
-	LANDestination    string                               `json:"lan_destination,omitempty"`
-	WANLineConfig     *networkinventory.WANLineConfig      `json:"wan_line_config,omitempty"`
-	Interface         string                               `json:"interface,omitempty"`
-	Operation         string                               `json:"operation"`
-	StaticWANConfig   *networkinventory.StaticWANConfig    `json:"static_wan_config,omitempty"`
-	PPPoEConfig       *networkinventory.PPPoEConfig        `json:"pppoe_config,omitempty"`
-	TransactionID     string                               `json:"transaction_id,omitempty"`
+	WANProvider          *networkinventory.WANProviderRequest `json:"wan_provider,omitempty"`
+	PPPoELeave           *networkinventory.PPPoELeave         `json:"pppoe_leave,omitempty"`
+	PPPoERevision        *uint64                              `json:"pppoe_revision,omitempty"`
+	StaticWANRevision    *uint64                              `json:"static_wan_revision,omitempty"`
+	WANDHCPAction        *networkinventory.WANDHCPAction      `json:"wan_dhcp_action,omitempty"`
+	RoleChange           *RoleChangeRequest                   `json:"role_change,omitempty"`
+	Restore              *RestoreRequest                      `json:"restore,omitempty"`
+	ProxyProfile         *proxy.ProfileChange                 `json:"proxy_profile,omitempty"`
+	RoutingConfig        *networkinventory.RoutingConfig      `json:"routing_config,omitempty"`
+	FirewallRules        *networkinventory.FirewallRules      `json:"firewall_rules,omitempty"`
+	FirewallZoneRevision *int                                 `json:"firewall_zone_revision,omitempty"`
+	DNSConfig            *networkinventory.LANDNSConfig       `json:"dns_config,omitempty"`
+	ReservationChange    *networkinventory.ReservationChange  `json:"reservation_change,omitempty"`
+	LANSegmentPlan       *networkinventory.LANSegmentPlan     `json:"lan_segment_plan,omitempty"`
+	LANConfig            *networkinventory.LANConfig          `json:"lan_config,omitempty"`
+	LANRevision          *string                              `json:"lan_revision,omitempty"`
+	LANDestination       string                               `json:"lan_destination,omitempty"`
+	WANLineConfig        *networkinventory.WANLineConfig      `json:"wan_line_config,omitempty"`
+	Interface            string                               `json:"interface,omitempty"`
+	Operation            string                               `json:"operation"`
+	StaticWANConfig      *networkinventory.StaticWANConfig    `json:"static_wan_config,omitempty"`
+	PPPoEConfig          *networkinventory.PPPoEConfig        `json:"pppoe_config,omitempty"`
+	TransactionID        string                               `json:"transaction_id,omitempty"`
 
 	LANConfirmDHCPDisabled bool `json:"lan_confirm_dhcp_disabled,omitempty"`
 }
@@ -1063,9 +1064,12 @@ func handleLANRequest(ctx context.Context, manager *networkinventory.StaticWANMa
 		}
 		return Response{Firewall: &result}
 	case "firewall-apply":
-		result, err := manager.ApplyFirewall(ctx)
+		result, err := manager.ApplyFirewall(ctx, request.FirewallZoneRevision)
 		if errors.Is(err, networkinventory.ErrStaticWANPending) {
 			return Response{Error: "network_change_pending"}
+		}
+		if errors.Is(err, networkinventory.ErrFirewallZoneRevision) {
+			return Response{Error: err.Error()}
 		}
 		if err != nil {
 			log.Printf("apply firewall: %v", err)

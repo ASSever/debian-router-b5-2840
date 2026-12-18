@@ -143,6 +143,15 @@ export const russian: Readonly<Record<string, string>> = {
   "Apply firewall and NAT temporarily":
     "Временно применить настройки экрана и NAT",
   "Apply firewall rules temporarily": "Временно применить правила экрана",
+  "Apply firewall zones temporarily": "Временно применить зоны firewall",
+  "Firewall zones": "Зоны firewall",
+  "Firewall zone policy active": "Зональная политика firewall активна",
+  "Legacy firewall policy": "Действует прежняя политика firewall",
+  "Firewall zone policy unavailable": "Зональная политика firewall недоступна",
+  "Management zone": "Зона управления",
+  "Unknown zone": "Неуправляемые интерфейсы",
+  "Refresh the firewall status and try again.":
+    "Обновите состояние firewall и повторите попытку.",
   "Apply LAN temporarily": "Временно применить настройки LAN",
   "Apply line settings temporarily": "Временно применить настройки линии",
   "Apply proxy profile": "Применить профиль прокси",

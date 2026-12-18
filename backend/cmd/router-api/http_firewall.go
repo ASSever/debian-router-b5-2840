@@ -11,21 +11,32 @@ import (
 
 func (a *api) firewallSettings(w http.ResponseWriter, r *http.Request) {
 	operation := "firewall-status"
+	var zoneRevision *int
 	if r.Method == http.MethodPost {
 		if !a.authorizeNetworkMutation(w, r) {
 			return
 		}
 		operation = "firewall-apply"
+		if r.URL.Path == "/api/network/firewall/zones" {
+			var body struct {
+				ZoneRevision *int `json:"zone_revision"`
+			}
+			if err := decodeJSON(w, r, &body); err != nil || body.ZoneRevision == nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_request"})
+				return
+			}
+			zoneRevision = body.ZoneRevision
+		}
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 18*time.Second)
 	defer cancel()
-	response, err := privilegedagent.SendLAN(ctx, agentSocketPath(), privilegedagent.Request{Operation: operation})
+	response, err := privilegedagent.SendLAN(ctx, agentSocketPath(), privilegedagent.Request{Operation: operation, FirewallZoneRevision: zoneRevision})
 	switch {
 	case err == nil && response.Firewall != nil:
 		writeJSON(w, http.StatusOK, response.Firewall)
 	case err == nil && response.StaticWANTransaction != nil:
 		writeJSON(w, http.StatusAccepted, response.StaticWANTransaction)
-	case err == nil && response.Error == "network_change_pending":
+	case response.Error == "network_change_pending", response.Error == network.ErrFirewallZoneRevision.Error():
 		writeJSON(w, http.StatusConflict, map[string]string{"error": response.Error})
 	default:
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "firewall_unavailable"})

@@ -45,6 +45,7 @@ type staticWANRecord struct {
 	VerifyWANMode  bool               `json:"verify_wan_mode,omitempty"`
 	FirewallExpiry *time.Time         `json:"firewall_expiry,omitempty"`
 	FirewallRules  bool               `json:"firewall_rules,omitempty"`
+	FirewallZones  bool               `json:"firewall_zones,omitempty"`
 	Routing        bool               `json:"routing,omitempty"`
 	DNS            bool               `json:"dns_change,omitempty"`
 	Config         StaticWANConfig    `json:"config"`
@@ -57,6 +58,7 @@ type staticWANBackup struct {
 	WANProvider       bool            `json:"wan_provider,omitempty"`
 	Firewall          bool            `json:"firewall,omitempty"`
 	FirewallRules     bool            `json:"firewall_rules,omitempty"`
+	FirewallZones     bool            `json:"firewall_zones,omitempty"`
 	Routing           bool            `json:"routing,omitempty"`
 	DNS               bool            `json:"dns_change,omitempty"`
 	OriginalExists    bool            `json:"original_exists"`
@@ -351,12 +353,22 @@ func (m *StaticWANManager) prepareSnapshot(directory string, record staticWANRec
 		WANProvider:    record.Provider != nil,
 		Firewall:       record.FirewallExpiry != nil,
 		FirewallRules:  record.FirewallRules,
+		FirewallZones:  record.FirewallZones,
 		Routing:        record.Routing,
 		DNS:            record.DNS,
 		OriginalExists: originalExists,
 		OriginalMode:   originalPermissions,
 		Line:           record.Line,
 		LAN:            record.LAN,
+	}
+	if record.FirewallZones {
+		content, exists, _, err := readStaticWANFile(m.appliedFirewallPath())
+		if err != nil || !exists {
+			return ErrFirewallUnavailable
+		}
+		if err := writeSecureFile(filepath.Join(directory, "firewall.previous"), content, 0600); err != nil {
+			return err
+		}
 	}
 	if record.LAN != nil && !originalExists {
 		status, err := m.readStatus(roles.Active().LAN)
@@ -447,6 +459,9 @@ func (m *StaticWANManager) restoreOriginal(ctx context.Context, directory string
 	}
 	if backup.Routing {
 		return m.restoreRouting(ctx, directory, backup)
+	}
+	if backup.FirewallZones {
+		return m.restoreFirewallZones(ctx, directory, backup)
 	}
 	if backup.Firewall {
 		return m.restoreFirewall(ctx)
@@ -651,7 +666,7 @@ func (m *StaticWANManager) transactionDirectory(id string) (string, error) {
 }
 
 func (m *StaticWANManager) removeTransaction(directory string) error {
-	return removeTransactionSnapshot(directory, "original", "backup.json", "transaction.json")
+	return removeTransactionSnapshot(directory, "original", "backup.json", "transaction.json", "firewall.previous")
 }
 
 func readStaticWANFile(path string) ([]byte, bool, fs.FileInfo, error) {
