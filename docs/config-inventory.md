@@ -105,7 +105,6 @@
 | route-table | `ipv4:24224` | managed | Агент firewall/routing, default, connected, статические и unreachable | — |
 | route-table | `ipv6:24226` | managed | Агент routed IPv6, default, connected, статические и unreachable | — |
 | rule | `ipv4:24224` | managed | Агент firewall, LAN ingress выбирает 24224 | — |
-| rule | `ipv4:26000+VID` | conditional | Агент LAN, вход через точный `router-lan.<VID>` выбирает 24224 | — |
 | rule | `ipv6:24226` | managed | Агент routed IPv6, LAN ingress выбирает 24226 | — |
 | mark | `0x01000000` | managed | router-failover пишет SO_MARK, Zapret читает | — |
 | mark | `0x02000000` | managed | Zapret nft ставит и очищает перед NFQUEUE | — |
