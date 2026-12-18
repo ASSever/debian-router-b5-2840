@@ -115,6 +115,8 @@ func (s Subscription) EditSource(id, name string, in *Subscription, active Profi
 	out := s
 	out.Report = Report{ID: rand.Text(), Rows: []Row{}, Sources: slices.Clone(s.Report.Sources)}
 	out.Servers = nil
+	out.Feeds = maps.Clone(s.Feeds)
+	delete(out.Feeds, id)
 	if id == "" {
 		if in == nil || len(out.Report.Sources) >= 16 {
 			return Subscription{}, ErrInvalidSubscription
@@ -128,8 +130,11 @@ func (s Subscription) EditSource(id, name string, in *Subscription, active Profi
 		return Subscription{}, ErrSubscriptionChanged
 	} else if in == nil {
 		out.Report.Sources = slices.Delete(out.Report.Sources, idx, idx+1)
-	} else if name != "" {
-		out.Report.Sources[idx].Name = name
+	} else {
+		if name == "" {
+			name = out.Report.Sources[idx].Name
+		}
+		out.Report.Sources[idx] = Source{ID: id, Name: name}
 	}
 	old := map[int]bool{}
 	used := map[int]bool{}

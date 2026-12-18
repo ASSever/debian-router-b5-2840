@@ -5,6 +5,7 @@ import ProxyRoutingPanel from "./ProxyRoutingPanel";
 
 const endpoint = "/api/proxy/subscription";
 const reasons: Record<string, string> = {
+  refresh_limited: "Wait ten seconds between refreshes.",
   server_in_use:
     "Remove this server from the active profile before replacing or deleting it.",
   proxy_profile_unavailable: "Cannot check active profile dependencies.",
@@ -46,7 +47,16 @@ type Report = {
   id?: string;
   imported: number;
   rejected: number;
-  sources?: { id: string; name: string }[];
+  sources?: {
+    id: string;
+    name: string;
+    managed?: boolean;
+    internal?: boolean;
+    interval_minutes?: number;
+    last_refresh?: number;
+    next_refresh?: number;
+    failure?: string;
+  }[];
   rows: {
     server_id?: number;
     source_id?: string;
@@ -72,6 +82,9 @@ export default function ProxySubscriptionPanel() {
   const { t, measure, number } = useLocale();
   const api = useApi();
   const [failed, setFailed] = useState<Report | null>(null);
+  const [remember, setRemember] = useState(false);
+  const [internal, setInternal] = useState(false);
+  const [minutes, setMinutes] = useState(0);
   const [sourceID, setSourceID] = useState("");
   const [name, setName] = useState("");
   const [source, setSource] = useState("");
@@ -102,13 +115,21 @@ export default function ProxySubscriptionPanel() {
     return () => controller.abort();
   }, [api]);
 
+  const selected = report?.sources?.find((s) => s.id === sourceID);
   function sourceLabel(id?: string) {
     const src = report?.sources?.find((s) => s.id === id);
     return src ? src.name + " · " + src.id.slice(0, 8) : "";
   }
   async function importSubscription(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    await updateSource({ source, name, source_id: sourceID });
+    await updateSource({
+      source,
+      name,
+      source_id: sourceID,
+      remember,
+      internal,
+      interval_minutes: remember ? minutes : 0,
+    });
   }
   async function remove(id: string, serverID?: number) {
     if (window.confirm(t("Remove this entry from the saved list?")))
@@ -129,7 +150,10 @@ export default function ProxySubscriptionPanel() {
       const result = await response.json();
       if (response.ok) {
         setReport(result as Report);
-        setSourceID("");
+        setSourceID(String(change.action ? change.source_id : ""));
+        setRemember(false);
+        setInternal(false);
+        if (!change.action) setMinutes(0);
         setName("");
         setChecks({});
       } else if (response.status === 422) {
@@ -189,6 +213,12 @@ export default function ProxySubscriptionPanel() {
             disabled={busy || loading}
             onChange={(e) => {
               setSourceID(e.target.value);
+              setRemember(false);
+              setInternal(false);
+              setMinutes(
+                report?.sources?.find((s) => s.id === e.target.value)
+                  ?.interval_minutes ?? 0,
+              );
               setSource("");
               setName("");
             }}
@@ -210,6 +240,48 @@ export default function ProxySubscriptionPanel() {
             disabled={busy}
           />
         </label>
+        {selected?.managed && (
+          <fieldset
+            className="static-wan-form proxy-fields"
+            disabled={busy || checking !== null}
+          >
+            <legend>{t("Subscription updates")}</legend>
+            <p>
+              {t(selected.internal ? "Pinned internal HTTPS" : "Public HTTPS")}{" "}
+              · {t("Current interval in minutes")}{" "}
+              {selected.interval_minutes ?? 0}
+            </p>
+            {selected.last_refresh && (
+              <p>
+                {t("Last attempt")}{" "}
+                {new Date(selected.last_refresh * 1000).toLocaleString()}
+              </p>
+            )}
+            {selected.next_refresh && (
+              <p>
+                {t("Next attempt")}{" "}
+                {new Date(selected.next_refresh * 1000).toLocaleString()}
+              </p>
+            )}
+            {selected.failure && (
+              <p>
+                {t(
+                  reasons[selected.failure] ??
+                    "The subscription could not be downloaded.",
+                )}
+              </p>
+            )}
+            <button
+              type="button"
+              className="refresh-button"
+              onClick={() =>
+                void updateSource({ source_id: sourceID, action: "refresh" })
+              }
+            >
+              {t("Refresh subscription now")}
+            </button>
+          </fieldset>
+        )}
         {sourceID && (
           <button
             type="button"
@@ -234,6 +306,64 @@ export default function ProxySubscriptionPanel() {
             required
           />
         </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={internal}
+            disabled={busy}
+            onChange={(e) => setInternal(e.target.checked)}
+          />{" "}
+          {t("Use the operator-pinned internal HTTPS source")}
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={remember}
+            disabled={busy}
+            onChange={(e) => {
+              setRemember(e.target.checked);
+              setMinutes(0);
+            }}
+          />{" "}
+          {t("Save the HTTPS URL privately for refreshes")}
+        </label>
+        {(remember || selected?.managed) && (
+          <label className="static-wan-field">
+            {t("Interval in minutes (0 disables scheduling)")}
+            <input
+              type="number"
+              value={minutes}
+              min={0}
+              max={10080}
+              step={1}
+              required
+              disabled={busy}
+              onChange={(e) => setMinutes(Number(e.target.value))}
+            />
+          </label>
+        )}
+        {selected?.managed && (
+          <button
+            type="button"
+            className="refresh-button"
+            disabled={
+              busy ||
+              checking !== null ||
+              !Number.isInteger(minutes) ||
+              minutes < 0 ||
+              minutes > 10080
+            }
+            onClick={() =>
+              void updateSource({
+                source_id: sourceID,
+                action: "schedule",
+                interval_minutes: minutes,
+              })
+            }
+          >
+            {t("Save schedule")}
+          </button>
+        )}
         <p className="static-wan-note">
           {t(
             "Paste one VLESS or Hysteria2 link, a list, Base64 or a public HTTPS URL. Only the selected source is replaced.",

@@ -99,3 +99,38 @@ it("distinguishes identical labels and addresses a server by stable ID", async (
   });
   expect(screen.getAllByText("Remove server")).toHaveLength(2);
 });
+
+it("stores URLs only by opt-in and schedules by source ID without redisplaying them", async () => {
+  const saved = {
+    id: "rev",
+    imported: 1,
+    rejected: 0,
+    sources: [{ id: "one", name: "Feed", managed: true }],
+    rows: [{ source_id: "one", line: 1, server_id: 401, protocol: "vless" }],
+  };
+  const api = vi.fn<typeof fetch>(async () => Response.json(saved));
+  vi.stubGlobal("fetch", api);
+  render(<ProxySubscriptionPanel />);
+  await screen.findByText("Connectivity unchecked.");
+  expect(
+    screen.getByLabelText("Save the HTTPS URL privately for refreshes"),
+  ).not.toBeChecked();
+  fireEvent.change(screen.getByLabelText("Subscription source"), {
+    target: { value: "one" },
+  });
+  fireEvent.change(
+    screen.getByLabelText("Interval in minutes (0 disables scheduling)"),
+    { target: { value: "60" } },
+  );
+  fireEvent.click(screen.getByText("Save schedule"));
+  await vi.waitFor(() =>
+    expect(screen.getByText("Save schedule")).toBeEnabled(),
+  );
+  expect(JSON.parse(String(api.mock.calls[1][1]?.body))).toEqual({
+    source_id: "one",
+    action: "schedule",
+    interval_minutes: 60,
+    revision: "rev",
+  });
+  expect(screen.getByLabelText("Subscription URL or contents")).toHaveValue("");
+});

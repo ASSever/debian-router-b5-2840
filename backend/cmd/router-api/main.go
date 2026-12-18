@@ -97,7 +97,11 @@ func main() {
 		cancel()
 		<-registryDone
 	}()
-	server := newHTTPServer(listenAddress, withDashboard(newAPIWithRegistry(db, registry), db, history, version))
+	handler := newAPIWithRegistry(db, registry)
+	refreshDone := make(chan struct{})
+	go func() { defer close(refreshDone); handler.owner.scheduleFeeds(stop) }()
+	defer func() { cancel(); <-refreshDone }()
+	server := newHTTPServer(listenAddress, withDashboard(handler, db, history, version))
 
 	if os.Getenv("ROUTER_LAN_HTTPS") == "yes" {
 		if err := serveLAN(stop, dataDir, server.Handler); err != nil {

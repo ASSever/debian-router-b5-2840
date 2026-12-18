@@ -27,8 +27,15 @@ var (
 
 // Source contains only diagnostics that are safe to send to the browser.
 type Source struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	Managed  bool   `json:"managed,omitempty"`
+	Internal bool   `json:"internal,omitempty"`
+	Interval int    `json:"interval_minutes,omitempty"`
+	Next     int64  `json:"next_refresh,omitempty"`
+	Last     int64  `json:"last_refresh,omitempty"`
+	Failure  string `json:"failure,omitempty"`
+	Failures int    `json:"failures,omitempty"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
 }
 
 type Row struct {
@@ -60,10 +67,11 @@ type Server struct {
 }
 
 type Subscription struct {
-	LegacyRevision string      `json:"legacy_revision,omitempty"`
-	LegacyIDs      map[int]int `json:"legacy_ids,omitempty"`
-	Report         Report      `json:"report"`
-	Servers        []Server    `json:"servers"`
+	Feeds          map[string]string `json:"feeds,omitempty"`
+	LegacyRevision string            `json:"legacy_revision,omitempty"`
+	LegacyIDs      map[int]int       `json:"legacy_ids,omitempty"`
+	Report         Report            `json:"report"`
+	Servers        []Server          `json:"servers"`
 }
 
 // Parse reads a plain or Base64-encoded URI list and keeps failures isolated to their lines.
