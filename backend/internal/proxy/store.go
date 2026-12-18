@@ -14,46 +14,33 @@ var (
 	ErrSubscriptionChanged = errors.New("subscription_changed")
 )
 
-// ReadServer retrieves one private server from the same subscription revision the caller displayed.
-func ReadServer(directory, id string, line int) (Server, error) {
-	data, err := os.ReadFile(filepath.Join(directory, stateFile))
-	if errors.Is(err, os.ErrNotExist) {
-		return Server{}, ErrServerNotFound
-	}
+// ReadServer resolves an opaque member ID against the displayed revision.
+// Pre-migration callers can still use the original line on the original revision.
+func ReadServer(directory, id string, member int) (Server, error) {
+	state, err := LoadCatalog(directory)
 	if err != nil {
 		return Server{}, err
 	}
-	var state Subscription
-	if err := json.Unmarshal(data, &state); err != nil {
-		return Server{}, err
+	if state.Report.ID == "" {
+		return Server{}, ErrServerNotFound
 	}
 	if state.Report.ID != id {
 		return Server{}, ErrSubscriptionChanged
 	}
+	if id == state.LegacyRevision && state.LegacyIDs[member] != 0 {
+		member = state.LegacyIDs[member]
+	}
 	for _, server := range state.Servers {
-		if server.Line == line {
+		if server.Line == member {
 			return server, nil
 		}
 	}
 	return Server{}, ErrServerNotFound
 }
 
-// ReadReport loads the last saved diagnostics without returning any credentials.
 func ReadReport(directory string) (Report, error) {
-	data, err := os.ReadFile(filepath.Join(directory, stateFile))
-	if errors.Is(err, os.ErrNotExist) {
-		return Report{Rows: []Row{}}, nil
-	}
-	if err != nil {
-		return Report{}, err
-	}
-	var state struct {
-		Report Report `json:"report"`
-	}
-	if err := json.Unmarshal(data, &state); err != nil {
-		return Report{}, err
-	}
-	return state.Report, nil
+	state, err := LoadCatalog(directory)
+	return state.Report, err
 }
 
 // Save atomically replaces the subscription. The temporary file is created with mode 0600.
@@ -73,5 +60,8 @@ func Save(directory string, subscription Subscription) error {
 	if err := staged.Close(); err != nil {
 		return err
 	}
-	return os.Rename(staged.Name(), filepath.Join(directory, stateFile))
+	if err := os.Rename(staged.Name(), filepath.Join(directory, stateFile)); err != nil {
+		return err
+	}
+	return syncProfileDirectory(directory)
 }

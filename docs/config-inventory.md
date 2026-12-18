@@ -37,7 +37,7 @@
 | file | `/var/lib/debian-router-agent/firewall.nft` | managed | Агент, скомпилированный firewall | — |
 | file | `/var/lib/debian-router-agent/routing.json` | managed | Агент, желаемые статические маршруты и IPv6 | — |
 | file | `/var/lib/debian-router-agent/ipv6-runtime.json` | managed | Агент, исходные флаги ядра для возврата | — |
-| file | `/var/lib/debian-router-b5-2840/proxy-subscription.json` | managed | API импортирует и атомарно заменяет | — |
+| file | `/var/lib/debian-router-b5-2840/proxy-subscription.json` | managed | API атомарно сохраняет каталог источников и стабильные ID | — |
 | file | `/etc/debian-router-sing-box.json` | conditional | Штатный начальный профиль установщика, отдельный legacy путь | — |
 | file | `/var/lib/debian-router-agent/proxy-routing` | managed | Установщик готовит initial, ProfileManager публикует поколения | — |
 | link | `/var/lib/debian-router-agent/proxy-routing/active` | managed | ProfileManager переключает, sing-box читает | — |

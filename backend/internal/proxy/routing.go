@@ -44,7 +44,7 @@ func DefaultProfile() Profile {
 	return Profile{Default: "direct", Groups: []Group{}, Rules: []Rule{}}
 }
 
-// PrepareProfile resolves line numbers against the exact imported revision.
+// PrepareProfile resolves member IDs against the exact imported revision.
 func PrepareProfile(directory string, profile Profile) (ProfileChange, error) {
 	change := ProfileChange{Profile: profile}
 	lines, err := profileLines(profile)
@@ -52,12 +52,28 @@ func PrepareProfile(directory string, profile Profile) (ProfileChange, error) {
 		return ProfileChange{}, err
 	}
 	if len(lines) > 0 {
-		for _, line := range lines {
-			server, err := ReadServer(directory, profile.SubscriptionID, line)
-			if err != nil {
-				return ProfileChange{}, err
-			}
-			change.Servers = append(change.Servers, server)
+		catalog, err := LoadCatalog(directory)
+		if err != nil {
+			return ProfileChange{}, err
+		}
+		if catalog.Report.ID != profile.SubscriptionID {
+			return ProfileChange{}, ErrSubscriptionChanged
+		}
+		profile, err = catalog.BindProfile(profile)
+		if err != nil {
+			return ProfileChange{}, ErrServerNotFound
+		}
+		change.Profile = profile
+		lines, err = profileLines(profile)
+		if err != nil {
+			return ProfileChange{}, err
+		}
+		byID := make(map[int]Server, len(catalog.Servers))
+		for _, server := range catalog.Servers {
+			byID[server.Line] = server
+		}
+		for _, id := range lines {
+			change.Servers = append(change.Servers, byID[id])
 		}
 	}
 	return change, nil

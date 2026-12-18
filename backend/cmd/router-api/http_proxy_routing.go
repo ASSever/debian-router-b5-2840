@@ -51,7 +51,20 @@ func (a *api) proxyProfile(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPut {
 		log.Print("proxy profile applied")
 	}
-	writeJSON(w, http.StatusOK, response.ProxyProfile)
+	profile := *response.ProxyProfile
+	if len(profile.Groups) > 0 {
+		state, err := proxy.LoadCatalog(proxyStateDirectory())
+		if err != nil {
+			proxyImportError(w, 500, "subscription_storage_failed")
+			return
+		}
+		profile, err = state.BindProfile(profile)
+		if err != nil {
+			proxyProfileError(w, err)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, profile)
 }
 
 func proxyProfileError(w http.ResponseWriter, err error) {
