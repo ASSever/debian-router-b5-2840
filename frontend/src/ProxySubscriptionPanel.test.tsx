@@ -91,7 +91,13 @@ it("distinguishes identical labels and addresses a server by stable ID", async (
   expect(screen.getByRole("option", { name: "ISP · two" })).toBeVisible();
   fireEvent.click(screen.getAllByText("Remove server")[1]);
   expect(await screen.findByRole("alert")).toHaveTextContent("active profile");
-  expect(JSON.parse(String(api.mock.calls[1][1]?.body))).toEqual({
+  expect(
+    JSON.parse(
+      String(
+        api.mock.calls.find(([, init]) => init?.method === "POST")?.[1]?.body,
+      ),
+    ),
+  ).toEqual({
     source_id: "two",
     server_id: 402,
     remove: true,
@@ -126,11 +132,72 @@ it("stores URLs only by opt-in and schedules by source ID without redisplaying t
   await vi.waitFor(() =>
     expect(screen.getByText("Save schedule")).toBeEnabled(),
   );
-  expect(JSON.parse(String(api.mock.calls[1][1]?.body))).toEqual({
+  expect(
+    JSON.parse(
+      String(
+        api.mock.calls.find(([, init]) => init?.method === "POST")?.[1]?.body,
+      ),
+    ),
+  ).toEqual({
     source_id: "one",
     action: "schedule",
     interval_minutes: 60,
     revision: "rev",
   });
   expect(screen.getByLabelText("Subscription URL or contents")).toHaveValue("");
+});
+
+it("uses server IDs and ranks passed checks before fast failures", async () => {
+  const ids = [281474976710661, 281474976710662];
+  let result = {};
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (path, init) => {
+      if (path === "/api/proxy/subscription/batch") {
+        if (init?.method === "POST") {
+          expect(JSON.parse(String(init.body))).toEqual({
+            revision: "rev",
+            servers: ids,
+          });
+          result = {
+            generation: "generation",
+            revision: "rev",
+            target: "https://test.example",
+            running: false,
+            results: [
+              {
+                line: ids[0],
+                status: "failed",
+                reason: "timed_out",
+                elapsed_ms: 1,
+              },
+              { line: ids[1], status: "passed", elapsed_ms: 245 },
+            ],
+          };
+        }
+        return Response.json(result);
+      }
+      return Response.json({
+        id: "rev",
+        imported: 2,
+        rejected: 0,
+        rows: ids.map((server_id, i) => ({
+          server_id,
+          line: i + 1,
+          protocol: "vless",
+        })),
+      });
+    }),
+  );
+  render(<ProxySubscriptionPanel />);
+  for (const checkbox of await screen.findAllByRole("checkbox", {
+    name: /#.*VLESS/,
+  }))
+    fireEvent.click(checkbox);
+  fireEvent.click(screen.getByText("Check selected servers"));
+  expect(
+    (await screen.findByText(/HTTPS check passed in/)).closest("ol")
+      ?.firstElementChild?.textContent,
+  ).toContain("#2");
+  expect(screen.getByText(/The check timed out/)).toBeVisible();
 });

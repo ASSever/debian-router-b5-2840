@@ -31,6 +31,7 @@ type api struct {
 	devices               *devices.Registry
 	plans                 *configplan.Planner
 	passwords             passwordLimiter
+	probes                probePool
 	proxyImportLock       sync.Mutex
 	writes                sync.RWMutex
 	now                   func() time.Time
@@ -208,6 +209,8 @@ func newAPIWithNetworkOperations(
 	mux.HandleFunc("POST /api/network/wan/pppoe/reconnect", a.auditConfigAction("reconnect", "pppoe", a.reconnectPPPoESettings))
 	mux.HandleFunc("GET /api/proxy/subscription", a.readProxySubscription)
 	mux.HandleFunc("POST /api/proxy/subscription", a.auditConfigAction("import", "proxy-subscription", a.importProxySubscription))
+	mux.HandleFunc("POST /api/proxy/subscription/batch", a.batchChecks)
+	mux.HandleFunc("GET /api/proxy/subscription/batch", a.batchChecks)
 	mux.HandleFunc("POST /api/proxy/subscription/check", a.checkProxyServer)
 	mux.HandleFunc("GET /api/proxy/profile", a.proxyProfile)
 	mux.HandleFunc("PUT /api/proxy/profile", a.auditConfigAction("save", "proxy-profile", a.proxyProfile))

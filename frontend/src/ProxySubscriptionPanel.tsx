@@ -78,9 +78,172 @@ const protocolNames: Record<string, string> = {
   hysteria2: "Hysteria2",
 };
 
+type Batch = {
+  generation: string;
+  revision: string;
+  target: string;
+  running: boolean;
+  stale: boolean;
+  results: {
+    line: number;
+    status: string;
+    reason?: string;
+    elapsed_ms: number;
+    checked_at?: number;
+  }[];
+};
+
+function BatchChecks({
+  revision,
+  servers,
+  onResults,
+}: {
+  revision: string;
+  servers: { id: number; label: string }[];
+  onResults: (results: Record<number, string>) => void;
+}) {
+  const { t, measure } = useLocale();
+  const api = useApi();
+  const [chosen, setChosen] = useState<number[]>([]);
+  const [batch, setBatch] = useState<Batch | null>(null);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const url = endpoint + "/batch";
+  useEffect(() => {
+    if (sending) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function load() {
+      try {
+        const response = await api(url, { signal: controller.signal });
+        if (!response.ok) throw new Error();
+        const snapshot = (await response.json()) as Batch;
+        if (controller.signal.aborted) return;
+        setBatch(snapshot.generation ? snapshot : null);
+        setError("");
+        if (snapshot.running) timer = setTimeout(load, 1000);
+      } catch {
+        if (!controller.signal.aborted)
+          setError("Unable to read check results.");
+      }
+    }
+    void load();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [api, sending, url]);
+  const stale = batch && (batch.stale || batch.revision !== revision);
+  useEffect(() => {
+    onResults(
+      Object.fromEntries(
+        (stale ? [] : (batch?.results ?? [])).map((r) => [r.line, r.status]),
+      ),
+    );
+  }, [batch, stale, onResults]);
+  async function submit() {
+    setSending(true);
+    try {
+      const response = await api(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          batch?.running
+            ? { cancel: batch.generation }
+            : { revision, servers: chosen },
+        ),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        setMessage(reasons[data.error] ?? "Unable to check this server.");
+        return;
+      }
+      setMessage("");
+      setBatch(data);
+    } catch {
+      setMessage("Unable to check this server.");
+    } finally {
+      setSending(false);
+    }
+  }
+  const [message, setMessage] = useState("");
+  const results = stale
+    ? []
+    : [...(batch?.results ?? [])].sort((a, b) => {
+        const rank = (r: typeof a) =>
+          r.status === "passed" ? r.elapsed_ms : Infinity;
+        return rank(a) - rank(b);
+      });
+  return (
+    <fieldset>
+      <legend>{t("Batch HTTPS checks")}</legend>
+      <p>{t("Select up to 32 servers. Two checks run at a time.")}</p>
+      {servers.map((s) => (
+        <label key={s.id}>
+          <input
+            type="checkbox"
+            checked={chosen.includes(s.id)}
+            disabled={
+              sending ||
+              batch?.running ||
+              (!chosen.includes(s.id) && chosen.length >= 32)
+            }
+            onChange={(e) =>
+              setChosen(
+                e.target.checked
+                  ? [...chosen, s.id]
+                  : chosen.filter((id) => id !== s.id),
+              )
+            }
+          />
+          {s.label}
+        </label>
+      ))}
+      <button
+        type="button"
+        disabled={sending || (!batch?.running && !chosen.length)}
+        onClick={() => void submit()}
+      >
+        {t(batch?.running ? "Cancel checks" : "Check selected servers")}
+      </button>
+      {(message || error) && <p role="alert">{t(message || error)}</p>}
+      {stale && (
+        <p role="status">
+          {t("The saved subscription changed. Reload before checking.")}
+        </p>
+      )}
+      {batch && !stale && (
+        <>
+          <p>
+            {batch.target} · {batch.generation.slice(0, 8)}
+          </p>
+          <ol>
+            {results.map((r) => (
+              <li key={r.line}>
+                {servers.find((s) => s.id === r.line)?.label} ·{" "}
+                {r.status === "passed"
+                  ? t("HTTPS check passed in {elapsed}.", {
+                      elapsed: measure(r.elapsed_ms, "ms"),
+                    })
+                  : r.status === "failed"
+                    ? t(reasons[r.reason ?? ""] ?? "The HTTPS check failed.")
+                    : t(r.status === "queued" ? "Queued" : "Checking…")}
+                {r.checked_at
+                  ? " · " + new Date(r.checked_at * 1000).toLocaleString()
+                  : ""}
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+    </fieldset>
+  );
+}
+
 export default function ProxySubscriptionPanel() {
   const { t, measure, number } = useLocale();
   const api = useApi();
+  const [batchStatus, setBatchStatus] = useState<Record<number, string>>({});
   const [failed, setFailed] = useState<Report | null>(null);
   const [remember, setRemember] = useState(false);
   const [internal, setInternal] = useState(false);
@@ -149,6 +312,7 @@ export default function ProxySubscriptionPanel() {
       });
       const result = await response.json();
       if (response.ok) {
+        setBatchStatus({});
         setReport(result as Report);
         setSourceID(String(change.action ? change.source_id : ""));
         setRemember(false);
@@ -475,7 +639,30 @@ export default function ProxySubscriptionPanel() {
           </ul>
         </div>
       )}
+      {report?.id && report.rows.some((row) => row.server_id) && (
+        <BatchChecks
+          key={"batch-" + report.id}
+          revision={report.id}
+          onResults={setBatchStatus}
+          servers={report.rows.flatMap((row) =>
+            row.server_id
+              ? [
+                  {
+                    id: row.server_id,
+                    label:
+                      sourceLabel(row.source_id) +
+                      " #" +
+                      row.line +
+                      " · " +
+                      protocolNames[row.protocol ?? ""],
+                  },
+                ]
+              : [],
+          )}
+        />
+      )}
       <ProxyRoutingPanel
+        batchStatus={batchStatus}
         key={report?.id}
         servers={report?.rows
           ?.filter((row) => !row.error)

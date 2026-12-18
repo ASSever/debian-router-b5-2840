@@ -38,6 +38,11 @@ func (a *api) checkProxyServer(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "subscription_storage_failed"})
 	default:
+		if !a.probes.reserveSingle() {
+			proxyImportError(w, 409, "subscription_busy")
+			return
+		}
+		defer a.probes.releaseSingle()
 		result := proxy.CheckServer(r.Context(), proxy.InstalledSingBox(), server)
 		log.Printf("proxy server check: line=%d status=%s reason=%s elapsed_ms=%d", result.Line, result.Status, result.Reason, result.ElapsedMS)
 		writeJSON(w, http.StatusOK, result)
