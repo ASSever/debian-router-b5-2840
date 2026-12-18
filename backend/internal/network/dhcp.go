@@ -41,13 +41,14 @@ type networkctlAddress struct {
 }
 
 type networkctlStatus struct {
-	DHCPv6Client       *struct{ Prefixes []networkdPrefix }
-	Flags              uint32
-	CarrierState       string
-	NetworkFile        string
-	NetworkFileDropins []string
-	Addresses          []networkctlAddress
-	Routes             []struct {
+	AdministrativeState string
+	DHCPv6Client        *struct{ Prefixes []networkdPrefix }
+	Flags               uint32
+	CarrierState        string
+	NetworkFile         string
+	NetworkFileDropins  []string
+	Addresses           []networkctlAddress
+	Routes              []struct {
 		Family                  int
 		DestinationPrefixLength int
 		Gateway                 []int

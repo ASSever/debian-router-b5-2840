@@ -96,6 +96,11 @@ func wanDialer(device string) net.Dialer {
 	}
 }
 
+// CheckWANResolver is the fixed DNS probe used by the unprivileged transient worker.
+func CheckWANResolver(ctx context.Context, device, server string) bool {
+	return ValidInterfaceName(device) && validWANIPv4(server) != "" && probeWANResolver(ctx, device, server)
+}
+
 func probeWANResolver(ctx context.Context, device, server string) bool {
 	target := net.JoinHostPort(server, "53")
 	dialer := wanDialer(device)

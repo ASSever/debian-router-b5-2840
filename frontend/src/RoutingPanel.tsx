@@ -10,6 +10,12 @@ import PathPolicies, {
   type PathPolicy,
   type PathStatus,
 } from "./PathPolicies";
+import BackupFields, {
+  BackupInfo,
+  type BackupConfig,
+  type BackupObservation,
+  type SparePort,
+} from "./BackupWAN";
 import RoutingTable, { type RoutingTableData } from "./RoutingTable";
 const endpoint = "/api/network/routing";
 const emptyIPv6 = { wan_address: "", wan_gateway: "", lan_prefix: "" };
@@ -22,6 +28,7 @@ type Route = {
   comment?: string;
 };
 type Config = {
+  backup_wan?: BackupConfig;
   paths?: PathPolicy[];
   revision?: string;
   ipv6_auto?: boolean;
@@ -30,6 +37,8 @@ type Config = {
   ipv6: typeof emptyIPv6 | null;
 };
 type Status = RoutingTableData & {
+  backup_ports?: SparePort[];
+  backup_status?: BackupObservation;
   path_segments?: string[];
   path_status?: PathStatus[];
   revision: string;
@@ -81,6 +90,8 @@ export default function RoutingPanel({
   const { t } = useLocale();
   const api = useApi();
   const [routes, setRoutes] = useState<Row[]>();
+  const [backup, setBackup] = useState<BackupConfig>();
+  const [original, setOriginal] = useState<BackupConfig>();
   const [paths, setPaths] = useState<PathPolicy[]>([]);
   const [segments, setSegments] = useState<string[]>(["lan"]);
   const [ula, setULA] = useState(false);
@@ -101,6 +112,8 @@ export default function RoutingPanel({
         const { config } = value;
         if (!current) return;
         setRoutes(config.routes.map((route, id) => ({ ...route, id })));
+        setBackup(config.backup_wan);
+        setOriginal(config.backup_wan);
         setPaths(config.paths ?? []);
         setSegments(value.path_segments ?? ["lan"]);
         setIPv6(config.ipv6 ?? emptyIPv6);
@@ -151,6 +164,7 @@ export default function RoutingPanel({
     try {
       onPending(
         await request<FirewallTransaction>(api, {
+          ...(backup && { backup_wan: backup }),
           ...(paths.length > 0 && { paths }),
           routes: routes.map(
             ({ destination, gateway, metric, interface: output, comment }) => ({
@@ -210,6 +224,15 @@ export default function RoutingPanel({
             {t("Refresh IPv6 diagnostics")}
           </button>
         </section>
+      )}
+      {snapshot && (
+        <BackupInfo
+          ports={snapshot.backup_ports ?? []}
+          configured={snapshot.config.backup_wan}
+          status={snapshot.backup_status}
+          refresh={() => void refresh()}
+          disabled={busy || refreshing}
+        />
       )}
       {!!snapshot?.config.paths?.length && (
         <section aria-busy={refreshing}>
@@ -339,6 +362,13 @@ export default function RoutingPanel({
             >
               {t("Add static route")}
             </button>
+          </fieldset>
+          <fieldset disabled={readOnly || busy}>
+            <BackupFields
+              ports={original ? [original] : (snapshot?.backup_ports ?? [])}
+              value={backup}
+              change={setBackup}
+            />
           </fieldset>
           <fieldset disabled={readOnly || busy}>
             <PathPolicies rows={paths} segments={segments} setRows={setPaths} />

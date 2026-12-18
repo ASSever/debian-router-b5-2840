@@ -287,6 +287,11 @@ func (m *StaticWANManager) matchesWANChange(ctx context.Context, record staticWA
 }
 
 func (m *StaticWANManager) startTransaction(ctx context.Context, record staticWANRecord, originalPath string, apply func() error) (StaticWANTransaction, error) {
+	if record.FirewallExpiry == nil && record.LAN == nil && !record.DNS {
+		if c, err := m.readRouting(); err != nil || c.Backup != nil {
+			return StaticWANTransaction{}, ErrRoutingResources
+		}
+	}
 	id, err := newStaticWANTransactionID()
 	if err != nil {
 		return StaticWANTransaction{}, errors.New("create static WAN transaction")

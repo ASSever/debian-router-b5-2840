@@ -25,6 +25,14 @@ func main() {
 }
 
 func run(arguments []string) error {
+	if len(arguments) == 3 && arguments[0] == "check-wan-dns" {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if !network.CheckWANResolver(ctx, arguments[1], arguments[2]) {
+			return errors.New("DNS probe failed")
+		}
+		return nil
+	}
 	if len(arguments) == 1 && arguments[0] == "read-lan-dhcp-leases" {
 		snapshot, err := network.ReadLANDHCPLeaseFile()
 		if err != nil {

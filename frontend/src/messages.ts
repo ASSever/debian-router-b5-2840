@@ -26,6 +26,32 @@ export const russian: Readonly<Record<string, string>> = {
   "On gateway failure": "При отказе шлюза",
   "Remove path rule": "Удалить правило выбора пути",
   "Add path rule": "Добавить правило выбора пути",
+  "Primary WAN": "Основной WAN",
+  "Backup WAN": "Резервный WAN",
+  "Client Internet access blocked": "Клиентский доступ в интернет заблокирован",
+  "No carrier": "Нет сигнала на линии",
+  "Healthy path": "Канал доступен",
+  "DNS check failed": "Проверка DNS не прошла",
+  "DHCP or route unavailable": "Нет аренды DHCP или маршрута",
+  "Port unavailable": "Порт недоступен",
+  "Address missing": "Адрес отсутствует",
+  "WAN failover": "Резервирование WAN",
+  "Ethernet and USB Ethernet only. Modems are not supported.":
+    "Поддерживаются Ethernet и USB Ethernet. Модемы не поддерживаются.",
+  "No spare Ethernet port detected. Only unused ports that are down and unmanaged can be selected.":
+    "Нет свободного Ethernet-порта. Можно выбрать только выключенный порт без адресов и внешнего управления.",
+  "Recovery checks": "Успешных проверок подряд",
+  "Could not verify the active WAN path.":
+    "Не удалось проверить активный канал WAN.",
+  "Refresh WAN paths": "Обновить состояние каналов",
+  "Requires primary Ethernet DHCPv4, automatic LAN DNS and a separate static IPv4 network. Remove routed IPv6, static routes and routing policies first.":
+    "Нужны основной Ethernet с DHCPv4, автоматический DNS для LAN и отдельная сеть со статическим IPv4. Сначала отключите маршрутизируемый IPv6, статические маршруты и политики выбора пути.",
+  "Clients switch after a failed check and return after three successful checks. Both paths down blocks client Internet access. Existing sessions may break.":
+    "При сбое клиенты переходят на резерв и возвращаются после трёх успешных проверок подряд. При отказе обоих каналов доступ в интернет блокируется. Текущие соединения могут прерваться.",
+  "Spare Ethernet port": "Свободный порт Ethernet",
+  "Failover disabled": "Резервирование выключено",
+  "Backup IPv4 address / prefix": "Резервный IPv4-адрес с префиксом",
+  "Backup gateway and DNS server": "Резервный шлюз и DNS-сервер",
   "Manual setting": "Ручная настройка",
   "Inside scheduled hours": "Сейчас действует расписание",
   "Outside scheduled hours": "Сейчас вне выбранного интервала",

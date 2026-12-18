@@ -183,6 +183,9 @@ func (m *PPPoEManager) Apply(ctx context.Context, config PPPoEConfig) (PPPoETran
 }
 
 func (m *PPPoEManager) startTransaction(ctx context.Context, oldOptions []byte, target *staticWANRecord, line *wanLineProfile, apply func(string) error) (PPPoETransaction, error) {
+	if c, err := (&StaticWANManager{statePath: m.statePath}).readRouting(); err != nil || c.Backup != nil {
+		return PPPoETransaction{}, ErrRoutingResources
+	}
 	id, err := newStaticWANTransactionID()
 	if err != nil {
 		return PPPoETransaction{}, errors.New("create PPPoE transaction")

@@ -589,8 +589,8 @@ func (m *StaticWANManager) syncLAN(ctx context.Context, config *LANConfig, recon
 		lanDevice(config), LANHostname, LANHostname, address)
 	content = appendLANDHCP(content, *config, lanDevice(config), address.String(), hosts)
 	content = appendLANDNS(content, dnsConfig)
-	if input, err := m.readWANProfileInput(ctx); err == nil {
-		content = append(content, renderWANForwarders(input, dnsConfig)...)
+	if input, err := m.clientDNSInput(ctx); err == nil {
+		content = append(content, m.clientForwarders(input, dnsConfig)...)
 	}
 	if err := writeAtomicFile(dns, content, 0600); err != nil {
 		return err

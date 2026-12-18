@@ -60,6 +60,7 @@ type FirewallRulesStatus struct {
 }
 
 type firewallIngress struct {
+	Backup   string
 	Paths    []PathPolicy
 	Excluded []string
 	AutoIPv6 bool
