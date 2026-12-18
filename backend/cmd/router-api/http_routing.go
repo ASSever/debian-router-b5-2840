@@ -11,6 +11,15 @@ import (
 
 func (a *api) routingSettings(w http.ResponseWriter, r *http.Request) {
 	request := privilegedagent.Request{Operation: "routing-status"}
+	if r.Method == http.MethodGet && r.URL.RawQuery != "" {
+		args := r.URL.Query()
+		q := network.RouteLookup{Source: args.Get("source"), Destination: args.Get("destination")}
+		if len(args) != 2 || len(args["source"]) != 1 || len(args["destination"]) != 1 || !q.Valid() {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_routing"})
+			return
+		}
+		request.RouteLookup = &q
+	}
 	if r.Method == http.MethodPut {
 		if !a.authorizeNetworkMutation(w, r) {
 			return

@@ -10,7 +10,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
-	"strconv"
+	"slices"
 	"strings"
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
@@ -32,6 +32,9 @@ var (
 )
 
 type StaticRoute struct {
+	Metric      int    `json:"metric,omitempty"`
+	Interface   string `json:"interface,omitempty"`
+	Comment     string `json:"comment,omitempty"`
 	Destination string `json:"destination"`
 	Gateway     string `json:"gateway"`
 }
@@ -53,6 +56,9 @@ type RoutingConfig struct {
 }
 
 type RoutingStatus struct {
+	Observed        []ObservedRoute `json:"observed_routes"`
+	Truncated       bool            `json:"routes_truncated,omitempty"`
+	Lookup          *ObservedRoute  `json:"lookup,omitempty"`
 	Revision        string          `json:"revision"`
 	IPv6Diagnostics IPv6Diagnostics `json:"ipv6_diagnostics"`
 	Config          RoutingConfig   `json:"config"`
@@ -89,7 +95,7 @@ func (c RoutingConfig) ValidRequest() bool {
 		return false
 	}
 	for _, r := range c.Routes {
-		if len(r.Destination) > 64 || len(r.Gateway) > 64 {
+		if !r.validOptions() || (r.Metric != 0 || r.Interface != "" || r.Comment != "") && c.Revision == "" || len(r.Destination) > 64 || len(r.Gateway) > 64 {
 			return false
 		}
 	}
@@ -118,7 +124,7 @@ func normalizeRouting(lan LANConfig, requested RoutingConfig) (RoutingConfig, er
 		wan6, lan6 = wan, downstream
 	}
 	lan4 := netip.MustParsePrefix(lan.Address).Masked()
-	seen := map[netip.Prefix]bool{}
+	seen := map[routeKey]bool{}
 	for _, candidate := range requested.Routes {
 		destination, destErr := netip.ParsePrefix(candidate.Destination)
 		gateway, gatewayErr := netip.ParseAddr(candidate.Gateway)
@@ -128,10 +134,12 @@ func normalizeRouting(lan LANConfig, requested RoutingConfig) (RoutingConfig, er
 			return RoutingConfig{}, ErrInvalidRouting
 		}
 		destination = destination.Masked()
-		if seen[destination] {
+		candidate = candidate.defaults()
+		key := routeKey{destination.String(), candidate.Metric}
+		if !candidate.validOptions() || seen[key] {
 			return RoutingConfig{}, ErrInvalidRouting
 		}
-		seen[destination] = true
+		seen[key] = true
 		if gateway.Is4() {
 			if !isUsableIPv4(gateway) || !destination.Addr().IsGlobalUnicast() {
 				return RoutingConfig{}, ErrInvalidRouting
@@ -150,7 +158,10 @@ func normalizeRouting(lan LANConfig, requested RoutingConfig) (RoutingConfig, er
 				return RoutingConfig{}, ErrRoutingOverlap
 			}
 		}
-		result.Routes = append(result.Routes, StaticRoute{destination.String(), gateway.String()})
+		candidate.Destination = destination.String()
+		candidate.Gateway = gateway.String()
+		candidate.Comment = strings.TrimSpace(candidate.Comment)
+		result.Routes = append(result.Routes, candidate)
 	}
 	return result, nil
 }
@@ -166,6 +177,9 @@ func (m *StaticWANManager) readRouting() (RoutingConfig, error) {
 		return config, err
 	}
 	err = json.Unmarshal(data, &config)
+	for i, r := range config.Routes {
+		config.Routes[i] = r.defaults()
+	}
 	return config, err
 }
 
@@ -231,7 +245,8 @@ func (m *StaticWANManager) checkRouting(ctx context.Context, config RoutingConfi
 		}
 	}
 	for _, route := range config.Routes {
-		if netip.MustParseAddr(route.Gateway).Is4() && !usableWANRoute(route, upstream) {
+		gw := netip.MustParseAddr(route.Gateway)
+		if !route.matchesDevice(wan.Device) || gw.Is4() && !usableWANRoute(route, upstream) || gw.Is6() && slices.ContainsFunc(upstream, func(p netip.Prefix) bool { return p.Addr() == gw }) {
 			return ErrRoutingGateway
 		}
 	}
@@ -271,6 +286,7 @@ func (m *StaticWANManager) RoutingStatus(ctx context.Context) (RoutingStatus, er
 		if err != nil {
 			return err
 		}
+		result.Observed, result.Truncated = m.observedRoutes(ctx)
 		result.Config = config
 		result.Revision = config.revision()
 		result.IPv6Diagnostics, result.IPv6Active = m.ipv6Diagnostics(ctx, config.IPv6)
@@ -312,7 +328,9 @@ func (m *StaticWANManager) ApplyRouting(ctx context.Context, requested RoutingCo
 		if err != nil {
 			return err
 		}
-		if (current.IPv6Auto || requested.Revision != "") && requested.Revision != current.revision() {
+		if (current.IPv6Auto || requested.Revision != "" || slices.ContainsFunc(current.Routes, func(r StaticRoute) bool {
+			return r.Metric != staticRouteMetric || r.Interface != "wan" || r.Comment != ""
+		})) && requested.Revision != current.revision() {
 			return ErrRoutingRevision
 		}
 		config, err := normalizeRouting(*lan, requested)
@@ -325,6 +343,9 @@ func (m *StaticWANManager) ApplyRouting(ctx context.Context, requested RoutingCo
 			}
 		}
 		if err := m.checkRouting(ctx, config); err != nil {
+			return err
+		}
+		if err := m.checkStaticConflicts(ctx, config); err != nil {
 			return err
 		}
 		now := m.now()
@@ -434,59 +455,6 @@ func (m *StaticWANManager) routingReady(ctx context.Context) bool {
 	}
 	exists, err := m.firewallTableExists(ctx)
 	return err == nil && exists
-}
-
-func hasStaticRoute(routes []firewallRoute, desired StaticRoute, device string) bool {
-	for _, route := range routes {
-		if route.Metric == staticRouteMetric && route.Device == device &&
-			route.Gateway == desired.Gateway && routingDestination(route.Destination) == desired.Destination {
-			return true
-		}
-	}
-	return false
-}
-
-func (m *StaticWANManager) syncStaticRoutes(ctx context.Context, config RoutingConfig, device, family, table string, current []firewallRoute) error {
-	var prefixes []netip.Prefix
-	var err error
-	if family == "-4" && device != "" && len(config.Routes) != 0 {
-		if prefixes, err = interfacePrefixes(device); err != nil {
-			return err
-		}
-	}
-	wanted := map[string]StaticRoute{}
-	for _, route := range config.Routes {
-		if family == "-6" && netip.MustParseAddr(route.Gateway).Is6() ||
-			family == "-4" && usableWANRoute(route, prefixes) {
-			wanted[route.Destination] = route
-		}
-	}
-	metric := strconv.Itoa(staticRouteMetric)
-	for _, route := range current {
-		if route.Metric != staticRouteMetric {
-			continue
-		}
-		destination := routingDestination(route.Destination)
-		if destination == "" || !isFirewallWAN(route.Device) {
-			return fmt.Errorf("%w: table %s", ErrRoutingResources, table)
-		}
-		if _, ok := wanted[destination]; !ok {
-			if err := m.lanNetAdmin(ctx, ipBinary, family, "route", "del", destination, "dev", route.Device,
-				"table", table, "metric", metric); err != nil {
-				return err
-			}
-		}
-	}
-	for _, route := range config.Routes {
-		if _, ok := wanted[route.Destination]; !ok || hasStaticRoute(current, route, device) {
-			continue
-		}
-		if err := m.lanNetAdmin(ctx, ipBinary, family, "route", "replace", route.Destination,
-			"via", route.Gateway, "dev", device, "onlink", "table", table, "metric", metric); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func (m *StaticWANManager) syncRouting(ctx context.Context, config RoutingConfig, wan string) error {

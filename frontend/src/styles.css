@@ -938,3 +938,27 @@ h2 {
 .config-audit-events p {
   margin-block: 0.25rem;
 }
+
+.routing-table {
+  max-width: 100%;
+  max-height: 23rem;
+  overflow: auto;
+  margin: 0.75rem 0;
+}
+.routing-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+.routing-table th,
+.routing-table td {
+  border-bottom: 1px solid currentColor;
+  padding: 0.55rem 0.8rem;
+  white-space: nowrap;
+}
+.routing-table small {
+  display: block;
+  font-weight: normal;
+  opacity: 0.8;
+}

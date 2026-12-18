@@ -5,10 +5,17 @@ import { useEffect, useState, type FormEvent } from "react";
 import type { FirewallTransaction } from "./FirewallRulesPanel";
 import IPv6Diagnostics, { type IPv6Observation } from "./IPv6Diagnostics";
 
+import RoutingTable, { type RoutingTableData } from "./RoutingTable";
 const endpoint = "/api/network/routing";
 const emptyIPv6 = { wan_address: "", wan_gateway: "", lan_prefix: "" };
 
-type Route = { destination: string; gateway: string };
+type Route = {
+  destination: string;
+  gateway: string;
+  metric?: number;
+  interface?: string;
+  comment?: string;
+};
 type Config = {
   revision?: string;
   ipv6_auto?: boolean;
@@ -16,7 +23,7 @@ type Config = {
   routes: Route[];
   ipv6: typeof emptyIPv6 | null;
 };
-type Status = {
+type Status = RoutingTableData & {
   revision: string;
   config: Config;
   ipv6_active: boolean;
@@ -46,7 +53,7 @@ async function request<T>(api: ApiRequest, config?: Config): Promise<T> {
       routing_revision_conflict:
         "Routing settings changed. Reload before applying.",
       routing_resources_in_use:
-        "The reserved IPv6 routing resources are already in use.",
+        "The route or routing resources are already in use.",
       network_change_pending: "Finish the current network change first.",
     };
     throw new Error(errors[data.error] ?? "Routing settings are unavailable.");
@@ -112,7 +119,11 @@ export default function RoutingPanel({
     }
   }
 
-  function editRoute(row: Row, field: keyof Route, value: string) {
+  function editRoute(
+    row: Row,
+    field: keyof Route,
+    value: string | number | undefined,
+  ) {
     setRoutes((current) =>
       current?.map((route) =>
         route.id === row.id ? { ...route, [field]: value } : route,
@@ -128,10 +139,15 @@ export default function RoutingPanel({
     try {
       onPending(
         await request<FirewallTransaction>(api, {
-          routes: routes.map(({ destination, gateway }) => ({
-            destination: destination.trim(),
-            gateway: gateway.trim(),
-          })),
+          routes: routes.map(
+            ({ destination, gateway, metric, interface: output, comment }) => ({
+              metric: metric ?? 26,
+              interface: output ?? "wan",
+              comment: comment?.trim(),
+              destination: destination.trim(),
+              gateway: gateway.trim(),
+            }),
+          ),
           revision,
           ipv6_auto: auto,
           ...(auto && ula && { ipv6_ula: true }),
@@ -182,6 +198,9 @@ export default function RoutingPanel({
           </button>
         </section>
       )}
+      {snapshot && snapshot.observed_routes !== undefined && (
+        <RoutingTable data={snapshot} />
+      )}
       {routes && !diagnosticsOnly && (
         <form onSubmit={(event) => void apply(event)}>
           <fieldset disabled={readOnly || busy}>
@@ -216,7 +235,55 @@ export default function RoutingPanel({
                       }
                     />
                   </label>
+                  <label className="static-wan-field">
+                    {t("Metric")}
+                    <input
+                      type="number"
+                      min={1}
+                      max={65535}
+                      value={route.metric ?? ""}
+                      placeholder="26"
+                      onChange={(e) =>
+                        editRoute(
+                          route,
+                          "metric",
+                          e.target.value === ""
+                            ? undefined
+                            : e.target.valueAsNumber,
+                        )
+                      }
+                    />
+                  </label>
+                  <label className="static-wan-field">
+                    {t("Outgoing interface")}
+                    <select
+                      value={route.interface ?? "wan"}
+                      onChange={(e) =>
+                        editRoute(route, "interface", e.target.value)
+                      }
+                    >
+                      <option value="wan">{t("Active WAN")}</option>
+                      <option value="ethernet">Ethernet</option>
+                      <option value="wan-vlan">WAN VLAN</option>
+                      <option value="pppoe">PPPoE</option>
+                    </select>
+                  </label>
+                  <label className="static-wan-field">
+                    {t("Route comment")}
+                    <input
+                      maxLength={96}
+                      value={route.comment ?? ""}
+                      onChange={(e) =>
+                        editRoute(route, "comment", e.target.value)
+                      }
+                    />
+                  </label>
                 </div>
+                <p>
+                  {t(
+                    "The default metric is 26. Values 11, 12 and 32767 are reserved.",
+                  )}
+                </p>
                 <button
                   type="button"
                   className="danger-button"
