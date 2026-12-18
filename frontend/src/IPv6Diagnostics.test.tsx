@@ -120,7 +120,9 @@ it("keeps the original form revision and submits auto without static addresses",
   expect(await screen.findByText("0 / 18")).toBeVisible();
   expect(screen.getByText("2001:db8:20::/56")).toBeVisible();
   fireEvent.click(screen.getByLabelText("Enable static IPv6"));
-  const auto = screen.getByLabelText(/Automatic IPv6 on Ethernet/);
+  const auto = screen.getByLabelText(
+    /Automatic IPv6 on Ethernet, VLAN or PPPoE/,
+  );
   expect(auto).not.toBeChecked();
   fireEvent.click(auto);
   expect(screen.queryByLabelText("WAN IPv6 address / prefix")).toBeNull();

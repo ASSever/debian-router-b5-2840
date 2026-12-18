@@ -202,7 +202,7 @@ func renderPolicies(out *strings.Builder, lan LANConfig, rules []PolicyRule, ipv
 		dest := segments[rule.Destination]
 		family, srcPrefix, output := "ip", netip.MustParsePrefix(source.prefix).Masked().String(), strconv.Quote(dest.device)
 		if rule.Family == "ipv6" {
-			family, srcPrefix, output = "ip6", ipv6.LANPrefix, strconv.Quote(zones.wan[0])
+			family, srcPrefix, output = "ip6", ipv6.LANPrefix, strconv.Quote(ipv6.output(zones.wan[0]))
 		} else if rule.Destination == "wan" {
 			output = "@wan_devices"
 		}

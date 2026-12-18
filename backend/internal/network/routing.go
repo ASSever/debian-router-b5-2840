@@ -37,6 +37,7 @@ type StaticRoute struct {
 }
 
 type RoutedIPv6 struct {
+	device     string // resolved locally, never supplied by a client
 	WANAddress string `json:"wan_address"`
 	WANGateway string `json:"wan_gateway"`
 	LANPrefix  string `json:"lan_prefix"`
@@ -111,7 +112,7 @@ func normalizeRouting(lan LANConfig, requested RoutingConfig) (RoutingConfig, er
 		if wan.Overlaps(downstream) {
 			return RoutingConfig{}, ErrRoutingOverlap
 		}
-		result.IPv6 = &RoutedIPv6{wan.String(), gateway.String(), downstream.String()}
+		result.IPv6 = &RoutedIPv6{WANAddress: wan.String(), WANGateway: gateway.String(), LANPrefix: downstream.String()}
 		wan6, lan6 = wan, downstream
 	}
 	lan4 := netip.MustParsePrefix(lan.Address).Masked()
@@ -215,8 +216,10 @@ func (m *StaticWANManager) checkRouting(ctx context.Context, config RoutingConfi
 	if err != nil {
 		return err
 	}
-	if (config.IPv6 != nil || config.IPv6Auto) && wan.Device != roles.Active().WAN {
-		return ErrRoutingWAN
+	if config.IPv6 != nil || config.IPv6Auto {
+		if err := m.checkIPv6WAN(ctx, wan.Device, config); err != nil {
+			return err
+		}
 	}
 	var upstream []netip.Prefix
 	if len(config.Routes) > 0 && wan.Device != "" {
@@ -231,13 +234,6 @@ func (m *StaticWANManager) checkRouting(ctx context.Context, config RoutingConfi
 		}
 	}
 	if config.IPv6Auto {
-		input, err := m.readWANProfileInput(ctx)
-		if err != nil {
-			return err
-		}
-		if input.foreign || input.transportDevice() != roles.Active().WAN || (input.protocol != "dhcp" && input.protocol != "static") || LANDevice() != roles.Active().LAN {
-			return ErrRoutingWAN
-		}
 		return m.checkIPv6Resources(ctx)
 	}
 	if config.IPv6 == nil {
@@ -250,7 +246,7 @@ func (m *StaticWANManager) checkRouting(ctx context.Context, config RoutingConfi
 	wan6 := netip.MustParsePrefix(config.IPv6.WANAddress)
 	lan6 := netip.MustParsePrefix(config.IPv6.LANPrefix)
 	for _, link := range interfaces {
-		if link.Name == roles.Active().WAN || link.Name == LANDevice() {
+		if link.Name == wan.Device || link.Name == LANDevice() {
 			continue
 		}
 		addresses, err := interfacePrefixes(link.Name)
@@ -321,7 +317,7 @@ func (m *StaticWANManager) ApplyRouting(ctx context.Context, requested RoutingCo
 		if err != nil {
 			return err
 		}
-		if current.IPv6Auto || config.IPv6Auto {
+		if current.IPv6Auto || config.IPv6Auto || config.IPv6 != nil && m.ipv6Device() == roles.WANVLAN {
 			if err := m.checkAutoLinks(ctx); err != nil {
 				return err
 			}
@@ -357,7 +353,10 @@ func (m *StaticWANManager) setRouting(ctx context.Context, lan LANConfig, state 
 	if err := m.installFirewallRules(ctx, lan); err != nil {
 		return err
 	}
-	return m.syncFirewallRoute(ctx, state)
+	if err := m.syncFirewallRoute(ctx, state); err != nil {
+		return err
+	}
+	return m.syncWANForwarders(ctx)
 }
 
 func (m *StaticWANManager) restoreRouting(ctx context.Context, directory string, backup staticWANBackup) error {
@@ -402,6 +401,15 @@ func (m *StaticWANManager) routingReady(ctx context.Context) bool {
 	if err != nil {
 		return false
 	}
+	if (config.IPv6Auto || config.IPv6 != nil) && m.ipv6Device() != roles.Active().WAN {
+		if err := m.checkIPv6WAN(ctx, wan.Device, config); err != nil {
+			return false
+		}
+		input, err := m.readWANProfileInput(ctx)
+		if err != nil || !input.routedIPv6 || !m.wanForwardersReady(ctx, input) {
+			return false
+		}
+	}
 	routes, err := m.policyRoutes(ctx)
 	if err != nil {
 		return false
@@ -416,7 +424,7 @@ func (m *StaticWANManager) routingReady(ctx context.Context) bool {
 	for _, route := range config.Routes {
 		device := wan.Device
 		if netip.MustParseAddr(route.Gateway).Is6() {
-			device = roles.Active().WAN
+			device = m.ipv6Device()
 		}
 		if !hasStaticRoute(routes, route, device) {
 			return false
@@ -487,8 +495,8 @@ func (m *StaticWANManager) syncRouting(ctx context.Context, config RoutingConfig
 	if err := m.syncStaticRoutes(ctx, config, wan, "-4", wanRouteTable, current); err != nil {
 		return err
 	}
-	if wan != "" && wan != roles.Active().WAN {
-		return m.syncIPv6(ctx, nil, nil)
+	if wan != "" && (config.IPv6Auto || config.IPv6 != nil) && wan != m.ipv6Device() {
+		return ErrRoutingWAN
 	}
 	return m.syncIPv6Mode(ctx, config.IPv6, config.Routes, config.IPv6Auto)
 }
@@ -509,7 +517,7 @@ func renderIPv6Forward(out *strings.Builder, config *RoutedIPv6, zones firewallZ
 	}
 	fmt.Fprintf(out, `  iifname "%[1]s" oifname "%[2]s" ip6 saddr %[3]s ct state new,established,related counter accept
   iifname "%[2]s" oifname "%[1]s" ip6 daddr %[3]s ct state established,related counter accept
-`, zones.lan, zones.wan[0], config.LANPrefix)
+`, zones.lan, config.output(zones.wan[0]), config.LANPrefix)
 	if !zoned {
 		out.WriteString("  meta nfproto ipv6 counter drop\n")
 	}

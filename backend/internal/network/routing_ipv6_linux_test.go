@@ -14,7 +14,7 @@ func TestIPv6DropInIsReadableUnderAgentUmask(t *testing.T) {
 
 	directory := filepath.Join(root, "10-wan.network.d")
 	path := filepath.Join(directory, "50-router-ipv6.conf")
-	content := renderWANIPv6(RoutedIPv6{"fd26:1::2/64", "fe80::1", "fd26:2::/64"})
+	content := renderWANIPv6(RoutedIPv6{WANAddress: "fd26:1::2/64", WANGateway: "fe80::1", LANPrefix: "fd26:2::/64"})
 	if changed, err := syncIPv6File(path, content); err != nil || !changed {
 		t.Fatalf("syncIPv6File() = %t, %v", changed, err)
 	}

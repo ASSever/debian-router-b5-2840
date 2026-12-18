@@ -62,6 +62,7 @@ type wanProfileInput struct {
 	static         StaticWANConfig
 	pppoeConnected bool
 	pppoeMTU       int
+	peerDNS        []string
 	vlan           *wanVLANProfile
 	line           *wanLineProfile
 	provider       *WANProviderConfig
@@ -209,7 +210,7 @@ func (m *StaticWANManager) ReadWANProfile(ctx context.Context) (WanProfile, erro
 		}
 		device := roles.Active().WAN
 		result = observeWANProfile(device, input)
-		result.CanSwitchIPv4 = m.supportsWANModeChange(input) || input.protocol == "pppoe" && !input.foreign
+		result.CanSwitchIPv4 = m.supportsWANModeChange(input) || input.protocol == "pppoe" && !input.foreign && !input.routedIPv6
 		j, err := readTransactionJournal(m.statePath)
 		if err != nil {
 			return err
@@ -238,7 +239,7 @@ func (m *StaticWANManager) ReadWANProfile(ctx context.Context) (WanProfile, erro
 			if err != nil {
 				return err
 			}
-			observeWANIPv6Policy(&result.IPv6, device, routes)
+			observeWANIPv6Policy(&result.IPv6, m.ipv6Device(), routes)
 		}
 		return nil
 	})
@@ -304,7 +305,7 @@ func observeWANIPv6Policy(ipv6 *wanIPProfile, device string, routes []firewallRo
 }
 
 func (m *StaticWANManager) ownsWANIPv6DropIn(status networkctlStatus) bool {
-	if status.NetworkFile != m.configPath && status.NetworkFile != wanLinePath(m.configPath) ||
+	if status.NetworkFile != m.configPath && status.NetworkFile != wanLinePath(m.configPath) && status.NetworkFile != m.wanVLANPath(".network") ||
 		!slices.Equal(status.NetworkFileDropins, []string{m.ipv6DropIn(status.NetworkFile)}) {
 		return false
 	}
@@ -313,10 +314,10 @@ func (m *StaticWANManager) ownsWANIPv6DropIn(status networkctlStatus) bool {
 		expected, err := autoWANProfile(status.NetworkFile)
 		return err == nil && m.loadedIPv6(status, status.NetworkFile, expected)
 	}
-	if err != nil || config.IPv6 == nil || status.NetworkFile != m.configPath {
+	if err != nil || config.IPv6 == nil {
 		return false
 	}
-	dropIn, err := readWANProfileFile(m.ipv6DropIn(m.configPath))
+	dropIn, err := readWANProfileFile(m.ipv6DropIn(status.NetworkFile))
 	return err == nil && bytes.Equal(dropIn, renderWANIPv6(*config.IPv6))
 }
 
@@ -397,10 +398,24 @@ func (m *StaticWANManager) importWANProfile(ctx context.Context, input *wanProfi
 
 func (m *StaticWANManager) observePPPoELink(ctx context.Context, input *wanProfileInput) {
 	input.effective = networkctlStatus{}
+	if runtime, err := m.readIPv6Runtime(); err == nil && runtime != nil && runtime.device() == roles.WANPPP {
+		input.routedIPv6 = true
+		input.autoIPv6 = runtime.Auto
+	}
 	if input.carrier == nil || !*input.carrier {
 		return
 	}
 	input.effective, _ = readWANNetwork(ctx, roles.WANPPP)
+	if input.routedIPv6 && len(input.effective.Addresses) > 0 {
+		if content, err := readWANProfileFile("/etc/ppp/resolv.conf"); err == nil {
+			for _, line := range strings.Split(string(content), "\n") {
+				fields := strings.Fields(line)
+				if len(fields) == 2 && fields[0] == "nameserver" {
+					input.peerDNS = append(input.peerDNS, fields[1])
+				}
+			}
+		}
+	}
 	service, err := m.run(ctx, "/usr/bin/systemctl", "--system", "is-active", pppoeService)
 	input.pppoeConnected = err == nil && strings.TrimSpace(service) == "active"
 	if settings, err := interfaceSettings(roles.WANPPP); err == nil {
@@ -486,7 +501,12 @@ func (m *StaticWANManager) importWANLine(ctx context.Context, input *wanProfileI
 			return
 		}
 		status, err := readWANNetwork(ctx, roles.WANVLAN)
-		if err == nil && (status.NetworkFile != childFile || len(status.NetworkFileDropins) != 0 || !m.vlanMatches(ctx, profile.Config)) {
+		if err == nil && len(status.NetworkFileDropins) != 0 && m.ownsWANIPv6DropIn(status) {
+			input.routedIPv6 = true
+			routing, err := m.readRouting()
+			input.autoIPv6 = err == nil && routing.IPv6Auto
+		}
+		if err == nil && (status.NetworkFile != childFile || len(status.NetworkFileDropins) != 0 && !input.routedIPv6 || !m.vlanMatches(ctx, profile.Config)) {
 			input.foreign = true
 			return
 		}

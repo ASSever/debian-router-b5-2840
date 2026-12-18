@@ -222,19 +222,28 @@ func appendLANDNS(content []byte, config LANDNSConfig) []byte {
 const wanForwarderMarker = "\n# router-wan-dhcp-upstream\n"
 
 func renderWANForwarders(input wanProfileInput, lanDNS LANDNSConfig) []byte {
-	if lanDNS.Primary != "" || input.protocol != "dhcp" || input.foreign ||
-		input.provider == nil || input.provider.DNSMode == "" {
+	if lanDNS.Primary != "" || input.foreign {
 		return nil
 	}
-	source := "DHCPv4"
-	if input.provider.DNSMode == "manual" {
-		source = "static"
+	var device string
+	var servers []string
+	switch {
+	case input.protocol == "pppoe" && input.routedIPv6:
+		device, servers = roles.WANPPP, input.peerDNS
+	case input.protocol == "dhcp" && (input.provider != nil && input.provider.DNSMode != "" || input.vlan != nil && input.routedIPv6):
+		source := "DHCPv4"
+		if input.provider != nil && input.provider.DNSMode == "manual" {
+			source = "static"
+		}
+		device, servers = input.transportDevice(), wanDNSAddresses(input.dhcpStatus(), source)
+	default:
+		return nil
 	}
+	// No fallback to the host resolver while waiting for the peer.
 	content := []byte(wanForwarderMarker + "no-resolv\n")
-	for _, address := range wanDNSAddresses(input.dhcpStatus(), source) {
-		ip, err := netip.ParseAddr(address)
-		if err == nil && isUsableIPv4(ip) {
-			content = fmt.Appendf(content, "server=%s@%s\n", ip, input.transportDevice())
+	for _, address := range servers {
+		if ip, err := netip.ParseAddr(address); err == nil && isUsableIPv4(ip) {
+			content = fmt.Appendf(content, "server=%s@%s\n", ip, device)
 		}
 	}
 	return content
@@ -269,6 +278,9 @@ func (m *StaticWANManager) syncWANForwarders(ctx context.Context) error {
 }
 
 func (m *StaticWANManager) wanDNSConfigured() bool {
+	if state, err := m.readIPv6Runtime(); err == nil && state != nil && state.device() != roles.Active().WAN {
+		return true
+	}
 	if content, err := readWANProfileFile(m.configPath); err == nil {
 		if provider, _ := importProviderBase(content, roles.Active().WAN); provider != nil && provider.DNSMode != "" {
 			return true
@@ -296,7 +308,7 @@ func (m *StaticWANManager) wanForwardersReady(ctx context.Context, input wanProf
 	if desired == nil {
 		return err == nil && (!exists || !bytes.Contains(current, []byte(wanForwarderMarker)))
 	}
-	if err != nil || !exists || !bytes.HasSuffix(current, desired) {
+	if err != nil || !exists || !bytes.HasSuffix(current, desired) || input.routedIPv6 && !bytes.Contains(desired, []byte("\nserver=")) {
 		return false
 	}
 	state, err := m.run(ctx, "/usr/bin/systemctl", "--system", "is-active", lanDNSUnit)

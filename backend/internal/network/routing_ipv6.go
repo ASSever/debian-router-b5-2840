@@ -25,6 +25,7 @@ type ipv6LinkFlags struct {
 }
 
 type ipv6Runtime struct {
+	WAN           string
 	Auto          bool
 	Line          bool
 	Announced     string
@@ -50,6 +51,9 @@ func (m *StaticWANManager) readIPv6Runtime() (*ipv6Runtime, error) {
 	var state ipv6Runtime
 	if err := json.Unmarshal(data, &state); err != nil {
 		return nil, err
+	}
+	if state.WAN != "" && !roles.Active().IsWAN(state.WAN) {
+		return nil, ErrRoutingResources
 	}
 	return &state, nil
 }
@@ -115,7 +119,7 @@ func (m *StaticWANManager) enableIPv6Forwarding(ctx context.Context, state *ipv6
 		// accept_ra is 2. Preserve host routes before toggling the global flag.
 		var prepare []string
 		for name, flags := range state.Links {
-			if flags.AcceptRA == "1" && name != roles.Active().WAN && name != LANDevice() && ipv6SnapshotMatches(name, flags) {
+			if flags.AcceptRA == "1" && name != state.device() && name != LANDevice() && ipv6SnapshotMatches(name, flags) {
 				prepare = append(prepare, ipv6Sysctl(name, "accept_ra", "2"))
 			}
 		}
@@ -126,7 +130,7 @@ func (m *StaticWANManager) enableIPv6Forwarding(ctx context.Context, state *ipv6
 	}
 	settings := []string{ipv6Sysctl("default", "forwarding", state.Default)}
 	for name, flags := range state.Links {
-		if name != roles.Active().WAN && name != LANDevice() && ipv6SnapshotMatches(name, flags) {
+		if name != state.device() && name != LANDevice() && ipv6SnapshotMatches(name, flags) {
 			settings = append(settings, ipv6Sysctl(name, "forwarding", flags.Forwarding),
 				ipv6Sysctl(name, "accept_ra", flags.AcceptRA))
 		}
@@ -231,6 +235,11 @@ func (m *StaticWANManager) syncIPv6Link(ctx context.Context, profile, device str
 	if _, err := m.run(ctx, "/usr/bin/networkctl", "reload"); err != nil {
 		return err
 	}
+	if device == roles.WANPPP && content == nil {
+		if _, err := net.InterfaceByName(device); err != nil {
+			return nil
+		}
+	}
 	_, err = m.run(ctx, "/usr/bin/networkctl", "reconfigure", device)
 	return err
 }
@@ -290,7 +299,7 @@ func (m *StaticWANManager) checkIPv6Resources(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, profile := range []string{m.configPath, wanLinePath(m.configPath), m.lanPath()} {
+	for _, profile := range []string{m.configPath, wanLinePath(m.configPath), m.wanVLANPath(".network"), m.pppNetwork(), m.lanPath()} {
 		content, exists, _, err := readStaticWANFile(m.ipv6DropIn(profile))
 		if err != nil {
 			return err
@@ -313,7 +322,7 @@ func (m *StaticWANManager) checkIPv6Resources(ctx context.Context) error {
 	return nil
 }
 
-func (m *StaticWANManager) syncIPv6Policy(ctx context.Context, config RoutedIPv6) error {
+func (m *StaticWANManager) syncIPv6Policy(ctx context.Context, config RoutedIPv6, device string) error {
 	rule, foreign, err := m.ipv6PolicyRule(ctx)
 	if err != nil {
 		return err
@@ -331,16 +340,16 @@ func (m *StaticWANManager) syncIPv6Policy(ctx context.Context, config RoutedIPv6
 	for _, route := range routes {
 		if route.Destination == "default" {
 			fallback = fallback || route.Type == "unreachable"
-			matched = matched || route.Metric == wanRouteMetric && route.Device == roles.Active().WAN && route.Gateway == config.WANGateway
+			matched = matched || route.Metric == wanRouteMetric && route.Device == device && route.Gateway == config.WANGateway
 		}
-		if route.Metric != wanLinkMetric || route.Device != roles.Active().WAN {
+		if route.Metric != wanLinkMetric || route.Device != device {
 			continue
 		}
 		prefix := routingDestination(route.Destination)
 		if prefix == wanSubnet {
 			connected = true
 		} else if prefix != "" {
-			if err := m.lanNetAdmin(ctx, ipBinary, "-6", "route", "del", prefix, "dev", roles.Active().WAN,
+			if err := m.lanNetAdmin(ctx, ipBinary, "-6", "route", "del", prefix, "dev", device,
 				"table", ipv6PolicyTable, "metric", "11"); err != nil {
 				return err
 			}
@@ -354,13 +363,13 @@ func (m *StaticWANManager) syncIPv6Policy(ctx context.Context, config RoutedIPv6
 	}
 	if !matched {
 		if err := m.lanNetAdmin(ctx, ipBinary, "-6", "route", "replace", "default", "via", config.WANGateway,
-			"dev", roles.Active().WAN, "onlink", "table", ipv6PolicyTable, "metric", "10"); err != nil {
+			"dev", device, "onlink", "table", ipv6PolicyTable, "metric", "10"); err != nil {
 			return err
 		}
 	}
 	if !connected {
 		if err := m.lanNetAdmin(ctx, ipBinary, "-6", "route", "replace", wanSubnet,
-			"dev", roles.Active().WAN, "table", ipv6PolicyTable, "metric", "11"); err != nil {
+			"dev", device, "table", ipv6PolicyTable, "metric", "11"); err != nil {
 			return err
 		}
 	}
@@ -371,7 +380,7 @@ func (m *StaticWANManager) syncIPv6Policy(ctx context.Context, config RoutedIPv6
 	return nil
 }
 
-func (m *StaticWANManager) removeIPv6Policy(ctx context.Context, auto bool) error {
+func (m *StaticWANManager) removeIPv6Policy(ctx context.Context, auto bool, device string) error {
 	rule, _, err := m.ipv6PolicyRule(ctx)
 	if err != nil {
 		return err
@@ -384,8 +393,8 @@ func (m *StaticWANManager) removeIPv6Policy(ctx context.Context, auto bool) erro
 		// Leave unrelated entries intact even if another manager has
 		// written into the reserved table since activation.
 		for _, route := range routes {
-			if route.Protocol == "ra" && route.Device == roles.Active().WAN {
-				if err := m.lanNetAdmin(ctx, ipBinary, "-6", "route", "flush", "table", ipv6PolicyTable, "proto", "ra", "dev", roles.Active().WAN); err != nil {
+			if route.Protocol == "ra" && route.Device == device {
+				if err := m.lanNetAdmin(ctx, ipBinary, "-6", "route", "flush", "table", ipv6PolicyTable, "proto", "ra", "dev", device); err != nil {
 					return err
 				}
 				break
@@ -446,7 +455,7 @@ func (m *StaticWANManager) syncIPv6Mode(ctx context.Context, config *RoutedIPv6,
 		if err := m.syncIPv6Link(ctx, m.lanPath(), LANDevice(), nil, netip.Prefix{}); err != nil {
 			return err
 		}
-		if err := m.syncIPv6Link(ctx, m.ipv6WANPath(state), roles.Active().WAN, nil, netip.Prefix{}); err != nil {
+		if err := m.syncIPv6Link(ctx, m.ipv6WANPath(state), state.device(), nil, netip.Prefix{}); err != nil {
 			return err
 		}
 		// networkd 257 can leave a delegated address until valid_lft
@@ -465,8 +474,19 @@ func (m *StaticWANManager) syncIPv6Mode(ctx context.Context, config *RoutedIPv6,
 				}
 			}
 		}
-		if err := m.removeIPv6Policy(ctx, state.Auto); err != nil {
+		if err := m.removeIPv6Policy(ctx, state.Auto, state.device()); err != nil {
 			return err
+		}
+		if state.device() == roles.WANPPP {
+			if err := m.checkPPPBase(); err != nil {
+				return err
+			}
+			if _, err := syncIPv6File(m.pppNetwork(), nil); err != nil {
+				return err
+			}
+			if _, err := m.run(ctx, "/usr/bin/networkctl", "reload"); err != nil {
+				return err
+			}
 		}
 		return removeRegularFile(m.ipv6StatePath())
 	}
@@ -484,7 +504,8 @@ func (m *StaticWANManager) syncIPv6Mode(ctx context.Context, config *RoutedIPv6,
 		}
 		state = &snapshot
 		state.Auto = auto
-		if auto {
+		state.WAN = m.ipv6Device()
+		if state.WAN == roles.Active().WAN {
 			state.Line, err = wanLineActive(m.configPath)
 			if err != nil {
 				return err
@@ -494,24 +515,32 @@ func (m *StaticWANManager) syncIPv6Mode(ctx context.Context, config *RoutedIPv6,
 			return err
 		}
 	}
-	if state.Auto != auto {
+	if state.Auto != auto || state.device() != m.ipv6Device() {
 		return ErrRoutingResources
+	}
+	if state.device() == roles.WANPPP {
+		if err := m.checkPPPBase(); err != nil {
+			return err
+		}
+		if _, err := syncIPv6File(m.pppNetwork(), []byte(pppBase)); err != nil {
+			return err
+		}
 	}
 	if auto {
 		return m.syncAutoIPv6(ctx, state)
 	}
-	if err := m.syncIPv6Link(ctx, m.configPath, roles.Active().WAN, renderWANIPv6(*config),
+	if err := m.syncIPv6Link(ctx, m.ipv6WANPath(state), state.device(), renderWANIPv6(*config),
 		netip.MustParsePrefix(config.WANAddress)); err != nil {
 		return err
 	}
-	if err := m.syncIPv6Policy(ctx, *config); err != nil {
+	if err := m.syncIPv6Policy(ctx, *config, state.device()); err != nil {
 		return err
 	}
 	routes, err := m.ipv6Routes(ctx)
 	if err != nil {
 		return err
 	}
-	if err := m.syncStaticRoutes(ctx, RoutingConfig{Routes: static}, roles.Active().WAN, "-6", ipv6PolicyTable, routes); err != nil {
+	if err := m.syncStaticRoutes(ctx, RoutingConfig{Routes: static}, state.device(), "-6", ipv6PolicyTable, routes); err != nil {
 		return err
 	}
 	if err := m.enableIPv6Forwarding(ctx, state); err != nil {

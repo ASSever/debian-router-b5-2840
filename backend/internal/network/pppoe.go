@@ -149,7 +149,7 @@ func (m *PPPoEManager) Apply(ctx context.Context, config PPPoEConfig) (PPPoETran
 		return PPPoETransaction{}, err
 	}
 	var transaction PPPoETransaction
-	err := m.withProfileChange(ctx, config.Revision, func(oldOptions []byte, input wanProfileInput) error {
+	err := m.withProfileChange(ctx, config.Revision, false, func(oldOptions []byte, input wanProfileInput) error {
 		if len(oldOptions) > 0 && config.Revision == nil {
 			return ErrDHCPWANRevision
 		}
@@ -539,7 +539,7 @@ func (m *PPPoEManager) RecoverPending(ctx context.Context) error {
 }
 
 func (m *PPPoEManager) Reconnect(ctx context.Context, revision *uint64) error {
-	return m.withProfileChange(ctx, revision, func(options []byte, _ wanProfileInput) error {
+	return m.withProfileChange(ctx, revision, true, func(options []byte, _ wanProfileInput) error {
 		if len(options) == 0 {
 			return ErrPPPoENotConnected
 		}

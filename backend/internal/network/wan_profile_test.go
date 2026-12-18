@@ -127,7 +127,7 @@ func TestWANManagedIPv6DropIn(t *testing.T) {
 		configPath: filepath.Join(dir, "10-wan.network"),
 		statePath:  filepath.Join(dir, "wan-static"),
 	}
-	config := RoutedIPv6{"2001:db8:1::2/64", "2001:db8:1::1", "2001:db8:2::/64"}
+	config := RoutedIPv6{WANAddress: "2001:db8:1::2/64", WANGateway: "2001:db8:1::1", LANPrefix: "2001:db8:2::/64"}
 	path := manager.ipv6DropIn(manager.configPath)
 	if err := os.Mkdir(filepath.Dir(path), 0755); err != nil {
 		t.Fatal(err)

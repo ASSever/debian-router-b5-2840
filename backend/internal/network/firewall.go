@@ -756,6 +756,11 @@ func (m *StaticWANManager) MaintainFirewall(ctx context.Context) {
 					return nil
 				}
 				if journal.Kind == "routing" && m.now().Before(journal.Deadline) {
+					if m.ipv6Device() != roles.Active().WAN {
+						if err := m.syncWANForwarders(task); err != nil {
+							return err
+						}
+					}
 					routing, err := m.readRouting()
 					if err != nil {
 						return err

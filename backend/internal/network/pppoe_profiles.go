@@ -57,7 +57,7 @@ func loadPPPoEOptions(path string) ([]byte, error) {
 	return data, ValidateRestoredPPPoEOptions(data)
 }
 
-func (m *PPPoEManager) withProfileChange(ctx context.Context, revision *uint64, apply func([]byte, wanProfileInput) error) error {
+func (m *PPPoEManager) withProfileChange(ctx context.Context, revision *uint64, reconnect bool, apply func([]byte, wanProfileInput) error) error {
 	if err := m.ensureDirs(); err != nil {
 		return err
 	}
@@ -93,7 +93,7 @@ func (m *PPPoEManager) withProfileChange(ctx context.Context, revision *uint64, 
 				if err != nil {
 					return err
 				}
-				if err := m.validateSourceProfile(input, len(options) > 0); err != nil {
+				if err := m.validateSourceProfile(input, len(options) > 0); err != nil && !(reconnect && err == ErrPPPoERoutedIPv6 && input.protocol == "pppoe" && len(options) > 0) {
 					return err
 				}
 			}
@@ -135,7 +135,7 @@ func (m *PPPoEManager) Leave(ctx context.Context, change PPPoELeave) (PPPoETrans
 		}
 	}
 	var result PPPoETransaction
-	err := m.withProfileChange(ctx, change.Revision, func(options []byte, input wanProfileInput) error {
+	err := m.withProfileChange(ctx, change.Revision, false, func(options []byte, input wanProfileInput) error {
 		if len(options) == 0 {
 			return ErrPPPoENotConnected
 		}
@@ -181,7 +181,7 @@ func (m *PPPoEManager) ApplyLine(ctx context.Context, config WANLineConfig) (PPP
 		return PPPoETransaction{}, err
 	}
 	var result PPPoETransaction
-	err := m.withProfileChange(ctx, config.Revision, func(options []byte, input wanProfileInput) error {
+	err := m.withProfileChange(ctx, config.Revision, false, func(options []byte, input wanProfileInput) error {
 		if len(options) == 0 || m.base == nil {
 			return ErrWANMode
 		}
