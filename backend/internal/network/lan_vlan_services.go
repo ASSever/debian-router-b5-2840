@@ -281,8 +281,8 @@ func (m *StaticWANManager) syncVLANDNS(ctx context.Context, config *LANConfig) e
 		content = fmt.Appendf(content, "dhcp-option=tag:vlan%d,option:router,%s\ndhcp-option=tag:vlan%d,option:dns-server,%s\n",
 			s.VID, address, s.VID, address)
 	}
-	if input, err := m.readWANProfileInput(ctx); err == nil {
-		upstream := renderWANForwarders(input, LANDNSConfig{})
+	if input, err := m.clientDNSInput(ctx); err == nil {
+		upstream := m.clientForwarders(input, LANDNSConfig{})
 		if upstream == nil && input.protocol == "dhcp" && !input.foreign {
 			for _, value := range wanDNSAddresses(input.dhcpStatus(), "DHCPv4") {
 				ip, err := netip.ParseAddr(value)

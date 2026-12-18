@@ -92,13 +92,17 @@ func renderFirewall(lan LANConfig, rules FirewallRules, ingress firewallIngress,
 	subnet := netip.MustParsePrefix(lan.Address).Masked()
 	zones := currentFirewallZones(lan)
 	var out strings.Builder
+	extra := ""
+	if ingress.Backup != "" {
+		extra = ", " + strconv.Quote(ingress.Backup)
+	}
 	fmt.Fprintf(&out, `destroy table inet %[1]s
 table inet %[1]s {
  set wan_devices {
   type ifname
-  elements = { "%[2]s", "%[3]s", "%[4]s" }
+  elements = { "%[2]s", "%[3]s", "%[4]s"%[5]s }
  }
-`, firewallTable, zones.wan[0], zones.wan[1], zones.wan[2])
+`, firewallTable, zones.wan[0], zones.wan[1], zones.wan[2], extra)
 	if zoned {
 		zones.renderManaged(&out)
 	}
@@ -314,6 +318,9 @@ func (m *StaticWANManager) firewallContent(ctx context.Context, lan LANConfig) (
 	if err != nil {
 		return nil, err
 	}
+	if routing.Backup != nil {
+		ingress.Backup = routing.Backup.Device
+	}
 	ingress.Paths = routing.Paths
 	if len(routing.Paths) > 0 {
 		ingress.Excluded, err = pathExclusions(lan, m.ipv6Device())
@@ -392,6 +399,9 @@ func (m *StaticWANManager) syncPolicyRoute(ctx context.Context, desired firewall
 		if err := m.lanNetAdmin(ctx, args...); err != nil {
 			return err
 		}
+	}
+	if !isFirewallWAN(desired.Device) {
+		return m.syncPolicyWANLinks(ctx, "", routes)
 	}
 	return m.syncPolicyWANLinks(ctx, desired.Device, routes)
 }
@@ -512,7 +522,7 @@ func (m *StaticWANManager) syncFirewallRoute(ctx context.Context, state *firewal
 	if err != nil {
 		return err
 	}
-	if err := m.syncPolicyRoute(ctx, route); err != nil {
+	if err := m.syncClientRoute(ctx, route); err != nil {
 		return err
 	}
 	rule, foreign, err := m.policyRuleStatus(ctx)
@@ -644,6 +654,26 @@ func (m *StaticWANManager) FirewallStatus(ctx context.Context) (FirewallStatus, 
 			return err
 		}
 		result.WAN = route.Device
+		if config, err := m.readRouting(); err == nil && config.Backup != nil {
+			b := config.Backup
+			if status := m.backupStatus(ctx, b); status != nil {
+				if status.Active == "backup" {
+					result.WAN = b.Device
+				} else if status.Active == "offline" {
+					result.WAN = ""
+				}
+			} else {
+				result.WAN = ""
+			}
+			for i, z := range result.Zones {
+				if z.Name == "wan" {
+					result.Zones[i].Interfaces = append(z.Interfaces, b.Device)
+				}
+				if z.Name == "unknown" {
+					result.Zones[i].Interfaces = slices.DeleteFunc(z.Interfaces, func(d string) bool { return d == b.Device })
+				}
+			}
+		}
 		entries, err := os.ReadDir(m.statePath)
 		if err != nil {
 			return err
@@ -706,6 +736,9 @@ func (m *StaticWANManager) DisableFirewall(ctx context.Context) error {
 		}
 		if vlanPlan(bridgeOf(lan)) != nil {
 			return ErrLANVLANConflict
+		}
+		if c, err := m.readRouting(); err != nil || c.Backup != nil {
+			return ErrRoutingResources
 		}
 		return m.restoreFirewall(ctx)
 	})
@@ -812,7 +845,7 @@ func (m *StaticWANManager) MaintainFirewall(ctx context.Context) {
 						if err != nil {
 							return err
 						}
-						if err := m.syncPolicyRoute(task, route); err != nil {
+						if err := m.syncClientRoute(task, route); err != nil {
 							return err
 						}
 						return m.syncPaths(task, routing.Paths, route.Device, true)
@@ -840,7 +873,7 @@ func (m *StaticWANManager) MaintainFirewall(ctx context.Context) {
 					if err != nil {
 						return err
 					}
-					return m.syncPolicyRoute(task, route)
+					return m.syncClientRoute(task, route)
 				}
 				if journal.Kind != "roles" && journal.Kind != "pppoe" {
 					active, err := m.pendingWANModeChange(journal)

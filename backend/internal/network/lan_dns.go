@@ -139,6 +139,9 @@ func (m *StaticWANManager) ApplyLANDNS(ctx context.Context, config LANDNSConfig)
 		return err
 	}
 	return m.withManagedDNS(func(lan *LANConfig) error {
+		if routing, err := m.readRouting(); err != nil || routing.Backup != nil && config.Primary != "" {
+			return ErrInvalidLANDNS
+		}
 		addrs, err := net.InterfaceAddrs()
 		if err != nil {
 			return err
@@ -249,6 +252,27 @@ func renderWANForwarders(input wanProfileInput, lanDNS LANDNSConfig) []byte {
 	return content
 }
 
+// Backup selection already contains the path-bound resolver. Do not
+// depend on networkctl for the failed primary when restarting dnsmasq.
+func (m *StaticWANManager) clientDNSInput(ctx context.Context) (wanProfileInput, error) {
+	routing, err := m.readRouting()
+	if err != nil || routing.Backup != nil {
+		return wanProfileInput{}, nil
+	}
+	return m.readWANProfileInput(ctx)
+}
+
+func (m *StaticWANManager) clientForwarders(input wanProfileInput, config LANDNSConfig) []byte {
+	routing, err := m.readRouting()
+	if err != nil {
+		return []byte(wanForwarderMarker + "no-resolv\n")
+	}
+	if routing.Backup != nil {
+		return m.backupForwarders(*routing.Backup)
+	}
+	return renderWANForwarders(input, config)
+}
+
 func (m *StaticWANManager) syncWANForwarders(ctx context.Context) error {
 	current, exists, _, err := readStaticWANFile(filepath.Join(filepath.Dir(m.statePath), "lan-dnsmasq.conf"))
 	if err != nil || !exists {
@@ -266,11 +290,11 @@ func (m *StaticWANManager) syncWANForwarders(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	input, err := m.readWANProfileInput(ctx)
+	input, err := m.clientDNSInput(ctx)
 	if err != nil {
 		return err
 	}
-	desired := renderWANForwarders(input, config)
+	desired := m.clientForwarders(input, config)
 	if !hasPolicy && desired == nil || hasPolicy && bytes.Equal(append([]byte(wanForwarderMarker), tail...), desired) {
 		return nil
 	}
@@ -278,6 +302,9 @@ func (m *StaticWANManager) syncWANForwarders(ctx context.Context) error {
 }
 
 func (m *StaticWANManager) wanDNSConfigured() bool {
+	if c, err := m.readRouting(); err == nil && c.Backup != nil {
+		return true
+	}
 	if state, err := m.readIPv6Runtime(); err == nil && state != nil && state.device() != roles.Active().WAN {
 		return true
 	}
@@ -303,7 +330,7 @@ func (m *StaticWANManager) wanForwardersReady(ctx context.Context, input wanProf
 	if err != nil {
 		return false
 	}
-	desired := renderWANForwarders(input, config)
+	desired := m.clientForwarders(input, config)
 	current, exists, _, err := readStaticWANFile(filepath.Join(filepath.Dir(m.statePath), "lan-dnsmasq.conf"))
 	if desired == nil {
 		return err == nil && (!exists || !bytes.Contains(current, []byte(wanForwarderMarker)))

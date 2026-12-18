@@ -48,6 +48,7 @@ type RoutedIPv6 struct {
 }
 
 type RoutingConfig struct {
+	Backup   *BackupWAN    `json:"backup_wan,omitempty"`
 	Paths    []PathPolicy  `json:"paths,omitempty"`
 	IPv6ULA  bool          `json:"ipv6_ula,omitempty"`
 	IPv6Auto bool          `json:"ipv6_auto,omitempty"`
@@ -57,6 +58,8 @@ type RoutingConfig struct {
 }
 
 type RoutingStatus struct {
+	Backup          *BackupStatus   `json:"backup_status,omitempty"`
+	Ports           []BackupPort    `json:"backup_ports,omitempty"`
 	Segments        []string        `json:"path_segments,omitempty"`
 	Paths           []PathStatus    `json:"path_status,omitempty"`
 	Observed        []ObservedRoute `json:"observed_routes"`
@@ -94,6 +97,9 @@ func (c RoutingConfig) revision() string {
 // ValidRequest checks the wire envelope at both trust boundaries.
 // Legacy static clients do not send a revision.
 func (c RoutingConfig) ValidRequest() bool {
+	if !c.validBackup() || c.Backup != nil && c.Revision == "" {
+		return false
+	}
 	if _, err := normalizePaths(c.Paths, nil, c); err != nil || len(c.Paths) > 0 && c.Revision == "" {
 		return false
 	}
@@ -109,10 +115,10 @@ func (c RoutingConfig) ValidRequest() bool {
 }
 
 func normalizeRouting(lan LANConfig, requested RoutingConfig) (RoutingConfig, error) {
-	if requested.IPv6ULA && !requested.IPv6Auto || len(requested.Routes) > 24 || requested.IPv6Auto && requested.IPv6 != nil {
+	if !requested.validBackup() || requested.IPv6ULA && !requested.IPv6Auto || len(requested.Routes) > 24 || requested.IPv6Auto && requested.IPv6 != nil {
 		return RoutingConfig{}, ErrInvalidRouting
 	}
-	result := RoutingConfig{IPv6ULA: requested.IPv6ULA, IPv6Auto: requested.IPv6Auto, Routes: make([]StaticRoute, 0, len(requested.Routes))}
+	result := RoutingConfig{Backup: requested.Backup, IPv6ULA: requested.IPv6ULA, IPv6Auto: requested.IPv6Auto, Routes: make([]StaticRoute, 0, len(requested.Routes))}
 	var wan6, lan6 netip.Prefix
 	if config := requested.IPv6; config != nil {
 		wan, wanErr := netip.ParsePrefix(config.WANAddress)
@@ -299,6 +305,10 @@ func (m *StaticWANManager) RoutingStatus(ctx context.Context) (RoutingStatus, er
 		}
 		result.Observed, result.Truncated = m.observedRoutes(ctx)
 		result.Config = config
+		result.Ports = availablePorts(ctx)
+		if config.Backup != nil {
+			result.Backup = m.backupStatus(ctx, config.Backup)
+		}
 		if lan, err := ManagedLAN(m.lanPath()); err == nil && lan != nil {
 			for key := range policyZones(*lan) {
 				result.Segments = append(result.Segments, key)
@@ -346,7 +356,7 @@ func (m *StaticWANManager) ApplyRouting(ctx context.Context, requested RoutingCo
 		if err != nil {
 			return err
 		}
-		if (len(current.Paths) > 0 || current.IPv6Auto || requested.Revision != "" || slices.ContainsFunc(current.Routes, func(r StaticRoute) bool {
+		if (current.Backup != nil || len(current.Paths) > 0 || current.IPv6Auto || requested.Revision != "" || slices.ContainsFunc(current.Routes, func(r StaticRoute) bool {
 			return r.Metric != staticRouteMetric || r.Interface != "wan" || r.Comment != ""
 		})) && requested.Revision != current.revision() {
 			return ErrRoutingRevision
@@ -357,6 +367,11 @@ func (m *StaticWANManager) ApplyRouting(ctx context.Context, requested RoutingCo
 		}
 		if current.IPv6Auto || config.IPv6Auto || config.IPv6 != nil && m.ipv6Device() == roles.WANVLAN {
 			if err := m.checkAutoLinks(ctx); err != nil {
+				return err
+			}
+		}
+		if config.Backup != nil {
+			if err := m.checkBackup(ctx, *config.Backup, *lan, state); err != nil {
 				return err
 			}
 		}
@@ -389,6 +404,16 @@ func (m *StaticWANManager) setRouting(ctx context.Context, lan LANConfig, state 
 	if !config.IPv6Auto && config.IPv6 == nil || runtime != nil && runtime.Auto != config.IPv6Auto {
 		if err := m.syncIPv6(ctx, nil, nil); err != nil {
 			return err
+		}
+	}
+	// Keep the WAN input guard in place until the spare is down.
+	if config.Backup == nil {
+		if _, exists, _, err := readStaticWANFile(m.backupPath()); err != nil {
+			return err
+		} else if exists {
+			if err = m.releaseBackup(ctx); err != nil {
+				return err
+			}
 		}
 	}
 	if err := save(); err != nil {
@@ -477,6 +502,23 @@ func (m *StaticWANManager) routingReady(ctx context.Context) bool {
 			device = m.ipv6Device()
 		}
 		if !hasStaticRoute(routes, route, device) {
+			return false
+		}
+	}
+	if config.Backup != nil {
+		status := m.backupStatus(ctx, config.Backup)
+		if status == nil || status.Active == "offline" || status.Secondary != "ok" {
+			return false
+		}
+		fwd, err := readInterfaceSetting(config.Backup.Device, "forwarding")
+		if err != nil || fwd != "1" {
+			return false
+		}
+		set, err := m.runNetAdmin(ctx, "/usr/sbin/nft", "list", "set", "inet", firewallTable, "wan_devices")
+		if err != nil || !strings.Contains(set, "\""+config.Backup.Device+"\"") {
+			return false
+		}
+		if input, err := m.clientDNSInput(ctx); err != nil || !m.wanForwardersReady(ctx, input) {
 			return false
 		}
 	}
