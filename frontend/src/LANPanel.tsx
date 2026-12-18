@@ -2,6 +2,8 @@ import { useLocale, type Message } from "./locale";
 import type { ApiRequest } from "./api";
 import { useApi } from "./auth";
 import { useEffect, useState, type FormEvent } from "react";
+import LANVLANFields from "./LANVLANFields";
+import { newVLANPlan, type VLANPlan } from "./lanVLANPlan";
 
 const endpoint = "/api/network/lan";
 const lanURL = "https://router.home.arpa:8443";
@@ -19,7 +21,7 @@ type Settings = {
   pool_start: string;
   pool_end: string;
   dhcp?: DHCP;
-  bridge?: { members: string[]; stp: boolean };
+  bridge?: { members: string[]; stp: boolean; vlan?: VLANPlan };
 };
 const legacyDHCP: DHCP = { enabled: true, lease_seconds: 43200 };
 type Draft = Omit<Settings, "address"> & { gateway: string; mask: string };
@@ -62,6 +64,7 @@ type Status = {
   interface: string;
   endpoint?: Endpoint;
   ready: boolean;
+  vlan_ready?: boolean;
   transition?: { stage: string };
   bridges?: {
     name: string;
@@ -83,6 +86,10 @@ class LANError extends Error {
         "Enter unique Ethernet ports including the assigned LAN port.",
       lan_bridge_conflict:
         "Check bridge ownership, existing port configuration and routed IPv6 before retrying.",
+      invalid_lan_vlan: "Check VLAN IDs, port membership and IPv4 pools.",
+      lan_vlan_conflict:
+        "Confirm the bridge and firewall zones before applying VLANs.",
+      lan_segment_overlap: "A VLAN overlaps an existing subnet or route.",
       invalid_lan_pool:
         "Enter an ordered pool within the LAN subnet, excluding the router, network and broadcast addresses.",
       invalid_lan_dhcp:
@@ -390,6 +397,7 @@ export default function LANPanel() {
           <input
             type="checkbox"
             checked={!!form.bridge}
+            disabled={!!form.bridge?.vlan}
             onChange={(event) => {
               setPreview(undefined);
               setForm({
@@ -414,6 +422,7 @@ export default function LANPanel() {
               <input
                 autoComplete="off"
                 required
+                disabled={!!form.bridge.vlan}
                 value={form.bridge.members.join(",")}
                 onChange={(event) => {
                   setPreview(undefined);
@@ -438,6 +447,7 @@ export default function LANPanel() {
                   setForm({
                     ...form,
                     bridge: {
+                      ...form.bridge,
                       members: form.bridge?.members ?? [],
                       stp: event.target.checked,
                     },
@@ -446,6 +456,45 @@ export default function LANPanel() {
               />
               {t("Enable STP")}
             </label>
+            {status?.config.bridge && (
+              <>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={!!form.bridge.vlan}
+                    onChange={(event) => {
+                      if (!form.bridge) return;
+                      setPreview(undefined);
+                      setForm({
+                        ...form,
+                        bridge: {
+                          ...form.bridge,
+                          vlan: event.target.checked
+                            ? newVLANPlan(form.bridge.members)
+                            : undefined,
+                        },
+                      });
+                    }}
+                  />
+                  {t("Configure isolated VLANs")}
+                </label>
+                {status.config.bridge.vlan && (
+                  <p>
+                    {t(status.vlan_ready ? "VLANs ready" : "VLANs not ready")}
+                  </p>
+                )}
+                {form.bridge.vlan && (
+                  <LANVLANFields
+                    plan={form.bridge.vlan}
+                    change={(vlan) => {
+                      if (!form.bridge) return;
+                      setPreview(undefined);
+                      setForm({ ...form, bridge: { ...form.bridge, vlan } });
+                    }}
+                  />
+                )}
+              </>
+            )}
           </>
         )}
       </fieldset>

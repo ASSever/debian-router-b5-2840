@@ -25,6 +25,10 @@ func NormalizeLAN(config LANConfig) (LANConfig, error) {
 		bridge := *config.Bridge
 		bridge.Members = slices.Clone(bridge.Members)
 		slices.Sort(bridge.Members)
+		if bridge.VLAN != nil {
+			plan := normalizeLANVLAN(*bridge.VLAN)
+			bridge.VLAN = &plan
+		}
 		config.Bridge = &bridge
 	}
 	config.Address = strings.TrimSpace(config.Address)
@@ -126,6 +130,9 @@ func (m *StaticWANManager) planLAN(ctx context.Context, config LANConfig) (LANPr
 	}
 	if config.Bridge != nil && preview.Current == nil {
 		return preview, ErrLANBridgeConflict
+	}
+	if err := m.validateVLANTransition(ctx, bridgeOf(preview.Current), config.Bridge, upstream); err != nil {
+		return preview, err
 	}
 	preview.Interface = lanDevice(&config)
 	_, reservations, err := m.readReservations()

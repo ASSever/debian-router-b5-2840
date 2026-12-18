@@ -3,6 +3,7 @@ package network
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
 	"regexp"
@@ -32,6 +33,7 @@ type LANSegment struct {
 	Managed      bool                   `json:"managed"`
 	DHCP         *LANSegmentDHCP        `json:"dhcp"`
 	DNS          *LANDNSConfig          `json:"dns"`
+	VLANID       int                    `json:"vlan_id,omitempty"`
 	Dependencies []LANSegmentDependency `json:"dependencies"`
 }
 
@@ -95,6 +97,21 @@ func (m *StaticWANManager) InspectLANSegments(ctx context.Context, plan *LANSegm
 		if segment != nil {
 			r.LAN = segment.L2
 			result.Segments = append(result.Segments, *segment)
+		}
+		config, err := ManagedLAN(m.lanPath())
+		if err != nil {
+			return err
+		}
+		for _, vlan := range vlanSegments(bridgeOf(config)) {
+			gateway := netip.MustParsePrefix(vlan.Address)
+			enabled := true
+			result.Segments = append(result.Segments, LANSegment{
+				LANSegmentDraft: LANSegmentDraft{ID: fmt.Sprintf("vlan-%d", vlan.VID), L2: vlanDevice(vlan.VID),
+					CIDR: gateway.Masked().String(), Active: true},
+				Role: vlan.Role, Gateway: gateway.Addr().String(), Managed: true, VLANID: vlan.VID,
+				DHCP:         &LANSegmentDHCP{LANDHCPSettings{Enabled: &enabled, LeaseSeconds: lanDefaultLeaseSeconds}, vlan.PoolStart, vlan.PoolEnd},
+				Dependencies: []LANSegmentDependency{},
+			})
 		}
 		if plan == nil {
 			return nil

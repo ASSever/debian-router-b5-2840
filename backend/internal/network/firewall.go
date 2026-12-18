@@ -101,12 +101,14 @@ table inet %[1]s {
 	if zoned {
 		zones.renderManaged(&out)
 	}
+	renderVLANFirewallSets(&out, lan)
 	renderForwardCounters(&out, rules)
 	renderForwardNAT(&out, rules, ingress)
 	out.WriteString(`
  chain input {
   type filter hook input priority filter; policy accept;
 `)
+	renderVLANFirewallInput(&out, lan)
 	if zoned {
 		renderZoneInput(&out, lan, ipv6)
 	} else if ipv6 != nil {
@@ -123,6 +125,7 @@ table inet %[1]s {
  chain forward {
   type filter hook forward priority filter; policy accept;
 `)
+	renderVLANFirewallForward(&out, lan)
 	renderForwardAllows(&out, rules, ingress, zones.lan)
 	renderIPv6Forward(&out, ipv6, zones, zoned)
 	if zoned {
@@ -139,9 +142,9 @@ table inet %[1]s {
  chain postrouting {
   type nat hook postrouting priority srcnat; policy accept;
   iifname "%[1]s" oifname @wan_devices ip saddr %[2]s counter masquerade
- }
-}
 `, zones.lan, subnet)
+	renderVLANFirewallNAT(&out, lan)
+	out.WriteString(" }\n}\n")
 	return []byte(out.String())
 }
 
@@ -477,6 +480,9 @@ func (m *StaticWANManager) syncFirewallRoute(ctx context.Context, state *firewal
 	if lan == nil {
 		return ErrFirewallUnavailable
 	}
+	if err := m.syncVLANRules(ctx, lan.Bridge); err != nil {
+		return err
+	}
 	config, err := m.routingConfig(*lan)
 	if err != nil {
 		return err
@@ -632,6 +638,13 @@ func (m *StaticWANManager) DisableFirewall(ctx context.Context) error {
 	return withFileLock(wanLockPath(m.statePath), func() error {
 		if err := requireStableNetwork(m.statePath); err != nil {
 			return err
+		}
+		lan, err := ManagedLAN(m.lanPath())
+		if err != nil {
+			return err
+		}
+		if vlanPlan(bridgeOf(lan)) != nil {
+			return ErrLANVLANConflict
 		}
 		return m.restoreFirewall(ctx)
 	})

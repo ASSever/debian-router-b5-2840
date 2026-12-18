@@ -306,6 +306,27 @@ export const russian: Readonly<Record<string, string>> = {
   "Bridge Ethernet ports, separated by commas":
     "Порты Ethernet моста через запятую",
   "Enable STP": "Включить STP",
+  "Configure isolated VLANs": "Настроить изолированные VLAN",
+  "VLANs ready": "VLAN готовы",
+  "VLANs not ready": "VLAN ещё не готовы",
+  "Isolated VLAN": "Изолированный VLAN",
+  "Segment profile": "Профиль сегмента",
+  "Guest VLAN": "Гостевой VLAN",
+  "IoT VLAN": "VLAN устройств IoT",
+  "Gateway IPv4 CIDR": "IPv4-адрес шлюза с префиксом",
+  "Tagged VLAN IDs, separated by commas": "ID тегированных VLAN через запятую",
+  "Untagged VLAN ID (0 for tagged only)":
+    "ID нетегированного VLAN (0 — только теги)",
+  "Remove VLAN": "Удалить VLAN",
+  "Add VLAN": "Добавить VLAN",
+  "Check VLAN IDs, port membership and IPv4 pools.":
+    "Проверьте ID VLAN, назначение портов и диапазоны IPv4.",
+  "Confirm the bridge and firewall zones before applying VLANs.":
+    "Перед применением VLAN подтвердите мост и зоны firewall.",
+  "A VLAN overlaps an existing subnet or route.":
+    "Подсеть VLAN пересекается с существующей подсетью или маршрутом.",
+  "Remove this VLAN in the bridge settings, then preview and apply the LAN profile.":
+    "Удалите этот VLAN в настройках моста, затем проверьте и примените профиль LAN.",
   "STP enabled": "STP включён",
   "STP disabled": "STP отключён",
   "Enter unique Ethernet ports including the assigned LAN port.":
@@ -317,8 +338,6 @@ export const russian: Readonly<Record<string, string>> = {
   "DNS policy": "Политика DNS",
   "DNS records": "Записи DNS",
   Routes: "Маршруты",
-  "One active LAN segment is supported.":
-    "Поддерживается один активный сегмент LAN.",
   "Refresh LAN segments": "Обновить сегменты LAN",
   "The LAN segment inventory is unavailable.":
     "Список сегментов LAN недоступен.",
