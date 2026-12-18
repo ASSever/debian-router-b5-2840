@@ -718,6 +718,19 @@ func (m *StaticWANManager) MaintainFirewall(ctx context.Context) {
 				if journal.Kind == "pppoe" && !m.now().Before(journal.Deadline) {
 					return nil
 				}
+				if journal.Kind == "firewall" && m.now().Before(journal.Deadline) {
+					_, record, err := m.loadTransaction(journal.ID)
+					if err != nil || record.FirewallZones {
+						return err
+					}
+					// WAN can reacquire DHCP after IPv6 reconfigures its link.
+					// Refresh the candidate's route while confirmation is pending.
+					route, err := m.preferredWAN(task)
+					if err != nil {
+						return err
+					}
+					return m.syncPolicyRoute(task, route)
+				}
 				if journal.Kind != "roles" && journal.Kind != "pppoe" {
 					active, err := m.pendingWANModeChange(journal)
 					if err != nil || !active {
