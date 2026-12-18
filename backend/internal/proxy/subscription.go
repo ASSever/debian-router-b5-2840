@@ -25,8 +25,15 @@ var (
 	uuidPattern             = regexp.MustCompile(`(?i)^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
 )
 
-// Row contains only diagnostics that are safe to send to the browser.
+// Source contains only diagnostics that are safe to send to the browser.
+type Source struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
 type Row struct {
+	SourceID string `json:"source_id,omitempty"`
+	ServerID int    `json:"server_id,omitempty"`
 	Line     int    `json:"line"`
 	Protocol string `json:"protocol,omitempty"`
 	Error    string `json:"error,omitempty"`
@@ -35,10 +42,11 @@ type Row struct {
 
 // Report describes parse results. Import does not attempt a connection to any server.
 type Report struct {
-	ID       string `json:"id,omitempty"`
-	Imported int    `json:"imported"`
-	Rejected int    `json:"rejected"`
-	Rows     []Row  `json:"rows"`
+	Sources  []Source `json:"sources,omitempty"`
+	ID       string   `json:"id,omitempty"`
+	Imported int      `json:"imported"`
+	Rejected int      `json:"rejected"`
+	Rows     []Row    `json:"rows"`
 }
 
 // Server holds private settings for later connection checks. It must never be logged or sent to the browser.
@@ -52,8 +60,10 @@ type Server struct {
 }
 
 type Subscription struct {
-	Report  Report   `json:"report"`
-	Servers []Server `json:"servers"`
+	LegacyRevision string      `json:"legacy_revision,omitempty"`
+	LegacyIDs      map[int]int `json:"legacy_ids,omitempty"`
+	Report         Report      `json:"report"`
+	Servers        []Server    `json:"servers"`
 }
 
 // Parse reads a plain or Base64-encoded URI list and keeps failures isolated to their lines.

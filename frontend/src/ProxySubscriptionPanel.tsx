@@ -5,6 +5,9 @@ import ProxyRoutingPanel from "./ProxyRoutingPanel";
 
 const endpoint = "/api/proxy/subscription";
 const reasons: Record<string, string> = {
+  server_in_use:
+    "Remove this server from the active profile before replacing or deleting it.",
+  proxy_profile_unavailable: "Cannot check active profile dependencies.",
   invalid_subscription:
     "Enter a list of server links or a Base64 subscription.",
   invalid_subscription_url: "Use an HTTPS subscription URL on a public host.",
@@ -43,7 +46,15 @@ type Report = {
   id?: string;
   imported: number;
   rejected: number;
-  rows: { line: number; protocol?: string; error?: string; warning?: string }[];
+  sources?: { id: string; name: string }[];
+  rows: {
+    server_id?: number;
+    source_id?: string;
+    line: number;
+    protocol?: string;
+    error?: string;
+    warning?: string;
+  }[];
 };
 
 type CheckResult = {
@@ -60,6 +71,9 @@ const protocolNames: Record<string, string> = {
 export default function ProxySubscriptionPanel() {
   const { t, measure, number } = useLocale();
   const api = useApi();
+  const [failed, setFailed] = useState<Report | null>(null);
+  const [sourceID, setSourceID] = useState("");
+  const [name, setName] = useState("");
   const [source, setSource] = useState("");
   const [report, setReport] = useState<Report | null>(null);
   const [error, setError] = useState("");
@@ -88,27 +102,41 @@ export default function ProxySubscriptionPanel() {
     return () => controller.abort();
   }, [api]);
 
+  function sourceLabel(id?: string) {
+    const src = report?.sources?.find((s) => s.id === id);
+    return src ? src.name + " · " + src.id.slice(0, 8) : "";
+  }
   async function importSubscription(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    await updateSource({ source, name, source_id: sourceID });
+  }
+  async function remove(id: string, serverID?: number) {
+    if (window.confirm(t("Remove this entry from the saved list?")))
+      await updateSource({ remove: true, source_id: id, server_id: serverID });
+  }
+  async function updateSource(change: Record<string, unknown>) {
     setBusy(true);
     setError("");
     setSource("");
+    setFailed(null);
     try {
       const response = await api(endpoint, {
         method: "POST",
         timeoutMs: 25_000,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ source }),
+        body: JSON.stringify({ ...change, revision: report?.id ?? "" }),
       });
       const result = await response.json();
-      if (response.ok || response.status === 422) {
+      if (response.ok) {
         setReport(result as Report);
+        setSourceID("");
+        setName("");
         setChecks({});
-        if (response.status === 422) {
-          setError(
-            "No entries imported. Any previously saved subscription was kept.",
-          );
-        }
+      } else if (response.status === 422) {
+        setFailed(result as Report);
+        setError(
+          "No entries imported. Any previously saved subscription was kept.",
+        );
       } else {
         setError(
           reasons[result.error as string] ??
@@ -155,6 +183,44 @@ export default function ProxySubscriptionPanel() {
       <h3 id="proxy-subscription-title">{t("Proxy subscription")}</h3>
       <form className="static-wan-form" onSubmit={importSubscription}>
         <label className="static-wan-field">
+          {t("Subscription source")}
+          <select
+            value={sourceID}
+            disabled={busy || loading}
+            onChange={(e) => {
+              setSourceID(e.target.value);
+              setSource("");
+              setName("");
+            }}
+          >
+            <option value="">{t("Add a new source")}</option>
+            {report?.sources?.map((src) => (
+              <option key={src.id} value={src.id}>
+                {sourceLabel(src.id)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="static-wan-field">
+          {t("Source label (optional)")}
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={48}
+            disabled={busy}
+          />
+        </label>
+        {sourceID && (
+          <button
+            type="button"
+            className="refresh-button"
+            disabled={busy || checking !== null}
+            onClick={() => void remove(sourceID)}
+          >
+            {t("Remove source")}
+          </button>
+        )}
+        <label className="static-wan-field">
           {t("Subscription URL or contents")}
           <textarea
             value={source}
@@ -170,7 +236,7 @@ export default function ProxySubscriptionPanel() {
         </label>
         <p className="static-wan-note">
           {t(
-            "Paste a public HTTPS URL, a list of server links, or Base64 text. An import with valid entries replaces the saved subscription.",
+            "Paste one VLESS or Hysteria2 link, a list, Base64 or a public HTTPS URL. Only the selected source is replaced.",
           )}
         </p>
         <div className="static-wan-actions">
@@ -181,7 +247,13 @@ export default function ProxySubscriptionPanel() {
               busy || loading || checking !== null || source.trim() === ""
             }
           >
-            {t(busy ? "Importing…" : "Import subscription")}
+            {t(
+              busy
+                ? "Importing…"
+                : sourceID
+                  ? "Replace selected source"
+                  : "Import subscription",
+            )}
           </button>
         </div>
       </form>
@@ -193,6 +265,12 @@ export default function ProxySubscriptionPanel() {
           {t(error)}
         </p>
       )}
+      {failed?.rows.map((row) => (
+        <p key={row.line}>
+          {t("Line")} {row.line} ·{" "}
+          {t(reasons[row.error ?? ""] ?? "Invalid entry.")}
+        </p>
+      ))}
       {report && report.rows.length > 0 && (
         <div>
           <p role="status">
@@ -206,10 +284,11 @@ export default function ProxySubscriptionPanel() {
             className="interface-list"
           >
             {report.rows.map((row) => {
-              const check = checks[row.line];
+              const id = row.server_id ?? row.line;
+              const check = checks[id];
               return (
-                <li key={row.line}>
-                  {t("Line") + " "}
+                <li key={(row.source_id ?? "") + ":" + row.line}>
+                  {sourceLabel(row.source_id)} {t("Line") + " "}
                   {row.line}
                   {row.protocol ? ` · ${protocolNames[row.protocol]}` : ""}
                   {" · "}
@@ -244,10 +323,20 @@ export default function ProxySubscriptionPanel() {
                           line: number(row.line),
                         })}
                         disabled={busy || checking !== null}
-                        onClick={() => void checkServer(row.line)}
+                        onClick={() => void checkServer(id)}
                       >
                         {t("Check server")}
                       </button>
+                      {row.source_id && row.server_id && (
+                        <button
+                          className="refresh-button"
+                          type="button"
+                          disabled={busy || checking !== null}
+                          onClick={() => void remove(row.source_id!, id)}
+                        >
+                          {t("Remove server")}
+                        </button>
+                      )}
                     </>
                   )}
                 </li>
@@ -258,7 +347,13 @@ export default function ProxySubscriptionPanel() {
       )}
       <ProxyRoutingPanel
         key={report?.id}
-        servers={report?.rows?.filter((row) => !row.error)}
+        servers={report?.rows
+          ?.filter((row) => !row.error)
+          .map((row) => ({
+            line: row.server_id ?? row.line,
+            label: sourceLabel(row.source_id) + " #" + row.line,
+            protocol: row.protocol,
+          }))}
         subscriptionID={report?.id ?? ""}
       />
     </section>

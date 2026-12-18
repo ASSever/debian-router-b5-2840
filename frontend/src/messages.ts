@@ -1,5 +1,19 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Cannot check active profile dependencies.":
+    "Не удалось проверить зависимости активного профиля.",
+  "Remove this server from the active profile before replacing or deleting it.":
+    "Перед заменой или удалением исключите сервер из активного профиля.",
+  "Paste one VLESS or Hysteria2 link, a list, Base64 or a public HTTPS URL. Only the selected source is replaced.":
+    "Вставьте ссылку VLESS или Hysteria2, список, Base64 или публичный HTTPS-адрес. Заменяется только выбранный источник.",
+  "Replace selected source": "Заменить выбранный источник",
+  "Remove this entry from the saved list?":
+    "Удалить запись из сохранённого списка?",
+  "Remove server": "Удалить сервер",
+  "Remove source": "Удалить источник",
+  "Source label (optional)": "Метка источника (необязательно)",
+  "Add a new source": "Добавить источник",
+  "Subscription source": "Источник подписки",
   "Start a new draft": "Создать новый черновик",
   "Discard JSON": "Отменить ввод JSON",
   "Import into form": "Загрузить в форму",

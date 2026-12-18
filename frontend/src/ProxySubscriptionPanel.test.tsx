@@ -62,3 +62,40 @@ it("renders a mixed report and clears the private subscription input", async () 
     }),
   );
 });
+
+it("distinguishes identical labels and addresses a server by stable ID", async () => {
+  const saved = {
+    id: "rev",
+    imported: 2,
+    rejected: 0,
+    sources: [
+      { id: "one", name: "ISP" },
+      { id: "two", name: "ISP" },
+    ],
+    rows: [
+      { source_id: "one", line: 1, server_id: 401, protocol: "vless" },
+      { source_id: "two", line: 1, server_id: 402, protocol: "vless" },
+    ],
+  };
+  const api = vi.fn<typeof fetch>(async (_, init) =>
+    init?.method === "POST"
+      ? Response.json({ error: "server_in_use" }, { status: 409 })
+      : Response.json(saved),
+  );
+  vi.stubGlobal("fetch", api);
+  vi.stubGlobal("confirm", () => true);
+  render(<ProxySubscriptionPanel />);
+  expect(
+    await screen.findByRole("option", { name: "ISP · one" }),
+  ).toBeVisible();
+  expect(screen.getByRole("option", { name: "ISP · two" })).toBeVisible();
+  fireEvent.click(screen.getAllByText("Remove server")[1]);
+  expect(await screen.findByRole("alert")).toHaveTextContent("active profile");
+  expect(JSON.parse(String(api.mock.calls[1][1]?.body))).toEqual({
+    source_id: "two",
+    server_id: 402,
+    remove: true,
+    revision: "rev",
+  });
+  expect(screen.getAllByText("Remove server")).toHaveLength(2);
+});

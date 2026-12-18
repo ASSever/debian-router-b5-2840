@@ -29,7 +29,7 @@ export default function ProxyRoutingPanel({
   servers = [],
 }: {
   subscriptionID: string;
-  servers?: { line: number; protocol?: string }[];
+  servers?: { line: number; label?: string; protocol?: string }[];
 }) {
   const { t } = useLocale();
   const api = useApi();
@@ -61,6 +61,7 @@ export default function ProxyRoutingPanel({
     setError("");
     try {
       const result = await api(endpoint);
+      if (result.status === 409) throw new Error("subscription_changed");
       if (!result.ok) throw new Error();
       edit(read(await result.json()));
     } catch (e) {
@@ -201,7 +202,7 @@ export default function ProxyRoutingPanel({
                           });
                         }}
                       />{" "}
-                      #{s.line} {s.protocol}
+                      {s.label ?? "#" + s.line} {s.protocol}
                     </label>
                   ))}
                 </div>
@@ -216,7 +217,7 @@ export default function ProxyRoutingPanel({
                   >
                     {g.members.map((n) => (
                       <option key={n} value={n}>
-                        #{n}
+                        {servers.find((s) => s.line === n)?.label ?? "#" + n}
                       </option>
                     ))}
                   </select>
