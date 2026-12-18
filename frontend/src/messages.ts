@@ -1,5 +1,30 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Start a new draft": "Создать новый черновик",
+  "Discard JSON": "Отменить ввод JSON",
+  "Import into form": "Загрузить в форму",
+  "Advanced JSON": "Расширенный режим JSON",
+  "Use unique lowercase group names, 1\u201316 members per group and up to 16 different servers.":
+    "Используйте уникальные имена из строчных латинских букв, цифр и дефиса. Первый символ — буква. В каждой группе от 1 до 16 участников. Всего до 16 разных серверов.",
+  "Invalid domain": "Некорректный домен",
+  "Preview domain": "Проверить домен без подключения",
+  "Add domain rule": "Добавить правило домена",
+  "Remove rule": "Удалить правило",
+  "Rule destination": "Действие правила",
+  "Domain name": "Домен",
+  "Match type": "Тип совпадения",
+  "Domain rule": "Правило домена",
+  "First match wins. Exact matches one domain. Suffix also includes subdomains.":
+    "Срабатывает первое совпадение. exact учитывает только указанный домен, suffix включает и поддомены.",
+  "Default destination": "Действие по умолчанию",
+  "Add group": "Добавить группу",
+  "Remove group": "Удалить группу",
+  "Active member": "Активный сервер",
+  "Group name": "Имя группы",
+  "Server group": "Группа серверов",
+  "Import servers to create groups.":
+    "Для создания групп импортируйте серверы.",
+  "Server groups": "Группы серверов",
   "Last observed state. Use Refresh counters to check the current time window and addresses.":
     "Показано последнее полученное состояние. Нажмите «Обновить счётчики», чтобы проверить текущий интервал и адреса.",
   "Routing policies": "Политики маршрутизации",

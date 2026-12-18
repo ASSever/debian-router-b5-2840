@@ -12,11 +12,12 @@ STEP_ROW = re.compile(
 )
 
 
-def next_step(markdown, *, defer_rs232=False):
+def next_step(markdown, *, defer_rs232=False, defer_backup_wan=False):
     last_verified = None
     upcoming = None
     expected = 1
     deferred_rs232 = False
+    deferred_wan = False
 
     for line_number, line in enumerate(markdown.splitlines(), start=1):
         if not STEP_START.match(line):
@@ -33,6 +34,8 @@ def next_step(markdown, *, defer_rs232=False):
             last_verified = step
         elif defer_rs232 and step == RS232_STEP and status == "b5-pending":
             deferred_rs232 = True
+        elif defer_backup_wan and step == "95" and status == "b5-pending":
+            deferred_wan = True
         elif upcoming is None:
             upcoming = (step, status, title, criterion)
         expected += 1
@@ -41,6 +44,8 @@ def next_step(markdown, *, defer_rs232=False):
         raise ValueError("no roadmap steps found")
     if defer_rs232 and not deferred_rs232:
         raise ValueError("--defer-rs232 requires step 42 to be b5-pending")
+    if defer_backup_wan and not deferred_wan:
+        raise ValueError("--defer-backup-wan requires step 95 to be b5-pending")
     return last_verified, upcoming
 
 
@@ -52,6 +57,10 @@ def main():
         action="store_true",
         help="With owner approval, defer the physical check for step 42 while it is b5-pending.",
     )
+    parser.add_argument(
+        "--defer-backup-wan", action="store_true",
+        help="Defer only the owner-approved hardware acceptance of step 95.",
+    )
     args = parser.parse_args()
 
     try:
@@ -59,15 +68,19 @@ def main():
             markdown = sys.stdin.buffer.read().decode("utf-8-sig")
         else:
             markdown = Path(args.roadmap).read_text(encoding="utf-8-sig")
-        last_verified, upcoming = next_step(markdown, defer_rs232=args.defer_rs232)
+        last_verified, upcoming = next_step(
+            markdown, defer_rs232=args.defer_rs232, defer_backup_wan=args.defer_backup_wan
+        )
     except (OSError, ValueError) as error:
         parser.exit(2, f"{args.roadmap}: {error}\n")
 
     print(f"Last verified on B5: {last_verified or 'none'}")
     if args.defer_rs232:
         print("Deferred: 42 [b5-pending] RS232 (physical acceptance still required)")
+    if args.defer_backup_wan:
+        print("Deferred: 95 [b5-pending] Backup WAN (physical acceptance still required)")
     if upcoming is None:
-        if args.defer_rs232:
+        if args.defer_rs232 or args.defer_backup_wan:
             print("No other unfinished roadmap steps.")
         else:
             print("All roadmap steps are verified.")

@@ -256,7 +256,11 @@ export default function ProxySubscriptionPanel() {
           </ul>
         </div>
       )}
-      <ProxyRoutingPanel subscriptionID={report?.id ?? ""} />
+      <ProxyRoutingPanel
+        key={report?.id}
+        servers={report?.rows?.filter((row) => !row.error)}
+        subscriptionID={report?.id ?? ""}
+      />
     </section>
   );
 }
