@@ -3,13 +3,18 @@ import type { ApiRequest } from "./api";
 import { useApi } from "./auth";
 import { useEffect, useState, type FormEvent } from "react";
 import type { FirewallTransaction } from "./FirewallRulesPanel";
+import IPv6Diagnostics, { type IPv6Observation } from "./IPv6Diagnostics";
 
 const endpoint = "/api/network/routing";
 const emptyIPv6 = { wan_address: "", wan_gateway: "", lan_prefix: "" };
 
 type Route = { destination: string; gateway: string };
 type Config = { routes: Route[]; ipv6: typeof emptyIPv6 | null };
-type Status = { config: Config; ipv6_active: boolean };
+type Status = {
+  config: Config;
+  ipv6_active: boolean;
+  ipv6_diagnostics?: IPv6Observation;
+};
 type Row = Route & { id: number };
 
 async function request<T>(api: ApiRequest, config?: Config): Promise<T> {
@@ -41,9 +46,11 @@ async function request<T>(api: ApiRequest, config?: Config): Promise<T> {
 }
 
 export default function RoutingPanel({
+  diagnosticsOnly = false,
   readOnly,
   onPending,
 }: {
+  diagnosticsOnly?: boolean;
   readOnly: boolean;
   onPending(value: FirewallTransaction): void;
 }) {
@@ -52,19 +59,22 @@ export default function RoutingPanel({
   const [routes, setRoutes] = useState<Row[]>();
   const [ipv6, setIPv6] = useState(emptyIPv6);
   const [enabled, setEnabled] = useState(false);
-  const [active, setActive] = useState(false);
+  const [snapshot, setSnapshot] = useState<Status>();
+  const [refreshing, setRefreshing] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
   useEffect(() => {
     let current = true;
     void request<Status>(api)
-      .then(({ config, ipv6_active }) => {
+      .then((value) => {
+        const { config } = value;
         if (!current) return;
         setRoutes(config.routes.map((route, id) => ({ ...route, id })));
         setIPv6(config.ipv6 ?? emptyIPv6);
         setEnabled(config.ipv6 !== null);
-        setActive(ipv6_active);
+        setSnapshot(value);
       })
       .catch(() => {
         if (current) setMessage("Could not load routing settings.");
@@ -73,6 +83,19 @@ export default function RoutingPanel({
       current = false;
     };
   }, [api]);
+
+  async function refresh() {
+    setRefreshing(true);
+    setFailed(false);
+    try {
+      setSnapshot(await request<Status>(api));
+    } catch {
+      setSnapshot(undefined);
+      setFailed(true);
+    } finally {
+      setRefreshing(false);
+    }
+  }
 
   function editRoute(row: Row, field: keyof Route, value: string) {
     setRoutes((current) =>
@@ -117,6 +140,29 @@ export default function RoutingPanel({
         <p role="status">{t("Loading routing settings…")}</p>
       )}
       {routes && (
+        <section aria-label={t("IPv6 diagnostics")} aria-busy={refreshing}>
+          <h5>{t("IPv6 diagnostics")}</h5>
+          {snapshot?.ipv6_diagnostics && (
+            <IPv6Diagnostics
+              data={snapshot.ipv6_diagnostics}
+              active={snapshot.ipv6_active}
+              configured={snapshot.config.ipv6 !== null}
+            />
+          )}
+          {failed && (
+            <p role="alert">{t("Could not refresh IPv6 diagnostics.")}</p>
+          )}
+          <button
+            type="button"
+            className="refresh-button"
+            disabled={busy || refreshing}
+            onClick={() => void refresh()}
+          >
+            {t("Refresh IPv6 diagnostics")}
+          </button>
+        </section>
+      )}
+      {routes && !diagnosticsOnly && (
         <form onSubmit={(event) => void apply(event)}>
           <fieldset disabled={readOnly || busy}>
             <legend>{t("LAN routes via WAN")}</legend>
@@ -212,6 +258,11 @@ export default function RoutingPanel({
                     }
                   />
                 </label>
+                <p>
+                  {t(
+                    "Enter a link-local gateway without %interface. B5 uses the physical WAN.",
+                  )}
+                </p>
                 <label className="static-wan-field">
                   {t("Routed LAN IPv6 prefix /64")}
                   <input
@@ -230,7 +281,6 @@ export default function RoutingPanel({
               )}
             </p>
           </fieldset>
-          {active && <p>{t("IPv6 forwarding is active.")}</p>}
           <button
             type="submit"
             className="primary-button"

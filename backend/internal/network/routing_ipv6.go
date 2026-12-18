@@ -225,13 +225,21 @@ func (m *StaticWANManager) syncIPv6Link(ctx context.Context, profile, device str
 	return err
 }
 
-func (m *StaticWANManager) ipv6Routes(ctx context.Context) ([]firewallRoute, error) {
+func (m *StaticWANManager) allIPv6Routes(ctx context.Context) ([]firewallRoute, error) {
 	output, err := m.run(ctx, ipBinary, "-6", "-json", "route", "show", "table", "all")
 	if err != nil {
 		return nil, err
 	}
 	var all []firewallRoute
 	if err := json.Unmarshal([]byte(output), &all); err != nil {
+		return nil, err
+	}
+	return all, nil
+}
+
+func (m *StaticWANManager) ipv6Routes(ctx context.Context) ([]firewallRoute, error) {
+	all, err := m.allIPv6Routes(ctx)
+	if err != nil {
 		return nil, err
 	}
 	var routes []firewallRoute
@@ -435,41 +443,6 @@ func (m *StaticWANManager) syncIPv6(ctx context.Context, config *RoutedIPv6, sta
 	return m.syncIPv6Link(ctx, m.lanPath(), LANDevice(), renderLANIPv6(*config), config.lanAddress())
 }
 
-func (m *StaticWANManager) ipv6Ready(ctx context.Context, config RoutedIPv6) bool {
-	all, err := readIPv6Flag("all", "forwarding")
-	if err != nil || all != "1" {
-		return false
-	}
-	for _, item := range ipv6Addresses(config) {
-		prefixes, err := m.usableIPv6Addresses(ctx, item.device)
-		if err != nil {
-			return false
-		}
-		found, linkLocal := false, false
-		for _, prefix := range prefixes {
-			found = found || prefix == item.address
-			linkLocal = linkLocal || prefix.Addr().Is6() && prefix.Addr().IsLinkLocalUnicast()
-		}
-		if !found || !linkLocal {
-			return false
-		}
-	}
-	rule, foreign, err := m.ipv6PolicyRule(ctx)
-	if err != nil || !rule || foreign {
-		return false
-	}
-	routes, err := m.ipv6Routes(ctx)
-	if err != nil {
-		return false
-	}
-	for _, route := range routes {
-		if route.Destination == "default" && route.Device == roles.Active().WAN && route.Gateway == config.WANGateway {
-			return true
-		}
-	}
-	return false
-}
-
 func (m *StaticWANManager) usableIPv6Addresses(ctx context.Context, device string) ([]netip.Prefix, error) {
 	output, err := m.run(ctx, ipBinary, "-6", "-json", "address", "show", "dev", device)
 	if err != nil {
@@ -495,16 +468,4 @@ func (m *StaticWANManager) usableIPv6Addresses(ctx context.Context, device strin
 		}
 	}
 	return result, nil
-}
-
-type ipv6Address struct {
-	device  string
-	address netip.Prefix
-}
-
-func ipv6Addresses(config RoutedIPv6) [2]ipv6Address {
-	return [2]ipv6Address{
-		{LANDevice(), config.lanAddress()},
-		{roles.Active().WAN, netip.MustParsePrefix(config.WANAddress)},
-	}
 }

@@ -46,8 +46,9 @@ type RoutingConfig struct {
 }
 
 type RoutingStatus struct {
-	Config     RoutingConfig `json:"config"`
-	IPv6Active bool          `json:"ipv6_active"`
+	IPv6Diagnostics IPv6Diagnostics `json:"ipv6_diagnostics"`
+	Config          RoutingConfig   `json:"config"`
+	IPv6Active      bool            `json:"ipv6_active"`
 }
 
 var globalIPv6 = netip.MustParsePrefix("2000::/3")
@@ -238,7 +239,7 @@ func (m *StaticWANManager) RoutingStatus(ctx context.Context) (RoutingStatus, er
 			return err
 		}
 		result.Config = config
-		result.IPv6Active = config.IPv6 != nil && m.ipv6Ready(ctx, *config.IPv6)
+		result.IPv6Diagnostics, result.IPv6Active = m.ipv6Diagnostics(ctx, config.IPv6)
 		return nil
 	})
 	return result, err

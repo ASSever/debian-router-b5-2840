@@ -284,8 +284,7 @@ func (m *StaticWANManager) readWANProfileInput(ctx context.Context) (wanProfileI
 
 func observeWANIPv6Policy(ipv6 *wanIPProfile, device string, routes []firewallRoute) {
 	for _, route := range routes {
-		if route.Destination != "default" || route.Device != device ||
-			(route.Type != "" && route.Type != "unicast") {
+		if !usableIPv6Default(route, device) {
 			continue
 		}
 		if gateway, err := netip.ParseAddr(route.Gateway); err == nil && gateway.Is6() {
