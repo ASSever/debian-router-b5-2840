@@ -1,5 +1,43 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Last observed state. Use Refresh counters to check the current time window and addresses.":
+    "Показано последнее полученное состояние. Нажмите «Обновить счётчики», чтобы проверить текущий интервал и адреса.",
+  "Manual setting": "Ручная настройка",
+  "Inside scheduled hours": "Сейчас действует расписание",
+  "Outside scheduled hours": "Сейчас вне выбранного интервала",
+  "Clock not synchronized or invalid":
+    "Время не синхронизировано или недостоверно",
+  "Effective rule unavailable": "Действие правила не подтверждено",
+  "Device internet access": "Доступ устройств в интернет",
+  "Internet only. LAN access and other firewall rules stay in effect. A different MAC or a router between devices can change who matches.":
+    "Только интернет. Доступ к локальной сети и остальные правила сохраняются. Смена MAC или промежуточный роутер могут изменить круг устройств, к которым применяется правило.",
+  "No device restrictions configured.": "Правил для устройств пока нет.",
+  "Apply changes to check the effective rule.":
+    "Примените изменения для проверки правила.",
+  "Internet blocked": "Интернет заблокирован",
+  "Subject to normal firewall rules":
+    "Действуют общие правила межсетевого экрана",
+  "Device zone": "Зона устройства",
+  "Device MAC address": "MAC-адрес устройства",
+  "During scheduled hours": "В выбранные часы",
+  "Internet access": "Доступ в интернет",
+  "Use a weekly schedule": "По расписанию",
+  "The opposite action applies outside these hours. Overnight periods start on the selected days.":
+    "Вне интервала действует противоположное правило. Для ночного интервала выберите дни его начала.",
+  "Start days": "Дни начала интервала",
+  "IANA time zone": "Часовой пояс IANA",
+  "Start time": "Время начала",
+  "End time": "Время окончания",
+  "If the clock is unreliable": "При недостоверном времени",
+  "Remove device rule": "Удалить правило устройства",
+  "Add device rule": "Добавить правило устройства",
+  Monday: "Понедельник",
+  Tuesday: "Вторник",
+  Wednesday: "Среда",
+  Thursday: "Четверг",
+  Friday: "Пятница",
+  Saturday: "Суббота",
+  Sunday: "Воскресенье",
   "WAN and LAN assignment": "Назначение WAN и LAN",
   "Current assignment": "Текущее назначение",
   Management: "Управление",

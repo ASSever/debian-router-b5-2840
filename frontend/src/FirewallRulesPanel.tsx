@@ -4,6 +4,11 @@ import {
   type PolicyWarning,
 } from "./FirewallPolicyEditor";
 import { knownMessage, useLocale } from "./locale";
+import {
+  DeviceInternetEditor,
+  type DeviceRule,
+  type DeviceState,
+} from "./DeviceInternetEditor";
 import type { ApiRequest } from "./api";
 import { useApi } from "./auth";
 import { useEffect, useId, useState, type FormEvent } from "react";
@@ -27,6 +32,7 @@ type Forward = {
   lan_port: number;
 };
 type RuleSettings = {
+  devices?: DeviceRule[] | null;
   forwards: Forward[];
   allow: string[];
   block: string[];
@@ -34,6 +40,7 @@ type RuleSettings = {
   revision?: string;
 };
 type Draft = {
+  devices: DeviceRule[];
   forwards: (Forward & { id: number; sourceText: string })[];
   allow: string;
   block: string;
@@ -41,6 +48,7 @@ type Draft = {
 };
 type Counters = Record<string, { packets: string; bytes: string }>;
 type Status = {
+  device_states?: DeviceState[];
   nat_warning?: string;
   rules: RuleSettings;
   counters: Counters | null;
@@ -116,6 +124,7 @@ export default function FirewallRulesPanel({
   const [counters, setCounters] = useState<Counters | null>(null);
   const [status, setStatus] = useState<Status>();
   const [policyEdited, setPolicyEdited] = useState(false);
+  const [devicesEdited, setDevicesEdited] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const sourceListId = useId();
@@ -127,6 +136,7 @@ export default function FirewallRulesPanel({
         const { rules, counters } = status;
         if (!active) return;
         setDraft({
+          devices: rules.devices ?? [],
           forwards: rules.forwards.map((forward, id) => ({
             ...forward,
             id,
@@ -146,6 +156,7 @@ export default function FirewallRulesPanel({
         });
         setStatus(status);
         setPolicyEdited(false);
+        setDevicesEdited(false);
         setCounters(counters);
       })
       .catch(() => {
@@ -180,6 +191,7 @@ export default function FirewallRulesPanel({
       const current = await request<Status>(api);
       if (current.rules.revision !== status?.rules.revision) {
         setCounters(null);
+        if (status) setStatus({ ...status, device_states: undefined });
         setMessage(
           "Firewall rules changed. Reload the page before applying again.",
         );
@@ -189,6 +201,7 @@ export default function FirewallRulesPanel({
       }
     } catch {
       setCounters(null);
+      if (status) setStatus({ ...status, device_states: undefined });
       setMessage("Could not refresh rule counters.");
     } finally {
       setBusy(false);
@@ -218,7 +231,10 @@ export default function FirewallRulesPanel({
           allow: split(draft.allow),
           block: split(draft.block),
           revision: status?.rules.revision,
-          ...(status?.policy_editable && { policy: draft.policy }),
+          ...(status?.policy_editable && {
+            policy: draft.policy,
+            devices: draft.devices,
+          }),
         }),
       );
     } catch (error) {
@@ -439,6 +455,19 @@ export default function FirewallRulesPanel({
               onChange={(policy) => {
                 setDraft({ ...draft, policy });
                 setPolicyEdited(true);
+              }}
+            />
+          )}
+          {status?.policy_editable && (
+            <DeviceInternetEditor
+              rules={draft.devices}
+              states={status.device_states}
+              edited={devicesEdited}
+              zones={status.policy_zones ?? ["lan"]}
+              disabled={operationDisabled}
+              onChange={(devices) => {
+                setDraft({ ...draft, devices });
+                setDevicesEdited(true);
               }}
             />
           )}

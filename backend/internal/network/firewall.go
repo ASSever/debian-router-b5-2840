@@ -103,6 +103,9 @@ table inet %[1]s {
 	}
 	renderVLANFirewallSets(&out, lan)
 	renderForwardCounters(&out, rules)
+	if zoned && len(rules.Devices) > 0 {
+		renderDeviceInternet(&out, lan, rules.Devices, time.Now(), deviceClockSynced())
+	}
 	if zoned {
 		renderPolicySets(&out, rules.Policy, ipv6)
 		renderPolicies(&out, lan, rules.Policy, ipv6, zones)
@@ -133,6 +136,9 @@ table inet %[1]s {
 		// Native LAN peers communicate on-link. Never send their traffic to the WAN
 		// when the policy table lacks a local route, including after VLAN removal.
 		fmt.Fprintf(&out, "  iifname %q oifname @wan_devices ip daddr %s counter drop\n", zones.lan, subnet)
+	}
+	if zoned && len(rules.Devices) > 0 {
+		out.WriteString("  oifname @wan_devices ct direction original jump device_internet\n")
 	}
 	if zoned && len(rules.Policy) > 0 {
 		out.WriteString("  jump zone_policy\n")
@@ -748,6 +754,9 @@ func (m *StaticWANManager) MaintainFirewall(ctx context.Context) {
 				}
 				if journal.Kind == "pppoe" && !m.now().Before(journal.Deadline) {
 					return nil
+				}
+				if journal.Kind == "firewall-rules" && m.now().Before(journal.Deadline) {
+					return m.refreshPendingDeviceSchedule(task)
 				}
 				if journal.Kind == "firewall" && m.now().Before(journal.Deadline) {
 					_, record, err := m.loadTransaction(journal.ID)
