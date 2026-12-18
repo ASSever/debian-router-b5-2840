@@ -48,6 +48,7 @@ type RoutedIPv6 struct {
 }
 
 type RoutingConfig struct {
+	Paths    []PathPolicy  `json:"paths,omitempty"`
 	IPv6ULA  bool          `json:"ipv6_ula,omitempty"`
 	IPv6Auto bool          `json:"ipv6_auto,omitempty"`
 	Revision string        `json:"revision,omitempty"`
@@ -56,6 +57,8 @@ type RoutingConfig struct {
 }
 
 type RoutingStatus struct {
+	Segments        []string        `json:"path_segments,omitempty"`
+	Paths           []PathStatus    `json:"path_status,omitempty"`
 	Observed        []ObservedRoute `json:"observed_routes"`
 	Truncated       bool            `json:"routes_truncated,omitempty"`
 	Lookup          *ObservedRoute  `json:"lookup,omitempty"`
@@ -91,6 +94,9 @@ func (c RoutingConfig) revision() string {
 // ValidRequest checks the wire envelope at both trust boundaries.
 // Legacy static clients do not send a revision.
 func (c RoutingConfig) ValidRequest() bool {
+	if _, err := normalizePaths(c.Paths, nil, c); err != nil || len(c.Paths) > 0 && c.Revision == "" {
+		return false
+	}
 	if c.IPv6ULA && !c.IPv6Auto || len(c.Routes) > 24 || c.IPv6Auto && c.IPv6 != nil || (c.Revision != "" || c.IPv6Auto) && !ValidLANRevision(c.Revision) {
 		return false
 	}
@@ -163,7 +169,9 @@ func normalizeRouting(lan LANConfig, requested RoutingConfig) (RoutingConfig, er
 		candidate.Comment = strings.TrimSpace(candidate.Comment)
 		result.Routes = append(result.Routes, candidate)
 	}
-	return result, nil
+	paths, err := normalizePaths(requested.Paths, &lan, result)
+	result.Paths = paths
+	return result, err
 }
 
 func (m *StaticWANManager) routingPath() string {
@@ -237,6 +245,9 @@ func (m *StaticWANManager) checkRouting(ctx context.Context, config RoutingConfi
 			return err
 		}
 	}
+	if err := m.checkPathGateways(ctx, config, wan.Device); err != nil {
+		return err
+	}
 	var upstream []netip.Prefix
 	if len(config.Routes) > 0 && wan.Device != "" {
 		upstream, err = interfacePrefixes(wan.Device)
@@ -288,6 +299,13 @@ func (m *StaticWANManager) RoutingStatus(ctx context.Context) (RoutingStatus, er
 		}
 		result.Observed, result.Truncated = m.observedRoutes(ctx)
 		result.Config = config
+		if lan, err := ManagedLAN(m.lanPath()); err == nil && lan != nil {
+			for key := range policyZones(*lan) {
+				result.Segments = append(result.Segments, key)
+			}
+			slices.Sort(result.Segments)
+		}
+		result.Paths, _ = m.pathStatus(ctx, config.Paths)
 		result.Revision = config.revision()
 		result.IPv6Diagnostics, result.IPv6Active = m.ipv6Diagnostics(ctx, config.IPv6)
 		if config.IPv6Auto {
@@ -328,7 +346,7 @@ func (m *StaticWANManager) ApplyRouting(ctx context.Context, requested RoutingCo
 		if err != nil {
 			return err
 		}
-		if (current.IPv6Auto || requested.Revision != "" || slices.ContainsFunc(current.Routes, func(r StaticRoute) bool {
+		if (len(current.Paths) > 0 || current.IPv6Auto || requested.Revision != "" || slices.ContainsFunc(current.Routes, func(r StaticRoute) bool {
 			return r.Metric != staticRouteMetric || r.Interface != "wan" || r.Comment != ""
 		})) && requested.Revision != current.revision() {
 			return ErrRoutingRevision
@@ -346,6 +364,9 @@ func (m *StaticWANManager) ApplyRouting(ctx context.Context, requested RoutingCo
 			return err
 		}
 		if err := m.checkStaticConflicts(ctx, config); err != nil {
+			return err
+		}
+		if _, err := m.inspectPaths(ctx, len(config.Paths) > 0); err != nil {
 			return err
 		}
 		now := m.now()
@@ -375,6 +396,12 @@ func (m *StaticWANManager) setRouting(ctx context.Context, lan LANConfig, state 
 	}
 	if err := m.installFirewallRules(ctx, lan); err != nil {
 		return err
+	}
+	// Prune the previous selection only after removing its nft classifier.
+	if len(config.Paths) == 0 {
+		if err := m.syncPaths(ctx, nil, "", true); err != nil {
+			return err
+		}
 	}
 	if err := m.syncFirewallRoute(ctx, state); err != nil {
 		return err
@@ -453,6 +480,9 @@ func (m *StaticWANManager) routingReady(ctx context.Context) bool {
 			return false
 		}
 	}
+	if _, ready := m.pathStatus(ctx, config.Paths); !ready {
+		return false
+	}
 	exists, err := m.firewallTableExists(ctx)
 	return err == nil && exists
 }
@@ -468,7 +498,10 @@ func (m *StaticWANManager) syncRouting(ctx context.Context, config RoutingConfig
 	if wan != "" && (config.IPv6Auto || config.IPv6 != nil) && wan != m.ipv6Device() {
 		return ErrRoutingWAN
 	}
-	return m.syncIPv6Mode(ctx, config.IPv6, config.Routes, config.IPv6Auto)
+	if err := m.syncIPv6Mode(ctx, config.IPv6, config.Routes, config.IPv6Auto); err != nil {
+		return err
+	}
+	return m.syncPaths(ctx, config.Paths, wan, true)
 }
 
 func routingDestination(value string) string {

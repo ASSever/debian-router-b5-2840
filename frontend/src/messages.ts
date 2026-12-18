@@ -2,6 +2,30 @@
 export const russian: Readonly<Record<string, string>> = {
   "Last observed state. Use Refresh counters to check the current time window and addresses.":
     "Показано последнее полученное состояние. Нажмите «Обновить счётчики», чтобы проверить текущий интервал и адреса.",
+  "Routing policies": "Политики маршрутизации",
+  "Observed routing policies": "Фактические пути, метки, таблицы и счётчики",
+  "Could not verify routing policies.":
+    "Не удалось проверить политики маршрутизации.",
+  "Refresh paths": "Обновить пути",
+  "New flow matches": "Совпадений для новых соединений",
+  "No routing policies configured.": "Политики маршрутизации не заданы.",
+  "The lowest priority number wins. Use one alternate gateway per IP family on the active WAN. Fallback follows local neighbor failure.":
+    "Меньший номер означает более высокий приоритет. Для IPv4 и IPv6 можно задать по одному дополнительному шлюзу на активном WAN. Резервное действие срабатывает при потере связи с самим шлюзом.",
+  "Changes or gateway failure can redirect or interrupt existing connections. Local networks are excluded.":
+    "Изменение правил или отказ шлюза могут перенаправить или прервать текущие соединения. Локальные сети исключены.",
+  "Path rule": "Правило выбора пути",
+  "Rule priority": "Приоритет правила",
+  "Source segment": "Сегмент источника",
+  "Source IP (optional)": "IP источника (необязательно)",
+  "Device MAC (optional)": "MAC устройства (необязательно)",
+  "Traffic protocol": "Протокол трафика",
+  "Outbound path": "Исходящий путь",
+  "Alternate next hop": "Адрес дополнительного шлюза",
+  "Alternate gateway": "Дополнительный шлюз",
+  "Block traffic": "Блокировать трафик",
+  "On gateway failure": "При отказе шлюза",
+  "Remove path rule": "Удалить правило выбора пути",
+  "Add path rule": "Добавить правило выбора пути",
   "Manual setting": "Ручная настройка",
   "Inside scheduled hours": "Сейчас действует расписание",
   "Outside scheduled hours": "Сейчас вне выбранного интервала",

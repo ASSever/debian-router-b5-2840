@@ -60,6 +60,8 @@ type FirewallRulesStatus struct {
 }
 
 type firewallIngress struct {
+	Paths    []PathPolicy
+	Excluded []string
 	AutoIPv6 bool
 	Device   string
 	IPv4     []string
@@ -269,7 +271,7 @@ func (m *StaticWANManager) firewallCounters(ctx context.Context, rules FirewallR
 	}
 	result := map[string]RuleCounter{}
 	for _, item := range inventory.Entries {
-		if counter := item.Counter; counter != nil && (keys[counter.Name] || strings.HasPrefix(counter.Name, "device_")) {
+		if counter := item.Counter; counter != nil && (keys[counter.Name] || strings.HasPrefix(counter.Name, "device_") || strings.HasPrefix(counter.Name, "pbr_")) {
 			result[counter.Name] = RuleCounter{Packets: counter.Packets, Bytes: counter.Bytes}
 		}
 	}

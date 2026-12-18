@@ -5,6 +5,11 @@ import { useEffect, useState, type FormEvent } from "react";
 import type { FirewallTransaction } from "./FirewallRulesPanel";
 import IPv6Diagnostics, { type IPv6Observation } from "./IPv6Diagnostics";
 
+import PathPolicies, {
+  PathResults,
+  type PathPolicy,
+  type PathStatus,
+} from "./PathPolicies";
 import RoutingTable, { type RoutingTableData } from "./RoutingTable";
 const endpoint = "/api/network/routing";
 const emptyIPv6 = { wan_address: "", wan_gateway: "", lan_prefix: "" };
@@ -17,6 +22,7 @@ type Route = {
   comment?: string;
 };
 type Config = {
+  paths?: PathPolicy[];
   revision?: string;
   ipv6_auto?: boolean;
   ipv6_ula?: boolean;
@@ -24,6 +30,8 @@ type Config = {
   ipv6: typeof emptyIPv6 | null;
 };
 type Status = RoutingTableData & {
+  path_segments?: string[];
+  path_status?: PathStatus[];
   revision: string;
   config: Config;
   ipv6_active: boolean;
@@ -73,6 +81,8 @@ export default function RoutingPanel({
   const { t } = useLocale();
   const api = useApi();
   const [routes, setRoutes] = useState<Row[]>();
+  const [paths, setPaths] = useState<PathPolicy[]>([]);
+  const [segments, setSegments] = useState<string[]>(["lan"]);
   const [ula, setULA] = useState(false);
   const [ipv6, setIPv6] = useState(emptyIPv6);
   const [auto, setAuto] = useState(false);
@@ -91,6 +101,8 @@ export default function RoutingPanel({
         const { config } = value;
         if (!current) return;
         setRoutes(config.routes.map((route, id) => ({ ...route, id })));
+        setPaths(config.paths ?? []);
+        setSegments(value.path_segments ?? ["lan"]);
         setIPv6(config.ipv6 ?? emptyIPv6);
         setEnabled(config.ipv6 !== null);
         setAuto(!!config.ipv6_auto);
@@ -139,6 +151,7 @@ export default function RoutingPanel({
     try {
       onPending(
         await request<FirewallTransaction>(api, {
+          ...(paths.length > 0 && { paths }),
           routes: routes.map(
             ({ destination, gateway, metric, interface: output, comment }) => ({
               metric: metric ?? 26,
@@ -195,6 +208,20 @@ export default function RoutingPanel({
             onClick={() => void refresh()}
           >
             {t("Refresh IPv6 diagnostics")}
+          </button>
+        </section>
+      )}
+      {!!snapshot?.config.paths?.length && (
+        <section aria-busy={refreshing}>
+          <h5>{t("Observed routing policies")}</h5>
+          <PathResults results={snapshot.path_status} />
+          <button
+            type="button"
+            className="refresh-button"
+            disabled={busy || refreshing}
+            onClick={() => void refresh()}
+          >
+            {t("Refresh paths")}
           </button>
         </section>
       )}
@@ -312,6 +339,9 @@ export default function RoutingPanel({
             >
               {t("Add static route")}
             </button>
+          </fieldset>
+          <fieldset disabled={readOnly || busy}>
+            <PathPolicies rows={paths} segments={segments} setRows={setPaths} />
           </fieldset>
           <fieldset disabled={readOnly || busy}>
             <legend>{t("Routed IPv6")}</legend>

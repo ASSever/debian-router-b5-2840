@@ -111,6 +111,7 @@ table inet %[1]s {
 		renderPolicySets(&out, rules.Policy, ipv6)
 		renderPolicies(&out, lan, rules.Policy, ipv6, zones)
 	}
+	renderPaths(&out, lan, ingress.Paths, ingress.Excluded)
 	renderForwardNAT(&out, rules, ingress, zones.lan, subnet.String())
 	out.WriteString(`
  chain input {
@@ -313,6 +314,13 @@ func (m *StaticWANManager) firewallContent(ctx context.Context, lan LANConfig) (
 	if err != nil {
 		return nil, err
 	}
+	ingress.Paths = routing.Paths
+	if len(routing.Paths) > 0 {
+		ingress.Excluded, err = pathExclusions(lan, m.ipv6Device())
+		if err != nil {
+			return nil, err
+		}
+	}
 	ingress.AutoIPv6 = routing.IPv6Auto
 	return renderFirewall(lan, rules, ingress, m.firewallIPv6(ctx, routing), state != nil && state.ZoneRevision == firewallZonesRevision), nil
 }
@@ -329,6 +337,20 @@ func (m *StaticWANManager) applyFirewallContent(ctx context.Context, content []b
 	defer os.Remove(path)
 	if err := m.lanNetAdmin(ctx, "/usr/sbin/nft", "-c", "-f", path); err != nil {
 		return err
+	}
+	// Install the guard before enabling marking, including on a fresh boot.
+	if bytes.Contains(content, []byte("chain pbr_select {")) {
+		config, err := m.readRouting()
+		if err != nil {
+			return err
+		}
+		wan, err := m.preferredWAN(ctx)
+		if err != nil {
+			return err
+		}
+		if err = m.syncPaths(ctx, config.Paths, wan.Device, false); err != nil {
+			return err
+		}
 	}
 	if err := m.lanNetAdmin(ctx, "/usr/sbin/nft", "-f", path); err != nil {
 		return err
@@ -743,6 +765,9 @@ func (m *StaticWANManager) restoreFirewall(ctx context.Context) error {
 	if err := m.lanNetAdmin(ctx, "/usr/sbin/nft", "destroy", "table", "inet", firewallTable); err != nil {
 		return err
 	}
+	if err := m.syncPaths(ctx, nil, "", true); err != nil {
+		return err
+	}
 	if err := removeRegularFile(filepath.Join(filepath.Dir(m.statePath), "firewall.nft")); err != nil {
 		return err
 	}
@@ -787,7 +812,10 @@ func (m *StaticWANManager) MaintainFirewall(ctx context.Context) {
 						if err != nil {
 							return err
 						}
-						return m.syncPolicyRoute(task, route)
+						if err := m.syncPolicyRoute(task, route); err != nil {
+							return err
+						}
+						return m.syncPaths(task, routing.Paths, route.Device, true)
 					}
 					if err := m.refreshPendingDeviceSchedule(task); err != nil {
 						return err
