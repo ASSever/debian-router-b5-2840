@@ -68,6 +68,22 @@ class NextStepTests(unittest.TestCase):
         self.assertIn("Deferred: 42 [b5-pending]", result.stdout)
         self.assertIn("No other unfinished roadmap steps.", result.stdout)
 
+    def test_backup_wan_requires_explicit_pending_exception(self):
+        rows = roadmap_rows(96)
+        for i in (41, 94):
+            rows[i] = rows[i].replace("verified", "b5-pending")
+        rows[95] = rows[95].replace("verified", "planned")
+        def select(wan=True):
+            return next_step("\n".join(rows), defer_rs232=True, defer_backup_wan=wan)[1][0]
+
+        self.assertEqual(select(False), "95")
+        self.assertEqual(select(), "96")
+        rows[93] = rows[93].replace("verified", "b5-pending")
+        self.assertEqual(select(), "94")
+        rows[94] = rows[94].replace("b5-pending", "planned")
+        with self.assertRaisesRegex(ValueError, "requires step 95"):
+            select()
+
     def test_public_registry_matches_the_detailed_plan(self):
         detailed = (ROOT / "docs" / "roadmap-v1.md").read_text(encoding="utf-8")
         registry = detailed.split("## 4. Реестр этапов", 1)[1].split(

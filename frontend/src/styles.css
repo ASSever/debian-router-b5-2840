@@ -962,3 +962,27 @@ h2 {
   font-weight: normal;
   opacity: 0.8;
 }
+
+.proxy-fields {
+  min-width: 0;
+  border: 1px solid currentColor;
+  border-radius: 0.6rem;
+  padding: 0.8rem;
+}
+.proxy-members {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  max-height: 12rem;
+  overflow: auto;
+}
+.proxy-members label {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.proxy-fields select,
+.proxy-fields input {
+  max-width: 100%;
+  min-width: 0;
+}

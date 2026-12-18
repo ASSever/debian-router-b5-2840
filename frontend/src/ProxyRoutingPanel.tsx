@@ -1,3 +1,11 @@
+import {
+  preview,
+  renameGroup,
+  validProfile,
+  type Profile,
+  type Group,
+} from "./proxyProfile";
+
 import { useLocale } from "./locale";
 import { useApi } from "./auth";
 import { useState, type FormEvent } from "react";
@@ -18,64 +26,77 @@ const errors: Record<string, string> = {
 
 export default function ProxyRoutingPanel({
   subscriptionID,
+  servers = [],
 }: {
   subscriptionID: string;
+  servers?: { line: number; protocol?: string }[];
 }) {
   const { t } = useLocale();
   const api = useApi();
-  const [editor, setEditor] = useState<string | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [applied, setApplied] = useState(false);
-
-  async function openProfile() {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [host, setHost] = useState("");
+  const lines = servers.map((s) => s.line);
+  function edit(p: Profile) {
+    setProfile(p);
+    setApplied(false);
+    setError("");
+    setDraft(null);
+  }
+  function read(value: Profile & { subscription_id?: string }) {
+    const { default: target, groups, rules } = value;
+    if (
+      value.subscription_id &&
+      groups?.length &&
+      value.subscription_id !== subscriptionID
+    )
+      throw new Error("subscription_changed");
+    return { default: target, groups: groups ?? [], rules: rules ?? [] };
+  }
+  async function open() {
     setBusy(true);
     setError("");
     try {
       const result = await api(endpoint);
       if (!result.ok) throw new Error();
-      const { default: target, groups, rules } = await result.json();
-      setEditor(JSON.stringify({ default: target, groups, rules }, null, 2));
-    } catch {
-      setError("The current proxy profile is unavailable.");
+      edit(read(await result.json()));
+    } catch (e) {
+      setError(
+        e instanceof Error && e.message === "subscription_changed"
+          ? errors.subscription_changed
+          : "The current proxy profile is unavailable.",
+      );
     } finally {
       setBusy(false);
     }
   }
-
   async function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError("");
     setApplied(false);
-    let profile: unknown;
-    try {
-      profile = JSON.parse(editor ?? "");
-      if (
-        typeof profile !== "object" ||
-        profile === null ||
-        Array.isArray(profile)
-      )
-        throw new Error();
-    } catch {
-      setError("Enter a valid JSON profile.");
+    setError("");
+    if (!profile || !validProfile(profile, lines) || draft !== null) {
+      setError(errors.invalid_proxy_profile);
       return;
     }
     setBusy(true);
     try {
       const response = await api(endpoint, {
         method: "PUT",
-        timeoutMs: 25_000,
+        timeoutMs: 25000,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...profile, subscription_id: subscriptionID }),
       });
+      const result = await response.json();
       if (!response.ok) {
-        const result = await response.json();
-        setError(
-          errors[result.error as string] ??
-            "Unable to apply the proxy profile.",
-        );
+        setError(errors[result.error] ?? "Unable to apply the proxy profile.");
         return;
       }
+      const actual = read(result);
+      if (!validProfile(actual, lines)) throw new Error();
+      edit(actual);
       setApplied(true);
     } catch {
       setError("Unable to apply the proxy profile.");
@@ -83,54 +104,350 @@ export default function ProxyRoutingPanel({
       setBusy(false);
     }
   }
-
+  function importDraft() {
+    try {
+      const value = JSON.parse(draft ?? "");
+      if (!validProfile(value, lines)) throw new Error();
+      edit(value);
+    } catch {
+      setError(errors.invalid_proxy_profile);
+    }
+  }
+  function updateGroup(i: number, g: Group) {
+    if (profile)
+      edit({
+        ...profile,
+        groups: profile.groups.map((x, j) => (i === j ? g : x)),
+      });
+  }
+  function move(i: number, by: number) {
+    if (!profile) return;
+    const rules = profile.rules.slice();
+    rules.splice(i + by, 0, ...rules.splice(i, 1));
+    edit({ ...profile, rules });
+  }
+  function destination(label: string, value: string, set: (v: string) => void) {
+    return (
+      <label className="static-wan-field">
+        {t(label)}
+        <select value={value} onChange={(e) => set(e.target.value)}>
+          {[
+            "direct",
+            "block",
+            ...(profile?.groups.map((g) => "group:" + g.name) ?? []),
+          ].map((x, i) => (
+            <option key={i} value={x}>
+              {x}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+  const valid = profile && validProfile(profile, lines);
+  const match = profile && preview(profile, host);
   return (
     <section className="static-wan-form" aria-labelledby="proxy-routing-title">
       <h3 id="proxy-routing-title">{t("Proxy rules and groups")}</h3>
-      {editor === null ? (
-        <div className="static-wan-actions">
-          <button
-            className="refresh-button"
-            type="button"
-            disabled={busy}
-            onClick={() => void openProfile()}
-          >
-            {t("Edit proxy profile")}
-          </button>
-        </div>
+      {!profile ? (
+        <button
+          type="button"
+          className="refresh-button"
+          disabled={busy}
+          onClick={() => void open()}
+        >
+          {t("Edit proxy profile")}
+        </button>
       ) : (
         <form className="static-wan-form" onSubmit={apply}>
-          <p className="static-wan-note">
-            {t("Rules are evaluated in order. Use") + " "}
-            <code>direct</code>, <code>block</code>
-            {t(", or") + " "}
-            <code>group:name</code>
-            {" " +
-              t(
-                "as a target. A group selects one member by its subscription line number.",
+          <fieldset
+            className="static-wan-form proxy-fields"
+            disabled={busy || draft !== null}
+          >
+            <legend>{t("Server groups")}</legend>
+            {!servers.length && <p>{t("Import servers to create groups.")}</p>}
+            {profile.groups.map((g, i) => (
+              <fieldset key={i} className="static-wan-form proxy-fields">
+                <legend>
+                  {t("Server group")} {i + 1}
+                </legend>
+                <label className="static-wan-field">
+                  {t("Group name")}
+                  <input
+                    value={g.name}
+                    maxLength={24}
+                    required
+                    onChange={(e) =>
+                      edit(renameGroup(profile, i, e.target.value))
+                    }
+                  />
+                </label>
+                <div className="proxy-members">
+                  {servers.map((s) => (
+                    <label key={s.line}>
+                      <input
+                        type="checkbox"
+                        checked={g.members.includes(s.line)}
+                        onChange={(e) => {
+                          const members = e.target.checked
+                            ? [...g.members, s.line]
+                            : g.members.filter((n) => n !== s.line);
+                          updateGroup(i, {
+                            ...g,
+                            members,
+                            selected: members.includes(g.selected)
+                              ? g.selected
+                              : (members[0] ?? 0),
+                          });
+                        }}
+                      />{" "}
+                      #{s.line} {s.protocol}
+                    </label>
+                  ))}
+                </div>
+                <label className="static-wan-field">
+                  {t("Active member")}
+                  <select
+                    value={g.selected}
+                    disabled={!g.members.length}
+                    onChange={(e) =>
+                      updateGroup(i, { ...g, selected: Number(e.target.value) })
+                    }
+                  >
+                    {g.members.map((n) => (
+                      <option key={n} value={n}>
+                        #{n}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  className="refresh-button"
+                  type="button"
+                  disabled={
+                    profile.default === "group:" + g.name ||
+                    profile.rules.some((r) => r.target === "group:" + g.name)
+                  }
+                  onClick={() =>
+                    edit({
+                      ...profile,
+                      groups: profile.groups.filter((_, j) => j !== i),
+                    })
+                  }
+                >
+                  {t("Remove group")}
+                </button>
+              </fieldset>
+            ))}
+            <button
+              className="refresh-button"
+              type="button"
+              disabled={!servers.length || profile.groups.length >= 8}
+              onClick={() => {
+                let n = 1;
+                while (profile.groups.some((g) => g.name === "group-" + n)) n++;
+                edit({
+                  ...profile,
+                  groups: [
+                    ...profile.groups,
+                    {
+                      name: "group-" + n,
+                      members: [lines[0]],
+                      selected: lines[0],
+                    },
+                  ],
+                });
+              }}
+            >
+              {t("Add group")}
+            </button>
+            {destination("Default destination", profile.default, (value) =>
+              edit({ ...profile, default: value }),
+            )}
+            <p className="static-wan-note">
+              {t(
+                "First match wins. Exact matches one domain. Suffix also includes subdomains.",
               )}
-          </p>
-          <label className="static-wan-field">
-            {t("Proxy profile (JSON)")}
-            <textarea
-              rows={12}
-              value={editor}
-              onChange={(event) => {
-                setEditor(event.target.value);
+            </p>
+            {profile.rules.map((r, i) => {
+              function change(patch: Partial<typeof r>) {
+                if (profile)
+                  edit({
+                    ...profile,
+                    rules: profile.rules.map((x, j) =>
+                      j === i ? { ...r, ...patch } : x,
+                    ),
+                  });
+              }
+              return (
+                <fieldset className="static-wan-form proxy-fields" key={i}>
+                  <legend>
+                    {t("Domain rule")} {i + 1}
+                  </legend>
+                  <label className="static-wan-field">
+                    {t("Match type")}
+                    <select
+                      value={r.match}
+                      onChange={(e) => change({ match: e.target.value })}
+                    >
+                      <option>exact</option>
+                      <option>suffix</option>
+                    </select>
+                  </label>
+                  <label className="static-wan-field">
+                    {t("Domain name")}
+                    <input
+                      required
+                      maxLength={254}
+                      value={r.domain}
+                      onChange={(e) => change({ domain: e.target.value })}
+                    />
+                  </label>
+                  {destination("Rule destination", r.target, (target) =>
+                    change({ target }),
+                  )}
+                  <div className="static-wan-actions">
+                    <button
+                      className="refresh-button"
+                      type="button"
+                      disabled={!i}
+                      onClick={() => move(i, -1)}
+                    >
+                      {t("Move up")}
+                    </button>
+                    <button
+                      className="refresh-button"
+                      type="button"
+                      disabled={i + 1 === profile.rules.length}
+                      onClick={() => move(i, 1)}
+                    >
+                      {t("Move down")}
+                    </button>
+                    <button
+                      className="refresh-button"
+                      type="button"
+                      onClick={() =>
+                        edit({
+                          ...profile,
+                          rules: profile.rules.filter((_, j) => i !== j),
+                        })
+                      }
+                    >
+                      {t("Remove rule")}
+                    </button>
+                  </div>
+                </fieldset>
+              );
+            })}
+            <button
+              className="refresh-button"
+              type="button"
+              disabled={profile.rules.length >= 32}
+              onClick={() =>
+                edit({
+                  ...profile,
+                  rules: [
+                    ...profile.rules,
+                    { match: "exact", domain: "", target: "direct" },
+                  ],
+                })
+              }
+            >
+              {t("Add domain rule")}
+            </button>
+            <label className="static-wan-field">
+              {t("Preview domain")}
+              <input value={host} onChange={(e) => setHost(e.target.value)} />
+            </label>
+            {host && valid && (
+              <output>
+                {match
+                  ? (match.index
+                      ? t("Domain rule") + " " + match.index
+                      : t("Default destination")) +
+                    " → " +
+                    match.target
+                  : t("Invalid domain")}
+              </output>
+            )}
+            {!valid && (
+              <p>
+                {t(errors.invalid_proxy_profile)}{" "}
+                {t(
+                  "Use unique lowercase group names, 1–16 members per group and up to 16 different servers.",
+                )}
+              </p>
+            )}
+          </fieldset>
+          <details>
+            <summary>{t("Advanced JSON")}</summary>
+            <label className="static-wan-field">
+              {t("Proxy profile (JSON)")}
+              <textarea
+                rows={10}
+                spellCheck={false}
+                disabled={busy}
+                value={draft ?? (valid ? JSON.stringify(profile, null, 2) : "")}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  setApplied(false);
+                  setError("");
+                }}
+              />
+            </label>
+            {draft !== null && (
+              <div className="static-wan-actions">
+                <button
+                  type="button"
+                  className="refresh-button"
+                  disabled={busy}
+                  onClick={importDraft}
+                >
+                  {t("Import into form")}
+                </button>
+                <button
+                  type="button"
+                  className="refresh-button"
+                  disabled={busy}
+                  onClick={() => edit(profile)}
+                >
+                  {t("Discard JSON")}
+                </button>
+              </div>
+            )}
+          </details>
+          <div className="static-wan-actions">
+            <button
+              className="primary-button"
+              type="submit"
+              disabled={busy || !valid || draft !== null}
+            >
+              {t(busy ? "Applying…" : "Apply proxy profile")}
+            </button>
+            <button
+              className="refresh-button"
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setProfile(null);
+                setDraft(null);
+                setError("");
                 setApplied(false);
               }}
-              disabled={busy}
-              required
-              maxLength={8192}
-              spellCheck={false}
-            />
-          </label>
-          <div className="static-wan-actions">
-            <button className="primary-button" type="submit" disabled={busy}>
-              {t(busy ? "Applying…" : "Apply proxy profile")}
+            >
+              {t("Cancel")}
             </button>
           </div>
         </form>
+      )}
+      {error === errors.subscription_changed && !busy && (
+        <button
+          type="button"
+          className="refresh-button"
+          onClick={() => edit({ default: "direct", groups: [], rules: [] })}
+        >
+          {t("Start a new draft")}
+        </button>
       )}
       {error && (
         <p
