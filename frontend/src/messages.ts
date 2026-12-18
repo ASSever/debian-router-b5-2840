@@ -530,6 +530,12 @@ export const russian: Readonly<Record<string, string>> = {
     "Автоматический IPv6 на Ethernet, VLAN или PPPoE (SLAAC и DHCPv6-PD)",
   "LAN requires a delegated prefix. Remove static IPv6 routes before switching.":
     "Для LAN нужен делегированный префикс. Удалите статические маршруты IPv6 перед переключением.",
+  "Generate local IPv6 prefixes (ULA) for LAN and VLANs":
+    "Создать локальные префиксы IPv6 (ULA) для LAN и VLAN",
+  "Each segment needs a delegated /64 for Internet access. Remove static IPv6 routes before switching.":
+    "Для доступа к интернету каждому сегменту нужен отдельный делегированный /64. Перед переключением удалите статические маршруты IPv6.",
+  "No delegated /64": "Нет делегированного /64",
+  "Unconfirmed segment": "Состояние сегмента не подтверждено",
   "Waiting for a usable prefix": "Ожидание подходящего префикса",
   Delegated: "Префикс делегирован",
   "Deprecated prefix": "Префикс устарел",

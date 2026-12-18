@@ -115,6 +115,9 @@ table inet %[1]s {
  chain input {
   type filter hook input priority filter; policy accept;
 `)
+	if ingress.AutoIPv6 && len(vlanSegments(lan.Bridge)) > 0 {
+		out.WriteString("  iifname @vlan_devices ip6 hoplimit 255 icmpv6 type { nd-router-solicit, nd-neighbor-solicit, nd-neighbor-advert } accept\n  iifname @vlan_devices ip6 daddr fe80::/10 meta l4proto { tcp, udp } th dport 53 accept\n")
+	}
 	renderVLANFirewallInput(&out, lan)
 	if zoned {
 		renderZoneInput(&out, lan, ipv6)
@@ -137,11 +140,15 @@ table inet %[1]s {
 		// when the policy table lacks a local route, including after VLAN removal.
 		fmt.Fprintf(&out, "  iifname %q oifname @wan_devices ip daddr %s counter drop\n", zones.lan, subnet)
 	}
+	renderSegmentGuards(&out, ipv6)
 	if zoned && len(rules.Devices) > 0 {
 		out.WriteString("  oifname @wan_devices ct direction original jump device_internet\n")
 	}
 	if zoned && len(rules.Policy) > 0 {
 		out.WriteString("  jump zone_policy\n")
+	}
+	if ipv6 != nil {
+		renderSegmentIPv6(&out, lan, ipv6, ipv6.output(zones.wan[0]))
 	}
 	renderVLANFirewallForward(&out, lan)
 	renderForwardAllows(&out, rules, ingress, zones.lan, subnet.String())
@@ -305,6 +312,7 @@ func (m *StaticWANManager) firewallContent(ctx context.Context, lan LANConfig) (
 	if err != nil {
 		return nil, err
 	}
+	ingress.AutoIPv6 = routing.IPv6Auto
 	return renderFirewall(lan, rules, ingress, m.firewallIPv6(ctx, routing), state != nil && state.ZoneRevision == firewallZonesRevision), nil
 }
 

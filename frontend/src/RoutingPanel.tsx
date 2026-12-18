@@ -12,6 +12,7 @@ type Route = { destination: string; gateway: string };
 type Config = {
   revision?: string;
   ipv6_auto?: boolean;
+  ipv6_ula?: boolean;
   routes: Route[];
   ipv6: typeof emptyIPv6 | null;
 };
@@ -65,6 +66,7 @@ export default function RoutingPanel({
   const { t } = useLocale();
   const api = useApi();
   const [routes, setRoutes] = useState<Row[]>();
+  const [ula, setULA] = useState(false);
   const [ipv6, setIPv6] = useState(emptyIPv6);
   const [auto, setAuto] = useState(false);
   const [revision, setRevision] = useState<string>();
@@ -85,6 +87,7 @@ export default function RoutingPanel({
         setIPv6(config.ipv6 ?? emptyIPv6);
         setEnabled(config.ipv6 !== null);
         setAuto(!!config.ipv6_auto);
+        setULA(!!config.ipv6_ula);
         setRevision(value.revision);
         setSnapshot(value);
       })
@@ -131,6 +134,7 @@ export default function RoutingPanel({
           })),
           revision,
           ipv6_auto: auto,
+          ...(auto && ula && { ipv6_ula: true }),
           ipv6: enabled
             ? {
                 wan_address: ipv6.wan_address.trim(),
@@ -258,11 +262,21 @@ export default function RoutingPanel({
               )}
             </label>
             {auto && (
-              <p>
-                {t(
-                  "LAN requires a delegated prefix. Remove static IPv6 routes before switching.",
-                )}
-              </p>
+              <>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={ula}
+                    onChange={(event) => setULA(event.target.checked)}
+                  />
+                  {t("Generate local IPv6 prefixes (ULA) for LAN and VLANs")}
+                </label>
+                <p>
+                  {t(
+                    "Each segment needs a delegated /64 for Internet access. Remove static IPv6 routes before switching.",
+                  )}
+                </p>
+              </>
             )}
             <label>
               <input

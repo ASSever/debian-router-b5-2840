@@ -101,6 +101,14 @@ it("keeps the original form revision and submits auto without static addresses",
         ipv6_diagnostics: {
           ...snapshot.ipv6_diagnostics,
           delegation: "delegated",
+          segments: [
+            {
+              device: "router-lan.10",
+              subnet_id: 1,
+              local: "fd00:1:2:1::/64",
+              ready: true,
+            },
+          ],
           lease: {
             prefix: "2001:db8:20::/56",
             preferred_seconds: 0,
@@ -119,12 +127,15 @@ it("keeps the original form revision and submits auto without static addresses",
   render(<RoutingPanel readOnly={false} onPending={vi.fn()} />);
   expect(await screen.findByText("0 / 18")).toBeVisible();
   expect(screen.getByText("2001:db8:20::/56")).toBeVisible();
+  expect(screen.getByText("router-lan.10 · ID 1")).toBeVisible();
+  expect(screen.getByText("No delegated /64 · fd00:1:2:1::/64")).toBeVisible();
   fireEvent.click(screen.getByLabelText("Enable static IPv6"));
   const auto = screen.getByLabelText(
     /Automatic IPv6 on Ethernet, VLAN or PPPoE/,
   );
   expect(auto).not.toBeChecked();
   fireEvent.click(auto);
+  fireEvent.click(screen.getByLabelText(/Generate local IPv6/));
   expect(screen.queryByLabelText("WAN IPv6 address / prefix")).toBeNull();
   fireEvent.click(screen.getByText("Refresh IPv6 diagnostics"));
   await screen.findByText("Not requested by B5");
@@ -135,6 +146,7 @@ it("keeps the original form revision and submits auto without static addresses",
   expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({
     revision: "a".repeat(64),
     ipv6_auto: true,
+    ipv6_ula: true,
     ipv6: null,
     routes: [],
   });

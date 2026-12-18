@@ -25,6 +25,7 @@ type ipv6LinkFlags struct {
 }
 
 type ipv6Runtime struct {
+	Segments      []ipv6Segment
 	WAN           string
 	Auto          bool
 	Line          bool
@@ -52,7 +53,7 @@ func (m *StaticWANManager) readIPv6Runtime() (*ipv6Runtime, error) {
 	if err := json.Unmarshal(data, &state); err != nil {
 		return nil, err
 	}
-	if state.WAN != "" && !roles.Active().IsWAN(state.WAN) {
+	if !validSegments(state.Segments) || state.WAN != "" && !roles.Active().IsWAN(state.WAN) {
 		return nil, ErrRoutingResources
 	}
 	return &state, nil
@@ -430,22 +431,34 @@ func (m *StaticWANManager) syncIPv6Mode(ctx context.Context, config *RoutedIPv6,
 		if state == nil {
 			return nil
 		}
-		var delegated []netip.Prefix
+		delegated := map[string][]netip.Prefix{}
 		if state.Auto {
 			if err := m.checkAutoLinks(ctx); err != nil {
 				return err
 			}
-			lan, err := readWANNetwork(ctx, LANDevice())
-			if err != nil {
-				return err
+			segments := state.Segments
+			if len(segments) == 0 {
+				segments = []ipv6Segment{{}}
 			}
-			for _, a := range lan.Addresses {
-				if a.ConfigSource == "DHCP-PD" && a.Family == 10 && a.PrefixLength == 64 {
-					ip := wanIPAddress(a.Address, 10)
-					p := netip.PrefixFrom(ip, 64)
-					if routableIPv6(ip) && p.Masked().Addr().Next() == ip {
-						delegated = append(delegated, p)
+			for _, segment := range segments {
+				dev := segment.device()
+				lan, err := readWANNetwork(ctx, dev)
+				if err != nil {
+					return err
+				}
+				for _, a := range lan.Addresses {
+					if a.ConfigSource == "DHCP-PD" && a.Family == 10 && a.PrefixLength == 64 {
+						ip := wanIPAddress(a.Address, 10)
+						p := netip.PrefixFrom(ip, 64)
+						if routableIPv6(ip) && p.Masked().Addr().Next() == ip {
+							delegated[dev] = append(delegated[dev], p)
+						}
 					}
+				}
+			}
+			if len(state.Segments) > 0 {
+				if err := m.syncSegments(ctx, state, true); err != nil {
+					return err
 				}
 			}
 		}
@@ -460,16 +473,18 @@ func (m *StaticWANManager) syncIPv6Mode(ctx context.Context, config *RoutedIPv6,
 		}
 		// networkd 257 can leave a delegated address until valid_lft
 		// expires when the downstream profile is removed first.
-		for _, address := range delegated {
-			current, err := interfacePrefixes(LANDevice())
-			if err != nil {
-				return err
-			}
-			if slices.Contains(current, address) {
-				if err = m.lanNetAdmin(ctx, ipBinary, "-6", "addr", "del", address.String(), "dev", LANDevice()); err != nil {
-					after, readErr := interfacePrefixes(LANDevice())
-					if readErr != nil || slices.Contains(after, address) {
-						return err
+		for dev, addresses := range delegated {
+			for _, address := range addresses {
+				current, err := interfacePrefixes(dev)
+				if err != nil {
+					return err
+				}
+				if slices.Contains(current, address) {
+					if err = m.lanNetAdmin(ctx, ipBinary, "-6", "addr", "del", address.String(), "dev", dev); err != nil {
+						after, readErr := interfacePrefixes(dev)
+						if readErr != nil || slices.Contains(after, address) {
+							return err
+						}
 					}
 				}
 			}

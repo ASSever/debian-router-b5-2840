@@ -2,6 +2,13 @@ import { useLocale } from "./locale";
 
 export type IPv6Observation = {
   wan: string;
+  segments?: {
+    device: string;
+    subnet_id: number;
+    prefix?: string;
+    local?: string;
+    ready: boolean;
+  }[];
   wan_addresses: string[] | null;
   wan_defaults: string[] | null;
   lan_defaults: string[] | null;
@@ -74,6 +81,17 @@ export default function IPv6Diagnostics({
         ]
       : []),
     [t("Observed LAN prefixes"), list(data.lan_prefixes, "No LAN prefix")],
+    ...(data.segments ?? []).map((s) => [
+      s.device + " · ID " + s.subnet_id,
+      [
+        s.ready
+          ? (s.prefix ?? t("No delegated /64"))
+          : t("Unconfirmed segment"),
+        s.local,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    ]),
     [t("LAN RA profile"), presence(data.ra_profile)],
     [
       t("IPv6 forwarding in the kernel"),
