@@ -254,6 +254,9 @@ export default function FirewallPanel({
           </div>
         )}
       </div>
+      {routing && status && !status.enabled && (
+        <RoutingPanel diagnosticsOnly readOnly onPending={showPending} />
+      )}
       {routing && !status?.enabled && !message && (
         <p>{t("Enable Firewall and NAT before editing routing.")}</p>
       )}
