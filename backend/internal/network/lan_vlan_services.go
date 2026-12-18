@@ -128,6 +128,60 @@ func (m *StaticWANManager) syncVLANRules(ctx context.Context, b *LANBridge) erro
 	return nil
 }
 
+// These are connected segment routes in the managed WAN-policy table, where
+// the default WAN route would otherwise also be selected for local destinations.
+const vlanLinkRouteMetric = "12"
+
+func (m *StaticWANManager) syncVLANSwitchRoutes(ctx context.Context, lan LANConfig) error {
+	type linkRoute struct{ prefix, device string }
+	var wanted []linkRoute
+	segments := vlanSegments(lan.Bridge)
+	if len(segments) > 0 {
+		wanted = append(wanted, linkRoute{netip.MustParsePrefix(lan.Address).Masked().String(), lanDevice(&lan)})
+		for _, segment := range segments {
+			wanted = append(wanted, linkRoute{netip.MustParsePrefix(segment.Address).Masked().String(), vlanDevice(segment.VID)})
+		}
+	}
+	routes, err := m.policyRoutes(ctx)
+	if err != nil {
+		return err
+	}
+	installed := make(map[linkRoute]bool)
+	for _, route := range routes {
+		if strconv.Itoa(route.Metric) != vlanLinkRouteMetric {
+			continue
+		}
+		ours := route.Device == lanBridgeName
+		if suffix, ok := strings.CutPrefix(route.Device, "router-lan."); ok {
+			vid, err := strconv.Atoi(suffix)
+			ours = err == nil && vid >= 2 && vid <= 4094 && route.Device == vlanDevice(vid)
+		}
+		prefix := linkDestination(route.Destination)
+		if !ours || prefix == "" || route.Protocol != "static" || route.Gateway != "" ||
+			(route.Type != "" && route.Type != "unicast") {
+			return ErrLANVLANConflict
+		}
+		installed[linkRoute{prefix, route.Device}] = true
+	}
+	for route := range installed {
+		if !slices.Contains(wanted, route) {
+			if err := m.lanNetAdmin(ctx, ipBinary, "-4", "route", "del", route.prefix, "dev", route.device,
+				"table", wanRouteTable, "proto", "static", "metric", vlanLinkRouteMetric); err != nil {
+				return err
+			}
+		}
+	}
+	for _, route := range wanted {
+		if !installed[route] {
+			if err := m.lanNetAdmin(ctx, ipBinary, "-4", "route", "add", route.prefix, "dev", route.device,
+				"scope", "link", "table", wanRouteTable, "proto", "static", "metric", vlanLinkRouteMetric); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func (m *StaticWANManager) removeVLANDevices(ctx context.Context, old, next *LANBridge) error {
 	for _, s := range vlanSegments(old) {
 		if slices.ContainsFunc(vlanSegments(next), func(candidate LANVLANSegment) bool { return candidate.VID == s.VID }) {

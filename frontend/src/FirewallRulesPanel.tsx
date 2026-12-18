@@ -1,3 +1,8 @@
+import {
+  FirewallPolicyEditor,
+  type PolicyRule,
+  type PolicyWarning,
+} from "./FirewallPolicyEditor";
 import { knownMessage, useLocale } from "./locale";
 import type { ApiRequest } from "./api";
 import { useApi } from "./auth";
@@ -16,14 +21,28 @@ type Forward = {
   lan_address: string;
   lan_port: number;
 };
-type RuleSettings = { forwards: Forward[]; allow: string[]; block: string[] };
+type RuleSettings = {
+  forwards: Forward[];
+  allow: string[];
+  block: string[];
+  policy?: PolicyRule[] | null;
+  revision?: string;
+};
 type Draft = {
   forwards: (Forward & { id: number })[];
   allow: string;
   block: string;
+  policy: PolicyRule[];
 };
 type Counters = Record<string, { packets: string; bytes: string }>;
-type Status = { rules: RuleSettings; counters: Counters | null };
+type Status = {
+  rules: RuleSettings;
+  counters: Counters | null;
+  warnings?: PolicyWarning[];
+  policy_zones?: string[];
+  policy_editable?: boolean;
+  ipv6_routed?: boolean;
+};
 
 async function request<T>(
   api: ApiRequest,
@@ -41,11 +60,16 @@ async function request<T>(
   if (response.ok) return data;
   if (data.error === "invalid_firewall_rules") {
     throw new Error(
-      "Use unique WAN ports per protocol, valid LAN host addresses and IPv4 address lists with up to 32 entries each.",
+      "Check rule zones, address families, CIDRs, MAC addresses, ports and entry limits.",
     );
   }
   if (data.error === "network_change_pending") {
     throw new Error("Finish the current network change first.");
+  }
+  if (data.error === "firewall_rules_revision_conflict") {
+    throw new Error(
+      "Firewall rules changed. Reload the page before applying again.",
+    );
   }
   throw new Error("Firewall rules are unavailable.");
 }
@@ -84,6 +108,8 @@ export default function FirewallRulesPanel({
   const api = useApi();
   const [draft, setDraft] = useState<Draft>();
   const [counters, setCounters] = useState<Counters | null>(null);
+  const [status, setStatus] = useState<Status>();
+  const [policyEdited, setPolicyEdited] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const sourceListId = useId();
@@ -91,13 +117,25 @@ export default function FirewallRulesPanel({
   useEffect(() => {
     let active = true;
     void request<Status>(api)
-      .then(({ rules, counters }) => {
+      .then((status) => {
+        const { rules, counters } = status;
         if (!active) return;
         setDraft({
           forwards: rules.forwards.map((forward, id) => ({ ...forward, id })),
           allow: rules.allow.join("\n"),
           block: rules.block.join("\n"),
+          policy: (rules.policy ?? []).map((rule) => ({
+            ...rule,
+            source_cidr: rule.source_cidr ?? "",
+            destination_cidr: rule.destination_cidr ?? "",
+            source_mac: rule.source_mac ?? "",
+            comment: rule.comment ?? "",
+            first_port: rule.first_port ?? 0,
+            last_port: rule.last_port ?? 0,
+          })),
         });
+        setStatus(status);
+        setPolicyEdited(false);
         setCounters(counters);
       })
       .catch(() => {
@@ -126,7 +164,15 @@ export default function FirewallRulesPanel({
     setBusy(true);
     setMessage("");
     try {
-      setCounters((await request<Status>(api)).counters);
+      const current = await request<Status>(api);
+      if (current.rules.revision !== status?.rules.revision) {
+        setCounters(null);
+        setMessage(
+          "Firewall rules changed. Reload the page before applying again.",
+        );
+      } else {
+        setCounters(current.counters);
+      }
     } catch {
       setCounters(null);
       setMessage("Could not refresh rule counters.");
@@ -154,6 +200,8 @@ export default function FirewallRulesPanel({
           ),
           allow: split(draft.allow),
           block: split(draft.block),
+          revision: status?.rules.revision,
+          ...(status?.policy_editable && { policy: draft.policy }),
         }),
       );
     } catch (error) {
@@ -282,6 +330,25 @@ export default function FirewallRulesPanel({
           >
             {t("Add port forward")}
           </button>
+          {status?.policy_editable && (
+            <FirewallPolicyEditor
+              rules={draft.policy}
+              zones={status.policy_zones ?? ["lan", "wan"]}
+              disabled={operationDisabled}
+              ipv6Routed={Boolean(status.ipv6_routed)}
+              warnings={policyEdited ? [] : (status.warnings ?? [])}
+              counter={(position) => (
+                <Counter
+                  counters={policyEdited ? null : counters}
+                  name={`policy_${position}`}
+                />
+              )}
+              onChange={(policy) => {
+                setDraft({ ...draft, policy });
+                setPolicyEdited(true);
+              }}
+            />
+          )}
           <h4>{t("WAN source address lists")}</h4>
           <p>
             {t(

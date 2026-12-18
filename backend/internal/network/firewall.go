@@ -103,6 +103,10 @@ table inet %[1]s {
 	}
 	renderVLANFirewallSets(&out, lan)
 	renderForwardCounters(&out, rules)
+	if zoned {
+		renderPolicySets(&out, rules.Policy, ipv6)
+		renderPolicies(&out, lan, rules.Policy, ipv6, zones)
+	}
 	renderForwardNAT(&out, rules, ingress)
 	out.WriteString(`
  chain input {
@@ -125,6 +129,14 @@ table inet %[1]s {
  chain forward {
   type filter hook forward priority filter; policy accept;
 `)
+	if zoned {
+		// Native LAN peers communicate on-link. Never send their traffic to the WAN
+		// when the policy table lacks a local route, including after VLAN removal.
+		fmt.Fprintf(&out, "  iifname %q oifname @wan_devices ip daddr %s counter drop\n", zones.lan, subnet)
+	}
+	if zoned && len(rules.Policy) > 0 {
+		out.WriteString("  jump zone_policy\n")
+	}
 	renderVLANFirewallForward(&out, lan)
 	renderForwardAllows(&out, rules, ingress, zones.lan)
 	renderIPv6Forward(&out, ipv6, zones, zoned)
@@ -479,6 +491,9 @@ func (m *StaticWANManager) syncFirewallRoute(ctx context.Context, state *firewal
 	}
 	if lan == nil {
 		return ErrFirewallUnavailable
+	}
+	if err := m.syncVLANSwitchRoutes(ctx, *lan); err != nil {
+		return err
 	}
 	if err := m.syncVLANRules(ctx, lan.Bridge); err != nil {
 		return err

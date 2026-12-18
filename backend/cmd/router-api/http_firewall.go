@@ -50,7 +50,7 @@ func (a *api) firewallRuleSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var rules network.FirewallRules
-		if decodeJSON(w, r, &rules) != nil {
+		if decodeLimitedJSON(w, r, &rules, network.FirewallRulesWireLimit) != nil || network.ValidateFirewallPolicyRequest(rules) != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_firewall_rules"})
 			return
 		}
@@ -67,7 +67,7 @@ func (a *api) firewallRuleSettings(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusAccepted, response.StaticWANTransaction)
 	case err == nil && response.Error == "invalid_firewall_rules":
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": response.Error})
-	case err == nil && response.Error == "network_change_pending":
+	case err == nil && (response.Error == "network_change_pending" || response.Error == network.ErrFirewallRulesRevision.Error()):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": response.Error})
 	default:
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "firewall_unavailable"})

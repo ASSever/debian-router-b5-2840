@@ -328,6 +328,9 @@ func sendRequest(ctx context.Context, socketPath string, request Request) (Respo
 	}
 
 	responseLimit := int64(maxResponseBytes)
+	if request.Operation == "firewall-rules-status" {
+		responseLimit = networkinventory.FirewallRulesWireLimit
+	}
 	if request.Operation == "traffic-status" || request.Operation == "device-traffic" {
 		responseLimit = 1 << 20
 	}
@@ -964,7 +967,14 @@ func decodeRequest(reader io.Reader) (Request, error) {
 	if request.Operation == "" {
 		return Request{}, errors.New("request operation is empty")
 	}
-	if len(payload) > maxRequestBytes && request.Operation != "restore-apply" {
+	limit := maxRequestBytes
+	switch request.Operation {
+	case "restore-apply":
+		limit = restoreWireLimit
+	case "firewall-rules-apply":
+		limit = networkinventory.FirewallRulesWireLimit
+	}
+	if len(payload) > limit {
 		return Request{}, errors.New("request is too large")
 	}
 	return request, nil
@@ -1053,6 +1063,8 @@ func handleLANRequest(ctx context.Context, manager *networkinventory.StaticWANMa
 			return Response{Error: "network_change_pending"}
 		case errors.Is(err, networkinventory.ErrInvalidFirewallRules):
 			return Response{Error: "invalid_firewall_rules"}
+		case errors.Is(err, networkinventory.ErrFirewallRulesRevision):
+			return Response{Error: err.Error()}
 		default:
 			log.Printf("apply firewall rules: %v", err)
 			return Response{Error: "firewall_unavailable"}
