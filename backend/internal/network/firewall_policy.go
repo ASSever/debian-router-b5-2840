@@ -196,7 +196,7 @@ func renderPolicies(out *strings.Builder, lan LANConfig, rules []PolicyRule, ipv
 		fmt.Fprintf(out, "  iifname %q oifname %s %s saddr %s ct state new", source.device, output, family, srcPrefix)
 		if rule.Destination != "wan" {
 			fmt.Fprintf(out, " ip daddr %s", netip.MustParsePrefix(dest.prefix).Masked())
-		} else if rule.Source != "lan" {
+		} else if rule.Family == "ipv4" && len(segments) > 1 {
 			out.WriteString(" ip daddr != @vlan_protected")
 		}
 		if rule.SourceCIDR != "" {

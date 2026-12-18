@@ -45,6 +45,8 @@ func renderVLANFirewallForward(out *strings.Builder, lan LANConfig) {
 		return
 	}
 	out.WriteString("  iifname @vlan_devices ip daddr @vlan_protected counter drop\n")
+	// Fail closed if policy routes have not yet installed the local VLAN links.
+	fmt.Fprintf(out, "  iifname %q oifname @wan_devices ip daddr @vlan_protected counter drop\n", lanDevice(&lan))
 	out.WriteString("  oifname @vlan_devices ct status dnat counter drop\n")
 	for _, s := range segments {
 		subnet, device := netip.MustParsePrefix(s.Address).Masked(), vlanDevice(s.VID)

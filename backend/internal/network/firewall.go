@@ -487,6 +487,9 @@ func (m *StaticWANManager) syncFirewallRoute(ctx context.Context, state *firewal
 	if lan == nil {
 		return ErrFirewallUnavailable
 	}
+	if err := m.syncVLANSwitchRoutes(ctx, *lan); err != nil {
+		return err
+	}
 	if err := m.syncVLANRules(ctx, lan.Bridge); err != nil {
 		return err
 	}
