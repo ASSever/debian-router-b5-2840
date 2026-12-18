@@ -107,7 +107,7 @@ table inet %[1]s {
 		renderPolicySets(&out, rules.Policy, ipv6)
 		renderPolicies(&out, lan, rules.Policy, ipv6, zones)
 	}
-	renderForwardNAT(&out, rules, ingress)
+	renderForwardNAT(&out, rules, ingress, zones.lan, subnet.String())
 	out.WriteString(`
  chain input {
   type filter hook input priority filter; policy accept;
@@ -138,7 +138,7 @@ table inet %[1]s {
 		out.WriteString("  jump zone_policy\n")
 	}
 	renderVLANFirewallForward(&out, lan)
-	renderForwardAllows(&out, rules, ingress, zones.lan)
+	renderForwardAllows(&out, rules, ingress, zones.lan, subnet.String())
 	renderIPv6Forward(&out, ipv6, zones, zoned)
 	if zoned {
 		fmt.Fprintf(&out, "  iifname %q counter drop\n  oifname %q counter drop\n", zones.management, zones.management)
@@ -155,6 +155,9 @@ table inet %[1]s {
   type nat hook postrouting priority srcnat; policy accept;
   iifname "%[1]s" oifname @wan_devices ip saddr %[2]s counter masquerade
 `, zones.lan, subnet)
+	if rules.hasHairpin() && len(ingress.IPv4) > 0 {
+		fmt.Fprintf(&out, "  iifname %q oifname %q ip saddr %s ip daddr %s ct status dnat ct original ip daddr @forward_wan_ipv4 counter masquerade\n", zones.lan, zones.lan, subnet, subnet)
+	}
 	renderVLANFirewallNAT(&out, lan)
 	out.WriteString(" }\n}\n")
 	return []byte(out.String())

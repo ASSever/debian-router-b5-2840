@@ -22,10 +22,15 @@ var ErrInvalidFirewallRules = errors.New("invalid_firewall_rules")
 var ErrFirewallRulesRevision = errors.New("firewall_rules_revision_conflict")
 
 type PortForward struct {
-	Protocol   string `json:"protocol"`
-	WANPort    uint16 `json:"wan_port"`
-	LANAddress string `json:"lan_address"`
-	LANPort    uint16 `json:"lan_port"`
+	Name       string   `json:"name,omitempty"`
+	Enabled    *bool    `json:"enabled,omitempty"` // Missing on legacy, active forwards.
+	WANEnd     uint16   `json:"wan_end,omitempty"`
+	Sources    []string `json:"sources,omitempty"`
+	Hairpin    bool     `json:"hairpin,omitempty"`
+	Protocol   string   `json:"protocol"`
+	WANPort    uint16   `json:"wan_port"`
+	LANAddress string   `json:"lan_address"`
+	LANPort    uint16   `json:"lan_port"`
 }
 
 type FirewallRules struct {
@@ -42,6 +47,7 @@ type RuleCounter struct {
 }
 
 type FirewallRulesStatus struct {
+	NATWarning     string                 `json:"nat_warning,omitempty"`
 	Enabled        bool                   `json:"enabled"`
 	Rules          FirewallRules          `json:"rules"`
 	Counters       map[string]RuleCounter `json:"counters"`
@@ -99,16 +105,16 @@ func normalizeFirewallRules(lan LANConfig, rules FirewallRules) (FirewallRules, 
 	if len(rules.Forwards) > maxFirewallEntries || len(rules.Allow) > maxFirewallEntries || len(rules.Block) > maxFirewallEntries {
 		return FirewallRules{}, ErrInvalidFirewallRules
 	}
-	seen := map[string]bool{}
+	var err error
+	rules.Forwards, err = normalizeForwards(rules.Forwards)
+	if err != nil {
+		return FirewallRules{}, err
+	}
 	for _, rule := range rules.Forwards {
-		if (rule.Protocol != "tcp" && rule.Protocol != "udp") || rule.WANPort == 0 || rule.LANPort == 0 ||
-			!validReservationAddress(lan, rule.LANAddress) || seen[forwardCounter(rule)] {
+		if !validReservationAddress(lan, rule.LANAddress) {
 			return FirewallRules{}, ErrInvalidFirewallRules
 		}
-		seen[forwardCounter(rule)] = true
 	}
-	rules.Forwards = append(make([]PortForward, 0, len(rules.Forwards)), rules.Forwards...)
-	var err error
 	rules.Allow, err = normalizedSources(rules.Allow)
 	if err != nil {
 		return FirewallRules{}, err
@@ -122,7 +128,7 @@ func normalizeFirewallRules(lan LANConfig, rules FirewallRules) (FirewallRules, 
 }
 
 func forwardCounter(rule PortForward) string {
-	return "forward_" + rule.Protocol + "_" + strconv.FormatUint(uint64(rule.WANPort), 10)
+	return "forward_" + strings.ReplaceAll(rule.Protocol, "+", "_") + "_" + strconv.FormatUint(uint64(rule.WANPort), 10)
 }
 
 func (m *StaticWANManager) forwardIngress(ctx context.Context) (firewallIngress, error) {
@@ -153,11 +159,13 @@ func (m *StaticWANManager) forwardIngress(ctx context.Context) (firewallIngress,
 func renderForwardCounters(out *strings.Builder, rules FirewallRules) {
 	out.WriteString(" counter source_allowed {}\n counter source_blocked {}\n counter source_not_allowed {}\n")
 	for _, rule := range rules.Forwards {
-		fmt.Fprintf(out, " counter %s {}\n", forwardCounter(rule))
+		if rule.active() {
+			fmt.Fprintf(out, " counter %s {}\n", forwardCounter(rule))
+		}
 	}
 }
 
-func renderForwardNAT(out *strings.Builder, rules FirewallRules, ingress firewallIngress) {
+func renderForwardNAT(out *strings.Builder, rules FirewallRules, ingress firewallIngress, lan, subnet string) {
 	if len(rules.Forwards) == 0 || len(ingress.IPv4) == 0 {
 		return
 	}
@@ -170,32 +178,61 @@ func renderForwardNAT(out *strings.Builder, rules FirewallRules, ingress firewal
 			fmt.Fprintf(out, " set %s { type ipv4_addr; flags interval; auto-merge; elements = { %s }; }\n", list.Name, strings.Join(list.Addresses, ", "))
 		}
 	}
-	out.WriteString(" chain forward_source {\n  type filter hook prerouting priority dstnat - 1; policy accept;\n")
+	var filter, dnat strings.Builder
 	for _, rule := range rules.Forwards {
-		match := fmt.Sprintf("iifname %q ip daddr @forward_wan_ipv4 %s dport %d", ingress.Device, rule.Protocol, rule.WANPort)
-		if len(rules.Block) != 0 {
-			fmt.Fprintf(out, "  %s ip saddr @forward_block counter name source_blocked drop\n", match)
+		if !rule.active() {
+			continue
 		}
-		if len(rules.Allow) != 0 {
-			fmt.Fprintf(out, "  %s ip saddr != @forward_allow counter name source_not_allowed drop\n", match)
-			fmt.Fprintf(out, "  %s ip saddr @forward_allow counter name source_allowed\n", match)
+		sources := "sources_" + forwardCounter(rule)
+		if len(rule.Sources) > 0 {
+			fmt.Fprintf(out, " set %s { type ipv4_addr; flags interval; auto-merge; elements = { %s }; }\n", sources, strings.Join(rule.Sources, ", "))
+		}
+		for _, proto := range strings.Split(rule.Protocol, "+") {
+			match := fmt.Sprintf("iifname %q ip daddr @forward_wan_ipv4 %s dport %s", ingress.Device, proto, rule.portRange())
+			if len(rules.Block) > 0 {
+				fmt.Fprintf(&filter, "  %s ip saddr @forward_block counter name source_blocked drop\n", match)
+			}
+			if len(rules.Allow) > 0 {
+				fmt.Fprintf(&filter, "  %s ip saddr != @forward_allow counter name source_not_allowed drop\n", match)
+				fmt.Fprintf(&filter, "  %s ip saddr @forward_allow counter name source_allowed\n", match)
+			}
+			if len(rule.Sources) > 0 {
+				fmt.Fprintf(&filter, "  %s ip saddr != @%s counter name source_not_allowed drop\n", match, sources)
+				if rule.Hairpin {
+					fmt.Fprintf(&filter, "  iifname %q ip saddr %s ip daddr @forward_wan_ipv4 %s dport %s ip saddr != @%s counter name source_not_allowed drop\n", lan, subnet, proto, rule.portRange(), sources)
+				}
+			}
+			for offset := range rule.width() {
+				fmt.Fprintf(&dnat, "  iifname %q ip daddr @forward_wan_ipv4 %s dport %d dnat ip to %s:%d\n", ingress.Device, proto, int(rule.WANPort)+offset, rule.LANAddress, int(rule.LANPort)+offset)
+				if rule.Hairpin {
+					fmt.Fprintf(&dnat, "  iifname %q ip saddr %s ip daddr @forward_wan_ipv4 %s dport %d dnat ip to %s:%d\n", lan, subnet, proto, int(rule.WANPort)+offset, rule.LANAddress, int(rule.LANPort)+offset)
+				}
+			}
 		}
 	}
-	out.WriteString(" }\n chain forward_dnat {\n  type nat hook prerouting priority dstnat; policy accept;\n")
-	for _, rule := range rules.Forwards {
-		fmt.Fprintf(out, "  iifname %q ip daddr @forward_wan_ipv4 %s dport %d dnat ip to %s:%d\n",
-			ingress.Device, rule.Protocol, rule.WANPort, rule.LANAddress, rule.LANPort)
-	}
-	out.WriteString(" }\n")
+	fmt.Fprintf(out, " chain forward_source {\n  type filter hook prerouting priority dstnat - 1; policy accept;\n%s }\n chain forward_dnat {\n  type nat hook prerouting priority dstnat; policy accept;\n%s }\n", filter.String(), dnat.String())
 }
 
-func renderForwardAllows(out *strings.Builder, rules FirewallRules, ingress firewallIngress, lan string) {
+func renderForwardAllows(out *strings.Builder, rules FirewallRules, ingress firewallIngress, lan, subnet string) {
 	if len(ingress.IPv4) == 0 {
 		return
 	}
 	for _, rule := range rules.Forwards {
-		fmt.Fprintf(out, "  iifname %q oifname %q ct status dnat ct original ip daddr @forward_wan_ipv4 ip daddr %s %s dport %d ct original proto-dst %d counter name %s accept\n",
-			ingress.Device, lan, rule.LANAddress, rule.Protocol, rule.LANPort, rule.WANPort, forwardCounter(rule))
+		if !rule.active() {
+			continue
+		}
+		for _, proto := range strings.Split(rule.Protocol, "+") {
+			for offset := range rule.width() {
+				target := fmt.Sprintf("ct status dnat ct original ip daddr @forward_wan_ipv4 ip daddr %s %s dport %d ct original proto-dst %d counter name %s accept\n", rule.LANAddress, proto, int(rule.LANPort)+offset, int(rule.WANPort)+offset, forwardCounter(rule))
+				fmt.Fprintf(out, "  iifname %q oifname %q %s", ingress.Device, lan, target)
+				if rule.Hairpin {
+					fmt.Fprintf(out, "  iifname %q oifname %q ip saddr %s %s", lan, lan, subnet, target)
+				}
+			}
+		}
+	}
+	if rules.hasHairpin() {
+		fmt.Fprintf(out, "  iifname %q oifname %q ct direction reply ct state established ct status dnat ct original ip daddr @forward_wan_ipv4 ip daddr %s accept\n", lan, lan, subnet)
 	}
 }
 
@@ -240,6 +277,9 @@ func (m *StaticWANManager) FirewallRulesStatus(ctx context.Context) (FirewallRul
 			return err
 		}
 		result.Enabled = state != nil
+		if ingress, err := m.forwardIngress(ctx); err == nil {
+			result.NATWarning = natWarning(ingress.IPv4)
+		}
 		result.Rules, err = m.readFirewallRules()
 		if err != nil {
 			return err
@@ -301,10 +341,10 @@ func (m *StaticWANManager) ApplyFirewallRules(ctx context.Context, requested Fir
 		if err != nil {
 			return err
 		}
-		if requested.Policy != nil && (state.ZoneRevision != firewallZonesRevision || ValidateFirewallPolicyRequest(requested) != nil) {
+		if ValidateFirewallPolicyRequest(requested) != nil || requested.Policy != nil && state.ZoneRevision != firewallZonesRevision {
 			return ErrInvalidFirewallRules
 		}
-		if requested.Revision != "" && requested.Revision != ruleRevision(current) {
+		if (requested.Revision != "" || current.advancedForwards()) && requested.Revision != ruleRevision(current) {
 			return ErrFirewallRulesRevision
 		}
 		if requested.Policy == nil {
@@ -323,7 +363,10 @@ func (m *StaticWANManager) ApplyFirewallRules(ctx context.Context, requested Fir
 			if err := m.installFirewallRules(ctx, *lan); err != nil {
 				return err
 			}
-			if len(rules.Policy) > 0 {
+			if err := m.syncVLANSwitchRoutes(ctx, *lan); err != nil {
+				return err
+			}
+			if len(rules.Policy) > 0 || len(rules.Forwards) > 0 {
 				routing, err := m.routingConfig(*lan)
 				if err != nil {
 					return err
@@ -331,6 +374,12 @@ func (m *StaticWANManager) ApplyFirewallRules(ctx context.Context, requested Fir
 				counters, err := m.firewallCounters(ctx, rules)
 				if err != nil {
 					return err
+				}
+				for _, rule := range rules.Forwards {
+					_, installed := counters[forwardCounter(rule)]
+					if installed != rule.active() {
+						return ErrFirewallUnavailable
+					}
 				}
 				for index, rule := range rules.Policy {
 					_, installed := counters[policyCounter(index)]
@@ -361,7 +410,17 @@ func (m *StaticWANManager) restoreFirewallRules(ctx context.Context, directory s
 	}
 	previous, err := os.ReadFile(filepath.Join(directory, "firewall.previous"))
 	if err == nil {
-		return m.applyFirewallContent(ctx, previous)
+		if err := m.applyFirewallContent(ctx, previous); err != nil {
+			return err
+		}
+		lan, err := ManagedLAN(m.lanPath())
+		if err != nil {
+			return err
+		}
+		if lan == nil {
+			return ErrFirewallUnavailable
+		}
+		return m.syncVLANSwitchRoutes(ctx, *lan)
 	}
 	if !errors.Is(err, os.ErrNotExist) {
 		return err

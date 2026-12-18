@@ -16,7 +16,12 @@ export type FirewallTransaction = {
   expires_at: string;
 };
 type Forward = {
-  protocol: "tcp" | "udp";
+  protocol: "tcp" | "udp" | "tcp+udp";
+  name?: string;
+  enabled?: boolean;
+  wan_end?: number;
+  sources?: string[];
+  hairpin?: boolean;
   wan_port: number;
   lan_address: string;
   lan_port: number;
@@ -29,13 +34,14 @@ type RuleSettings = {
   revision?: string;
 };
 type Draft = {
-  forwards: (Forward & { id: number })[];
+  forwards: (Forward & { id: number; sourceText: string })[];
   allow: string;
   block: string;
   policy: PolicyRule[];
 };
 type Counters = Record<string, { packets: string; bytes: string }>;
 type Status = {
+  nat_warning?: string;
   rules: RuleSettings;
   counters: Counters | null;
   warnings?: PolicyWarning[];
@@ -121,7 +127,11 @@ export default function FirewallRulesPanel({
         const { rules, counters } = status;
         if (!active) return;
         setDraft({
-          forwards: rules.forwards.map((forward, id) => ({ ...forward, id })),
+          forwards: rules.forwards.map((forward, id) => ({
+            ...forward,
+            id,
+            sourceText: (forward.sources ?? []).join("\n"),
+          })),
           allow: rules.allow.join("\n"),
           block: rules.block.join("\n"),
           policy: (rules.policy ?? []).map((rule) => ({
@@ -150,7 +160,10 @@ export default function FirewallRulesPanel({
     };
   }, [api]);
 
-  function editForward(id: number, fields: Partial<Forward>) {
+  function editForward(
+    id: number,
+    fields: Partial<Forward & { sourceText: string }>,
+  ) {
     if (draft)
       setDraft({
         ...draft,
@@ -172,6 +185,7 @@ export default function FirewallRulesPanel({
         );
       } else {
         setCounters(current.counters);
+        setStatus(current);
       }
     } catch {
       setCounters(null);
@@ -190,14 +204,17 @@ export default function FirewallRulesPanel({
       const split = (list: string) => list.trim().split(/\s+/).filter(Boolean);
       onPending(
         await request<FirewallTransaction>(api, {
-          forwards: draft.forwards.map(
-            ({ protocol, wan_port, lan_address, lan_port }) => ({
-              protocol,
-              wan_port,
-              lan_address: lan_address.trim(),
-              lan_port,
-            }),
-          ),
+          forwards: draft.forwards.map((row) => ({
+            protocol: row.protocol,
+            wan_port: row.wan_port,
+            wan_end: row.wan_end,
+            lan_address: row.lan_address.trim(),
+            lan_port: row.lan_port,
+            name: row.name,
+            enabled: row.enabled,
+            hairpin: row.hairpin,
+            sources: split(row.sourceText),
+          })),
           allow: split(draft.allow),
           block: split(draft.block),
           revision: status?.rules.revision,
@@ -215,6 +232,21 @@ export default function FirewallRulesPanel({
   return (
     <section aria-label={t("Port forwarding and source lists")}>
       <h4>{t("Port forwarding")}</h4>
+      {status?.nat_warning === "shared_ipv4" && (
+        <p role="status">
+          {t("Shared WAN IPv4. CGNAT may prevent inbound connections.")}
+        </p>
+      )}
+      {status?.nat_warning === "private_ipv4" && (
+        <p role="status">
+          {t("Private WAN IPv4. Check for double NAT upstream.")}
+        </p>
+      )}
+      <p>
+        {t(
+          "WAN reachability requires an external test. Ranges map in order from the LAN port. Up to 128 protocol and port pairs, including disabled rules.",
+        )}
+      </p>
       {!draft && !message && (
         <p role="status">{t("Loading firewall rules…")}</p>
       )}
@@ -228,17 +260,48 @@ export default function FirewallRulesPanel({
               </legend>
               <div className="static-wan-fields">
                 <label className="static-wan-field">
+                  {t("Forward name")}
+                  <input
+                    maxLength={32}
+                    value={forward.name ?? ""}
+                    onChange={(event) =>
+                      editForward(forward.id, { name: event.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={forward.enabled ?? true}
+                    onChange={(event) =>
+                      editForward(forward.id, { enabled: event.target.checked })
+                    }
+                  />
+                  {t("Enabled")}
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={forward.hairpin ?? false}
+                    onChange={(event) =>
+                      editForward(forward.id, { hairpin: event.target.checked })
+                    }
+                  />
+                  {t("IPv4 hairpin for the main LAN")}
+                </label>
+                <label className="static-wan-field">
                   {t("Protocol")}
                   <select
                     value={forward.protocol}
                     onChange={(event) =>
                       editForward(forward.id, {
-                        protocol: event.target.value === "udp" ? "udp" : "tcp",
+                        protocol: event.target.value as Forward["protocol"],
                       })
                     }
                   >
                     <option value="tcp">TCP</option>
                     <option value="udp">UDP</option>
+                    <option value="tcp+udp">TCP + UDP</option>
                   </select>
                 </label>
                 <label className="static-wan-field">
@@ -252,6 +315,34 @@ export default function FirewallRulesPanel({
                     onChange={(event) =>
                       editForward(forward.id, {
                         wan_port: Number(event.target.value),
+                      })
+                    }
+                  />
+                </label>
+                <label className="static-wan-field">
+                  {t("Last WAN port (optional)")}
+                  <input
+                    type="number"
+                    min={forward.wan_port || 1}
+                    max={65535}
+                    value={forward.wan_end || ""}
+                    onChange={(event) =>
+                      editForward(forward.id, {
+                        wan_end: Number(event.target.value),
+                      })
+                    }
+                  />
+                </label>
+                <label className="static-wan-field">
+                  {t(
+                    "Allowed sources including hairpin (IPv4 or CIDR, one per line)",
+                  )}
+                  <textarea
+                    rows={2}
+                    value={forward.sourceText}
+                    onChange={(event) =>
+                      editForward(forward.id, {
+                        sourceText: event.target.value,
                       })
                     }
                   />
@@ -288,7 +379,7 @@ export default function FirewallRulesPanel({
               <div className="static-wan-actions">
                 <Counter
                   counters={counters}
-                  name={`forward_${forward.protocol}_${forward.wan_port}`}
+                  name={`forward_${forward.protocol.replace("+", "_")}_${forward.wan_port}`}
                 />
                 <button
                   type="button"
@@ -320,6 +411,8 @@ export default function FirewallRulesPanel({
                     id:
                       Math.max(-1, ...draft.forwards.map((row) => row.id)) + 1,
                     protocol: "tcp",
+                    enabled: false,
+                    sourceText: "",
                     wan_port: 0,
                     lan_address: "",
                     lan_port: 0,

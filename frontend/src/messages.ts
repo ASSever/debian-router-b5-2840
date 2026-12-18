@@ -1052,6 +1052,18 @@ export const russian: Readonly<Record<string, string>> = {
   "WAN port": "Порт WAN",
   "WAN settings could not be applied. Check that the WAN port has an active link and retry.":
     "Не удалось применить настройки WAN. Проверьте соединение на порту WAN и повторите попытку.",
+  "Shared WAN IPv4. CGNAT may prevent inbound connections.":
+    "Общий IPv4 на WAN. CGNAT может блокировать входящие соединения.",
+  "Private WAN IPv4. Check for double NAT upstream.":
+    "Частный IPv4 на WAN. Проверьте, нет ли двойного NAT у вышестоящего роутера.",
+  "WAN reachability requires an external test. Ranges map in order from the LAN port. Up to 128 protocol and port pairs, including disabled rules.":
+    "Доступность снаружи проверяйте отдельным подключением. Диапазон переносится по порядку с указанного порта LAN. Лимит — 128 пар протокол/порт с учётом выключенных правил.",
+  "Forward name": "Имя проброса",
+  "IPv4 hairpin for the main LAN":
+    "Доступ по WAN IPv4 из основной сети LAN (hairpin)",
+  "Last WAN port (optional)": "Последний порт WAN (необязательно)",
+  "Allowed sources including hairpin (IPv4 or CIDR, one per line)":
+    "Разрешённые источники, включая hairpin (IPv4 или CIDR, по одному в строке)",
   "WAN source address lists": "Списки адресов источников WAN",
   "WAN transaction failed.": "Операция изменения WAN завершилась ошибкой.",
   "Logical LAN": "Логическая сеть LAN",
