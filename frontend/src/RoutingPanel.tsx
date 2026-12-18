@@ -9,8 +9,14 @@ const endpoint = "/api/network/routing";
 const emptyIPv6 = { wan_address: "", wan_gateway: "", lan_prefix: "" };
 
 type Route = { destination: string; gateway: string };
-type Config = { routes: Route[]; ipv6: typeof emptyIPv6 | null };
+type Config = {
+  revision?: string;
+  ipv6_auto?: boolean;
+  routes: Route[];
+  ipv6: typeof emptyIPv6 | null;
+};
 type Status = {
+  revision: string;
   config: Config;
   ipv6_active: boolean;
   ipv6_diagnostics?: IPv6Observation;
@@ -35,7 +41,9 @@ async function request<T>(api: ApiRequest, config?: Config): Promise<T> {
       routing_gateway_unreachable:
         "Each IPv4 next hop must be directly reachable on the active WAN.",
       routing_requires_wan:
-        "Static IPv6 requires the active physical WAN port.",
+        "IPv6 requires a supported physical Ethernet profile.",
+      routing_revision_conflict:
+        "Routing settings changed. Reload before applying.",
       routing_resources_in_use:
         "The reserved IPv6 routing resources are already in use.",
       network_change_pending: "Finish the current network change first.",
@@ -58,6 +66,8 @@ export default function RoutingPanel({
   const api = useApi();
   const [routes, setRoutes] = useState<Row[]>();
   const [ipv6, setIPv6] = useState(emptyIPv6);
+  const [auto, setAuto] = useState(false);
+  const [revision, setRevision] = useState<string>();
   const [enabled, setEnabled] = useState(false);
   const [snapshot, setSnapshot] = useState<Status>();
   const [refreshing, setRefreshing] = useState(false);
@@ -74,6 +84,8 @@ export default function RoutingPanel({
         setRoutes(config.routes.map((route, id) => ({ ...route, id })));
         setIPv6(config.ipv6 ?? emptyIPv6);
         setEnabled(config.ipv6 !== null);
+        setAuto(!!config.ipv6_auto);
+        setRevision(value.revision);
         setSnapshot(value);
       })
       .catch(() => {
@@ -117,6 +129,8 @@ export default function RoutingPanel({
             destination: destination.trim(),
             gateway: gateway.trim(),
           })),
+          revision,
+          ipv6_auto: auto,
           ipv6: enabled
             ? {
                 wan_address: ipv6.wan_address.trim(),
@@ -146,7 +160,9 @@ export default function RoutingPanel({
             <IPv6Diagnostics
               data={snapshot.ipv6_diagnostics}
               active={snapshot.ipv6_active}
-              configured={snapshot.config.ipv6 !== null}
+              configured={
+                snapshot.config.ipv6 !== null || !!snapshot.config.ipv6_auto
+              }
             />
           )}
           {failed && (
@@ -231,8 +247,29 @@ export default function RoutingPanel({
             <label>
               <input
                 type="checkbox"
+                checked={auto}
+                onChange={(event) => {
+                  setAuto(event.target.checked);
+                  setEnabled(false);
+                }}
+              />
+              {t("Automatic IPv6 on Ethernet (SLAAC and DHCPv6-PD)")}
+            </label>
+            {auto && (
+              <p>
+                {t(
+                  "LAN requires a delegated prefix. Remove static IPv6 routes before switching.",
+                )}
+              </p>
+            )}
+            <label>
+              <input
+                type="checkbox"
                 checked={enabled}
-                onChange={(event) => setEnabled(event.target.checked)}
+                onChange={(event) => {
+                  setEnabled(event.target.checked);
+                  setAuto(false);
+                }}
               />
               {t("Enable static IPv6")}
             </label>
@@ -275,11 +312,13 @@ export default function RoutingPanel({
                 </label>
               </div>
             )}
-            <p>
-              {t(
-                "Provide a LAN prefix routed to this B5 by the upstream router. LAN clients use SLAAC.",
-              )}
-            </p>
+            {!auto && (
+              <p>
+                {t(
+                  "Provide a LAN prefix routed to this B5 by the upstream router. LAN clients use SLAAC.",
+                )}
+              </p>
+            )}
           </fieldset>
           <button
             type="submit"

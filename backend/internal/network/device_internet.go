@@ -231,7 +231,11 @@ func parseDeviceChain(data string, zones map[string]policyZone, rules []DeviceIn
 // window. Keep the candidate current without confirming it or changing routes.
 func (m *StaticWANManager) refreshPendingDeviceSchedule(ctx context.Context) error {
 	rules, err := m.readFirewallRules()
-	if err != nil || !slices.ContainsFunc(rules.Devices, func(r DeviceInternetRule) bool { return r.Schedule != nil }) {
+	if err != nil {
+		return err
+	}
+	routing, err := m.readRouting()
+	if err != nil || !routing.IPv6Auto && !slices.ContainsFunc(rules.Devices, func(r DeviceInternetRule) bool { return r.Schedule != nil }) {
 		return err
 	}
 	lan, err := ManagedLAN(m.lanPath())

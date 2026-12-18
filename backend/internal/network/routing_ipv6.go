@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
@@ -24,11 +25,17 @@ type ipv6LinkFlags struct {
 }
 
 type ipv6Runtime struct {
-	Boot       string
-	All        string
-	Default    string
-	Links      map[string]ipv6LinkFlags
-	Configured bool
+	Auto          bool
+	Line          bool
+	Announced     string
+	Withdrawn     string
+	WithdrawUntil int64
+	DefaultRoute  bool
+	Boot          string
+	All           string
+	Default       string
+	Links         map[string]ipv6LinkFlags
+	Configured    bool
 }
 
 func (m *StaticWANManager) ipv6StatePath() string {
@@ -206,6 +213,9 @@ func (m *StaticWANManager) syncIPv6Link(ctx context.Context, profile, device str
 	if err != nil {
 		return err
 	}
+	if !changed && len(content) > 0 && !address.IsValid() {
+		return nil
+	}
 	if !changed && address.IsValid() {
 		prefixes, err := interfacePrefixes(device)
 		if err != nil {
@@ -280,7 +290,7 @@ func (m *StaticWANManager) checkIPv6Resources(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, profile := range []string{m.configPath, m.lanPath()} {
+	for _, profile := range []string{m.configPath, wanLinePath(m.configPath), m.lanPath()} {
 		content, exists, _, err := readStaticWANFile(m.ipv6DropIn(profile))
 		if err != nil {
 			return err
@@ -361,7 +371,7 @@ func (m *StaticWANManager) syncIPv6Policy(ctx context.Context, config RoutedIPv6
 	return nil
 }
 
-func (m *StaticWANManager) removeIPv6Policy(ctx context.Context) error {
+func (m *StaticWANManager) removeIPv6Policy(ctx context.Context, auto bool) error {
 	rule, _, err := m.ipv6PolicyRule(ctx)
 	if err != nil {
 		return err
@@ -370,7 +380,23 @@ func (m *StaticWANManager) removeIPv6Policy(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if len(routes) != 0 {
+	if auto {
+		// Leave unrelated entries intact even if another manager has
+		// written into the reserved table since activation.
+		for _, route := range routes {
+			if route.Protocol == "ra" && route.Device == roles.Active().WAN {
+				if err := m.lanNetAdmin(ctx, ipBinary, "-6", "route", "flush", "table", ipv6PolicyTable, "proto", "ra", "dev", roles.Active().WAN); err != nil {
+					return err
+				}
+				break
+			}
+		}
+		if slices.ContainsFunc(routes, autoFallback) {
+			if err := m.lanNetAdmin(ctx, ipBinary, "-6", "route", "del", "unreachable", "default", "table", ipv6PolicyTable, "metric", "32767"); err != nil {
+				return err
+			}
+		}
+	} else if len(routes) != 0 {
 		if err := m.lanNetAdmin(ctx, ipBinary, "-6", "route", "flush", "table", ipv6PolicyTable); err != nil {
 			return err
 		}
@@ -383,13 +409,36 @@ func (m *StaticWANManager) removeIPv6Policy(ctx context.Context) error {
 }
 
 func (m *StaticWANManager) syncIPv6(ctx context.Context, config *RoutedIPv6, static []StaticRoute) error {
+	return m.syncIPv6Mode(ctx, config, static, false)
+}
+
+func (m *StaticWANManager) syncIPv6Mode(ctx context.Context, config *RoutedIPv6, static []StaticRoute, auto bool) error {
 	state, err := m.readIPv6Runtime()
 	if err != nil {
 		return err
 	}
-	if config == nil {
+	if config == nil && !auto {
 		if state == nil {
 			return nil
+		}
+		var delegated []netip.Prefix
+		if state.Auto {
+			if err := m.checkAutoLinks(ctx); err != nil {
+				return err
+			}
+			lan, err := readWANNetwork(ctx, LANDevice())
+			if err != nil {
+				return err
+			}
+			for _, a := range lan.Addresses {
+				if a.ConfigSource == "DHCP-PD" && a.Family == 10 && a.PrefixLength == 64 {
+					ip := wanIPAddress(a.Address, 10)
+					p := netip.PrefixFrom(ip, 64)
+					if routableIPv6(ip) && p.Masked().Addr().Next() == ip {
+						delegated = append(delegated, p)
+					}
+				}
+			}
 		}
 		if err := m.restoreIPv6Forwarding(ctx, state); err != nil {
 			return err
@@ -397,10 +446,26 @@ func (m *StaticWANManager) syncIPv6(ctx context.Context, config *RoutedIPv6, sta
 		if err := m.syncIPv6Link(ctx, m.lanPath(), LANDevice(), nil, netip.Prefix{}); err != nil {
 			return err
 		}
-		if err := m.syncIPv6Link(ctx, m.configPath, roles.Active().WAN, nil, netip.Prefix{}); err != nil {
+		if err := m.syncIPv6Link(ctx, m.ipv6WANPath(state), roles.Active().WAN, nil, netip.Prefix{}); err != nil {
 			return err
 		}
-		if err := m.removeIPv6Policy(ctx); err != nil {
+		// networkd 257 can leave a delegated address until valid_lft
+		// expires when the downstream profile is removed first.
+		for _, address := range delegated {
+			current, err := interfacePrefixes(LANDevice())
+			if err != nil {
+				return err
+			}
+			if slices.Contains(current, address) {
+				if err = m.lanNetAdmin(ctx, ipBinary, "-6", "addr", "del", address.String(), "dev", LANDevice()); err != nil {
+					after, readErr := interfacePrefixes(LANDevice())
+					if readErr != nil || slices.Contains(after, address) {
+						return err
+					}
+				}
+			}
+		}
+		if err := m.removeIPv6Policy(ctx, state.Auto); err != nil {
 			return err
 		}
 		return removeRegularFile(m.ipv6StatePath())
@@ -418,9 +483,22 @@ func (m *StaticWANManager) syncIPv6(ctx context.Context, config *RoutedIPv6, sta
 			return err
 		}
 		state = &snapshot
+		state.Auto = auto
+		if auto {
+			state.Line, err = wanLineActive(m.configPath)
+			if err != nil {
+				return err
+			}
+		}
 		if err := writeJSONFile(m.ipv6StatePath(), state); err != nil {
 			return err
 		}
+	}
+	if state.Auto != auto {
+		return ErrRoutingResources
+	}
+	if auto {
+		return m.syncAutoIPv6(ctx, state)
 	}
 	if err := m.syncIPv6Link(ctx, m.configPath, roles.Active().WAN, renderWANIPv6(*config),
 		netip.MustParsePrefix(config.WANAddress)); err != nil {

@@ -305,7 +305,7 @@ func (m *StaticWANManager) firewallContent(ctx context.Context, lan LANConfig) (
 	if err != nil {
 		return nil, err
 	}
-	return renderFirewall(lan, rules, ingress, routing.IPv6, state != nil && state.ZoneRevision == firewallZonesRevision), nil
+	return renderFirewall(lan, rules, ingress, m.firewallIPv6(ctx, routing), state != nil && state.ZoneRevision == firewallZonesRevision), nil
 }
 
 func (m *StaticWANManager) appliedFirewallPath() string {
@@ -754,6 +754,29 @@ func (m *StaticWANManager) MaintainFirewall(ctx context.Context) {
 				}
 				if journal.Kind == "pppoe" && !m.now().Before(journal.Deadline) {
 					return nil
+				}
+				if journal.Kind == "routing" && m.now().Before(journal.Deadline) {
+					routing, err := m.readRouting()
+					if err != nil {
+						return err
+					}
+					if !routing.IPv6Auto {
+						// Leaving auto can restart DHCPv4 as well. Refresh only
+						// the IPv4 path until the user confirms the new profile.
+						route, err := m.preferredWAN(task)
+						if err != nil {
+							return err
+						}
+						return m.syncPolicyRoute(task, route)
+					}
+					if err := m.refreshPendingDeviceSchedule(task); err != nil {
+						return err
+					}
+					state, err := m.readFirewall()
+					if err != nil || state == nil {
+						return err
+					}
+					return m.syncFirewallRoute(task, state)
 				}
 				if journal.Kind == "firewall-rules" && m.now().Before(journal.Deadline) {
 					return m.refreshPendingDeviceSchedule(task)

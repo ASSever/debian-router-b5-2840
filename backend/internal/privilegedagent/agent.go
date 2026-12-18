@@ -1039,7 +1039,7 @@ func handleLANRequest(ctx context.Context, manager *networkinventory.StaticWANMa
 		case errors.Is(err, networkinventory.ErrStaticWANPending):
 			return Response{Error: "network_change_pending"}
 		case errors.Is(err, networkinventory.ErrInvalidRouting),
-			errors.Is(err, networkinventory.ErrRoutingOverlap),
+			errors.Is(err, networkinventory.ErrRoutingOverlap), errors.Is(err, networkinventory.ErrRoutingRevision),
 			errors.Is(err, networkinventory.ErrRoutingGateway),
 			errors.Is(err, networkinventory.ErrRoutingWAN),
 			errors.Is(err, networkinventory.ErrRoutingResources):

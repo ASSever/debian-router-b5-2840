@@ -89,3 +89,51 @@ it("refreshes only the observations and removes stale information on failure", a
   expect(screen.queryByText("fe80::1")).toBeNull();
   expect(address).toHaveValue("fd00::2/64");
 });
+
+it("keeps the original form revision and submits auto without static addresses", async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json({
+        ...snapshot,
+        revision: "a".repeat(64),
+        config: { ...snapshot.config, ipv6_auto: true },
+        ipv6_diagnostics: {
+          ...snapshot.ipv6_diagnostics,
+          delegation: "delegated",
+          lease: {
+            prefix: "2001:db8:20::/56",
+            preferred_seconds: 0,
+            valid_seconds: 18,
+          },
+        },
+      }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({ ...snapshot, revision: "b".repeat(64) }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({ error: "routing_revision_conflict" }, { status: 409 }),
+    );
+  vi.stubGlobal("fetch", fetch);
+  render(<RoutingPanel readOnly={false} onPending={vi.fn()} />);
+  expect(await screen.findByText("0 / 18")).toBeVisible();
+  expect(screen.getByText("2001:db8:20::/56")).toBeVisible();
+  fireEvent.click(screen.getByLabelText("Enable static IPv6"));
+  const auto = screen.getByLabelText(/Automatic IPv6 on Ethernet/);
+  expect(auto).not.toBeChecked();
+  fireEvent.click(auto);
+  expect(screen.queryByLabelText("WAN IPv6 address / prefix")).toBeNull();
+  fireEvent.click(screen.getByText("Refresh IPv6 diagnostics"));
+  await screen.findByText("Not requested by B5");
+  fireEvent.click(screen.getByText("Apply routing temporarily"));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Routing settings changed",
+  );
+  expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({
+    revision: "a".repeat(64),
+    ipv6_auto: true,
+    ipv6: null,
+    routes: [],
+  });
+});

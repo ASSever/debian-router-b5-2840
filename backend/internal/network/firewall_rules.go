@@ -312,6 +312,7 @@ func (m *StaticWANManager) FirewallRulesStatus(ctx context.Context) (FirewallRul
 				if err != nil {
 					return err
 				}
+				routing.IPv6 = m.firewallIPv6(ctx, routing)
 				result.IPv6Routed = routing.IPv6 != nil
 				result.DeviceStates, err = m.installedDeviceStates(ctx, *lan, result.Rules.Devices, result.Counters)
 				if err != nil {
@@ -385,6 +386,7 @@ func (m *StaticWANManager) ApplyFirewallRules(ctx context.Context, requested Fir
 				if err != nil {
 					return err
 				}
+				routing.IPv6 = m.firewallIPv6(ctx, routing)
 				counters, err := m.firewallCounters(ctx, rules)
 				if err != nil {
 					return err
