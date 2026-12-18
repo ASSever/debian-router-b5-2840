@@ -386,8 +386,22 @@ func (m *StaticWANManager) syncLANAndFirewall(ctx context.Context, config *LANCo
 		}
 	}
 	if vlanChanged {
-		if vlanPlan(bridgeOf(config)) != nil && !m.vlanReady(ctx, config) {
-			return ErrLANVLANConflict
+		// networkd may reset IPv4Forwarding=no while reloading a changed
+		// IPv6 profile at startup. Keep the fence until both families settle.
+		if vlanPlan(bridgeOf(config)) != nil {
+			for attempt := 0; !m.vlanReady(ctx, config); attempt++ {
+				if attempt >= 8 || state == nil {
+					return ErrLANVLANConflict
+				}
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(200 * time.Millisecond):
+				}
+				if err := m.syncVLANRules(ctx, config.Bridge); err != nil {
+					return err
+				}
+			}
 		}
 		if state != nil && vlanPlan(bridgeOf(config)) == nil && !m.vlanFirewallReady(ctx, nil) {
 			return ErrLANVLANConflict

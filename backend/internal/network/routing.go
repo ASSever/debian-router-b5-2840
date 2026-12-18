@@ -37,6 +37,7 @@ type StaticRoute struct {
 }
 
 type RoutedIPv6 struct {
+	segments   []IPv6SegmentStatus
 	device     string // resolved locally, never supplied by a client
 	WANAddress string `json:"wan_address"`
 	WANGateway string `json:"wan_gateway"`
@@ -44,6 +45,7 @@ type RoutedIPv6 struct {
 }
 
 type RoutingConfig struct {
+	IPv6ULA  bool          `json:"ipv6_ula,omitempty"`
 	IPv6Auto bool          `json:"ipv6_auto,omitempty"`
 	Revision string        `json:"revision,omitempty"`
 	Routes   []StaticRoute `json:"routes"`
@@ -83,7 +85,7 @@ func (c RoutingConfig) revision() string {
 // ValidRequest checks the wire envelope at both trust boundaries.
 // Legacy static clients do not send a revision.
 func (c RoutingConfig) ValidRequest() bool {
-	if len(c.Routes) > 24 || c.IPv6Auto && c.IPv6 != nil || (c.Revision != "" || c.IPv6Auto) && !ValidLANRevision(c.Revision) {
+	if c.IPv6ULA && !c.IPv6Auto || len(c.Routes) > 24 || c.IPv6Auto && c.IPv6 != nil || (c.Revision != "" || c.IPv6Auto) && !ValidLANRevision(c.Revision) {
 		return false
 	}
 	for _, r := range c.Routes {
@@ -95,10 +97,10 @@ func (c RoutingConfig) ValidRequest() bool {
 }
 
 func normalizeRouting(lan LANConfig, requested RoutingConfig) (RoutingConfig, error) {
-	if len(requested.Routes) > 24 || requested.IPv6Auto && requested.IPv6 != nil {
+	if requested.IPv6ULA && !requested.IPv6Auto || len(requested.Routes) > 24 || requested.IPv6Auto && requested.IPv6 != nil {
 		return RoutingConfig{}, ErrInvalidRouting
 	}
-	result := RoutingConfig{IPv6Auto: requested.IPv6Auto, Routes: make([]StaticRoute, 0, len(requested.Routes))}
+	result := RoutingConfig{IPv6ULA: requested.IPv6ULA, IPv6Auto: requested.IPv6Auto, Routes: make([]StaticRoute, 0, len(requested.Routes))}
 	var wan6, lan6 netip.Prefix
 	if config := requested.IPv6; config != nil {
 		wan, wanErr := netip.ParsePrefix(config.WANAddress)

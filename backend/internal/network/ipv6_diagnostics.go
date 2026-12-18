@@ -12,17 +12,18 @@ import (
 // nil means the observation failed. Empty lists mean a successful lookup
 // found no usable address, prefix or default on the selected interface.
 type IPv6Diagnostics struct {
-	Lease         *IPv6Lease `json:"lease,omitempty"`
-	WAN           string     `json:"wan"`
-	WANAddresses  []string   `json:"wan_addresses"`
-	WANDefaults   []string   `json:"wan_defaults"`
-	LANDefaults   []string   `json:"lan_defaults"`
-	LANPrefixes   []string   `json:"lan_prefixes"`
-	Delegation    string     `json:"delegation"`
-	PolicyRule    *bool      `json:"policy_rule"`
-	Forwarding    *bool      `json:"forwarding"`
-	RAProfile     *bool      `json:"ra_profile"`
-	FirewallTable *bool      `json:"firewall_table"`
+	Segments      []IPv6SegmentStatus `json:"segments,omitempty"`
+	Lease         *IPv6Lease          `json:"lease,omitempty"`
+	WAN           string              `json:"wan"`
+	WANAddresses  []string            `json:"wan_addresses"`
+	WANDefaults   []string            `json:"wan_defaults"`
+	LANDefaults   []string            `json:"lan_defaults"`
+	LANPrefixes   []string            `json:"lan_prefixes"`
+	Delegation    string              `json:"delegation"`
+	PolicyRule    *bool               `json:"policy_rule"`
+	Forwarding    *bool               `json:"forwarding"`
+	RAProfile     *bool               `json:"ra_profile"`
+	FirewallTable *bool               `json:"firewall_table"`
 }
 
 func observedFlag(value bool, err error) *bool {

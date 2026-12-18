@@ -60,8 +60,9 @@ type FirewallRulesStatus struct {
 }
 
 type firewallIngress struct {
-	Device string
-	IPv4   []string
+	AutoIPv6 bool
+	Device   string
+	IPv4     []string
 }
 
 func (m *StaticWANManager) firewallRulesPath() string {

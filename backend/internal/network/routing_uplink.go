@@ -80,7 +80,7 @@ func (m *StaticWANManager) validIPv6Profile(device, path string) bool {
 
 func (m *StaticWANManager) checkIPv6WAN(ctx context.Context, device string, config RoutingConfig) error {
 	auto := config.IPv6Auto
-	if device == "" || device != m.ipv6Device() || auto && LANDevice() != roles.Active().LAN {
+	if device == "" || device != m.ipv6Device() {
 		return ErrRoutingWAN
 	}
 	if !auto && device == roles.Active().WAN {

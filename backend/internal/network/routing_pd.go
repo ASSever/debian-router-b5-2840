@@ -66,7 +66,29 @@ func selectDelegation(prefixes []networkdPrefix, now uint64) *IPv6Lease {
 // over links with an unrelated profile, drop-in or global IPv6 address.
 func (m *StaticWANManager) checkAutoLinks(ctx context.Context) error {
 	device := m.ipv6Device()
-	for _, dev := range []string{device, LANDevice()} {
+	lan, err := ManagedLAN(m.lanPath())
+	if err != nil || lan == nil {
+		return ErrRoutingResources
+	}
+	state, err := m.readIPv6Runtime()
+	if err != nil {
+		return err
+	}
+	var initial []ipv6Segment
+	profiles := map[string]string{device: "", LANDevice(): m.lanPath()}
+	for _, s := range vlanSegments(lan.Bridge) {
+		profiles[vlanDevice(s.VID)] = m.segmentFile(s.VID)
+		if state == nil || !state.Auto {
+			initial = append(initial, ipv6Segment{VID: s.VID})
+		}
+	}
+	if len(initial) > 0 {
+		installed, err := m.segmentRules(ctx, initial)
+		if err != nil || len(installed) != 0 {
+			return ErrRoutingResources
+		}
+	}
+	for dev, profile := range profiles {
 		if dev == roles.WANPPP {
 			if _, err := net.InterfaceByName(dev); err != nil {
 				continue
@@ -76,7 +98,11 @@ func (m *StaticWANManager) checkAutoLinks(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if dev == LANDevice() && link.NetworkFile != m.lanPath() || dev == device && !m.validIPv6Profile(device, link.NetworkFile) {
+		if dev != device && link.NetworkFile != profile || dev == device && !m.validIPv6Profile(device, link.NetworkFile) {
+			return ErrRoutingResources
+		}
+		content, exists, _, err := readStaticWANFile(m.ipv6DropIn(link.NetworkFile))
+		if err != nil || exists && !bytes.HasPrefix(content, []byte(ipv6Marker)) {
 			return ErrRoutingResources
 		}
 		for _, path := range link.NetworkFileDropins {
@@ -137,35 +163,10 @@ UseDomains=no
 }
 
 func autoLANProfile(state *ipv6Runtime) []byte {
-	lifetime := 0
-	if state.DefaultRoute {
-		lifetime = 180
+	if len(state.Segments) > 0 {
+		return segmentProfile(state, state.Segments[0], false)
 	}
-	content := fmt.Appendf(nil, ipv6Marker+`[Network]
-LinkLocalAddressing=ipv6
-IPv6AcceptRA=no
-IPv6SendRA=yes
-DHCPPrefixDelegation=yes
-
-[DHCPPrefixDelegation]
-UplinkInterface=%s
-SubnetId=0
-Assign=yes
-Token=::1
-ManageTemporaryAddress=no
-Announce=yes
-
-[IPv6SendRA]
-EmitDNS=no
-EmitDomains=no
-RouterLifetimeSec=%d
-`, state.device(), lifetime)
-	// networkd 257 omits a PIO with zero valid lifetime. Deprecate a
-	// withdrawn /64 immediately, without assigning it back to this link.
-	if p, err := netip.ParsePrefix(state.Withdrawn); err == nil && p.Bits() == 64 && routableIPv6(p.Addr()) && p == p.Masked() {
-		content = fmt.Appendf(content, "\n[IPv6Prefix]\nPrefix=%s\nPreferredLifetimeSec=0\nValidLifetimeSec=1\n", p)
-	}
-	return content
+	return segmentProfile(state, ipv6Segment{Prefix: state.Announced, Old: state.Withdrawn}, false)
 }
 
 func (m *StaticWANManager) loadedIPv6(link networkctlStatus, profile string, expected []byte) bool {
@@ -245,6 +246,7 @@ func (m *StaticWANManager) firewallIPv6(ctx context.Context, c RoutingConfig) *R
 	cfg := m.delegatedLAN(ctx, lease, lan)
 	if cfg != nil {
 		cfg.device = state.device()
+		cfg.segments = m.observedSegments(ctx, state, lease)
 	}
 	return cfg
 }
@@ -304,8 +306,18 @@ func (m *StaticWANManager) syncAutoIPv6(ctx context.Context, state *ipv6Runtime)
 	if err = m.enableIPv6Forwarding(ctx, state); err != nil {
 		return err
 	}
-	lease, ok := m.delegation(ctx, state)
-	if (ok || state.device() == roles.WANPPP) && state.updateAnnouncement(lease, gateway, m.now().Unix()) {
+	lease, _ := m.delegation(ctx, state)
+	config, err := m.readRouting()
+	if err != nil {
+		return err
+	}
+	plan, err := m.loadSubnetPlan(config.IPv6ULA)
+	if err != nil {
+		return err
+	}
+	now := m.now().Unix()
+	changed := state.updateSegments(plan, lease, config.IPv6ULA, now)
+	if state.updateAnnouncement(lease, gateway, now) || changed {
 		if err := m.checkAutoLinks(ctx); err != nil {
 			return err
 		}
@@ -313,7 +325,7 @@ func (m *StaticWANManager) syncAutoIPv6(ctx context.Context, state *ipv6Runtime)
 			return err
 		}
 	}
-	return m.syncIPv6Link(ctx, m.lanPath(), LANDevice(), autoLANProfile(state), netip.Prefix{})
+	return m.syncSegments(ctx, state, false)
 }
 
 func (s *ipv6Runtime) updateAnnouncement(lease *IPv6Lease, gateway bool, now int64) bool {
@@ -354,13 +366,19 @@ func (m *StaticWANManager) observeAutoIPv6(ctx context.Context, d *IPv6Diagnosti
 		}
 	}
 	lan, err := readWANNetwork(ctx, LANDevice())
+	d.Segments = m.observedSegments(ctx, state, lease)
 	d.RAProfile = observedFlag(m.loadedIPv6(lan, m.lanPath(), autoLANProfile(state)), err)
-	if !ok || !lease.preferred() || !slices.Contains(d.LANPrefixes, lease.subnet()) || state.Announced != lease.subnet() {
+	if !segmentsReady(d.Segments) || !ok || !lease.preferred() || !slices.Contains(d.LANPrefixes, lease.subnet()) || state.Announced != lease.subnet() {
 		return false
 	}
 	applied, exists, _, err := readStaticWANFile(m.appliedFirewallPath())
 	if err != nil || !exists || !bytes.Contains(applied, []byte("ip6 saddr "+lease.subnet()+" ct state ")) {
 		return false
+	}
+	for _, s := range d.Segments {
+		if s.Prefix != "" && !bytes.Contains(applied, []byte("ip6 saddr "+s.Prefix+" ct state ")) {
+			return false
+		}
 	}
 	return state.DefaultRoute && len(d.LANDefaults) > 0 && d.PolicyRule != nil && *d.PolicyRule && d.Forwarding != nil && *d.Forwarding &&
 		d.FirewallTable != nil && *d.FirewallTable && d.RAProfile != nil && *d.RAProfile && m.delegatedLAN(ctx, lease, lan) != nil
@@ -373,6 +391,9 @@ func (m *StaticWANManager) autoReady(ctx context.Context) bool {
 	active := m.observeAutoIPv6(ctx, &d)
 	routes, err := m.ipv6Routes(ctx)
 	if err != nil || !slices.ContainsFunc(routes, autoFallback) || d.PolicyRule == nil || !*d.PolicyRule || d.Forwarding == nil || !*d.Forwarding || d.RAProfile == nil || !*d.RAProfile {
+		return false
+	}
+	if !segmentsReady(d.Segments) {
 		return false
 	}
 	if d.WAN == roles.WANPPP {

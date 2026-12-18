@@ -325,6 +325,11 @@ func (m *StaticWANManager) syncVLANDNS(ctx context.Context, config *LANConfig) e
 	return err
 }
 
+func (m *StaticWANManager) vlanFenced() bool {
+	_, exists, _, err := readStaticWANFile(filepath.Join(filepath.Dir(m.statePath), "lan-vlan-guard.nft"))
+	return err != nil || exists
+}
+
 func (m *StaticWANManager) vlanReady(ctx context.Context, config *LANConfig) bool {
 	if !m.vlanMembership(ctx, config.Bridge) {
 		return false

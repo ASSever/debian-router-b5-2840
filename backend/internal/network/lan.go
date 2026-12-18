@@ -303,7 +303,7 @@ func (m *StaticWANManager) LANStatus(ctx context.Context) (LANStatus, error) {
 		result.Interface = lanDevice(config)
 		result.Bridges = observedLANBridges(config != nil && config.Bridge != nil && bridgeOwned())
 		if vlanPlan(bridgeOf(config)) != nil {
-			result.VLANReady = m.vlanReady(ctx, config)
+			result.VLANReady = !m.vlanFenced() && m.vlanReady(ctx, config)
 		}
 		if status, err := m.readStatus(result.Interface); err == nil {
 			result.Addresses = status.Addresses
