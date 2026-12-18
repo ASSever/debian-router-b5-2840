@@ -16,7 +16,10 @@ import (
 
 const maxFirewallEntries = 32
 
+const FirewallRulesWireLimit = 64 * 1024
+
 var ErrInvalidFirewallRules = errors.New("invalid_firewall_rules")
+var ErrFirewallRulesRevision = errors.New("firewall_rules_revision_conflict")
 
 type PortForward struct {
 	Protocol   string `json:"protocol"`
@@ -29,6 +32,8 @@ type FirewallRules struct {
 	Forwards []PortForward `json:"forwards"`
 	Allow    []string      `json:"allow"`
 	Block    []string      `json:"block"`
+	Policy   []PolicyRule  `json:"policy"`
+	Revision string        `json:"revision,omitempty"`
 }
 
 type RuleCounter struct {
@@ -37,9 +42,13 @@ type RuleCounter struct {
 }
 
 type FirewallRulesStatus struct {
-	Enabled  bool                   `json:"enabled"`
-	Rules    FirewallRules          `json:"rules"`
-	Counters map[string]RuleCounter `json:"counters"`
+	Enabled        bool                   `json:"enabled"`
+	Rules          FirewallRules          `json:"rules"`
+	Counters       map[string]RuleCounter `json:"counters"`
+	Warnings       []PolicyWarning        `json:"warnings"`
+	PolicyZones    []string               `json:"policy_zones"`
+	PolicyEditable bool                   `json:"policy_editable"`
+	IPv6Routed     bool                   `json:"ipv6_routed"`
 }
 
 type firewallIngress struct {
@@ -105,6 +114,10 @@ func normalizeFirewallRules(lan LANConfig, rules FirewallRules) (FirewallRules, 
 		return FirewallRules{}, err
 	}
 	rules.Block, err = normalizedSources(rules.Block)
+	if err != nil {
+		return FirewallRules{}, err
+	}
+	rules.Policy, err = normalizeFirewallPolicies(lan, rules.Policy)
 	return rules, err
 }
 
@@ -207,6 +220,9 @@ func (m *StaticWANManager) firewallCounters(ctx context.Context, rules FirewallR
 	for _, rule := range rules.Forwards {
 		keys[forwardCounter(rule)] = true
 	}
+	for index := range rules.Policy {
+		keys[policyCounter(index)] = true
+	}
 	result := map[string]RuleCounter{}
 	for _, item := range inventory.Entries {
 		if counter := item.Counter; counter != nil && keys[counter.Name] {
@@ -228,8 +244,30 @@ func (m *StaticWANManager) FirewallRulesStatus(ctx context.Context) (FirewallRul
 		if err != nil {
 			return err
 		}
+		result.Rules.Policy, err = normalizePolicies(result.Rules.Policy)
+		if err != nil {
+			return err
+		}
+		result.Rules.Revision = ruleRevision(result.Rules)
+		result.Warnings = policyWarnings(result.Rules.Policy)
+		result.PolicyZones = []string{"lan", "wan"}
 		if result.Enabled {
 			result.Counters, _ = m.firewallCounters(ctx, result.Rules)
+			lan, err := ManagedLAN(m.lanPath())
+			if err != nil {
+				return err
+			}
+			if lan != nil {
+				result.PolicyEditable = state.ZoneRevision == firewallZonesRevision
+				for _, segment := range vlanSegments(lan.Bridge) {
+					result.PolicyZones = append(result.PolicyZones, fmt.Sprintf("vlan-%d", segment.VID))
+				}
+				routing, err := m.routingConfig(*lan)
+				if err != nil {
+					return err
+				}
+				result.IPv6Routed = routing.IPv6 != nil
+			}
 		}
 		return nil
 	})
@@ -259,6 +297,20 @@ func (m *StaticWANManager) ApplyFirewallRules(ctx context.Context, requested Fir
 				return ErrStaticWANPending
 			}
 		}
+		current, err := m.readFirewallRules()
+		if err != nil {
+			return err
+		}
+		if requested.Policy != nil && (state.ZoneRevision != firewallZonesRevision || ValidateFirewallPolicyRequest(requested) != nil) {
+			return ErrInvalidFirewallRules
+		}
+		if requested.Revision != "" && requested.Revision != ruleRevision(current) {
+			return ErrFirewallRulesRevision
+		}
+		if requested.Policy == nil {
+			requested.Policy = current.Policy
+		}
+		requested.Revision = ""
 		rules, err := normalizeFirewallRules(*lan, requested)
 		if err != nil {
 			return err
@@ -268,7 +320,26 @@ func (m *StaticWANManager) ApplyFirewallRules(ctx context.Context, requested Fir
 			if err := writeJSONFile(m.firewallRulesPath(), rules); err != nil {
 				return err
 			}
-			return m.installFirewallRules(ctx, *lan)
+			if err := m.installFirewallRules(ctx, *lan); err != nil {
+				return err
+			}
+			if len(rules.Policy) > 0 {
+				routing, err := m.routingConfig(*lan)
+				if err != nil {
+					return err
+				}
+				counters, err := m.firewallCounters(ctx, rules)
+				if err != nil {
+					return err
+				}
+				for index, rule := range rules.Policy {
+					_, installed := counters[policyCounter(index)]
+					if installed != activePolicy(rule, routing.IPv6) {
+						return ErrFirewallUnavailable
+					}
+				}
+			}
+			return nil
 		})
 		return err
 	})
@@ -288,6 +359,14 @@ func (m *StaticWANManager) restoreFirewallRules(ctx context.Context, directory s
 	} else if err := removeRegularFile(path); err != nil {
 		return err
 	}
+	previous, err := os.ReadFile(filepath.Join(directory, "firewall.previous"))
+	if err == nil {
+		return m.applyFirewallContent(ctx, previous)
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	// Transactions created before policy rules did not save the rendered table.
 	lan, err := ManagedLAN(m.lanPath())
 	if err != nil {
 		return err

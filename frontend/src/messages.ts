@@ -646,6 +646,36 @@ export const russian: Readonly<Record<string, string>> = {
     "Вставьте публичный адрес HTTPS, список ссылок на серверы или текст Base64. Импорт допустимых записей заменяет сохранённую подписку.",
   "Port forward": "Проброс порта",
   "Port forwarding": "Проброс портов",
+  "Check rule zones, address families, CIDRs, MAC addresses, ports and entry limits.":
+    "Проверьте зоны, семейства адресов, CIDR, MAC-адреса, порты и лимиты правил.",
+  "Firewall rules changed. Reload the page before applying again.":
+    "Правила firewall изменились. Обновите страницу перед повторным применением.",
+  "Inter-zone and outbound rules": "Межзоновые и исходящие правила",
+  "The first enabled match wins for new forwarded connections.":
+    "Для новых транзитных соединений действует первое подходящее включённое правило.",
+  "Without a matching rule, LAN and VLAN clients can reach WAN. Inter-zone traffic is denied. Router access, WAN ingress and existing port forwards follow their own policies.":
+    "Без подходящего правила из LAN и VLAN разрешён выход в WAN, а между зонами трафик блокируется. Доступ к роутеру, входящий WAN и пробросы портов регулируются отдельно.",
+  "IPv6 rules take effect when routed LAN IPv6 is configured.":
+    "Правила IPv6 действуют после настройки маршрутизируемого IPv6 в LAN.",
+  "Rule priority {number}": "Приоритет правила {number}",
+  "Source zone": "Зона источника",
+  "Destination zone": "Зона назначения",
+  "Source CIDR": "CIDR источника",
+  "Destination CIDR": "CIDR назначения",
+  "Source device MAC address": "MAC-адрес устройства-источника",
+  "Rule comment": "Комментарий к правилу",
+  "Any protocol": "Любой протокол",
+  "First destination port": "Первый порт назначения",
+  "Last destination port": "Последний порт назначения",
+  "Rule enabled": "Правило включено",
+  "Shadowed by rule {number}.": "Перекрыто правилом {number}.",
+  "Conflicts with rule {number}.": "Конфликтует с правилом {number}.",
+  "Move up": "Переместить выше",
+  "Move down": "Переместить ниже",
+  "Add inter-zone rule": "Добавить межзоновое правило",
+  Drop: "Блокировать",
+  Action: "Действие",
+  "Address family": "Семейство адресов",
   "Port forwarding and source lists": "Проброс портов и списки источников",
   "Port selection accepted. Network settings have not been applied.":
     "Выбор портов принят. Сетевые настройки ещё не применены.",

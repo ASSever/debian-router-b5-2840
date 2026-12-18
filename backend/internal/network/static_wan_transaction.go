@@ -361,7 +361,7 @@ func (m *StaticWANManager) prepareSnapshot(directory string, record staticWANRec
 		Line:           record.Line,
 		LAN:            record.LAN,
 	}
-	if record.FirewallZones {
+	if record.FirewallZones || record.FirewallRules {
 		content, exists, _, err := readStaticWANFile(m.appliedFirewallPath())
 		if err != nil || !exists {
 			return ErrFirewallUnavailable
