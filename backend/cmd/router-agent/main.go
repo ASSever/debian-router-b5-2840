@@ -15,6 +15,7 @@ import (
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/network"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/privilegedagent"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/vpn"
 )
 
 func main() {
@@ -54,6 +55,9 @@ func run(arguments []string) error {
 	assignment, err := roles.Runtime()
 	if err != nil {
 		return err
+	}
+	if len(arguments) == 1 && arguments[0] == "vpn" {
+		return vpn.Run(os.Stdin, os.Stdout, assignment)
 	}
 	if len(arguments) == 1 && arguments[0] == "zapret-worker" {
 		return privilegedagent.ZapretWorker(os.Stdin, os.Stdout, assignment)

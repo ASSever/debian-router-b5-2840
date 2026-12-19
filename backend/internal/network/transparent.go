@@ -217,7 +217,7 @@ func prepareTun(policy transparentPolicy, assignment roles.Resolver) (tunPlan, e
 		return p, err
 	}
 	rules, err := tunRun(nil, nftPath, "-s", "list", "ruleset")
-	if err != nil || conflictingMarks(rules) || strings.Contains(rules, "mark ") || strings.Contains(rules, "table ip b5_failover") || strings.Contains(rules, "table inet b5_zapret") || strings.Contains(rules, tunOwner) || strings.Contains(rules, "flowtable ") || strings.Contains(rules, "jump device_internet") || strings.Contains(rules, "jump zone_policy") || hasDNAT(rules) {
+	if err != nil || conflictingMarks(rules) || strings.Contains(rules, "mark ") || strings.Contains(rules, "table inet b5_vpn_") || strings.Contains(rules, "table ip b5_failover") || strings.Contains(rules, "table inet b5_zapret") || strings.Contains(rules, tunOwner) || strings.Contains(rules, "flowtable ") || strings.Contains(rules, "jump device_internet") || strings.Contains(rules, "jump zone_policy") || hasDNAT(rules) {
 		return p, conflict
 	}
 	edge, err := tunRun(nil, nftPath, "-as", "list", "chain", "inet", firewallTable, "forward")
