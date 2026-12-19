@@ -100,6 +100,16 @@
 | nft | `inet:debian_router_edge` | managed | Агент firewall, WAN ACL и IPv4 NAT | — |
 | nft | `inet:debian_router_vlan_guard` | managed | Агент LAN, временное ограждение на время транзакции VLAN | — |
 | nft | `inet:router_traffic` | managed | Агент counters, отдельные таблица и накопление | — |
+| file | `/var/lib/debian-router-agent/path-history.json` | conditional | Координатор временного сеанса, журнал последнего выбора, без авторизации на запуск | — |
+| socket | `unix:/var/lib/debian-router-agent/path-control.sock` | conditional | Только root, локальная смена параметров активного координатора | — |
+| nft | `inet:b5_transparent` | conditional | router-agent transparent, включая карту решений для новых потоков | — |
+| unit | `b5-path-zapret.service` | conditional | Временный обработчик очереди во время сеанса paths | — |
+| lock | `/run/b5-transparent.lock` | conditional | Временная политика transparent | — |
+| mark | `0x10000000` | conditional | TUN и пробы группы, только meta mark | — |
+| route-table | `ipv4:24170` | conditional | TUN, на время сеанса | — |
+| route-table | `ipv6:24170` | conditional | TUN, режим dual | — |
+| rule | `ipv4:24170` | conditional | TUN, на время сеанса | — |
+| rule | `ipv6:24170` | conditional | TUN, режим dual | — |
 | nft | `inet:b5_zapret` | managed | system/zapret-nft.sh, связан с unit Zapret | — |
 | nft | `ip:b5_failover` | managed | router-failover, транзакционная подмена своей таблицы | — |
 | route-table | `ipv4:24224` | managed | Агент firewall/routing, default, connected, статические и unreachable | — |
