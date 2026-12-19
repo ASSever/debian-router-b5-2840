@@ -1,6 +1,7 @@
 package network
 
 import (
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/resolver"
 	"strings"
 	"testing"
 )
@@ -37,5 +38,15 @@ func TestDNSFirewallOnlyBlocksRoutedLANPort53(t *testing.T) {
 	if !strings.Contains(locked, `iifname "enp2s0" meta l4proto { tcp, udp } th dport 53 counter drop`) ||
 		strings.Contains(open, "hook forward") {
 		t.Fatal("unexpected forward policy")
+	}
+}
+
+func TestDNSSECLoopbackProbe(t *testing.T) {
+	if strings.Contains(string(renderLANAccess(defaultLAN, LANDNSConfig{})), `iifname "lo"`) {
+		t.Fatal("probe active by default")
+	}
+	active := string(renderLANAccess(defaultLAN, LANDNSConfig{Resolver: &resolver.Profile{DNSSEC: true}}))
+	if strings.Count(active, `iifname "lo"`) != 1 || !strings.Contains(active, `iifname "lo" ip saddr 192.168.10.1 ip daddr 192.168.10.1 tcp dport 53 counter accept`) {
+		t.Fatal(active)
 	}
 }

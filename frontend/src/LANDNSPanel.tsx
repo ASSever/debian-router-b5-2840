@@ -5,7 +5,19 @@ import { useEffect, useState, type FormEvent } from "react";
 
 const endpoint = "/api/network/lan/dns";
 
-type Resolver = { hostname?: string; transport: string; fallback: string };
+type Rule = {
+  suffix: string;
+  server: string;
+  segment?: string;
+  hostname?: string;
+};
+type Resolver = {
+  dnssec?: boolean;
+  rules?: Rule[];
+  hostname?: string;
+  transport: string;
+  fallback: string;
+};
 type DNSConfig = {
   resolver?: Resolver;
   primary: string;
@@ -37,6 +49,11 @@ export default function LANDNSPanel() {
   const [hostname, setHostname] = useState("");
   const encrypted = transport === "dot" || transport === "doh";
   const [fallback, setFallback] = useState("closed");
+  const [dnssec, setDNSSEC] = useState(false);
+  const [savedDNSSEC, setSavedDNSSEC] = useState(false);
+  const [split, setSplit] = useState("");
+  const [probe, setProbe] = useState("");
+  const [result, setResult] = useState("");
   const [health, setHealth] = useState("");
   const [primary, setPrimary] = useState("");
   const [backup, setBackup] = useState("");
@@ -47,6 +64,18 @@ export default function LANDNSPanel() {
 
   function fill(value: DNSStatus) {
     setManaged(value.managed);
+    setDNSSEC(!!value.config.resolver?.dnssec);
+    setSavedDNSSEC(!!value.config.resolver?.dnssec);
+    setResult("");
+    setSplit(
+      (value.config.resolver?.rules ?? [])
+        .map((r) =>
+          [r.suffix, r.server, r.segment ?? "-", r.hostname ?? ""]
+            .join(" ")
+            .trim(),
+        )
+        .join("\n"),
+    );
     setRevision(value.revision);
     setHealth(value.health ?? "");
     setTransport(value.config.resolver?.transport ?? "");
@@ -76,10 +105,24 @@ export default function LANDNSPanel() {
     };
   }, [api]);
 
-  async function update(action: "reload" | "save" | "clear") {
+  async function update(action: "probe" | "reload" | "save" | "clear") {
     setBusy(true);
     setMessage("");
     try {
+      if (action === "probe") {
+        setResult("");
+        const res = await api(endpoint + "/probe", {
+          method: "POST",
+          body: JSON.stringify({ name: probe.trim().toLowerCase(), revision }),
+          headers: { "Content-Type": "application/json" },
+          timeoutMs: 10000,
+        });
+        if (res.status === 409)
+          throw new Error("Refresh the changed DNS profile.");
+        if (!res.ok) throw new Error("DNSSEC check failed.");
+        setResult((await res.json()).validation);
+        return;
+      }
       if (action === "reload") {
         fill(await readSettings(api));
         return;
@@ -96,12 +139,34 @@ export default function LANDNSPanel() {
               throw new Error("Enter one DNS name and address per line.");
             return { name: fields[0], address: fields[1] };
           });
+        const rules = transport
+          ? split
+              .trim()
+              .split("\n")
+              .filter((l) => l.trim())
+              .map((line) => {
+                const [suffix, server, segment, host, extra] = line
+                  .trim()
+                  .toLowerCase()
+                  .split(/\s+/);
+                if (!server || extra || encrypted !== !!host)
+                  throw new Error("Check split DNS rules.");
+                return {
+                  suffix,
+                  server,
+                  ...(segment && segment !== "-" && { segment }),
+                  ...(host && { hostname: host }),
+                };
+              })
+          : [];
         body = JSON.stringify({
           revision,
           ...(transport && {
             resolver: {
               transport,
               fallback,
+              ...(dnssec && { dnssec }),
+              ...(rules.length > 0 && { rules }),
               ...(encrypted && { hostname: hostname.trim().toLowerCase() }),
             },
           }),
@@ -238,6 +303,63 @@ export default function LANDNSPanel() {
           />
         </label>
       </div>
+      <label className="static-wan-field">
+        {transport && (
+          <>
+            {t(
+              "Split DNS rules (suffix, IP, client CIDR or -, TLS name for DoT/DoH)",
+            )}
+            <textarea
+              rows={3}
+              disabled={disabled}
+              value={split}
+              onChange={(e) => setSplit(e.target.value)}
+              placeholder={
+                encrypted
+                  ? "lab.internal 192.0.2.53 - dns.example.test"
+                  : "lab.internal 192.0.2.53 -"
+              }
+            />
+          </>
+        )}
+      </label>
+      {transport && (
+        <label>
+          <input
+            type="checkbox"
+            checked={dnssec}
+            disabled={disabled}
+            onChange={(e) => setDNSSEC(e.target.checked)}
+          />
+          {t("Validate DNSSEC with Debian trust anchors and system time")}
+        </label>
+      )}
+      {savedDNSSEC && (
+        <div className="static-wan-fields">
+          <label className="static-wan-field">
+            {t("Check a DNS name using the saved profile (A record)")}
+            <input
+              type="text"
+              maxLength={253}
+              value={probe}
+              disabled={disabled}
+              onChange={(e) => {
+                setProbe(e.target.value);
+                setResult("");
+              }}
+            />
+          </label>
+          <button
+            className="refresh-button"
+            type="button"
+            disabled={disabled || !probe.trim()}
+            onClick={() => void update("probe")}
+          >
+            {t("Check DNSSEC")}
+          </button>
+          {result && <output>{t(result)}</output>}
+        </div>
+      )}
       <label className="static-wan-field">
         {t("Local records, one DNS name and IP address per line (up to 24)")}
         <textarea

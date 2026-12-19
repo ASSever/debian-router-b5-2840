@@ -486,19 +486,27 @@ func (m *StaticWANManager) runNetAdminWithProperties(ctx context.Context, proper
 }
 
 func renderLANFirewall(config LANConfig, routerOnly bool) []byte {
+	return renderLANAccess(config, LANDNSConfig{RouterOnly: routerOnly})
+}
+
+func renderLANAccess(config LANConfig, dns LANDNSConfig) []byte {
 	prefix := netip.MustParsePrefix(config.Address)
 	address, subnet := prefix.Addr(), prefix.Masked()
+	var probe string
+	if dns.Resolver != nil && dns.Resolver.DNSSEC {
+		probe = fmt.Sprintf("  iifname \"lo\" ip saddr %s ip daddr %s tcp dport 53 counter accept\n", address, address)
+	}
 	rules := fmt.Appendf(nil, `destroy table inet %s
 table inet %s {
  chain input {
   type filter hook input priority -10; policy accept;
-  ip daddr %s tcp dport { 53, %s } iifname "%s" ip saddr %s counter accept
+%s  ip daddr %s tcp dport { 53, %s } iifname "%s" ip saddr %s counter accept
   ip daddr %s udp dport 53 iifname "%s" ip saddr %s counter accept
   ip daddr %s tcp dport { 53, %s } counter drop
   ip daddr %s udp dport 53 counter drop
  }
-`, lanTable, lanTable, address, LANPort, lanDevice(&config), subnet, address, lanDevice(&config), subnet, address, LANPort, address)
-	if routerOnly {
+`, lanTable, lanTable, probe, address, LANPort, lanDevice(&config), subnet, address, lanDevice(&config), subnet, address, LANPort, address)
+	if dns.RouterOnly {
 		rules = fmt.Appendf(rules, " chain forward {\n  type filter hook forward priority -10; policy accept;\n  iifname \"%s\" meta l4proto { tcp, udp } th dport 53 counter drop\n }\n", lanDevice(&config))
 	}
 	return append(rules, "}\n"...)
@@ -549,7 +557,7 @@ func (m *StaticWANManager) syncLAN(ctx context.Context, config *LANConfig, recon
 			return err
 		}
 	} else {
-		if err := writeAtomicFile(rules, renderLANFirewall(*config, dnsConfig.RouterOnly), 0600); err != nil {
+		if err := writeAtomicFile(rules, renderLANAccess(*config, dnsConfig), 0600); err != nil {
 			return err
 		}
 		if err := m.lanNetAdmin(ctx, "/usr/sbin/nft", "-f", rules); err != nil {

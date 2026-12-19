@@ -42,6 +42,8 @@ def serve(address, log):
             name = query.question[0].name.to_text()
             with log.open("a") as out:
                 print("tcp" if tcp else "udp", name, file=out)
+                if any(option.otype == 8 for option in query.options):
+                    print("client-metadata", file=out)
             if name.startswith("timeout.") and not secondary:
                 return
             result = dns.message.make_response(query)
@@ -170,6 +172,8 @@ def check(request):
             print("PASS DNS restart, TCP closed, stale, loops and WAN rejected")
             import encrypted_dns_lab
             encrypted_dns_lab.check(request, profile, Path(root))
+            import split_dns_lab
+            split_dns_lab.check(request, profile, Path(root))
         finally:
             if request(API)["config"] != original:
                 save(request, original)
