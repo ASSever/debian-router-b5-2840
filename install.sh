@@ -24,7 +24,7 @@ fi
 if [ "$mode" != --check ] && [ "$mode" != --uninstall ]; then
     if [ "$release_version" != latest ] && \
         ! printf '%s\n' "$release_version" | grep -Eq \
-            '^[0-9]+\.[0-9]+\.[0-9]+-step[0-9]{2}-[0-9]{8}-[0-9]{4}-r[0-9]+$'; then
+            '^[0-9]+\.[0-9]+\.[0-9]+-step[0-9]{2,3}-[0-9]{8}-[0-9]{4}-r[0-9]+$'; then
         echo 'Invalid release version.' >&2
         exit 2
     fi
@@ -188,7 +188,7 @@ if [ "$mode" != --check ]; then
         exit 5
     }
     if ! printf '%s\n' "$package_version" | grep -Eq \
-        '^[0-9]+\.[0-9]+\.[0-9]+-step[0-9]{2}-[0-9]{8}-[0-9]{4}-r[0-9]+$' ||
+        '^[0-9]+\.[0-9]+\.[0-9]+-step[0-9]{2,3}-[0-9]{8}-[0-9]{4}-r[0-9]+$' ||
         { [ "$release_version" != latest ] && [ "$package_version" != "$release_version" ]; }; then
         echo 'Release version does not match the requested package.' >&2
         exit 5
