@@ -15,13 +15,15 @@ import (
 const upstreamTimeout = 1500 * time.Millisecond
 
 type Profile struct {
+	DNSSEC    bool   `json:"dnssec,omitempty"`
+	Rules     []Rule `json:"rules,omitempty"`
 	Hostname  string `json:"hostname,omitempty"`
 	Transport string `json:"transport"`
 	Fallback  string `json:"fallback"`
 }
 
 func (p Profile) Valid(primary, backup string) bool {
-	if !numeric(primary) {
+	if !numeric(primary) || !p.validRules() {
 		return false
 	}
 	fallback := "secondary"
@@ -62,6 +64,23 @@ func (s settings) resolve(packet []byte) ([]byte, string) {
 			return nil, ""
 		}
 	}
+	if len(q.Additionals) > 1 {
+		return nil, ""
+	}
+	client := stripOptions(&q)
+	packet, err := q.Pack()
+	if err != nil {
+		return nil, ""
+	}
+	if s.Resolver != nil {
+		rule, blocked := s.Resolver.selectRule(q.Questions[0].Name.String(), client)
+		if blocked {
+			return failure(q)
+		}
+		if rule != nil {
+			s = settings{Primary: rule.Server, Resolver: &Profile{Transport: s.Resolver.Transport, Hostname: rule.Hostname, Fallback: "closed"}}
+		}
+	}
 	for _, up := range []struct{ path, ip string }{{"primary", s.Primary}, {"secondary", s.Backup}} {
 		if up.ip == "" || up.path == "secondary" && s.Resolver.Fallback != "secondary" && s.Resolver.Fallback != "plaintext" {
 			break
@@ -71,6 +90,10 @@ func (s settings) resolve(packet []byte) ([]byte, string) {
 			return answer, up.path
 		}
 	}
+	return failure(q)
+}
+
+func failure(q dnsmessage.Message) ([]byte, string) {
 	failure := dnsmessage.Message{Header: dnsmessage.Header{ID: q.ID, Response: true, RecursionDesired: q.RecursionDesired, RecursionAvailable: true, RCode: dnsmessage.RCodeServerFailure}, Questions: q.Questions}
 	answer, _ := failure.Pack()
 	return answer, "failed"

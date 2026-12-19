@@ -984,6 +984,18 @@ export const russian: Readonly<Record<string, string>> = {
     "Имя TLS (SNI), подключение по основному IP",
   "Allow unencrypted DNS to the backup IP":
     "Разрешить открытый DNS на резервный IP",
+  "DNSSEC check failed.": "Не удалось выполнить проверку DNSSEC.",
+  "Check split DNS rules.": "Проверьте правила Split DNS.",
+  "Split DNS rules (suffix, IP, client CIDR or -, TLS name for DoT/DoH)":
+    "Split DNS по строкам (суффикс, IP, CIDR клиента или -, имя TLS для DoT/DoH)",
+  "Validate DNSSEC with Debian trust anchors and system time":
+    "Проверять DNSSEC по якорям доверия Debian и системному времени",
+  "Check a DNS name using the saved profile (A record)":
+    "Имя для проверки по сохранённому профилю (запись A)",
+  "Check DNSSEC": "Проверить DNSSEC",
+  validated: "подпись проверена",
+  bogus: "ошибка DNSSEC",
+  insecure: "нет подтверждённой подписи",
   "Forwarding mode": "Режим пересылки DNS",
   "Existing dnsmasq policy": "Текущая политика dnsmasq",
   "On upstream failure": "При отказе сервера",

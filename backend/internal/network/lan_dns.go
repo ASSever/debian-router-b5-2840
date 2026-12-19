@@ -108,7 +108,18 @@ func (m *StaticWANManager) dnsSettingsPath() string {
 
 func lanUsesDNSAddress(lan LANConfig, dns LANDNSConfig) bool {
 	address := netip.MustParsePrefix(lan.Address).Addr().String()
-	return (dns.Resolver != nil && vlanPlan(lan.Bridge) != nil) || dns.Primary == address || dns.Backup == address
+	return (dns.Resolver != nil && vlanPlan(lan.Bridge) != nil) || dns.uses(address)
+}
+
+func (dns LANDNSConfig) uses(address string) bool {
+	if dns.Resolver != nil {
+		for _, r := range dns.Resolver.Rules {
+			if r.Server == address {
+				return true
+			}
+		}
+	}
+	return dns.Primary == address || dns.Backup == address
 }
 
 func (m *StaticWANManager) readLANDNS() (LANDNSConfig, error) {
@@ -192,7 +203,7 @@ func (m *StaticWANManager) ApplyLANDNS(ctx context.Context, config LANDNSConfig)
 		}
 		for _, addr := range addrs {
 			prefix, err := netip.ParsePrefix(addr.String())
-			if err == nil && (prefix.Addr().Unmap().String() == config.Primary || prefix.Addr().Unmap().String() == config.Backup) {
+			if err == nil && config.uses(prefix.Addr().Unmap().String()) {
 				return ErrInvalidLANDNS
 			}
 		}
@@ -261,6 +272,12 @@ func (m *StaticWANManager) reloadLANDNS(ctx context.Context) error {
 
 func appendLANDNS(content []byte, config LANDNSConfig) []byte {
 	if config.Resolver != nil {
+		if config.Resolver.DNSSEC {
+			content = append(content, "dnssec\nconf-file=/usr/share/dnsmasq-base/trust-anchors.conf\n"...)
+		}
+		if config.Resolver.Segmented() {
+			content = append(content, "strip-subnet\nadd-subnet=32,128\n"...)
+		}
 		content = append(content, "no-resolv\ndomain-needed\nbogus-priv\nlocal=/home.arpa/\nlocal=/local/\nserver=127.0.0.1#15353\n"...)
 		for _, entry := range config.Records {
 			content = fmt.Appendf(content, "local=/%s/\n", entry.Name)
