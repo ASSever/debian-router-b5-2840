@@ -78,7 +78,7 @@ def topology():
 def start(exe, profile):
     packed = base64.urlsafe_b64encode(json.dumps(profile, separators=(",", ":")).encode()).decode().rstrip("=")
     props = ["NetworkNamespacePath=/run/netns/" + NS["router"], "RuntimeDirectory=debian-router-sqm",
-             "RuntimeDirectoryMode=0700", "Type=notify", "NotifyAccess=main", "TimeoutStartSec=10s",
+             "RuntimeDirectoryMode=0700", "KillMode=mixed", "Type=notify", "NotifyAccess=main", "TimeoutStartSec=10s",
              "RuntimeMaxSec=180s", "CapabilityBoundingSet=CAP_NET_ADMIN", "NoNewPrivileges=yes",
              "ProtectSystem=strict", "RestrictAddressFamilies=AF_UNIX AF_NETLINK",
              "ExecStopPost=" + exe + " sqm-cleanup"]
@@ -159,6 +159,13 @@ def benchmark(exe):
             stop()
             assert router("tc", "-j", "qdisc", "show", "dev", WAN) == original
             assert "b5sqm" not in router("ip", "-br", "link")
+        for cycle in range(32):
+            start(exe, dict(PROFILE, mode=("cake","fq_codel")[cycle % 2]))
+            stop()
+            current = router("tc", "-j", "qdisc", "show", "dev", WAN)
+            assert current == original, (cycle, current, original)
+            assert "b5sqm" not in router("ip", "-br", "link")
+        print("PASS 114 repeated teardown, 32 cycles")
         print("PASS 114 CAKE, HTB/fq_codel, lower loaded p95 both directions, original queues restored")
 
 
@@ -210,6 +217,7 @@ def check(request):
     for mode in ("cake", "fq_codel"):
         active = change(request(api)["revision"], dict(PROFILE, mode=mode))
         assert active["active"] and active["profile"]["mode"] == mode
+        assert run("systemctl", "show", unit, "-P", "KillMode") == "mixed"
         assert run("systemctl", "show", unit, "-P", "NoNewPrivileges") == "yes"
         assert run("systemctl", "show", unit, "-P", "CapabilityBoundingSet") == "cap_net_admin"
         assert run("systemctl", "show", unit, "-P", "ProtectSystem") == "strict"
