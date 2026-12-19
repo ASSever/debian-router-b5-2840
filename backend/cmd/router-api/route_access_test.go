@@ -104,6 +104,7 @@ func TestRouteAccessContract(t *testing.T) {
 		{"/api/proxy/subscription", 200},
 		{"/api/proxy/subscription/batch", 200},
 		{"/api/proxy/profile", 503},
+		{"/api/vpn/status", 503},
 		{"/api/zapret/status", 503},
 	}
 	writes := []struct {
@@ -152,6 +153,12 @@ func TestRouteAccessContract(t *testing.T) {
 		{"POST", "/api/proxy/subscription/check", 400},
 		{"POST", "/api/proxy/subscription/batch", 400},
 		{"PUT", "/api/proxy/profile", 400},
+		{"POST", "/api/vpn/configure", 400},
+		{"POST", "/api/vpn/add", 400},
+		{"POST", "/api/vpn/revoke", 400},
+		{"POST", "/api/vpn/confirm", 400},
+		{"POST", "/api/vpn/export", 400},
+		{"POST", "/api/vpn/qr", 400},
 		{"POST", "/api/zapret/enable", 400},
 		{"POST", "/api/zapret/disable", 400},
 		{"POST", "/api/zapret/profile", 400},

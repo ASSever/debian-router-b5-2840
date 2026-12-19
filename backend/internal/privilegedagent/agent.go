@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/vpn"
 	"io"
 	"log"
 	"net"
@@ -28,6 +29,7 @@ const (
 
 // Request is the only message accepted by the privileged agent.
 type Request struct {
+	VPN                  *vpn.Request                         `json:"vpn,omitempty"`
 	Zapret               *ZapretChange                        `json:"zapret,omitempty"`
 	RouteLookup          *networkinventory.RouteLookup        `json:"route_lookup,omitempty"`
 	WANProvider          *networkinventory.WANProviderRequest `json:"wan_provider,omitempty"`
@@ -59,6 +61,8 @@ type Request struct {
 
 // Response carries operation-specific data. BackupConfigs can contain private credentials.
 type Response struct {
+	VPN                  *vpn.Panel                             `json:"vpn,omitempty"`
+	VPNSecret            *[]byte                                `json:"vpn_secret,omitempty"`
 	ZapretStatus         *ZapretStatus                          `json:"zapret_status,omitempty"`
 	WANDHCPResult        *networkinventory.WANDHCPResult        `json:"wan_dhcp_result,omitempty"`
 	RoleState            *networkinventory.RoleState            `json:"role_state,omitempty"`
@@ -331,6 +335,9 @@ func sendRequest(ctx context.Context, socketPath string, request Request) (Respo
 	}
 
 	responseLimit := int64(maxResponseBytes)
+	if request.Operation == "vpn-panel" {
+		responseLimit = 65536
+	}
 	if request.Operation == "firewall-rules-status" {
 		responseLimit = networkinventory.FirewallRulesWireLimit
 	}
@@ -433,6 +440,10 @@ func handleConnectionWithAllOperations(
 	request, err := decodeRequest(connection)
 	if err != nil {
 		writeResponse(connection, Response{Error: "invalid_request"})
+		return
+	}
+	if request.Operation == "vpn-panel" || request.VPN != nil {
+		writeResponse(connection, handleVPN(request))
 		return
 	}
 	if strings.HasPrefix(request.Operation, "zapret-") || request.Zapret != nil {

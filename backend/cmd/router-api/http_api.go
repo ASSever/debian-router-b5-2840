@@ -30,6 +30,7 @@ type api struct {
 	db                    *sql.DB
 	devices               *devices.Registry
 	plans                 *configplan.Planner
+	vpnGrants             vpnGrants
 	passwords             passwordLimiter
 	probes                probePool
 	proxyImportLock       sync.Mutex
@@ -212,6 +213,10 @@ func newAPIWithNetworkOperations(
 	mux.HandleFunc("POST /api/proxy/subscription/batch", a.batchChecks)
 	mux.HandleFunc("GET /api/proxy/subscription/batch", a.batchChecks)
 	mux.HandleFunc("POST /api/proxy/subscription/check", a.checkProxyServer)
+	mux.HandleFunc("GET /api/vpn/status", a.vpnPanel("status"))
+	for _, action := range []string{"configure", "add", "revoke", "confirm", "export", "qr"} {
+		mux.HandleFunc("POST /api/vpn/"+action, a.auditConfigAction(action, "vpn", a.vpnPanel(action)))
+	}
 	mux.HandleFunc("GET /api/zapret/status", a.zapret("status"))
 	for _, action := range []string{"enable", "disable", "profile", "exceptions"} {
 		mux.HandleFunc("POST /api/zapret/"+action, a.auditConfigAction(action, "zapret", a.zapret(action)))
@@ -225,7 +230,7 @@ func newAPIWithNetworkOperations(
 	ui := newUIHandler(uiDirectory)
 	mux.Handle("GET /{$}", ui)
 	for _, path := range []string{
-		"/internet", "/lan", "/devices", "/firewall", "/routing", "/proxy",
+		"/internet", "/lan", "/devices", "/firewall", "/routing", "/proxy", "/vpn",
 		"/monitoring", "/services", "/diagnostics", "/system",
 	} {
 		mux.Handle("GET "+path, ui)
