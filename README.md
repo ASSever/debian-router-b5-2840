@@ -75,7 +75,7 @@ sudo systemd-run --pipe --quiet --collect -p DynamicUser=yes -p StateDirectory=d
 
 В панели **DHCP WAN line settings** можно задать VLAN ID, исходящий PCP, MTU и MAC clone с тем же независимым откатом. Диапазоны и возврат к обычному DHCP описаны в [docs/network-wan-line.md](docs/network-wan-line.md).
 
-Панель **Network / LAN** меняет подсеть IPv4 и DHCP-пул с проверкой пересечений и независимым откатом. Подготовка клиента и подтверждение по новому адресу описаны в [docs/network-lan.md](docs/network-lan.md).
+Панель **Network / LAN** меняет подсеть IPv4 и DHCP-пул с проверкой пересечений и независимым откатом. Подготовка клиента и подтверждение по новому адресу описаны в [docs/network-lan.md](docs/network-lan.md). Для [внешней точки доступа](docs/network-lan.md#внешняя-точка-доступа) можно сверить режим порта, PVID, теги, зоны и DHCP/DNS без изменений на роутере или точке.
 
 Панель **LAN DNS** управляет локальными записями, основным и резервным резолверами, кэшем и пересылаемым DNS-трафиком LAN. [Инструкция по DNS](docs/network-dns.md)
 

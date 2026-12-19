@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import ExternalAP from "./ExternalAP";
 import { useApi } from "./auth";
 import { useLocale } from "./locale";
 
@@ -56,6 +57,7 @@ export default function LANSegments() {
   return (
     <section className="static-wan-form" aria-label={t("LAN segments")}>
       <h4>{t("LAN segments")}</h4>
+      <ExternalAP />
       <button type="button" onClick={() => setRefresh((value) => value + 1)}>
         {t("Refresh LAN segments")}
       </button>

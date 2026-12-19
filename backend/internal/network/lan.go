@@ -35,6 +35,7 @@ type LANConfig struct {
 }
 
 type LANStatus struct {
+	APPorts    []ExternalAPPort      `json:"external_ap_ports,omitempty"`
 	Bridges    []ObservedLANBridge   `json:"bridges,omitempty"`
 	Interface  string                `json:"interface"`
 	Endpoint   *LANEndpoint          `json:"endpoint,omitempty"`
@@ -341,6 +342,9 @@ func (m *StaticWANManager) LANStatus(ctx context.Context) (LANStatus, error) {
 				result.Pending = &StaticWANTransaction{ID: entry.Name(), ExpiresAt: *record.LANExpiry}
 				break
 			}
+		}
+		if config != nil && (config.Bridge == nil || bridgeMatches(config.Bridge)) {
+			result.APPorts = externalAPPorts(result, portForwarding)
 		}
 		return nil
 	})
