@@ -132,7 +132,11 @@ func ZapretWorker(input io.Reader, output io.Writer, assignment roles.Resolver) 
 	}
 	defer lock.Close()
 	reply := zapError("busy")
-	if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil {
+	mode := syscall.LOCK_EX
+	if r.Operation == "zapret-status" {
+		mode = syscall.LOCK_SH
+	}
+	if syscall.Flock(int(lock.Fd()), mode|syscall.LOCK_NB) == nil {
 		reply = manageZapret(r, assignment, lock)
 	}
 	return json.NewEncoder(output).Encode(reply)

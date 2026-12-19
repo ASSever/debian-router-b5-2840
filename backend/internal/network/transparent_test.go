@@ -80,3 +80,29 @@ func TestTransparentDual(t *testing.T) {
 		t.Fatal(rules)
 	}
 }
+
+func TestPathSelection(t *testing.T) {
+	a := netip.MustParseAddr
+	lan := []netip.Prefix{netip.MustParsePrefix("192.0.2.1/24"), netip.MustParsePrefix("2001:db8:1::1/64")}
+	p := transparentPolicy{Client: a("192.0.2.2"), Proxy: a("198.51.100.1"), Block: a("198.51.100.2"), Group: "lab", Seconds: 60,
+		Dual:  &dualTargets{Client: a("2001:db8:1::2"), Proxy: a("2001:db8:2::1"), Block: a("2001:db8:2::2"), MAC: "02:00:00:00:00:01"},
+		Paths: &pathTargets{Direct: a("198.51.100.3"), Zapret: a("198.51.100.4"), Direct6: a("2001:db8:2::3")}}
+	if err := p.validate(lan, lan); err != nil {
+		t.Fatal(err)
+	}
+	plan := tunPlan{Policy: p, Paths: p.pathRules(), lan: "lan", wan: "wan", position: "8"}
+	rules := plan.nft()
+	if len(plan.Paths) != 7 || strings.Count(rules, "queue num 62232") != 1 || strings.Contains(rules, "bypass") || strings.Contains(rules, "hook input") || !strings.Contains(rules, "ip6 daddr 2001:db8:2::3 oifname \"wan\"") {
+		t.Fatal(rules)
+	}
+	for _, x := range []netip.Addr{p.Proxy, p.Block, p.Client, p.Paths.Direct, p.Paths.Direct6, {}, a("127.0.0.1")} {
+		p.Paths.Zapret = x
+		if p.validate(lan, lan) == nil {
+			t.Fatal(x)
+		}
+	}
+	p.Dual = nil
+	if p.validate(lan, lan) == nil {
+		t.Fatal("missing dual")
+	}
+}

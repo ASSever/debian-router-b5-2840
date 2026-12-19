@@ -37,6 +37,7 @@ type dualTargets struct {
 }
 
 type transparentPolicy struct {
+	Paths   *pathTargets `json:"paths,omitempty"`
 	Dual    *dualTargets `json:"dual,omitempty"`
 	Client  netip.Addr   `json:"client"`
 	Proxy   netip.Addr   `json:"proxy"`
@@ -46,6 +47,8 @@ type transparentPolicy struct {
 }
 
 type tunPlan struct {
+	Paths      []pathRule `json:"paths,omitempty"`
+	wan        string
 	Policy     transparentPolicy `json:"policy"`
 	Revision   string            `json:"revision"`
 	Generation string            `json:"generation"`
@@ -104,7 +107,7 @@ func (p transparentPolicy) validate(prefixes []netip.Prefix, lan []netip.Prefix)
 			return bad
 		}
 	}
-	return nil
+	return p.validatePaths(prefixes, lan)
 }
 
 // Run only fixed programs. No command, option or nft expression comes from stdin.
@@ -173,7 +176,7 @@ func hasDNAT(rules string) bool {
 	return strings.Contains(strings.ReplaceAll(rules, "ct status dnat counter drop", ""), " dnat ")
 }
 func prepareTun(policy transparentPolicy, assignment roles.Resolver) (tunPlan, error) {
-	p := tunPlan{Policy: policy, lan: assignment.LAN}
+	p := tunPlan{Policy: policy, lan: assignment.LAN, wan: assignment.WAN}
 	conflict := errors.New("transparent_conflict")
 	if !roles.ValidInterfaceName(p.lan) || p.lan == assignment.Management || p.lan == assignment.WAN {
 		return p, conflict
@@ -209,7 +212,7 @@ func prepareTun(policy transparentPolicy, assignment roles.Resolver) (tunPlan, e
 		return p, err
 	}
 	rules, err := tunRun(nil, nftPath, "-s", "list", "ruleset")
-	if err != nil || conflictingMarks(rules) || strings.Contains(rules, "mark ") || strings.Contains(rules, tunOwner) || strings.Contains(rules, "flowtable ") || strings.Contains(rules, "jump device_internet") || strings.Contains(rules, "jump zone_policy") || hasDNAT(rules) {
+	if err != nil || conflictingMarks(rules) || strings.Contains(rules, "mark ") || strings.Contains(rules, "table ip b5_failover") || strings.Contains(rules, "table inet b5_zapret") || strings.Contains(rules, tunOwner) || strings.Contains(rules, "flowtable ") || strings.Contains(rules, "jump device_internet") || strings.Contains(rules, "jump zone_policy") || hasDNAT(rules) {
 		return p, conflict
 	}
 	edge, err := tunRun(nil, nftPath, "-as", "list", "chain", "inet", firewallTable, "forward")
@@ -252,6 +255,9 @@ func prepareTun(policy transparentPolicy, assignment roles.Resolver) (tunPlan, e
 		}
 		p.Changes = "TCP/UDP IPv4+IPv6 via Hysteria2 for exact targets. Drop other forwarded UDP and IPv6 for selected client. Other IPv4 TCP follows normal rules. Fail closed during lease. Add b5tun, mark " + tunBit + ", rule/table " + tunTable + " for both families and scoped edge rules on " + p.lan
 	}
+	if err := p.preparePaths(); err != nil {
+		return p, err
+	}
 	body, _ := json.Marshal(p)
 	p.Revision = fmt.Sprintf("%x", sha256.Sum256(append(body, []byte(edge+iprules+routes)...)))
 	return p, nil
@@ -266,6 +272,9 @@ add chain inet %s guard { type filter hook forward priority -152; policy accept;
 add rule inet %s guard meta mark & %s != 0 oifname != "b5tun" counter drop
 `, tunOwner, tunOwner, tunOwner, tunOwner, tunBit)
 	if d := a.Dual; d != nil {
+		if a.Paths != nil {
+			p.pathGuards(&b)
+		}
 		// Bound bursts before conntrack. Forward guards block unselected aliases,
 		// including IPv6 temporary addresses from the same Ethernet client.
 		fmt.Fprintf(&b, `add chain inet %[1]s early { type filter hook prerouting priority -301; policy accept; }
@@ -291,7 +300,7 @@ func (p tunPlan) familyRules(b *strings.Builder, family string, client, dst, blo
 		fmt.Fprintf(b, "add rule inet %s guard %s %s daddr %s oifname \"b5tun\" meta mark & %s != 0 counter return\n", tunOwner, match, family, dst, tunBit)
 		fmt.Fprintf(b, "add rule inet %s guard %s %s daddr { %s, %s } counter drop\n", tunOwner, src, family, dst, block)
 		restricted := "meta l4proto != tcp"
-		if family == "ip6" {
+		if family == "ip6" || p.Policy.Paths != nil {
 			restricted = ""
 		}
 		fmt.Fprintf(b, `add rule inet %s guard %s %s oifname != "b5tun" counter drop
@@ -412,9 +421,21 @@ func (p tunPlan) serve(ctx context.Context) (result error) {
 			}()
 		}
 	}
+	if p.Policy.Paths != nil {
+		if err := p.startAssistance(); err != nil {
+			return err
+		}
+		defer func() { result = errors.Join(result, stopAssistance()) }()
+	}
 	batch := []byte(p.nft())
 	if _, err := tunRun(batch, nftPath, "-c", "-f", "-"); err != nil {
 		return err
+	}
+	if p.Policy.Paths != nil {
+		owner, err := queueOwner()
+		if err != nil || !ownsQueue(owner) {
+			return errors.New("path_worker_changed")
+		}
 	}
 	if _, err := tunRun(batch, nftPath, "-f", "-"); err != nil {
 		return err
@@ -490,6 +511,22 @@ func Transparent(ctx context.Context, args []string, input io.Reader, assignment
 		}
 	}
 	if !preview {
+		for _, spec := range []struct {
+			name string
+			mode int
+		}{
+			{"/run/lock/debian-router-install.lock", syscall.LOCK_SH},
+			{"/opt/debian-router-b5-2840", syscall.LOCK_EX},
+		} {
+			f, err := os.Open(spec.name)
+			if err != nil {
+				return err
+			}
+			defer f.Close()
+			if syscall.Flock(int(f.Fd()), spec.mode|syscall.LOCK_NB) != nil {
+				return errors.New("path_owner_busy")
+			}
+		}
 		lock, err := os.OpenFile("/run/b5-transparent.lock", os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0600)
 		if err != nil {
 			return err

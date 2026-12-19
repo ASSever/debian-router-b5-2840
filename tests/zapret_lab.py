@@ -80,38 +80,8 @@ def exercise(status, change):
     assert not (ROOT/"current").exists()
     run("systemd-analyze", "verify", UNIT, "debian-router-agent.service")
     before = run("nft", "-s", "list", "ruleset")
-    hosts = (RELEASE/"zapret-assets/lists/list-google.txt").read_text().splitlines()[:2]
     with ExitStack() as stack:
-        tmp = Path(stack.enter_context(tempfile.TemporaryDirectory()))
-        key, cert = str(tmp/"key"), str(tmp/"cert")
-        sp.run(["openssl", "req", "-newkey", "rsa:2048", "-nodes", "-x509", "-days", "1",
-                "-keyout", key, "-out", cert, "-subj", "/CN=lab.test", "-addext",
-                "subjectAltName=" + ",".join("DNS:"+h for h in hosts)], check=True,
-               stderr=sp.DEVNULL)
-        run("ip", "-n", WAN, "addr", "add", TARGET+"/32", "dev", "lo")
-        stack.callback(run, "ip", "-n", WAN, "addr", "del", TARGET+"/32", "dev", "lo")
-        spawn(stack, WAN, "openssl", "s_server", "-accept", TARGET+":443",
-              "-cert", cert, "-key", key, "-www", "-quiet")
-        spawn(stack, WAN, sys.executable, str(Path(__file__).with_name("tun_lab.py")),
-              "echo", TARGET, "udp", "19302")
-        time.sleep(.5)
-
-        def https(name):
-            def fetch():
-                ns(LAN, "curl", "--max-time", "5", "--noproxy", "*", "--cacert", cert,
-                   "-fsS", "--resolve", name+":443:"+TARGET, "https://"+name+"/")
-            return measure(fetch, "tcp", 443)
-
-        def udp():
-            def send():
-                ns(LAN, sys.executable, "-c", """import socket,os
-s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
-s.settimeout(3)
-s.sendto(bytes.fromhex("000100002112a442")+os.urandom(12),("198.51.100.11",19302))
-assert s.recv(64)==b"100.76.10.100"
-""")
-            return measure(send, "udp", 19302)
-
+        hosts, https, udp = endpoints(stack)
         assert https(hosts[0]) == udp() == 0
         change("profile", 400, profile="alt11;false")
         change("exceptions", 400, exceptions=["--help"])
@@ -158,3 +128,37 @@ assert s.recv(64)==b"100.76.10.100"
         assert before == run("nft", "-s", "list", "ruleset")
         assert status() == first
         print("PASS 104 original configuration and ruleset")
+
+
+def endpoints(stack):
+    hosts = (RELEASE/"zapret-assets/lists/list-google.txt").read_text().splitlines()[:2]
+    tmp = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+    key, cert = str(tmp/"key"), str(tmp/"cert")
+    sp.run(["openssl", "req", "-newkey", "rsa:2048", "-nodes", "-x509", "-days", "1",
+            "-keyout", key, "-out", cert, "-subj", "/CN=lab.test", "-addext",
+            "subjectAltName=" + ",".join("DNS:"+h for h in hosts)], check=True,
+           stderr=sp.DEVNULL)
+    run("ip", "-n", WAN, "addr", "add", TARGET+"/32", "dev", "lo")
+    stack.callback(run, "ip", "-n", WAN, "addr", "del", TARGET+"/32", "dev", "lo")
+    spawn(stack, WAN, "openssl", "s_server", "-accept", TARGET+":443",
+          "-cert", cert, "-key", key, "-www", "-quiet")
+    spawn(stack, WAN, sys.executable, str(Path(__file__).with_name("tun_lab.py")),
+          "echo", TARGET, "udp", "19302")
+    time.sleep(.5)
+
+    def https(name, client=LAN):
+        def fetch():
+            ns(client, "curl", "--max-time", "5", "--noproxy", "*", "--cacert", cert,
+               "-fsS", "--resolve", name+":443:"+TARGET, "https://"+name+"/")
+        return measure(fetch, "tcp", 443)
+
+    def udp():
+        def send():
+            ns(LAN, sys.executable, "-c", """import socket,os
+s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
+s.settimeout(3)
+s.sendto(bytes.fromhex("000100002112a442")+os.urandom(12),("198.51.100.11",19302))
+assert s.recv(64)==b"100.76.10.100"
+""")
+        return measure(send, "udp", 19302)
+    return hosts, https, udp

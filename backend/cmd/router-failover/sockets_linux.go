@@ -50,3 +50,5 @@ func originalDestination(conn *net.TCPConn) netip.AddrPort {
 	}
 	return destination
 }
+
+func lockLegacy(fd int) error { return unix.Flock(fd, unix.LOCK_SH|unix.LOCK_NB) }

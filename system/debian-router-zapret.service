@@ -7,7 +7,7 @@ Type=exec
 Environment=ZAPRET_LAN_IF=enp2s0
 Environment=ZAPRET_WAN_IF=enp1s0
 ExecStartPre=@RELEASE@/zapret-alt11.sh @ASSETS@ --dry-run
-ExecStart=@RELEASE@/zapret-alt11.sh @ASSETS@
+ExecStart=/usr/bin/flock -s -n -F /opt/debian-router-b5-2840 @RELEASE@/zapret-alt11.sh @ASSETS@
 ExecStartPost=@RELEASE@/zapret-nft.sh start ${ZAPRET_LAN_IF} ${ZAPRET_WAN_IF}
 ExecStopPost=@RELEASE@/zapret-nft.sh stop
 Restart=on-failure

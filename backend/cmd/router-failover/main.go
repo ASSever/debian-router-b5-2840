@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -12,6 +13,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/pathpolicy"
 )
 
 type decision struct {
@@ -42,20 +45,48 @@ func main() {
 	}
 }
 
+// Import the original file in memory. The old CONNECT relay uses the explicit
+// proxy policy, so it cannot promise any particular group or UDP transport.
+func (c config) legacyProfile() any {
+	return struct {
+		Name   string            `json:"name"`
+		Source string            `json:"source"`
+		Target string            `json:"target"`
+		Paths  []pathpolicy.Path `json:"order"`
+		Limits string            `json:"limits"`
+	}{"legacy-single-target", c.LANPrefix.String(), c.Target.String(),
+		[]pathpolicy.Path{{Kind: pathpolicy.Assisted}, {Kind: pathpolicy.Proxy}},
+		"IPv4 TCP/443 only, new flows, global Zapret, explicit proxy policy, no group guarantee"}
+}
+
 func run() error {
 	path := flag.String("config", defaultConfig, "failover configuration file")
 	flag.Parse()
-	if flag.NArg() > 1 || (flag.NArg() == 1 && flag.Arg(0) != "check-config") {
-		return errors.New("usage: router-failover [-config PATH] [check-config]")
+	if flag.NArg() > 1 || (flag.NArg() == 1 && flag.Arg(0) != "check-config" && flag.Arg(0) != "show-profile") {
+		return errors.New("usage: router-failover [-config PATH] [check-config|show-profile]")
 	}
 	cfg, err := loadConfig(*path)
 	if err != nil {
 		return err
 	}
+	if flag.Arg(0) == "show-profile" {
+		return json.NewEncoder(os.Stdout).Encode(cfg.legacyProfile())
+	}
 	if flag.NArg() == 1 {
 		fmt.Println("Failover configuration valid.")
 		return nil
 	}
+	// Shared with global Zapret. The bounded transparent controller owns an
+	// exclusive lock on the stable installation directory, across upgrades.
+	owner, err := os.Open("/opt/debian-router-b5-2840")
+	if err != nil {
+		return err
+	}
+	defer owner.Close()
+	if lockLegacy(int(owner.Fd())) != nil {
+		return errors.New("transparent path already owned")
+	}
+	log.Print("profile=legacy-single-target protocol=tcp4 port=443")
 	if err := cfg.validateInterfaces(); err != nil {
 		return err
 	}
