@@ -15,14 +15,18 @@ import (
 const upstreamTimeout = 1500 * time.Millisecond
 
 type Profile struct {
-	DNSSEC    bool   `json:"dnssec,omitempty"`
-	Rules     []Rule `json:"rules,omitempty"`
-	Hostname  string `json:"hostname,omitempty"`
-	Transport string `json:"transport"`
-	Fallback  string `json:"fallback"`
+	Filter    *Filter `json:"filter,omitempty"`
+	DNSSEC    bool    `json:"dnssec,omitempty"`
+	Rules     []Rule  `json:"rules,omitempty"`
+	Hostname  string  `json:"hostname,omitempty"`
+	Transport string  `json:"transport"`
+	Fallback  string  `json:"fallback"`
 }
 
 func (p Profile) Valid(primary, backup string) bool {
+	if _, ok := p.Filter.compile(); !ok {
+		return false
+	}
 	if !numeric(primary) || !p.validRules() {
 		return false
 	}
@@ -49,6 +53,8 @@ func numeric(address string) bool {
 }
 
 type settings struct {
+	policy   *policy
+	counts   *counters
 	Primary  string   `json:"primary"`
 	Backup   string   `json:"backup"`
 	Resolver *Profile `json:"resolver"`
@@ -68,6 +74,9 @@ func (s settings) resolve(packet []byte) ([]byte, string) {
 		return nil, ""
 	}
 	client := stripOptions(&q)
+	if s.policy.deny(client, q.Questions[0].Name.String()) {
+		return refused(q)
+	}
 	packet, err := q.Pack()
 	if err != nil {
 		return nil, ""

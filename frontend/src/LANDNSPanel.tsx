@@ -11,7 +11,15 @@ type Rule = {
   segment?: string;
   hostname?: string;
 };
+type DNSFilter = { allow: string[]; block: string[]; scopes: string[] };
+function lines(raw: string) {
+  return raw
+    .split("\n")
+    .map((v) => v.trim().toLowerCase())
+    .filter(Boolean);
+}
 type Resolver = {
+  filter?: DNSFilter;
   dnssec?: boolean;
   rules?: Rule[];
   hostname?: string;
@@ -26,6 +34,8 @@ type DNSConfig = {
   records: { name: string; address: string }[];
 };
 type DNSStatus = {
+  blocked: number;
+  forwarded: number;
   revision: string;
   health?: string;
   config: DNSConfig;
@@ -54,6 +64,14 @@ export default function LANDNSPanel() {
   const [split, setSplit] = useState("");
   const [probe, setProbe] = useState("");
   const [result, setResult] = useState("");
+  const [filter, setFilter] = useState(false);
+  const [allow, setAllow] = useState("");
+  const [block, setBlock] = useState("");
+  const [scopes, setScopes] = useState("");
+  const [url, setUrl] = useState("");
+  const [digest, setDigest] = useState("");
+  const [target, setTarget] = useState("block");
+  const [counts, setCounts] = useState([0, 0]);
   const [health, setHealth] = useState("");
   const [primary, setPrimary] = useState("");
   const [backup, setBackup] = useState("");
@@ -64,6 +82,12 @@ export default function LANDNSPanel() {
 
   function fill(value: DNSStatus) {
     setManaged(value.managed);
+    const policy = value.config.resolver?.filter;
+    setFilter(!!policy);
+    setAllow(policy?.allow?.join("\n") ?? "");
+    setBlock(policy?.block?.join("\n") ?? "");
+    setScopes(policy?.scopes?.join("\n") ?? "");
+    setCounts([value.blocked, value.forwarded]);
     setDNSSEC(!!value.config.resolver?.dnssec);
     setSavedDNSSEC(!!value.config.resolver?.dnssec);
     setResult("");
@@ -105,10 +129,31 @@ export default function LANDNSPanel() {
     };
   }, [api]);
 
-  async function update(action: "probe" | "reload" | "save" | "clear") {
+  async function update(
+    action: "preview" | "probe" | "reload" | "save" | "clear",
+  ) {
     setBusy(true);
     setMessage("");
     try {
+      if (action === "preview") {
+        const response = await api(endpoint + "/list-preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            url: url.trim(),
+            sha256: digest.trim().toLowerCase(),
+          }),
+          timeoutMs: 15000,
+        });
+        if (!response.ok)
+          throw new Error("Check the HTTPS source, SHA-256 and list format.");
+        const names: string[] = (await response.json()).names;
+        (target === "allow" ? setAllow : setBlock)(names.join("\n"));
+        setUrl("");
+        setDigest("");
+        setMessage("Review the imported list before saving.");
+        return;
+      }
       if (action === "probe") {
         setResult("");
         const res = await api(endpoint + "/probe", {
@@ -166,6 +211,13 @@ export default function LANDNSPanel() {
               transport,
               fallback,
               ...(dnssec && { dnssec }),
+              ...(filter && {
+                filter: {
+                  allow: lines(allow),
+                  block: lines(block),
+                  scopes: lines(scopes),
+                },
+              }),
               ...(rules.length > 0 && { rules }),
               ...(encrypted && { hostname: hostname.trim().toLowerCase() }),
             },
@@ -334,6 +386,108 @@ export default function LANDNSPanel() {
           {t("Validate DNSSEC with Debian trust anchors and system time")}
         </label>
       )}
+      {transport && (
+        <fieldset disabled={disabled}>
+          <legend>{t("DNS filter")}</legend>
+          <label>
+            <input
+              type="checkbox"
+              checked={filter}
+              onChange={(e) => setFilter(e.target.checked)}
+            />
+            {t("Apply lists on save")}
+          </label>
+          <p>
+            {t(
+              "Port 53 rules do not stop external DoH or DoT. ECH can hide the server name.",
+            )}
+          </p>
+          <p>
+            {t("Worker counters (blocked / forwarded)")} · {counts.join(" / ")}
+          </p>
+          {filter && (
+            <>
+              <p>
+                {t(
+                  "One domain per line, up to 4096 per list. Allow takes priority. No query history.",
+                )}
+              </p>
+              <div className="static-wan-fields">
+                <label className="static-wan-field">
+                  {t("Block domains")}
+                  <textarea
+                    rows={5}
+                    value={block}
+                    onChange={(e) => setBlock(e.target.value)}
+                  />
+                </label>
+                <label className="static-wan-field">
+                  {t("Allow exceptions")}
+                  <textarea
+                    rows={5}
+                    value={allow}
+                    onChange={(e) => setAllow(e.target.value)}
+                  />
+                </label>
+                <label className="static-wan-field">
+                  {t(
+                    "Source CIDRs, one per line. Empty means all LAN clients. Addresses can change.",
+                  )}
+                  <textarea
+                    rows={3}
+                    value={scopes}
+                    onChange={(e) => setScopes(e.target.value)}
+                  />
+                </label>
+              </div>
+              <details>
+                <summary>{t("Import a trusted list")}</summary>
+                <p>
+                  {t(
+                    "Loading replaces the selected draft. Verify the digest independently.",
+                  )}
+                </p>
+                <label className="static-wan-field">
+                  {t("HTTPS source")}
+                  <input
+                    value={url}
+                    autoComplete="off"
+                    maxLength={1024}
+                    onChange={(e) => setUrl(e.target.value)}
+                  />
+                </label>
+                <label className="static-wan-field">
+                  SHA-256
+                  <input
+                    value={digest}
+                    autoComplete="off"
+                    maxLength={64}
+                    onChange={(e) => setDigest(e.target.value)}
+                  />
+                </label>
+                <label className="static-wan-field">
+                  {t("Destination list")}
+                  <select
+                    value={target}
+                    onChange={(e) => setTarget(e.target.value)}
+                  >
+                    <option value="block">{t("Block domains")}</option>
+                    <option value="allow">{t("Allow exceptions")}</option>
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className="refresh-button"
+                  disabled={!url || digest.length !== 64}
+                  onClick={() => void update("preview")}
+                >
+                  {t("Load for review")}
+                </button>
+              </details>
+            </>
+          )}
+        </fieldset>
+      )}
       {savedDNSSEC && (
         <div className="static-wan-fields">
           <label className="static-wan-field">
@@ -404,6 +558,7 @@ export default function LANDNSPanel() {
         <p
           className="static-wan-feedback"
           role={
+            message === "Review the imported list before saving." ||
             message === "DNS cache cleared." ||
             message === "LAN DNS settings saved."
               ? "status"

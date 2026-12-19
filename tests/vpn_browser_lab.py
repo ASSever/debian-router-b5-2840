@@ -206,7 +206,11 @@ with ExitStack() as stack, tempfile.TemporaryDirectory(dir='/dev/shm',prefix='st
                     && !!sel.form.querySelector('input[required]')})()""")
             assert js("""document.querySelector('option[value="doh"]').closest("form")
                          .querySelectorAll('textarea').length===2""")
-            print("PASS Chromium LAN DNS profile, DoH closed, split rules and explicit fallback selector")
+            assert js("""(()=>{const form=document.querySelector('option[value="doh"]').closest("form");
+                const filter=form.querySelector('fieldset input[type=checkbox]');
+                if(!filter)return false;
+                filter.click();return form.querySelectorAll('fieldset textarea').length===3})()""")
+            print("PASS Chromium DNS filter, DoH closed, split rules and explicit fallback selector")
     finally:
         process.terminate()
         try:

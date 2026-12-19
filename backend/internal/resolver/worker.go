@@ -30,6 +30,8 @@ func Run() error {
 	if err != nil || json.Unmarshal(data, &s) != nil || s.Resolver == nil || !s.Resolver.Valid(s.Primary, s.Backup) {
 		return errors.New("invalid resolver profile")
 	}
+	s.policy, _ = s.Resolver.Filter.compile()
+	s.counts = &counters{}
 	udp, err := net.ListenPacket("udp4", Listen)
 	if err != nil {
 		return err
@@ -94,7 +96,7 @@ func Run() error {
 func (s settings) answer(packet []byte) []byte {
 	answer, path := s.resolve(packet)
 	if path != "" {
-		_ = notify("STATUS=" + path)
+		s.counts.report(path)
 	}
 	return answer
 }

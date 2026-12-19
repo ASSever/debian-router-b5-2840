@@ -34,11 +34,15 @@ type LANDNSConfig struct {
 	Records    []DNSRecord       `json:"records"`
 }
 
+const DNSWireLimit = 384 << 10
+
 type LANDNSStatus struct {
-	Revision string       `json:"revision"`
-	Health   string       `json:"health,omitempty"`
-	Managed  bool         `json:"managed"`
-	Config   LANDNSConfig `json:"config"`
+	Blocked   uint64       `json:"blocked"`
+	Forwarded uint64       `json:"forwarded"`
+	Revision  string       `json:"revision"`
+	Health    string       `json:"health,omitempty"`
+	Managed   bool         `json:"managed"`
+	Config    LANDNSConfig `json:"config"`
 }
 
 var ErrDNSConflict = errors.New("lan_dns_conflict")
@@ -149,9 +153,17 @@ func (m *StaticWANManager) LANDNSStatus() (LANDNSStatus, error) {
 			defer cancel()
 			status.Health = "unavailable"
 			if v, e := m.run(ctx, "/usr/bin/systemctl", "--system", "show", "--property=ActiveState,StatusText", resolverUnit); e == nil && strings.Contains(v+"\n", "ActiveState=active\n") {
-				for _, value := range []string{"idle", "primary", "secondary", "failed"} {
-					if strings.Contains(v+"\n", "StatusText="+value+"\n") {
-						status.Health = value
+				for _, line := range strings.Split(v, "\n") {
+					if line == "StatusText=idle" {
+						status.Health = "idle"
+						break
+					}
+					var path string
+					if n, _ := fmt.Sscanf(line, "StatusText=%s %d %d", &path, &status.Blocked, &status.Forwarded); n == 3 {
+						switch path {
+						case "primary", "secondary", "failed", "blocked":
+							status.Health = path
+						}
 					}
 				}
 			}
