@@ -21,7 +21,7 @@ func (s state) owns(dev string) bool {
 	return query(&links, ip, "-d", "link", "show", "dev", dev) && len(links) == 1 && links[0].Alias == s.Token && links[0].Info.Kind == "ifb"
 }
 
-func (s state) redirect(i int) bool {
+func (s state) redirect(i int) (bool, error) {
 	d := sides[i]
 	var filters []struct {
 		Pref           int
@@ -36,15 +36,20 @@ func (s state) redirect(i int) bool {
 		}
 	}
 	if !query(&filters, tc, "filter", "show", "dev", s.Device, d.hook) {
-		return false
+		return false, errors.New("SQM cannot read redirects")
 	}
 	for _, f := range filters {
 		if f.Pref == 41140 && f.Kind == "matchall" && f.Protocol == "all" && f.Options.Handle == 1 && len(f.Options.Actions) == 1 {
 			a := f.Options.Actions[0]
-			return a.Kind == "mirred" && a.Action == "redirect" && a.Direction == "egress" && a.To == d.ifb
+			if a.Kind == "mirred" && a.Action == "redirect" && a.Direction == "egress" && a.To == d.ifb {
+				return true, nil
+			}
+		}
+		if f.Pref == 41140 && f.Options.Handle != 0 {
+			return false, errors.New("SQM redirect ownership changed")
 		}
 	}
-	return false
+	return false, nil
 }
 
 func (s state) ready() bool {
@@ -52,7 +57,8 @@ func (s state) ready() bool {
 		return false
 	}
 	for i, d := range sides {
-		if !s.owns(d.ifb) || !s.redirect(i) {
+		attached, err := s.redirect(i)
+		if err != nil || !attached || !s.owns(d.ifb) {
 			return false
 		}
 		rate := int64([]int{s.Profile.Up, s.Profile.Down}[i]) * 125
@@ -100,21 +106,51 @@ func Cleanup() error {
 	if err != nil || s == nil {
 		return err
 	}
-	return s.cleanup()
+	for attempt := 0; attempt < 3; attempt++ {
+		err = s.cleanup()
+		if err == nil {
+			return nil
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return err
 }
 
 func (s state) cleanup() error {
-	link, _ := net.InterfaceByName(s.Device)
-	if s.Attached && link != nil && link.Index == s.Index {
+	links, err := net.Interfaces()
+	if err != nil {
+		return err
+	}
+	for _, link := range links {
+		if !s.Attached || link.Index != s.Index {
+			continue
+		}
+		if link.Name != s.Device {
+			return errors.New("SQM device renamed")
+		}
 		empty := true
 		for i, d := range sides {
-			if s.owns(d.ifb) && s.redirect(i) {
+			attached, err := s.redirect(i)
+			if err != nil {
+				return err
+			}
+			if attached {
+				if !s.owns(d.ifb) {
+					return errors.New("SQM IFB ownership not confirmed")
+				}
 				if err := run(tc, "filter", "del", "dev", s.Device, d.hook, "protocol", "all", "pref", "41140", "handle", "1", "matchall"); err != nil {
 					return err
 				}
 			}
 			var remaining []json.RawMessage
-			if !query(&remaining, tc, "filter", "show", "dev", s.Device, d.hook) || len(remaining) > 0 {
+			if !query(&remaining, tc, "filter", "show", "dev", s.Device, d.hook) {
+				return errors.New("SQM filter readback failed")
+			}
+			if len(remaining) > 0 {
+				// A failed read must never be treated as proof of detachment.
+				if present, err := s.redirect(i); err != nil || present {
+					return errors.New("SQM redirect still present or unknown")
+				}
 				empty = false
 			}
 		}
@@ -133,7 +169,13 @@ func (s state) cleanup() error {
 		}
 	}
 	for _, d := range sides {
-		if s.owns(d.ifb) {
+		for _, link := range links {
+			if link.Name != d.ifb {
+				continue
+			}
+			if !s.owns(d.ifb) {
+				return errors.New("SQM cannot verify IFB owner")
+			}
 			if err := run(ip, "link", "del", "dev", d.ifb); err != nil {
 				return err
 			}
@@ -163,7 +205,8 @@ func Worker(dev, encoded string) error {
 	if err != nil {
 		return err
 	}
-	defer Cleanup()
+	// ExecStopPost is the sole teardown after activation. Starting ip or tc
+	// from a signal handler can race systemd's service-wide SIGTERM.
 	conn, err := net.DialUnix("unixgram", nil, &net.UnixAddr{Name: os.Getenv("NOTIFY_SOCKET"), Net: "unixgram"})
 	if err != nil {
 		return err

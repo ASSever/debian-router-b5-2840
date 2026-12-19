@@ -71,7 +71,7 @@ func (m *StaticWANManager) SQM(ctx context.Context, change *sqm.Change) (sqm.Sta
 				return ErrSQMConflict
 			}
 			_, err = m.run(ctx, "/usr/bin/systemd-run", "--system", "--quiet", "--collect", "--unit="+sqm.Unit,
-				"--property=Type=notify", "--property=NotifyAccess=main", "--property=TimeoutStartSec=10s", "--property=TimeoutStopSec=15s",
+				"--property=Type=notify", "--property=KillMode=mixed", "--property=NotifyAccess=main", "--property=TimeoutStartSec=10s", "--property=TimeoutStopSec=15s",
 				"--property=RuntimeDirectory=debian-router-sqm", "--property=RuntimeDirectoryMode=0700",
 				"--property=CapabilityBoundingSet=CAP_NET_ADMIN", "--property=NoNewPrivileges=yes",
 				"--property=ProtectSystem=strict", "--property=ProtectHome=yes", "--property=RestrictAddressFamilies=AF_UNIX AF_NETLINK",
