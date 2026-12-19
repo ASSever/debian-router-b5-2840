@@ -82,6 +82,9 @@ func tunRun(data []byte, program string, args ...string) (string, error) {
 	cmd.Stdin = bytes.NewReader(data)
 	out, err := cmd.Output()
 	if err != nil {
+		if program == ipBinary && len(args) >= 3 {
+			return "", fmt.Errorf("transparent_ip_failed: %s %s %s", args[0], args[1], args[2])
+		}
 		return "", fmt.Errorf("transparent_command_failed: %s %s", filepath.Base(program), args[0])
 	}
 	return string(out), nil
@@ -238,6 +241,24 @@ func removeTunRules() error {
 	return err
 }
 
+// Linux publishes the name before sing-box configures the address and
+// brings the link up. Installing a route during that window fails with ENETDOWN.
+func tunReady() bool {
+	dev, err := net.InterfaceByName(tunDevice)
+	if err != nil || dev.Flags&net.FlagUp == 0 || dev.Flags&net.FlagRunning == 0 {
+		return false
+	}
+	addrs, err := dev.Addrs()
+	if err != nil {
+		return false
+	}
+	for _, addr := range addrs {
+		if addr.String() == "172.30.255.1/30" {
+			return true
+		}
+	}
+	return false
+}
 func (p tunPlan) serve(ctx context.Context) (result error) {
 	binary := proxy.InstalledSingBox()
 	if _, err := tunRun(p.config, binary, "check", "-c", "/dev/stdin"); err != nil {
@@ -253,7 +274,7 @@ func (p tunPlan) serve(ctx context.Context) (result error) {
 	go func() { _ = worker.Wait(); close(done) }()
 	defer func() { _ = worker.Process.Kill(); <-done }()
 	for i := 0; ; i++ {
-		if _, err := net.InterfaceByName(tunDevice); err == nil {
+		if tunReady() {
 			break
 		}
 		if i == 60 {
