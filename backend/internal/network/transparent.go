@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/pathpolicy"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/proxy"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 )
@@ -37,13 +38,14 @@ type dualTargets struct {
 }
 
 type transparentPolicy struct {
-	Paths   *pathTargets `json:"paths,omitempty"`
-	Dual    *dualTargets `json:"dual,omitempty"`
-	Client  netip.Addr   `json:"client"`
-	Proxy   netip.Addr   `json:"proxy"`
-	Block   netip.Addr   `json:"block"`
-	Group   string       `json:"group"`
-	Seconds int          `json:"seconds"`
+	Recovery *pathpolicy.Recovery `json:"recovery,omitempty"`
+	Paths    *pathTargets         `json:"paths,omitempty"`
+	Dual     *dualTargets         `json:"dual,omitempty"`
+	Client   netip.Addr           `json:"client"`
+	Proxy    netip.Addr           `json:"proxy"`
+	Block    netip.Addr           `json:"block"`
+	Group    string               `json:"group"`
+	Seconds  int                  `json:"seconds"`
 }
 
 type tunPlan struct {
@@ -60,6 +62,9 @@ type tunPlan struct {
 
 func (p transparentPolicy) validate(prefixes []netip.Prefix, lan []netip.Prefix) error {
 	bad := errors.New("invalid_transparent_policy")
+	if p.Recovery != nil && (p.Paths == nil || p.Recovery.Validate() != nil) {
+		return bad
+	}
 	if p.Seconds < 10 || p.Seconds > 900 || !regexp.MustCompile("^[a-z][a-z0-9-]{0,23}$").MatchString(p.Group) || p.Proxy == p.Block {
 		return bad
 	}
@@ -442,7 +447,11 @@ func (p tunPlan) serve(ctx context.Context) (result error) {
 	}
 	defer func() { result = errors.Join(result, removeTunRules()) }()
 	handles, err := edgeHandles()
-	if err != nil || len(handles) != 2*len(families) {
+	count := 2 * len(families)
+	if p.Policy.Recovery != nil {
+		count += 2
+	}
+	if err != nil || len(handles) != count {
 		return errors.New("transparent_readback_failed")
 	}
 	path, err := tunIP("-4", "route", "get", p.Policy.Proxy.String(), "from", p.Policy.Client.String(), "iif", p.lan, "mark", tunBit)
@@ -456,6 +465,9 @@ func (p tunPlan) serve(ctx context.Context) (result error) {
 		}
 	}
 	signal.Ignore(syscall.SIGPIPE)
+	if p.Policy.Recovery != nil {
+		return p.coordinate(ctx, worker.Process.Pid)
+	}
 	fmt.Println("active", p.Revision, worker.Process.Pid)
 	timer := time.NewTimer(time.Duration(p.Policy.Seconds) * time.Second)
 	defer timer.Stop()
@@ -476,6 +488,9 @@ func (p tunPlan) serve(ctx context.Context) (result error) {
 func Transparent(ctx context.Context, args []string, input io.Reader, assignment roles.Resolver) error {
 	if os.Geteuid() != 0 {
 		return errors.New("root_required")
+	}
+	if len(args) > 0 && (args[0] == "history" || args[0] == "revise" || args[0] == "simulate") {
+		return recoveryCLI(args, input)
 	}
 	preview := len(args) == 1 && args[0] == "preview"
 	if !preview && (len(args) != 2 || args[0] != "apply") {

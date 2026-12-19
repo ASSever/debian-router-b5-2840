@@ -58,6 +58,7 @@ func (p transparentPolicy) validatePaths(prefixes, lan []netip.Prefix) error {
 	// Reuse every address, family and locally connected network check.
 	q := p
 	q.Paths = nil
+	q.Recovery = nil
 	d := *p.Dual
 	q.Dual = &d
 	q.Proxy, q.Block, d.Proxy = p.Paths.Direct, p.Paths.Zapret, p.Paths.Direct6
@@ -114,6 +115,15 @@ func (p *tunPlan) preparePaths() error {
 		return errors.New("custom_zapret_profile")
 	}
 	p.Paths = p.Policy.pathRules()
+	if p.Policy.Recovery != nil {
+		for i := range p.Paths {
+			if p.Paths[i].Path.Kind == pathpolicy.Assisted {
+				p.Paths[i].Path.Kind = pathpolicy.Block
+			}
+		}
+		p.Changes = "Coordinated IPv4 TCP/443 and UDP/19302 at " + x.Zapret.String() + " initially blocked, new flows only. Other dual targets unchanged. WAN " + p.wan + ", LAN " + p.lan
+		return nil
+	}
 	p.Changes = "Exact paths on " + p.lan + " -> " + p.wan + ". Hysteria2 via b5tun 24170, explicit direct, block, scoped ALT11 IPv4 TCP/443 and UDP/19302. Drop other forwarded traffic of this client. No global service."
 	return nil
 }
@@ -173,6 +183,9 @@ func stopAssistance() error {
 
 func (p tunPlan) pathGuards(b *strings.Builder) {
 	d := p.Policy.Dual
+	if p.Policy.Recovery != nil {
+		p.recoveryRules(b)
+	}
 	// Guard is after routing, before edge. Return still requires the regular
 	// WAN firewall. Input to the router never reaches this chain.
 	for _, r := range p.Paths {
@@ -186,6 +199,9 @@ func (p tunPlan) pathGuards(b *strings.Builder) {
 		match := fmt.Sprintf(`iifname "%s" ether saddr %s %s saddr %s %s daddr %s oifname "%s" ct direction original meta mark & 0x5f000000 == 0`, p.lan, d.MAC, family, r.Source, family, r.Destination, p.wan)
 		if r.Path.Kind == pathpolicy.Direct {
 			fmt.Fprintf(b, "add rule inet %s guard %s meta l4proto { tcp, udp } counter return\n", tunOwner, match)
+			continue
+		}
+		if p.Policy.Recovery != nil {
 			continue
 		}
 		for _, port := range []string{"tcp dport 443", "udp dport 19302"} {
