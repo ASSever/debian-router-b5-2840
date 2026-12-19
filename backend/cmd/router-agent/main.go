@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/resolver"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/sqm"
 	"net"
 	"os"
 	"os/signal"
@@ -27,6 +28,19 @@ func main() {
 }
 
 func run(arguments []string) error {
+	if len(arguments) == 2 && arguments[0] == "sqm-status" {
+		s, err := sqm.Inspect(arguments[1])
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(s)
+	}
+	if len(arguments) == 3 && arguments[0] == "sqm-run" {
+		return sqm.Worker(arguments[1], arguments[2])
+	}
+	if len(arguments) == 1 && arguments[0] == "sqm-cleanup" {
+		return sqm.Cleanup()
+	}
 	if len(arguments) == 1 && arguments[0] == "resolver-worker" {
 		return resolver.Run()
 	}

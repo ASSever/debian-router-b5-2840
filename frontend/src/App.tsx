@@ -11,6 +11,7 @@ import {
   useNavigate,
 } from "react-router";
 import { FailureReport, SystemPanel } from "./AdministrationPanels";
+import SQMPanel from "./SQMPanel";
 import WANProfilePanel from "./WANProfilePanel";
 import LANPanel from "./LANPanel";
 import LANSegments from "./LANSegments";
@@ -404,6 +405,7 @@ function RouterApp() {
                       </Link>
                     </p>
                     <WANProfilePanel />
+                    <SQMPanel />
                   </>
                 )}
               </div>

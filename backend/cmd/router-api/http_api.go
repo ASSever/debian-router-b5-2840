@@ -175,6 +175,8 @@ func newAPIWithNetworkOperations(
 	mux.HandleFunc("POST /api/network/wan/line/confirm", a.auditConfigAction("confirm", "wan-line", a.confirmStaticWANSettings))
 	mux.HandleFunc("POST /api/network/wan/line/rollback", a.auditConfigAction("rollback", "wan-line", a.rollbackStaticWANSettings))
 	mux.HandleFunc("GET /api/network/lan", a.administratorRead(a.readLANSettings))
+	mux.HandleFunc("GET /api/network/sqm", a.administratorRead(a.sqm))
+	mux.HandleFunc("PUT /api/network/sqm", a.auditConfigAction("save", "sqm", a.sqm))
 	mux.HandleFunc("GET /api/network/lan/dns", a.administratorRead(a.readLANDNS))
 	mux.HandleFunc("GET /api/network/firewall", a.administratorRead(a.firewallSettings))
 	mux.HandleFunc("GET /api/network/traffic", a.administratorRead(a.trafficStatus))

@@ -30,6 +30,7 @@
 | file | `/var/lib/debian-router-agent/lan-vlan-dnsmasq.conf` | managed | Агент LAN, отдельные VLAN DHCP/DNS | — |
 | file | `/var/lib/debian-router-agent/lan-vlan-guard.nft` | managed | Агент LAN, временное ограждение при смене VLAN | — |
 | file | `/var/lib/debian-router-agent/lan-nftables.conf` | managed | Агент компилирует из LAN/DNS | — |
+| file | `/run/debian-router-sqm/state.json` | managed | Временные параметры и маркер владения IFB, каталог 0700, файл 0600 | — |
 | file | `/run/debian-router-lan/dnsmasq.pid` | managed | LAN dnsmasq и systemd RuntimeDirectory | — |
 | file | `/var/lib/debian-router-lan/leases/dnsmasq.leases` | managed | LAN dnsmasq, наблюдаемая аренда | — |
 | file | `/var/lib/debian-router-agent/firewall.json` | managed | Агент, включённое состояние и снимок настроек ядра | — |
@@ -76,6 +77,7 @@
 | unit | `debian-router-api.service` | managed | install.sh, приложение | — |
 | unit | `debian-router-agent.service` | managed | install.sh, привилегированный агент | — |
 | unit | `debian-router-pppoe.service` | managed | install.sh, агент управляет экземпляром pppd | — |
+| unit | `debian-router-sqm.service` | managed | Временная служба SQM, IFB b5sqmu/b5sqmd, собственные перенаправления clsact с pref 41140 | — |
 | unit | `debian-router-resolver.service` | managed | Временная служба явного профиля LAN DNS, DynamicUser, порт 15353 на loopback | — |
 | unit | `debian-router-lan-dnsmasq.service` | managed | Агент создаёт transient unit | — |
 | unit | `debian-router-lan-vlans-dnsmasq.service` | managed | Агент создаёт transient unit для VLAN DHCP/DNS | — |

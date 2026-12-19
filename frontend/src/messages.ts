@@ -1019,6 +1019,27 @@ export const russian: Readonly<Record<string, string>> = {
   "Check the HTTPS source, SHA-256 and list format.":
     "Проверьте источник HTTPS, SHA-256 и формат списка.",
   blocked: "заблокировано",
+  "SQM status unavailable.": "Не удалось получить состояние SQM.",
+  "SQM changed or the queue is busy. Refresh first.":
+    "Состояние изменилось или очередь занята. Обновите данные.",
+  "Check the SQM settings and capabilities.":
+    "Проверьте параметры SQM и поддержку ядра.",
+  "Measure the link before shaping. SQM limits bandwidth and stops on agent restart.":
+    "Сначала измерьте скорость линии. SQM ограничит полосу и отключится при перезапуске агента.",
+  "Busiest CPU core (250 ms)": "Наиболее загруженное ядро (250 мс)",
+  "High CPU load may limit throughput. Measure again under load.":
+    "Высокая загрузка процессора может ограничивать скорость. Повторите замер под нагрузкой.",
+  "SQM active": "SQM работает",
+  "Check queue ownership": "Проверьте владельца очереди",
+  "Disable SQM": "Отключить SQM",
+  "SQM unavailable or another queue is configured.":
+    "SQM недоступен или очередь уже занята.",
+  "Queue discipline": "Алгоритм очереди",
+  "Upload (kbit/s)": "Отдача (кбит/с)",
+  "Download (kbit/s)": "Загрузка (кбит/с)",
+  "Overhead (bytes per packet)": "Накладные расходы (байт на пакет)",
+  "Enable SQM": "Включить SQM",
+  "Refresh SQM": "Обновить состояние SQM",
   "Forwarding mode": "Режим пересылки DNS",
   "Existing dnsmasq policy": "Текущая политика dnsmasq",
   "On upstream failure": "При отказе сервера",
