@@ -50,6 +50,7 @@ def socket_for(host, proto):
 
 def echo(host, proto, port):
     with socket_for(host, proto) as s:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         s.settimeout(None)
         s.bind((host, port))
         if proto == "tcp":

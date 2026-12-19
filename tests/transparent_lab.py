@@ -112,9 +112,10 @@ def check(stack):
             lease.terminate()
             lease.wait(12)
     assert packet(CLIENT, TARGETS[0]) == DIRECT
-    lease, _ = start(POLICY)
-    lease.terminate()
-    assert lease.wait(12) == 0
+    for _ in range(10):
+        lease, _ = start(POLICY)
+        lease.terminate()
+        assert lease.wait(12) == 0
     lost, _ = start(dict(POLICY, seconds=10))
     lost.kill()
     lost.wait(5)
