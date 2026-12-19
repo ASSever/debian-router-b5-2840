@@ -141,6 +141,9 @@ def main(stack, tmp):
                 test(router, dst, proto, 9000, WAN[i], WAN[i])
         print("PASS TCP/UDP v4/v6, selected + direct + router, TUN", active)
 
+    # Establish both IPv6 neighbor entries before timing the two-second TCP probe.
+    # This runs once, before the baseline. Never retry a policy or outage check.
+    ns(client, "ping", "-6", "-I", control[1], "-c", "1", "-w", "6", TARGET[1])
     paths(False)
     cfg = {"inbounds": [{"type":"tun", "interface_name":"b5tun", "stack":"gvisor",
             "address":["172.30.255.1/30","fd00:100::1/126"], "mtu":1400,
