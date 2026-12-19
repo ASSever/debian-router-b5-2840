@@ -2,7 +2,14 @@ import { useEffect, useState } from "react";
 import { useApi } from "./auth";
 import { useLocale } from "./locale";
 
+type Client = {
+  mac: string;
+  up_kbit: number;
+  down_kbit: number;
+  priority: string;
+};
 type Profile = {
+  clients?: Client[];
   mode: string;
   up_kbit: number;
   down_kbit: number;
@@ -10,6 +17,8 @@ type Profile = {
 };
 type Status = {
   device: string;
+  lan?: string;
+  clients_available: boolean;
   revision: string;
   available: boolean;
   active: boolean;
@@ -25,6 +34,12 @@ export default function SQMPanel() {
   const [status, setStatus] = useState<Status>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [clients, setClients] = useState<Client[]>([]);
+  function update(i: number, value: Partial<Client>) {
+    setClients((old) =>
+      old.map((client, j) => (i === j ? { ...client, ...value } : client)),
+    );
+  }
   const [mode, setMode] = useState("");
   const [up, setUp] = useState("");
   const [down, setDown] = useState("");
@@ -77,12 +92,24 @@ export default function SQMPanel() {
   const peak = status?.peak_cpu_percent;
   return (
     <section className="static-wan-card" aria-label="SQM">
-      <h3>SQM · {status?.device ?? "WAN"}</h3>
+      <h3>
+        SQM ·{" "}
+        {p?.clients || (!p && clients.length > 0)
+          ? status?.lan
+          : (status?.device ?? "WAN")}
+      </h3>
       <p>
         {t(
           "Measure the link before shaping. SQM limits bandwidth and stops on agent restart.",
         )}
       </p>
+      {((mode === "fq_codel" && !p) || p?.clients) && (
+        <p>
+          {t(
+            "Client limits apply to all main LAN traffic through the router, including local services. Unknown or changed MACs share the default class. A downstream router can hide clients. Switched traffic bypasses these limits.",
+          )}
+        </p>
+      )}
       {status && (
         <>
           <p>
@@ -102,6 +129,12 @@ export default function SQMPanel() {
                 {p.mode} · ↑ {p.up_kbit} ↓ {p.down_kbit} kbit/s · +{p.overhead}{" "}
                 B
               </p>
+              {p.clients?.map((c) => (
+                <p key={c.mac}>
+                  {c.mac} · ↑ {c.up_kbit} ↓ {c.down_kbit} kbit/s ·{" "}
+                  {t(c.priority)}
+                </p>
+              ))}
               <button
                 type="button"
                 className="refresh-button"
@@ -120,6 +153,7 @@ export default function SQMPanel() {
                 e.preventDefault();
                 void change({
                   mode,
+                  ...(clients.length ? { clients } : {}),
                   up_kbit: Number(up),
                   down_kbit: Number(down),
                   overhead: Number(overhead),
@@ -135,7 +169,10 @@ export default function SQMPanel() {
                     onChange={(e) => setMode(e.target.value)}
                   >
                     <option value="">—</option>
-                    <option disabled={!status.cake} value="cake">
+                    <option
+                      disabled={!status.cake || clients.length > 0}
+                      value="cake"
+                    >
                       CAKE
                     </option>
                     <option disabled={!status.fq_codel} value="fq_codel">
@@ -177,6 +214,99 @@ export default function SQMPanel() {
                   />
                 </label>
               </fieldset>
+              {mode === "fq_codel" && (
+                <>
+                  {clients.map((client, i) => (
+                    <fieldset
+                      key={i}
+                      className="static-wan-fields"
+                      disabled={busy}
+                    >
+                      <legend>
+                        {t("Client limits")} {i + 1}
+                      </legend>
+                      <label className="static-wan-field">
+                        MAC
+                        <input
+                          required
+                          value={client.mac}
+                          maxLength={17}
+                          pattern="([0-9a-f]{2}:){5}[0-9a-f]{2}"
+                          placeholder="02:00:00:00:00:01"
+                          onChange={(e) =>
+                            update(i, { mac: e.target.value.toLowerCase() })
+                          }
+                        />
+                      </label>
+                      {(["up_kbit", "down_kbit"] as const).map((field) => (
+                        <label key={field} className="static-wan-field">
+                          {t(
+                            field === "up_kbit"
+                              ? "Upload (kbit/s)"
+                              : "Download (kbit/s)",
+                          )}
+                          <input
+                            type="number"
+                            min={128}
+                            required
+                            max={(field === "up_kbit" ? up : down) || 2500000}
+                            value={client[field] || ""}
+                            onChange={(e) =>
+                              update(i, { [field]: Number(e.target.value) })
+                            }
+                          />
+                        </label>
+                      ))}
+                      <label className="static-wan-field">
+                        {t("Priority")}
+                        <select
+                          value={client.priority}
+                          onChange={(e) =>
+                            update(i, { priority: e.target.value })
+                          }
+                        >
+                          {["high", "normal", "low"].map((level) => (
+                            <option key={level} value={level}>
+                              {t(level)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <button
+                        type="button"
+                        className="refresh-button"
+                        onClick={() =>
+                          setClients((old) => old.filter((_, j) => j !== i))
+                        }
+                      >
+                        {t("Remove limit")}
+                      </button>
+                    </fieldset>
+                  ))}
+                  {status.clients_available ? (
+                    <button
+                      type="button"
+                      className="refresh-button"
+                      disabled={busy || clients.length >= 8}
+                      onClick={() =>
+                        setClients((old) => [
+                          ...old,
+                          {
+                            mac: "",
+                            up_kbit: 0,
+                            down_kbit: 0,
+                            priority: "normal",
+                          },
+                        ])
+                      }
+                    >
+                      {t("Add client limit")}
+                    </button>
+                  ) : (
+                    <p>{t("LAN classification unavailable.")}</p>
+                  )}
+                </>
+              )}
               <button type="submit" className="primary-button" disabled={busy}>
                 {t("Enable SQM")}
               </button>

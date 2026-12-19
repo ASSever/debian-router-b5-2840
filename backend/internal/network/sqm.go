@@ -28,7 +28,7 @@ func (m *StaticWANManager) SQM(ctx context.Context, change *sqm.Change) (sqm.Sta
 		}
 		inspect := func() (sqm.Status, error) {
 			var result sqm.Status
-			raw, err := m.runNetAdmin(ctx, m.executable, "sqm-status", dev)
+			raw, err := m.runNetAdmin(ctx, m.executable, "sqm-status", dev, roles.Active().LAN)
 			if err != nil {
 				return result, err
 			}
@@ -45,6 +45,7 @@ func (m *StaticWANManager) SQM(ctx context.Context, change *sqm.Change) (sqm.Sta
 		}
 		if routing.Backup != nil {
 			status.Available = false
+			status.ClientsAvailable = false
 		}
 		if change == nil {
 			return nil
@@ -67,8 +68,22 @@ func (m *StaticWANManager) SQM(ctx context.Context, change *sqm.Change) (sqm.Sta
 			if status.Active && reflect.DeepEqual(status.Profile, change.Profile) {
 				return nil
 			}
-			if !status.Available || status.Profile != nil || p.Mode == "cake" && !status.Cake || p.Mode == "fq_codel" && !status.FQ {
+			if len(p.Clients) > 0 && !status.ClientsAvailable || !status.Available || status.Profile != nil || p.Mode == "cake" && !status.Cake || p.Mode == "fq_codel" && !status.FQ {
 				return ErrSQMConflict
+			}
+			target := dev
+			if len(p.Clients) > 0 {
+				target = roles.Active().LAN
+			}
+			// Keep the profile out of unit descriptions, process arguments and journals.
+			f, err := os.CreateTemp("/run/debian-router-agent", "sqm-*")
+			if err != nil {
+				return err
+			}
+			defer os.Remove(f.Name())
+			_, writeErr := f.WriteString(sqm.Encoded(p))
+			if closeErr := f.Close(); writeErr != nil || closeErr != nil {
+				return errors.New("SQM profile write failed")
 			}
 			_, err = m.run(ctx, "/usr/bin/systemd-run", "--system", "--quiet", "--collect", "--unit="+sqm.Unit,
 				"--property=Type=notify", "--property=KillMode=mixed", "--property=NotifyAccess=main", "--property=TimeoutStartSec=10s", "--property=TimeoutStopSec=15s",
@@ -78,7 +93,8 @@ func (m *StaticWANManager) SQM(ctx context.Context, change *sqm.Change) (sqm.Sta
 				// BindsTo propagates a restart too. Only this agent may start this profile.
 				"--property=ConditionPathExists=/proc/"+strconv.Itoa(os.Getpid()),
 				"--property=BindsTo=debian-router-agent.service", "--property=After=debian-router-agent.service",
-				"--property=ExecStopPost="+m.executable+" sqm-cleanup", "--", m.executable, "sqm-run", dev, sqm.Encoded(p))
+				"--property=LoadCredential=profile:"+f.Name(),
+				"--property=ExecStopPost="+m.executable+" sqm-cleanup", "--", m.executable, "sqm-run", target, "@profile")
 			if err != nil {
 				return err
 			}

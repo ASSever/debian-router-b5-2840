@@ -217,6 +217,17 @@ with ExitStack() as stack, tempfile.TemporaryDirectory(dir='/dev/shm',prefix='st
             assert js("""Array.from(document.querySelectorAll('section[aria-label="SQM"] input[type=number]'))
                          .every(el=>el.value==="" && el.required)""")
             print("PASS Chromium SQM, no automatic rate")
+            assert js("""(()=>{const root=document.querySelector('section[aria-label="SQM"]');
+                const mode=root.querySelector('select');mode.value='fq_codel';
+                mode.dispatchEvent(new Event('change',{bubbles:true}));
+                const add=root.querySelector('form button[type=button]');
+                if(!add)return false;add.click();return true})()""")
+            wait(lambda: js("""document.querySelectorAll('section[aria-label="SQM"] input[type=number]').length===5"""),
+                 bool, "client limits")
+            assert js("""(()=>{const root=document.querySelector('section[aria-label="SQM"]');
+                return root.querySelectorAll('select')[1].options.length===3 &&
+                root.querySelector('input[maxlength="17"]').required})()""")
+            print("PASS 115 Chromium opt-in client controls, MAC and three priority choices")
     finally:
         process.terminate()
         try:

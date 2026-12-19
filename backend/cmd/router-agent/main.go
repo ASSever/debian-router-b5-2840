@@ -28,8 +28,12 @@ func main() {
 }
 
 func run(arguments []string) error {
-	if len(arguments) == 2 && arguments[0] == "sqm-status" {
-		s, err := sqm.Inspect(arguments[1])
+	if (len(arguments) == 2 || len(arguments) == 3) && arguments[0] == "sqm-status" {
+		lan := ""
+		if len(arguments) == 3 {
+			lan = arguments[2]
+		}
+		s, err := sqm.Inspect(arguments[1], lan)
 		if err != nil {
 			return err
 		}
