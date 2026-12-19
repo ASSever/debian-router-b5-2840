@@ -194,6 +194,15 @@ with ExitStack() as stack, tempfile.TemporaryDirectory(dir='/dev/shm',prefix='st
             assert not js("caches.keys().then(k=>k.length)")
             w.backup_check(secrets)
             call('Page.navigate', url=origin + '/lan')
+            wait(lambda: js("!!document.querySelector('[data-external-ap]')"), bool, "External AP")
+            js("""(()=>{const ap=document.querySelector('[data-external-ap]');
+                ap.open=true; ap.querySelector('button').click()})()""")
+            expect("Unfiltered LAN.")
+            for mode, message in (("access", "The entered values match"), ("trunk", "Mismatch.")):
+                js("""(()=>{const sel=document.querySelector('[data-external-ap] fieldset select');
+                    sel.value='%s';sel.dispatchEvent(new Event('change',{bubbles:true}))})()""" % mode)
+                expect(message)
+            print("PASS 116 Chromium unfiltered AP access and rejected trunk")
             wait(lambda: js("""(()=>{const opt=document.querySelector('option[value="udp"]');
                 if(!opt || opt.parentElement.disabled)return false;
                 const sel=opt.parentElement;

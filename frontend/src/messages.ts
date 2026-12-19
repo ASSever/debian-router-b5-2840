@@ -497,6 +497,32 @@ export const russian: Readonly<Record<string, string>> = {
   "After applying the LAN profile, open":
     "После применения профиля LAN откройте",
   "DHCP reservations": "Резервирования DHCP",
+  "External access point": "Внешняя точка доступа",
+  "Use AP or bridge mode. Disable NAT and the AP DHCP server to prevent double NAT and competing leases.":
+    "Выберите режим точки доступа или моста. Отключите NAT и DHCP-сервер на точке, чтобы избежать двойного NAT и конфликтов адресов.",
+  "Use one uplink to avoid a loop. A trunk requires 802.1Q support on the AP and every switch. Map each SSID to its VLAN.":
+    "Подключите один кабель к роутеру, чтобы избежать петли. Для trunk точка и все коммутаторы должны поддерживать 802.1Q. Привяжите каждый SSID к своей VLAN.",
+  "Only the saved router profile is checked. The external AP is neither configured nor detected. Refresh after changes.":
+    "Проверяется сохранённый профиль роутера. Панель не обнаруживает и не настраивает внешнюю точку. Повторите проверку после изменений.",
+  "Check router ports": "Проверить порты роутера",
+  "No confirmed port plan. Check the managed LAN profile and bridge membership.":
+    "План портов не подтверждён. Проверьте управляемый профиль LAN и состав моста.",
+  "Router port": "Порт роутера",
+  "Router side ready for DHCP and DNS": "На стороне роутера готовы DHCP и DNS",
+  "No carrier or bridge forwarding":
+    "Нет связи или порт моста не пересылает кадры",
+  "Check LAN confirmation, DHCP, DNS and VLAN readiness.":
+    "Проверьте подтверждение LAN, службы DHCP и DNS и состояние VLAN.",
+  "Tagged only": "только с тегами",
+  "Unfiltered LAN. Do not rely on this port to isolate tagged clients.":
+    "LAN без фильтрации VLAN. Этот порт не обеспечивает изоляцию клиентов по тегам.",
+  "Compare the AP uplink locally":
+    "Сверить параметры порта точки доступа в браузере",
+  "Uplink mode": "Режим порта точки доступа",
+  "The entered values match the plan. Test each SSID with a client.":
+    "Введённые параметры совпадают с планом. Проверьте каждый SSID с клиентом.",
+  "Mismatch. Check access/trunk, PVID and the exact list of tags.":
+    "Параметры не совпадают. Проверьте режим access/trunk, PVID и точный список тегов.",
   "LAN segments": "Сегменты LAN",
   "LAN bridge": "Мост LAN",
   "Linux bridges": "Мосты Linux",
