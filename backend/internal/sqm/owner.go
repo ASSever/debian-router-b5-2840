@@ -35,7 +35,7 @@ func (s state) redirect(i int) (bool, error) {
 			}
 		}
 	}
-	if !query(&filters, tc, "filter", "show", "dev", s.Device, d.hook) {
+	if !query(&filters, tc, "filter", "show", "dev", s.Device, s.hook(i)) {
 		return false, errors.New("SQM cannot read redirects")
 	}
 	for _, f := range filters {
@@ -68,6 +68,10 @@ func (s state) ready() bool {
 		}
 		if s.Profile.Mode == "cake" {
 			if len(q) != 1 || q[0].Kind != "cake" || q[0].Handle != "b500:" || q[0].Options.Bandwidth != rate || q[0].Options.Overhead != s.Profile.Overhead {
+				return false
+			}
+		} else if len(s.Profile.Clients) > 0 {
+			if !s.Profile.clientsReady(i, d.ifb, q) {
 				return false
 			}
 		} else {
@@ -138,12 +142,12 @@ func (s state) cleanup() error {
 				if !s.owns(d.ifb) {
 					return errors.New("SQM IFB ownership not confirmed")
 				}
-				if err := run(tc, "filter", "del", "dev", s.Device, d.hook, "protocol", "all", "pref", "41140", "handle", "1", "matchall"); err != nil {
+				if err := run(tc, "filter", "del", "dev", s.Device, s.hook(i), "protocol", "all", "pref", "41140", "handle", "1", "matchall"); err != nil {
 					return err
 				}
 			}
 			var remaining []json.RawMessage
-			if !query(&remaining, tc, "filter", "show", "dev", s.Device, d.hook) {
+			if !query(&remaining, tc, "filter", "show", "dev", s.Device, s.hook(i)) {
 				return errors.New("SQM filter readback failed")
 			}
 			if len(remaining) > 0 {
@@ -190,6 +194,17 @@ func Encoded(p Profile) string {
 }
 
 func Worker(dev, encoded string) error {
+	if encoded == "@profile" {
+		dir := os.Getenv("CREDENTIALS_DIRECTORY")
+		if dir == "" {
+			return errors.New("SQM missing credentials")
+		}
+		raw, err := os.ReadFile(dir + "/profile")
+		if err != nil {
+			return err
+		}
+		encoded = string(raw)
+	}
 	var p Profile
 	b, err := base64.RawURLEncoding.DecodeString(encoded)
 	if err != nil || json.Unmarshal(b, &p) != nil || Encoded(p) != encoded || !p.Valid() {

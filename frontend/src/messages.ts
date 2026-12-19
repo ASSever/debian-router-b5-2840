@@ -1019,6 +1019,15 @@ export const russian: Readonly<Record<string, string>> = {
   "Check the HTTPS source, SHA-256 and list format.":
     "Проверьте источник HTTPS, SHA-256 и формат списка.",
   blocked: "заблокировано",
+  "Client limits apply to all main LAN traffic through the router, including local services. Unknown or changed MACs share the default class. A downstream router can hide clients. Switched traffic bypasses these limits.":
+    "Лимиты действуют на весь трафик основной LAN через роутер, включая локальные службы. Неизвестные и сменившиеся MAC попадают в общий класс. Другой роутер может скрыть клиентов. Трафик внутри коммутатора проходит мимо ограничений.",
+  "Add client limit": "Добавить лимит клиента",
+  "Remove limit": "Убрать лимит",
+  "LAN classification unavailable.": "Классификация в LAN недоступна.",
+  "Client limits": "Лимиты клиента",
+  high: "Высокий",
+  normal: "Обычный",
+  low: "Низкий",
   "SQM status unavailable.": "Не удалось получить состояние SQM.",
   "SQM changed or the queue is busy. Refresh first.":
     "Состояние изменилось или очередь занята. Обновите данные.",

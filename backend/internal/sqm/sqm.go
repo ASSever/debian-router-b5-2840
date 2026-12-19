@@ -26,10 +26,11 @@ const tc = "/usr/sbin/tc"
 const ip = "/usr/sbin/ip"
 
 type Profile struct {
-	Mode     string `json:"mode"`
-	Up       int    `json:"up_kbit"`
-	Down     int    `json:"down_kbit"`
-	Overhead int    `json:"overhead"`
+	Clients  []Client `json:"clients,omitempty"`
+	Mode     string   `json:"mode"`
+	Up       int      `json:"up_kbit"`
+	Down     int      `json:"down_kbit"`
+	Overhead int      `json:"overhead"`
 }
 type Change struct {
 	Revision string   `json:"revision"`
@@ -37,7 +38,7 @@ type Change struct {
 }
 
 func (p Profile) Valid() bool {
-	return (p.Mode == "cake" || p.Mode == "fq_codel") && p.Up >= 256 && p.Up <= 2500000 && p.Down >= 256 && p.Down <= 2500000 && p.Overhead >= 0 && p.Overhead <= 128
+	return p.validClients() && (p.Mode == "cake" || p.Mode == "fq_codel") && p.Up >= 256 && p.Up <= 2500000 && p.Down >= 256 && p.Down <= 2500000 && p.Overhead >= 0 && p.Overhead <= 128
 }
 func (c Change) Valid() bool {
 	_, err := hex.DecodeString(c.Revision)
@@ -45,14 +46,16 @@ func (c Change) Valid() bool {
 }
 
 type Status struct {
-	Device    string   `json:"device"`
-	Revision  string   `json:"revision"`
-	Profile   *Profile `json:"profile,omitempty"`
-	Cake      bool     `json:"cake"`
-	FQ        bool     `json:"fq_codel"`
-	Available bool     `json:"available"`
-	Active    bool     `json:"active"`
-	BusyCPU   *int     `json:"peak_cpu_percent"`
+	LAN              string   `json:"lan,omitempty"`
+	ClientsAvailable bool     `json:"clients_available"`
+	Device           string   `json:"device"`
+	Revision         string   `json:"revision"`
+	Profile          *Profile `json:"profile,omitempty"`
+	Cake             bool     `json:"cake"`
+	FQ               bool     `json:"fq_codel"`
+	Available        bool     `json:"available"`
+	Active           bool     `json:"active"`
+	BusyCPU          *int     `json:"peak_cpu_percent"`
 }
 
 type state struct {
@@ -100,9 +103,11 @@ func query(target any, file string, args ...string) bool {
 }
 
 type queue struct {
+	Parent  string
 	Kind    string
 	Handle  string
 	Options struct {
+		Default   string
 		Bandwidth int64
 		Overhead  int
 	}
@@ -135,7 +140,7 @@ func modules(names ...string) bool {
 	return true
 }
 
-func Inspect(dev string) (Status, error) {
+func Inspect(dev, lan string) (Status, error) {
 	var out Status
 	if !roles.ValidInterfaceName(dev) {
 		return out, errors.New("invalid WAN")
@@ -150,16 +155,27 @@ func Inspect(dev string) (Status, error) {
 		index = link.Index
 	}
 	out.Device = dev
+	lanIndex := 0
+	if roles.ValidInterfaceName(lan) && dev != lan {
+		if local, err := net.InterfaceByName(lan); err == nil {
+			lanIndex = local.Index
+			out.LAN = lan
+		}
+	}
 	b, _ := json.Marshal(current)
-	out.Revision = fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(b, "/%s/%d", dev, index)))
+	out.Revision = fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(b, "/%s/%d/%s/%d", dev, index, lan, lanIndex)))
 	common := modules("ifb", "sch_ingress", "cls_matchall", "act_mirred")
 	out.Cake = common && modules("sch_cake")
 	out.FQ = common && modules("sch_htb", "sch_fq_codel")
 	if current != nil {
 		out.Profile = &current.Profile
+		if len(current.Profile.Clients) > 0 {
+			dev, index = lan, lanIndex
+		}
 		out.Active = current.Device == dev && current.Index == index && current.ready()
 	} else {
 		out.Available = index != 0 && (out.Cake || out.FQ) && !occupied(dev)
+		out.ClientsAvailable = out.Available && out.FQ && lanIndex != 0 && modules("cls_flower") && !occupied(lan)
 	}
 	out.BusyCPU = sample()
 	return out, nil
@@ -210,8 +226,8 @@ func (s *state) install() error {
 	if err := s.save(); err != nil {
 		return err
 	}
-	for _, d := range sides {
-		if err := run(tc, "filter", "add", "dev", s.Device, d.hook, "protocol", "all", "pref", "41140", "handle", "1", "matchall", "action", "mirred", "egress", "redirect", "dev", d.ifb); err != nil {
+	for i, d := range sides {
+		if err := run(tc, "filter", "add", "dev", s.Device, s.hook(i), "protocol", "all", "pref", "41140", "handle", "1", "matchall", "action", "mirred", "egress", "redirect", "dev", d.ifb); err != nil {
 			return err
 		}
 	}
@@ -234,6 +250,9 @@ func (s state) shape(i int, dev string) error {
 	}
 	if err := run(tc, append(root, "htb", "default", "10")...); err != nil {
 		return err
+	}
+	if len(p.Clients) > 0 {
+		return p.shapeClients(i, dev)
 	}
 	if err := run(tc, "class", "add", "dev", dev, "parent", "b500:", "classid", "b500:10", "htb", "rate", rate, "overhead", overhead); err != nil {
 		return err
