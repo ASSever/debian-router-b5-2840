@@ -200,7 +200,11 @@ with ExitStack() as stack, tempfile.TemporaryDirectory(dir='/dev/shm',prefix='st
                 sel.value="udp";sel.dispatchEvent(new Event('change',{bubbles:true}));
                 return !!sel.form.querySelector('option[value="secondary"]')})()"""),
                 bool, "LAN DNS controls")
-            print("PASS Chromium LAN DNS profile and explicit fallback selector")
+            assert js("""(()=>{const sel=document.querySelector('option[value="doh"]').parentElement;
+                sel.value="doh";sel.dispatchEvent(new Event('change',{bubbles:true}));
+                return sel.form.querySelector('option[value="plaintext"]').parentElement.value==="closed"
+                    && !!sel.form.querySelector('input[required]')})()""")
+            print("PASS Chromium LAN DNS profile, DoH closed and explicit fallback selector")
     finally:
         process.terminate()
         try:

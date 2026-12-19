@@ -980,6 +980,10 @@ export const russian: Readonly<Record<string, string>> = {
     "Прежняя конфигурация WAN восстановлена.",
   "Previous WAN line settings restored.":
     "Прежние настройки линии WAN восстановлены.",
+  "TLS name (SNI), primary IP for bootstrap":
+    "Имя TLS (SNI), подключение по основному IP",
+  "Allow unencrypted DNS to the backup IP":
+    "Разрешить открытый DNS на резервный IP",
   "Forwarding mode": "Режим пересылки DNS",
   "Existing dnsmasq policy": "Текущая политика dnsmasq",
   "On upstream failure": "При отказе сервера",

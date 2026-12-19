@@ -12,14 +12,33 @@ import (
 	"golang.org/x/net/dns/dnsmessage"
 )
 
+const upstreamTimeout = 1500 * time.Millisecond
+
 type Profile struct {
+	Hostname  string `json:"hostname,omitempty"`
 	Transport string `json:"transport"`
 	Fallback  string `json:"fallback"`
 }
 
 func (p Profile) Valid(primary, backup string) bool {
-	return numeric(primary) && (p.Transport == "udp" || p.Transport == "tcp") &&
-		(p.Fallback == "closed" && backup == "" || p.Fallback == "secondary" && numeric(backup) && primary != backup)
+	if !numeric(primary) {
+		return false
+	}
+	fallback := "secondary"
+	switch p.Transport {
+	case "udp", "tcp":
+		if p.Hostname != "" {
+			return false
+		}
+	case "dot", "doh":
+		if !validHostname(p.Hostname) {
+			return false
+		}
+		fallback = "plaintext"
+	default:
+		return false
+	}
+	return p.Fallback == "closed" && backup == "" || p.Fallback == fallback && numeric(backup) && primary != backup
 }
 
 func numeric(address string) bool {
@@ -44,7 +63,7 @@ func (s settings) resolve(packet []byte) ([]byte, string) {
 		}
 	}
 	for _, up := range []struct{ path, ip string }{{"primary", s.Primary}, {"secondary", s.Backup}} {
-		if up.ip == "" || up.path == "secondary" && s.Resolver.Fallback != "secondary" {
+		if up.ip == "" || up.path == "secondary" && s.Resolver.Fallback != "secondary" && s.Resolver.Fallback != "plaintext" {
 			break
 		}
 		if answer := s.exchange(packet, q.Questions[0], up.ip); answer != nil {
@@ -68,12 +87,20 @@ func (s settings) exchange(packet []byte, question dnsmessage.Question, ip strin
 			return nil
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), upstreamTimeout)
 	defer cancel()
 	rand.Read(packet[:2])
 	transport := s.Resolver.Transport
+	if ip == s.Backup && s.Resolver.Fallback == "plaintext" {
+		transport = "udp"
+	}
 	for {
-		response := plain(ctx, transport, ip, packet)
+		var response []byte
+		if transport == "udp" || transport == "tcp" {
+			response = plain(ctx, transport, ip, packet)
+		} else {
+			response = s.Resolver.encrypted(ctx, ip, packet)
+		}
 		var msg dnsmessage.Message
 		if len(response) < 12 || binary.BigEndian.Uint16(response) != binary.BigEndian.Uint16(packet) {
 			return nil
