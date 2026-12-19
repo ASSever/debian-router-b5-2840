@@ -33,6 +33,7 @@ func (a *api) proxyProfile(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		request.Operation = "proxy-profile-apply"
+		change.IfMatch = r.Header.Get("If-Match")
 		request.ProxyProfile = &change
 	} else if !a.authorizeAdministrator(w, r) {
 		return
@@ -52,6 +53,7 @@ func (a *api) proxyProfile(w http.ResponseWriter, r *http.Request) {
 		log.Print("proxy profile applied")
 	}
 	profile := *response.ProxyProfile
+	w.Header().Set("ETag", profile.ETag())
 	if len(profile.Groups) > 0 {
 		state, err := proxy.LoadCatalog(proxyStateDirectory())
 		if err != nil {
@@ -72,7 +74,7 @@ func proxyProfileError(w http.ResponseWriter, err error) {
 	switch code {
 	case "invalid_proxy_profile", "server_not_found", "proxy_config_rejected":
 		proxyImportError(w, http.StatusBadRequest, code)
-	case "subscription_changed":
+	case "subscription_changed", "profile_changed":
 		proxyImportError(w, http.StatusConflict, code)
 	case "proxy_apply_rolled_back", "proxy_rollback_failed":
 		proxyImportError(w, http.StatusServiceUnavailable, code)

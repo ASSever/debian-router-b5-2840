@@ -1,5 +1,18 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Rules changed. Reopen the profile before applying.":
+    "Правила изменились. Перед применением откройте профиль заново.",
+  "The local proxy sees the connecting IP and the name supplied by the client. IP-only requests use CIDR rules or the default. Choose block to deny unknown destinations.":
+    "Локальный прокси видит IP подключившегося клиента и переданное им имя. Для запросов по IP действуют правила CIDR и маршрут по умолчанию. Выберите block, чтобы запретить неизвестные назначения.",
+  "Device IP or zone CIDR (optional)":
+    "IP устройства или CIDR зоны (необязательно)",
+  Transport: "Транспорт",
+  "Preview source IP": "IP источника для проверки",
+  "Preview transport": "Протокол для проверки",
+  "No rule matched.": "Ни одно правило не подошло.",
+  "No DNS lookup": "Без запроса DNS",
+  "Local DNS for names": "Локальный DNS для имён",
+  "Name sent to the proxy": "Имя передаётся прокси",
   "Batch HTTPS checks": "Групповая проверка HTTPS",
   "Select up to 32 servers. Two checks run at a time.":
     "Выберите до 32 серверов. Одновременно проверяются два.",
