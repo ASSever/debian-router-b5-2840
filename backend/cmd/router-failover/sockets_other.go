@@ -14,3 +14,5 @@ func bindPrimary(string) func(string, string, syscall.RawConn) error {
 }
 
 func originalDestination(*net.TCPConn) netip.AddrPort { return netip.AddrPort{} }
+
+func lockLegacy(int) error { return errors.New("failover requires Linux") }

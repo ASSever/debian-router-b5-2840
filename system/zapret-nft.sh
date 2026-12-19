@@ -22,6 +22,9 @@ done
 if [ "$1" = check ]; then
     set -- -c
 else
+    # ExecStartPost may run before the service has acquired its shared lock.
+    exec 8</opt/debian-router-b5-2840
+    flock -s -n 8 || exit 1
     set --
     attempt=0
     while ! grep -Eq '^[[:space:]]*62232[[:space:]]' /proc/net/netfilter/nfnetlink_queue 2>/dev/null; do
