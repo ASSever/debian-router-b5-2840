@@ -37,13 +37,15 @@ type Peer struct {
 	Public  string       `json:"public_key,omitempty"`
 }
 type Request struct {
-	Action   string  `json:"action"`
-	Revision string  `json:"revision,omitempty"`
-	Server   *Server `json:"server,omitempty"`
-	Peer     *Peer   `json:"peer,omitempty"`
-	Name     string  `json:"name,omitempty"`
-	Secret   string  `json:"private_key,omitempty"`
-	Confirm  bool    `json:"confirm_secret,omitempty"`
+	Action    string     `json:"action"`
+	Config    string     `json:"config,omitempty"`
+	Selection *Selection `json:"selection,omitempty"`
+	Revision  string     `json:"revision,omitempty"`
+	Server    *Server    `json:"server,omitempty"`
+	Peer      *Peer      `json:"peer,omitempty"`
+	Name      string     `json:"name,omitempty"`
+	Secret    string     `json:"private_key,omitempty"`
+	Confirm   bool       `json:"confirm_secret,omitempty"`
 }
 type state struct {
 	Revision string
@@ -298,6 +300,12 @@ func Execute(r Request, a roles.Resolver) ([]byte, error) {
 	defer lock.Close()
 	if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
 		return nil, errors.New("vpn_busy")
+	}
+	if strings.HasPrefix(r.Action, "client-") {
+		return executeClient(r, a)
+	}
+	if r.Config != "" || r.Selection != nil {
+		return nil, invalid
 	}
 	s, err := current(root)
 	if err != nil {

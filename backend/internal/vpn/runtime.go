@@ -64,7 +64,7 @@ func (s state) preflight(a roles.Resolver) error {
 		return conflict
 	}
 	rules, err := command(nil, nft, "-s", "list", "ruleset")
-	if err != nil || !strings.Contains(rules, "table inet "+edge+" {") || !strings.Contains(rules, "iifname @wan_devices counter drop") || strings.Contains(rules, "b5_transparent") || strings.Contains(rules, "flowtable ") || strings.Contains(rules, "b5_failover") || strings.Contains(rules, "b5_zapret") || strings.Contains(rules, "mark ") || strings.Contains(rules, " dnat to ") {
+	if err != nil || !strings.Contains(rules, "table inet "+edge+" {") || !strings.Contains(rules, "iifname @wan_devices counter drop") || strings.Contains(rules, "b5_vpn_client") || strings.Contains(rules, "b5_transparent") || strings.Contains(rules, "flowtable ") || strings.Contains(rules, "b5_failover") || strings.Contains(rules, "b5_zapret") || strings.Contains(rules, "mark ") || strings.Contains(rules, " dnat to ") {
 		return conflict
 	}
 	listeners, e := command(nil, "/usr/bin/ss", "-H", "-uan", "sport", "=", fmt.Sprint(s.Server.Endpoint.Port()))

@@ -1,0 +1,317 @@
+package vpn
+
+import (
+	"errors"
+	"fmt"
+	"net"
+	"net/netip"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
+	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
+)
+
+type family struct{ flag, proto, source, inside string }
+
+func (c clientState) families() []family {
+	p := c.Profile
+	return []family{{"-4", "ip", p.Selected.IPv4.String(), p.Tunnel4.String()}, {"-6", "ip6", p.Selected.IPv6.String(), p.Tunnel6.String()}}
+}
+func (f family) rule(lan string) []string {
+	return []string{"pref", clientID, "from", f.source, "iif", lan, "lookup", clientID}
+}
+func (c clientState) rules(a roles.Resolver) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, `create table inet %[1]s
+add chain inet %[1]s owner_%[2]s
+add chain inet %[1]s input { type filter hook input priority -12; policy accept; }
+add chain inet %[1]s output { type filter hook output priority -12; policy accept; }
+add chain inet %[1]s transit { type filter hook forward priority -12; policy accept; }
+add chain inet %[1]s tunnel_nat { type nat hook postrouting priority srcnat - 1; policy accept; }
+add rule inet %[1]s input iifname "%[3]s" ip daddr %[4]s udp sport 53 ct state established counter return
+add rule inet %[1]s input iifname "%[3]s" counter drop
+add rule inet %[1]s output ip saddr %[4]s oifname != "%[3]s" counter drop
+add rule inet %[1]s input iifname "%[5]s" ether saddr %[6]s meta l4proto { tcp, udp } th dport { 53, 853 } counter drop
+`, clientTable, c.Revision, clientName, c.Profile.Tunnel4, a.LAN, c.Profile.Selected.MAC)
+	for _, f := range c.families() {
+		src := fmt.Sprintf(`iifname "%s" %s saddr %s`, a.LAN, f.proto, f.source)
+		fmt.Fprintf(&b, "add rule inet %s input %s meta l4proto { tcp, udp } th dport { 53, 853 } counter drop\n", clientTable, src)
+		allow := fmt.Sprintf(`%s ether saddr %s oifname "%s" ct direction original ct state new,established`, src, c.Profile.Selected.MAC, clientName)
+		reply := fmt.Sprintf(`iifname "%s" oifname "%s" %s daddr %s ct direction reply ct state established,related`, clientName, a.LAN, f.proto, f.source)
+		for _, match := range []string{allow, reply} {
+			fmt.Fprintf(&b, "add rule inet %s transit %s counter return\ninsert rule inet %s forward %s counter accept comment %q\n", clientTable, match, edge, match, c.tag())
+		}
+		fmt.Fprintf(&b, "add rule inet %s transit %s counter drop\n", clientTable, src)
+		fmt.Fprintf(&b, "add rule inet %s tunnel_nat %s oifname %q counter masquerade\n", clientTable, src, clientName)
+	}
+	fmt.Fprintf(&b, "add rule inet %s transit iifname %q ether saddr %s counter drop\n", clientTable, a.LAN, c.Profile.Selected.MAC)
+	fmt.Fprintf(&b, "add rule inet %s transit iifname %q counter drop\nadd rule inet %s transit oifname %q counter drop\n", clientTable, clientName, clientTable, clientName)
+	return b.String()
+}
+
+func (c clientState) preflight(a roles.Resolver) error {
+	p := c.Profile
+	if !roles.ValidInterfaceName(a.LAN) || !roles.ValidInterfaceName(a.WAN) || a.LAN == a.WAN || a.Management == a.LAN || a.Management == a.WAN {
+		return conflict
+	}
+	rules, e := command(nil, nft, "-s", "list", "ruleset")
+	if e != nil || !strings.Contains(rules, "table inet "+edge+" {") || !strings.Contains(rules, "iifname @wan_devices counter drop") {
+		return conflict
+	}
+	for _, part := range []string{"b5_transparent", "b5_vpn_", "b5_failover", "b5_zapret", "mark ", "flowtable ", " dnat to ", "jump zone_policy", "jump device_internet"} {
+		if strings.Contains(rules, part) {
+			return conflict
+		}
+	}
+	path, e := command(nil, ip, "-4", "route", "get", p.Endpoint.Addr().String())
+	if e != nil || !strings.Contains(path, " dev "+a.WAN+" ") {
+		return conflict
+	}
+	lan, e := networks(a.LAN)
+	if e != nil {
+		return conflict
+	}
+	for _, addr := range []netip.Addr{p.Selected.IPv4, p.Selected.IPv6} {
+		connected := false
+		for _, prefix := range lan {
+			if prefix.Contains(addr) && prefix.Addr() != addr && prefix.Masked().Addr() != addr {
+				connected = true
+			}
+		}
+		if !connected {
+			return conflict
+		}
+	}
+	for _, f := range c.families() {
+		lines, e := command(nil, ip, f.flag, "rule", "show")
+		if e != nil || strings.Contains(lines, "lookup "+clientID) {
+			return conflict
+		}
+		for _, line := range strings.Split(strings.TrimSpace(lines), "\n") {
+			first, _, _ := strings.Cut(line, ":")
+			pref, e := strconv.Atoi(first)
+			if e != nil || pref > 0 && pref <= 24161 {
+				return conflict
+			}
+		}
+		routes, e := command(nil, ip, f.flag, "route", "show", "table", "all")
+		if e != nil || strings.Contains(routes, "table "+clientID+" ") {
+			return conflict
+		}
+		for _, word := range strings.Fields(routes) {
+			if word == f.inside || word == f.source {
+				return conflict
+			}
+			prefix, e := netip.ParsePrefix(word)
+			if e == nil && prefix.Bits() > 0 && prefix.Contains(netip.MustParseAddr(f.inside)) {
+				return conflict
+			}
+		}
+	}
+	return nil
+}
+
+func (c clientState) status(a roles.Resolver) ClientStatus {
+	st := ClientStatus{Revision: c.Revision, Probe: "not_run"}
+	if c.Config != "" {
+		st.Profile = &c.Profile
+	}
+	link, linkErr := net.InterfaceByName(clientName)
+	tables, e := command(nil, nft, "list", "tables")
+	present := strings.Contains(tables, "table inet "+clientTable+"\n")
+	if linkErr != nil && !present && e == nil {
+		return st
+	}
+	st.Stale = true
+	if linkErr != nil || !present || link.Flags&net.FlagUp == 0 || !owns(clientName, c.tag()) || c.Config == "" {
+		return st
+	}
+	d, e := device(clientName)
+	_, keys, _ := parseClient(c.Config, c.Profile.Selected)
+	if e != nil || len(d.Peers) != 1 || d.PublicKey != keys.local.PublicKey() || d.Peers[0].PublicKey != keys.remote || d.FirewallMark != 0 {
+		return st
+	}
+	peer := d.Peers[0]
+	if len(peer.AllowedIPs) != 2 {
+		return st
+	}
+	seen := map[string]bool{}
+	for _, prefix := range peer.AllowedIPs {
+		seen[prefix.String()] = true
+	}
+	if !seen["0.0.0.0/0"] || !seen["::/0"] {
+		return st
+	}
+	addrs, addrErr := networks(clientName)
+	if addrErr != nil {
+		return st
+	}
+	assigned := map[string]bool{}
+	for _, prefix := range addrs {
+		assigned[prefix.String()] = true
+	}
+	if !assigned[c.Profile.Tunnel4.String()+"/32"] || !assigned[c.Profile.Tunnel6.String()+"/128"] {
+		return st
+	}
+	if peer.Endpoint == nil || peer.Endpoint.String() != c.Profile.Endpoint.String() || peer.PersistentKeepaliveInterval != time.Duration(c.Profile.Keepalive)*time.Second {
+		return st
+	}
+	body, e := command(nil, nft, "-s", "list", "table", "inet", clientTable)
+	refs, h := handles(c.tag())
+	if e != nil || !strings.Contains(body, "chain owner_"+c.Revision) || h != nil || len(refs) != 4 {
+		return st
+	}
+	for _, f := range c.families() {
+		rs, e := command(nil, ip, f.flag, "rule", "show", "pref", clientID)
+		if e != nil || !strings.Contains(rs, "from "+f.source+" iif "+a.LAN+" lookup "+clientID) {
+			return st
+		}
+		rt, e := command(nil, ip, f.flag, "route", "show", "table", clientID)
+		if e != nil || strings.Count(strings.TrimSpace(rt), "\n") != 0 || !strings.HasPrefix(rt, "default dev "+clientName) {
+			return st
+		}
+	}
+	rs, e := command(nil, ip, "-4", "rule", "show", "pref", "24161")
+	if e != nil || !strings.Contains(rs, "from "+c.Profile.Tunnel4.String()+" lookup "+clientID) {
+		return st
+	}
+	st.Active, st.Stale = true, false
+	st.Revision += "-active"
+	if !peer.LastHandshakeTime.IsZero() {
+		age := max(int64(0), int64(time.Since(peer.LastHandshakeTime).Seconds()))
+		st.HandshakeAge = &age
+	}
+	st.RX, st.TX = peer.ReceiveBytes, peer.TransmitBytes
+	return st
+}
+
+func (c clientState) probeRule() []string {
+	return []string{"pref", "24161", "from", c.Profile.Tunnel4.String(), "lookup", clientID}
+}
+func (c clientState) start(a roles.Resolver) (result error) {
+	if e := c.preflight(a); e != nil {
+		return e
+	}
+	if _, e := command(nil, ip, "link", "add", clientName, "type", "wireguard"); e != nil {
+		return conflict
+	}
+	var undo [][]string
+	installed := false
+	defer func() {
+		if result == nil {
+			return
+		}
+		for i := len(undo) - 1; i >= 0; i-- {
+			_, err := command(nil, ip, undo[i]...)
+			result = errors.Join(result, err)
+		}
+		_, err := command(nil, ip, "link", "del", clientName)
+		result = errors.Join(result, err)
+		if installed && err == nil {
+			result = errors.Join(result, c.removeRules())
+		}
+	}()
+	if _, e := command(nil, ip, "link", "set", clientName, "alias", c.tag()); e != nil {
+		return e
+	}
+	if e := batch(c.rules(a)); e != nil {
+		return e
+	}
+	installed = true
+	p := c.Profile
+	_, keys, _ := parseClient(c.Config, p.Selected)
+	interval := time.Duration(p.Keepalive) * time.Second
+	peer := wgtypes.PeerConfig{PublicKey: keys.remote, Endpoint: net.UDPAddrFromAddrPort(p.Endpoint), PersistentKeepaliveInterval: &interval, ReplaceAllowedIPs: true}
+	for _, cidr := range []string{"0.0.0.0/0", "::/0"} {
+		_, prefix, _ := net.ParseCIDR(cidr)
+		peer.AllowedIPs = append(peer.AllowedIPs, *prefix)
+	}
+	if e := setDevice(clientName, wgtypes.Config{PrivateKey: &keys.local, ReplacePeers: true, Peers: []wgtypes.PeerConfig{peer}}); e != nil {
+		return e
+	}
+	for _, addr := range []string{p.Tunnel4.String() + "/32", p.Tunnel6.String() + "/128"} {
+		args := []string{"address", "add", addr, "dev", clientName}
+		if strings.Contains(addr, ":") {
+			args = append(args, "nodad")
+		}
+		if _, e := command(nil, ip, args...); e != nil {
+			return e
+		}
+	}
+	for _, path := range []string{"ipv4/conf/b5wgc/forwarding", "ipv6/conf/b5wgc/forwarding"} {
+		if e := os.WriteFile("/proc/sys/net/"+path, []byte("1\n"), 0); e != nil {
+			return e
+		}
+	}
+	if _, e := command(nil, ip, "link", "set", clientName, "up"); e != nil {
+		return e
+	}
+	addRule := func(flag string, args []string) error {
+		if _, e := command(nil, ip, append([]string{flag, "rule", "add"}, args...)...); e != nil {
+			return e
+		}
+		undo = append(undo, append([]string{flag, "rule", "del"}, args...))
+		return nil
+	}
+	for _, f := range c.families() {
+		if _, e := command(nil, ip, f.flag, "route", "add", "default", "dev", clientName, "table", clientID); e != nil {
+			return e
+		}
+		if e := addRule(f.flag, f.rule(a.LAN)); e != nil {
+			return e
+		}
+	}
+	if e := addRule("-4", c.probeRule()); e != nil {
+		return e
+	}
+	if !c.status(a).Active {
+		return stale
+	}
+	return nil
+}
+func (c clientState) removeRules() error {
+	body, e := command(nil, nft, "-s", "list", "table", "inet", clientTable)
+	if e != nil || !strings.Contains(body, "chain owner_"+c.Revision) {
+		return conflict
+	}
+	refs, e := handles(c.tag())
+	if e != nil {
+		return e
+	}
+	return batch(strings.Join(refs, "") + "delete table inet " + clientTable + "\n")
+}
+func (c clientState) stop(a roles.Resolver) error {
+	body, e := command(nil, nft, "-s", "list", "table", "inet", clientTable)
+	if e != nil || !strings.Contains(body, "chain owner_"+c.Revision) {
+		return conflict
+	}
+	_, linkErr := net.InterfaceByName(clientName)
+	if linkErr == nil && !owns(clientName, c.tag()) {
+		return conflict
+	}
+	remove := func(flag string, args []string) error {
+		line, e := command(nil, ip, flag, "rule", "show", "pref", args[1])
+		if e != nil || strings.TrimSpace(line) == "" {
+			return e
+		}
+		_, e = command(nil, ip, append([]string{flag, "rule", "del"}, args...)...)
+		return e
+	}
+	for _, f := range c.families() {
+		if e := remove(f.flag, f.rule(a.LAN)); e != nil {
+			return e
+		}
+	}
+	if e := remove("-4", c.probeRule()); e != nil {
+		return e
+	}
+	if linkErr == nil {
+		if _, e := command(nil, ip, "link", "del", clientName); e != nil {
+			return e
+		}
+	}
+	return c.removeRules()
+}
