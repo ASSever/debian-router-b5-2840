@@ -5,7 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 
 const endpoint = "/api/network/lan/dns";
 
-type Resolver = { transport: string; fallback: string };
+type Resolver = { hostname?: string; transport: string; fallback: string };
 type DNSConfig = {
   resolver?: Resolver;
   primary: string;
@@ -34,6 +34,8 @@ export default function LANDNSPanel() {
   const [managed, setManaged] = useState<boolean>();
   const [revision, setRevision] = useState("");
   const [transport, setTransport] = useState("");
+  const [hostname, setHostname] = useState("");
+  const encrypted = transport === "dot" || transport === "doh";
   const [fallback, setFallback] = useState("closed");
   const [health, setHealth] = useState("");
   const [primary, setPrimary] = useState("");
@@ -48,6 +50,7 @@ export default function LANDNSPanel() {
     setRevision(value.revision);
     setHealth(value.health ?? "");
     setTransport(value.config.resolver?.transport ?? "");
+    setHostname(value.config.resolver?.hostname ?? "");
     setFallback(value.config.resolver?.fallback ?? "closed");
     setPrimary(value.config.primary);
     setBackup(value.config.backup);
@@ -95,7 +98,13 @@ export default function LANDNSPanel() {
           });
         body = JSON.stringify({
           revision,
-          ...(transport && { resolver: { transport, fallback } }),
+          ...(transport && {
+            resolver: {
+              transport,
+              fallback,
+              ...(encrypted && { hostname: hostname.trim().toLowerCase() }),
+            },
+          }),
           primary: primary.trim(),
           backup: backup.trim(),
           router_only: routerOnly,
@@ -155,13 +164,31 @@ export default function LANDNSPanel() {
           <select
             value={transport}
             disabled={disabled}
-            onChange={(e) => setTransport(e.target.value)}
+            onChange={(e) => {
+              setTransport(e.target.value);
+              setFallback("closed");
+            }}
           >
             <option value="">{t("Existing dnsmasq policy")}</option>
             <option value="udp">UDP + TCP</option>
             <option value="tcp">TCP</option>
+            <option value="dot">DoT · TLS 853</option>
+            <option value="doh">DoH · HTTPS 443 /dns-query</option>
           </select>
         </label>
+        {encrypted && (
+          <label className="static-wan-field">
+            {t("TLS name (SNI), primary IP for bootstrap")}
+            <input
+              autoComplete="off"
+              disabled={disabled}
+              required
+              maxLength={253}
+              value={hostname}
+              onChange={(e) => setHostname(e.target.value)}
+            />
+          </label>
+        )}
         {transport && (
           <label className="static-wan-field">
             {t("On upstream failure")}
@@ -173,7 +200,13 @@ export default function LANDNSPanel() {
               <option value="closed">
                 {t("Return SERVFAIL (leave backup empty)")}
               </option>
-              <option value="secondary">{t("Try the backup IP")}</option>
+              {encrypted ? (
+                <option value="plaintext">
+                  {t("Allow unencrypted DNS to the backup IP")}
+                </option>
+              ) : (
+                <option value="secondary">{t("Try the backup IP")}</option>
+              )}
             </select>
           </label>
         )}

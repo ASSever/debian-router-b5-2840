@@ -31,3 +31,26 @@ func TestResolverRejectMalformed(t *testing.T) {
 		t.Fatal("expected SERVFAIL")
 	}
 }
+
+func TestResolverEncrypted(t *testing.T) {
+	for _, proto := range []string{"dot", "doh"} {
+		p := Profile{Transport: proto, Fallback: "closed", Hostname: "dns.example.test"}
+		if !p.Valid("192.0.2.3", "") || p.Valid("192.0.2.3", "192.0.2.4") {
+			t.Fatal("closed fallback")
+		}
+		p.Fallback = "secondary"
+		if p.Valid("192.0.2.3", "192.0.2.4") {
+			t.Fatal("implicit plaintext")
+		}
+		p.Fallback = "plaintext"
+		if !p.Valid("192.0.2.3", "192.0.2.4") {
+			t.Fatal("explicit plaintext")
+		}
+		for _, bad := range []string{"", "localhost", "127.0.0.1", "ex.test:443", "https://ex.test", "token@ex.test", "ex.test?q", "ex.test\n", "ex.test/"} {
+			p.Hostname = bad
+			if p.Valid("192.0.2.3", "192.0.2.4") {
+				t.Fatal("accepted invalid authority")
+			}
+		}
+	}
+}

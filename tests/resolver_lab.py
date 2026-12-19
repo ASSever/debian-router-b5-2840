@@ -168,6 +168,8 @@ def check(request):
                 assert sp.run(WAN + ["dig", "@100.76.10.100", "blocked.test", "+tries=1",
                                     "+time=1", protocol], stdout=sp.DEVNULL).returncode
             print("PASS DNS restart, TCP closed, stale, loops and WAN rejected")
+            import encrypted_dns_lab
+            encrypted_dns_lab.check(request, profile, Path(root))
         finally:
             if request(API)["config"] != original:
                 save(request, original)
