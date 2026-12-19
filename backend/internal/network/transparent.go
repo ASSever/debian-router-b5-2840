@@ -29,12 +29,20 @@ const tunDevice = "b5tun"
 const tunOwner = "b5_transparent"
 const nftPath = "/usr/sbin/nft"
 
+type dualTargets struct {
+	Client netip.Addr `json:"client"`
+	Proxy  netip.Addr `json:"proxy"`
+	Block  netip.Addr `json:"block"`
+	MAC    string     `json:"mac"`
+}
+
 type transparentPolicy struct {
-	Client  netip.Addr `json:"client"`
-	Proxy   netip.Addr `json:"proxy"`
-	Block   netip.Addr `json:"block"`
-	Group   string     `json:"group"`
-	Seconds int        `json:"seconds"`
+	Dual    *dualTargets `json:"dual,omitempty"`
+	Client  netip.Addr   `json:"client"`
+	Proxy   netip.Addr   `json:"proxy"`
+	Block   netip.Addr   `json:"block"`
+	Group   string       `json:"group"`
+	Seconds int          `json:"seconds"`
 }
 
 type tunPlan struct {
@@ -51,6 +59,31 @@ func (p transparentPolicy) validate(prefixes []netip.Prefix, lan []netip.Prefix)
 	bad := errors.New("invalid_transparent_policy")
 	if p.Seconds < 10 || p.Seconds > 900 || !regexp.MustCompile("^[a-z][a-z0-9-]{0,23}$").MatchString(p.Group) || p.Proxy == p.Block {
 		return bad
+	}
+	if d := p.Dual; d != nil {
+		mac, err := net.ParseMAC(d.MAC)
+		if err != nil || len(mac) != 6 || mac[0]&1 != 0 || mac.String() != d.MAC || d.MAC == "00:00:00:00:00:00" || d.Proxy == d.Block {
+			return bad
+		}
+		for _, addr := range []netip.Addr{d.Client, d.Proxy, d.Block} {
+			if !addr.Is6() || addr.Zone() != "" || !netip.MustParsePrefix("2000::/3").Contains(addr) {
+				return bad
+			}
+		}
+		connected := false
+		for _, prefix := range lan {
+			if prefix.Contains(d.Client) && prefix.Masked().Addr() != d.Client {
+				connected = true
+			}
+		}
+		if !connected {
+			return bad
+		}
+		for _, prefix := range prefixes {
+			if prefix.Addr() == d.Client || prefix.Contains(d.Proxy) || prefix.Contains(d.Block) || prefix.Overlaps(netip.MustParsePrefix("fd00:100::/126")) {
+				return bad
+			}
+		}
 	}
 	local := false
 	for _, network := range lan {
@@ -116,10 +149,17 @@ func (p *tunPlan) loadOutbound() error {
 		if target == "" || o["tag"] != target || (o["type"] != "vless" && o["type"] != "hysteria2") {
 			continue
 		}
+		addresses := []string{"172.30.255.1/30"}
+		if p.Policy.Dual != nil {
+			if o["type"] != "hysteria2" || o["network"] == "tcp" || o["network"] == "udp" {
+				return errors.New("unsupported_dual_outbound")
+			}
+			addresses = append(addresses, "fd00:100::1/126")
+		}
 		p.config, err = json.Marshal(map[string]any{
 			"log":       map[string]bool{"disabled": true},
 			"dns":       map[string]any{"servers": []map[string]string{{"type": "local", "tag": "local-dns"}}},
-			"inbounds":  []map[string]any{{"type": "tun", "interface_name": tunDevice, "address": []string{"172.30.255.1/30"}, "stack": "gvisor", "mtu": 1400, "auto_route": false, "auto_redirect": false, "dns_mode": "disabled"}},
+			"inbounds":  []map[string]any{{"type": "tun", "interface_name": tunDevice, "address": addresses, "udp_timeout": "30s", "stack": "gvisor", "mtu": 1400, "auto_route": false, "auto_redirect": false, "dns_mode": "disabled"}},
 			"outbounds": []map[string]any{o},
 			"route":     map[string]string{"final": target, "default_domain_resolver": "local-dns"},
 		})
@@ -193,6 +233,25 @@ func prepareTun(policy transparentPolicy, assignment roles.Resolver) (tunPlan, e
 		}
 	}
 	p.Changes = "TCP IPv4 only. Proxy and block exact targets, other traffic unchanged. Local addresses excluded. Fail closed during lease. Add b5tun, mark " + tunBit + ", rule/table " + tunTable + " and scoped edge rules on " + p.lan
+	if d := policy.Dual; d != nil {
+		r6, e := tunIP("-6", "rule", "show")
+		if e != nil || strings.Contains(r6, "fwmark") || strings.Contains(r6, tunTable) {
+			return p, conflict
+		}
+		paths, e := tunIP("-6", "route", "show", "table", "all")
+		if e != nil || strings.Contains(paths, "table "+tunTable) || strings.Contains(paths, "fd00:100:") {
+			return p, conflict
+		}
+		iprules += r6
+		routes += paths
+		for _, dst := range []netip.Addr{d.Proxy, d.Block} {
+			path, e := tunIP("-6", "route", "get", dst.String(), "from", d.Client.String(), "iif", p.lan)
+			if e != nil || !strings.Contains(path, " dev "+assignment.WAN+" ") {
+				return p, errors.New("not_wan_destination")
+			}
+		}
+		p.Changes = "TCP/UDP IPv4+IPv6 via Hysteria2 for exact targets. Drop other forwarded UDP and IPv6 for selected client. Other IPv4 TCP follows normal rules. Fail closed during lease. Add b5tun, mark " + tunBit + ", rule/table " + tunTable + " for both families and scoped edge rules on " + p.lan
+	}
 	body, _ := json.Marshal(p)
 	p.Revision = fmt.Sprintf("%x", sha256.Sum256(append(body, []byte(edge+iprules+routes)...)))
 	return p, nil
@@ -206,16 +265,46 @@ add chain inet %s select { type filter hook prerouting priority -151; policy acc
 add chain inet %s guard { type filter hook forward priority -152; policy accept; }
 add rule inet %s guard meta mark & %s != 0 oifname != "b5tun" counter drop
 `, tunOwner, tunOwner, tunOwner, tunOwner, tunBit)
-	match := fmt.Sprintf(`iifname "%s" ip saddr %s ct direction original fib daddr type != local meta l4proto tcp`, p.lan, a.Client)
-	fmt.Fprintf(&b, "add rule inet %s select %s ip daddr %s counter drop\n", tunOwner, match, a.Block)
-	fmt.Fprintf(&b, "add rule inet %s select %s ip daddr %s counter meta mark set meta mark | %s\n", tunOwner, match, a.Proxy, tunBit)
-	for _, flow := range []string{
-		fmt.Sprintf(`iifname "%s" oifname "b5tun" ip saddr %s ip daddr %s meta mark & %s != 0`, p.lan, a.Client, a.Proxy, tunBit),
-		fmt.Sprintf(`iifname "b5tun" oifname "%s" ip saddr %s ip daddr %s ct state established,related`, p.lan, a.Proxy, a.Client),
-	} {
-		fmt.Fprintf(&b, "insert rule inet %s forward position %s %s meta l4proto tcp counter accept comment \"%s\"\n", firewallTable, p.position, flow, tunOwner)
+	if d := a.Dual; d != nil {
+		// Bound bursts before conntrack. Forward guards block unselected aliases,
+		// including IPv6 temporary addresses from the same Ethernet client.
+		fmt.Fprintf(&b, `add chain inet %[1]s early { type filter hook prerouting priority -301; policy accept; }
+add rule inet %[1]s early iifname "%[2]s" ether saddr %[3]s meta l4proto udp fib daddr type != local limit rate over 2000/second burst 256 packets counter drop
+add rule inet %[1]s guard iifname "%[2]s" ether saddr %[3]s meta nfproto ipv6 oifname != "b5tun" counter drop
+add rule inet %[1]s guard iifname "%[2]s" ether saddr %[3]s meta l4proto udp oifname != "b5tun" counter drop
+`, tunOwner, p.lan, d.MAC)
+		p.familyRules(&b, "ip", a.Client, a.Proxy, a.Block, "{ tcp, udp }")
+		p.familyRules(&b, "ip6", d.Client, d.Proxy, d.Block, "{ tcp, udp }")
+		fmt.Fprintf(&b, "add rule inet %s guard oifname \"b5tun\" counter drop\n", tunOwner)
+	} else {
+		p.familyRules(&b, "ip", a.Client, a.Proxy, a.Block, "tcp")
 	}
 	return b.String()
+}
+
+func (p tunPlan) familyRules(b *strings.Builder, family string, client, dst, block netip.Addr, protocol string) {
+	match := fmt.Sprintf(`iifname "%s" %s saddr %s ct direction original fib daddr type != local meta l4proto %s`, p.lan, family, client, protocol)
+	fmt.Fprintf(b, "add rule inet %s select %s %s daddr %s counter drop\n", tunOwner, match, family, block)
+	if d := p.Policy.Dual; d != nil {
+		src := fmt.Sprintf(`iifname "%s" %s saddr %s`, p.lan, family, client)
+		fmt.Fprintf(b, "add rule inet %s guard %s ether saddr != %s counter drop\n", tunOwner, src, d.MAC)
+		fmt.Fprintf(b, "add rule inet %s guard %s %s daddr %s oifname \"b5tun\" meta mark & %s != 0 counter return\n", tunOwner, match, family, dst, tunBit)
+		fmt.Fprintf(b, "add rule inet %s guard %s %s daddr { %s, %s } counter drop\n", tunOwner, src, family, dst, block)
+		restricted := "meta l4proto != tcp"
+		if family == "ip6" {
+			restricted = ""
+		}
+		fmt.Fprintf(b, `add rule inet %s guard %s %s oifname != "b5tun" counter drop
+`, tunOwner, src, restricted)
+		fmt.Fprintf(b, "add rule inet %s select %s %s daddr %s ct state new ct count over 128 counter drop\n", tunOwner, match, family, dst)
+	}
+	fmt.Fprintf(b, "add rule inet %s select %s %s daddr %s counter meta mark set meta mark | %s\n", tunOwner, match, family, dst, tunBit)
+	for _, flow := range []string{
+		fmt.Sprintf(`iifname "%s" oifname "b5tun" %s saddr %s %s daddr %s meta mark & %s != 0`, p.lan, family, client, family, dst, tunBit),
+		fmt.Sprintf(`iifname "b5tun" oifname "%s" %s saddr %s %s daddr %s ct state established,related`, p.lan, family, dst, family, client),
+	} {
+		fmt.Fprintf(b, "insert rule inet %s forward position %s %s meta l4proto %s counter accept comment \"%s\"\n", firewallTable, p.position, flow, protocol, tunOwner)
+	}
 }
 
 func edgeHandles() ([]string, error) {
@@ -243,7 +332,7 @@ func removeTunRules() error {
 
 // Linux publishes the name before sing-box configures the address and
 // brings the link up. Installing a route during that window fails with ENETDOWN.
-func tunReady() bool {
+func tunReady(dual bool) bool {
 	dev, err := net.InterfaceByName(tunDevice)
 	if err != nil || dev.Flags&net.FlagUp == 0 || dev.Flags&net.FlagRunning == 0 {
 		return false
@@ -252,12 +341,16 @@ func tunReady() bool {
 	if err != nil {
 		return false
 	}
+	v4, v6 := false, false
 	for _, addr := range addrs {
-		if addr.String() == "172.30.255.1/30" {
-			return true
+		switch addr.String() {
+		case "172.30.255.1/30":
+			v4 = true
+		case "fd00:100::1/126":
+			v6 = true
 		}
 	}
-	return false
+	return v4 && (!dual || v6)
 }
 func (p tunPlan) serve(ctx context.Context) (result error) {
 	binary := proxy.InstalledSingBox()
@@ -274,7 +367,7 @@ func (p tunPlan) serve(ctx context.Context) (result error) {
 	go func() { _ = worker.Wait(); close(done) }()
 	defer func() { _ = worker.Process.Kill(); <-done }()
 	for i := 0; ; i++ {
-		if tunReady() {
+		if tunReady(p.Policy.Dual != nil) {
 			break
 		}
 		if i == 60 {
@@ -290,25 +383,34 @@ func (p tunPlan) serve(ctx context.Context) (result error) {
 	if err := os.WriteFile("/proc/sys/net/ipv4/conf/"+tunDevice+"/forwarding", []byte("1\n"), 0); err != nil {
 		return err
 	}
-	for _, args := range [][]string{
-		{"-4", "route", "add", "unreachable", "default", "metric", "32767", "table", tunTable},
-		{"-4", "route", "add", "default", "dev", tunDevice, "metric", "10", "table", tunTable},
-		{"-4", "rule", "add", "pref", tunTable, "fwmark", tunBit + "/" + tunBit, "lookup", tunTable},
-	} {
-		if _, err := tunIP(args...); err != nil {
+	families := []string{"-4"}
+	if p.Policy.Dual != nil {
+		if err := os.WriteFile("/proc/sys/net/ipv6/conf/"+tunDevice+"/forwarding", []byte("1\n"), 0); err != nil {
 			return err
 		}
-		defer func() {
-			args[2] = "del"
+		families = append(families, "-6")
+	}
+	for _, family := range families {
+		for _, args := range [][]string{
+			{family, "route", "add", "unreachable", "default", "metric", "32767", "table", tunTable},
+			{family, "route", "add", "default", "dev", tunDevice, "metric", "10", "table", tunTable},
+			{family, "rule", "add", "pref", tunTable, "fwmark", tunBit + "/" + tunBit, "lookup", tunTable},
+		} {
 			if _, err := tunIP(args...); err != nil {
-				if args[5] == tunDevice {
-					if _, gone := net.InterfaceByName(tunDevice); gone != nil {
-						return
-					}
-				}
-				result = errors.Join(result, err)
+				return err
 			}
-		}()
+			defer func() {
+				args[2] = "del"
+				if _, err := tunIP(args...); err != nil {
+					if args[5] == tunDevice {
+						if _, gone := net.InterfaceByName(tunDevice); gone != nil {
+							return
+						}
+					}
+					result = errors.Join(result, err)
+				}
+			}()
+		}
 	}
 	batch := []byte(p.nft())
 	if _, err := tunRun(batch, nftPath, "-c", "-f", "-"); err != nil {
@@ -319,12 +421,18 @@ func (p tunPlan) serve(ctx context.Context) (result error) {
 	}
 	defer func() { result = errors.Join(result, removeTunRules()) }()
 	handles, err := edgeHandles()
-	if err != nil || len(handles) != 2 {
+	if err != nil || len(handles) != 2*len(families) {
 		return errors.New("transparent_readback_failed")
 	}
 	path, err := tunIP("-4", "route", "get", p.Policy.Proxy.String(), "from", p.Policy.Client.String(), "iif", p.lan, "mark", tunBit)
 	if err != nil || !strings.Contains(path, "dev "+tunDevice) {
 		return errors.New("transparent_route_failed")
+	}
+	if d := p.Policy.Dual; d != nil {
+		path, e := tunIP("-6", "route", "get", d.Proxy.String(), "from", d.Client.String(), "iif", p.lan, "mark", tunBit)
+		if e != nil || !strings.Contains(path, "dev "+tunDevice) {
+			return errors.New("transparent_route_failed")
+		}
 	}
 	signal.Ignore(syscall.SIGPIPE)
 	fmt.Println("active", p.Revision, worker.Process.Pid)
