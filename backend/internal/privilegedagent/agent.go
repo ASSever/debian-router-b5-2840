@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/sqm"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/vpn"
 	"io"
 	"log"
@@ -29,6 +30,7 @@ const (
 
 // Request is the only message accepted by the privileged agent.
 type Request struct {
+	SQM                  *sqm.Change                          `json:"sqm,omitempty"`
 	VPN                  *vpn.Request                         `json:"vpn,omitempty"`
 	Zapret               *ZapretChange                        `json:"zapret,omitempty"`
 	RouteLookup          *networkinventory.RouteLookup        `json:"route_lookup,omitempty"`
@@ -61,6 +63,7 @@ type Request struct {
 
 // Response carries operation-specific data. BackupConfigs can contain private credentials.
 type Response struct {
+	SQM                  *sqm.Status                            `json:"sqm,omitempty"`
 	VPN                  *vpn.Panel                             `json:"vpn,omitempty"`
 	VPNSecret            *[]byte                                `json:"vpn_secret,omitempty"`
 	ZapretStatus         *ZapretStatus                          `json:"zapret_status,omitempty"`
@@ -478,7 +481,7 @@ func handleConnectionWithAllOperations(
 		writeResponse(connection, Response{Error: "invalid_request"})
 		return
 	}
-	if request.DNSConfig != nil && request.Operation != "lan-dns-save" ||
+	if request.SQM != nil && request.Operation != "sqm-change" || request.DNSConfig != nil && request.Operation != "lan-dns-save" ||
 		request.ProxyProfile != nil && request.Operation != "proxy-profile-apply" ||
 		request.RouteLookup != nil && (request.Operation != "routing-status" || !request.RouteLookup.Valid()) ||
 		request.RoutingConfig != nil && request.Operation != "routing-apply" ||
@@ -599,11 +602,12 @@ func handleConnectionWithAllOperations(
 		}
 		writeResponse(connection, Response{ProxyProfile: &profile})
 		return
-	case "lan-status", "lan-preview", "lan-apply", "lan-confirm", "lan-segments", "lan-segment-plan", "lan-dhcp-leases", "reservation-list", "reservation-change", "lan-dns-status", "lan-dns-save", "lan-dns-clear",
+	case "sqm-change", "sqm-status", "lan-status", "lan-preview", "lan-apply", "lan-confirm", "lan-segments", "lan-segment-plan", "lan-dhcp-leases", "reservation-list", "reservation-change", "lan-dns-status", "lan-dns-save", "lan-dns-clear",
 		"firewall-status", "firewall-apply", "firewall-rules-status", "firewall-rules-apply", "routing-status", "routing-apply", "traffic-status":
 		if request.Interface != "" || request.StaticWANConfig != nil || request.PPPoEConfig != nil || request.WANLineConfig != nil ||
 			(request.Operation == "lan-apply" || request.Operation == "lan-preview") != (request.LANConfig != nil) ||
 			(request.Operation == "lan-apply") != (request.LANRevision != nil) ||
+			(request.Operation == "sqm-change") != (request.SQM != nil) ||
 			(request.Operation == "lan-dns-save") != (request.DNSConfig != nil) ||
 			(request.Operation == "firewall-rules-apply") != (request.FirewallRules != nil) ||
 			(request.Operation == "routing-apply") != (request.RoutingConfig != nil) ||
@@ -1025,7 +1029,7 @@ func networkWriteOperation(operation string) bool {
 	switch operation {
 	case "wan-dhcp-select", "wan-dhcp-renew", "wan-dhcp-release", "wan-provider-apply":
 		return true
-	case "lan-apply", "lan-confirm", "reservation-change", "lan-dns-save", "lan-dns-clear",
+	case "sqm-change", "lan-apply", "lan-confirm", "reservation-change", "lan-dns-save", "lan-dns-clear",
 		"firewall-apply", "firewall-confirm", "firewall-rollback", "firewall-rules-apply",
 		"routing-apply", "wan-line-apply", "static-wan-apply", "static-wan-confirm", "static-wan-rollback",
 		"pppoe-apply", "pppoe-leave", "pppoe-confirm", "pppoe-rollback", "pppoe-reconnect":
@@ -1040,6 +1044,15 @@ func writeResponse(writer io.Writer, response Response) {
 
 func handleLANRequest(ctx context.Context, manager *networkinventory.StaticWANManager, request Request) Response {
 	switch request.Operation {
+	case "sqm-status", "sqm-change":
+		result, err := manager.SQM(ctx, request.SQM)
+		if errors.Is(err, networkinventory.ErrSQMConflict) {
+			return Response{Error: "sqm_conflict"}
+		}
+		if err != nil {
+			return Response{Error: "sqm_unavailable"}
+		}
+		return Response{SQM: &result}
 	case "traffic-status":
 		snapshot, err := manager.Traffic(ctx)
 		if err != nil {

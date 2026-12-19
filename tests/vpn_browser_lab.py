@@ -211,6 +211,12 @@ with ExitStack() as stack, tempfile.TemporaryDirectory(dir='/dev/shm',prefix='st
                 if(!filter)return false;
                 filter.click();return form.querySelectorAll('fieldset textarea').length===3})()""")
             print("PASS Chromium DNS filter, DoH closed, split rules and explicit fallback selector")
+            call('Page.navigate', url=origin + '/internet')
+            wait(lambda: js("""document.querySelectorAll('section[aria-label="SQM"] input[type=number]').length===3"""),
+                 bool, "SQM controls")
+            assert js("""Array.from(document.querySelectorAll('section[aria-label="SQM"] input[type=number]'))
+                         .every(el=>el.value==="" && el.required)""")
+            print("PASS Chromium SQM, no automatic rate")
     finally:
         process.terminate()
         try:
