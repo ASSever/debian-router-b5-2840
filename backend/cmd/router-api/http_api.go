@@ -212,6 +212,10 @@ func newAPIWithNetworkOperations(
 	mux.HandleFunc("POST /api/proxy/subscription/batch", a.batchChecks)
 	mux.HandleFunc("GET /api/proxy/subscription/batch", a.batchChecks)
 	mux.HandleFunc("POST /api/proxy/subscription/check", a.checkProxyServer)
+	mux.HandleFunc("GET /api/zapret/status", a.zapret("status"))
+	for _, action := range []string{"enable", "disable", "profile", "exceptions"} {
+		mux.HandleFunc("POST /api/zapret/"+action, a.auditConfigAction(action, "zapret", a.zapret(action)))
+	}
 	mux.HandleFunc("GET /api/proxy/profile", a.proxyProfile)
 	mux.HandleFunc("PUT /api/proxy/profile", a.auditConfigAction("save", "proxy-profile", a.proxyProfile))
 	mux.HandleFunc("POST /api/auth/login", a.login)

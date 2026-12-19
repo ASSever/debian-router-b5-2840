@@ -28,6 +28,7 @@ const (
 
 // Request is the only message accepted by the privileged agent.
 type Request struct {
+	Zapret               *ZapretChange                        `json:"zapret,omitempty"`
 	RouteLookup          *networkinventory.RouteLookup        `json:"route_lookup,omitempty"`
 	WANProvider          *networkinventory.WANProviderRequest `json:"wan_provider,omitempty"`
 	PPPoELeave           *networkinventory.PPPoELeave         `json:"pppoe_leave,omitempty"`
@@ -58,6 +59,7 @@ type Request struct {
 
 // Response carries operation-specific data. BackupConfigs can contain private credentials.
 type Response struct {
+	ZapretStatus         *ZapretStatus                          `json:"zapret_status,omitempty"`
 	WANDHCPResult        *networkinventory.WANDHCPResult        `json:"wan_dhcp_result,omitempty"`
 	RoleState            *networkinventory.RoleState            `json:"role_state,omitempty"`
 	RolePlan             *networkinventory.RolePlan             `json:"role_plan,omitempty"`
@@ -431,6 +433,10 @@ func handleConnectionWithAllOperations(
 	request, err := decodeRequest(connection)
 	if err != nil {
 		writeResponse(connection, Response{Error: "invalid_request"})
+		return
+	}
+	if strings.HasPrefix(request.Operation, "zapret-") || request.Zapret != nil {
+		writeResponse(connection, handleZapret(request))
 		return
 	}
 	if strings.HasPrefix(request.Operation, "restore-") || request.Restore != nil {

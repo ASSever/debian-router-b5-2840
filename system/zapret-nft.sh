@@ -4,7 +4,7 @@ export LC_ALL=C
 
 case "$#:${1-}" in
     1:stop) exec /usr/sbin/nft destroy table inet b5_zapret ;;
-    3:start) ;;
+    3:start|3:check) ;;
     *) exit 2 ;;
 esac
 
@@ -19,23 +19,30 @@ done
 [ "$lan" != "$wan" ] || exit 2
 
 # Wait for nfqws to own the queue before making any traffic pass through it.
-attempt=0
-while ! grep -Eq '^[[:space:]]*62232[[:space:]]' /proc/net/netfilter/nfnetlink_queue 2>/dev/null; do
-    attempt=$((attempt+1))
-    if [ "$attempt" -ge 40 ]; then
-        echo 'Zapret queue did not become ready.' >&2
-        exit 1
-    fi
-    sleep 0.05
-done
+if [ "$1" = check ]; then
+    set -- -c
+else
+    set --
+    attempt=0
+    while ! grep -Eq '^[[:space:]]*62232[[:space:]]' /proc/net/netfilter/nfnetlink_queue 2>/dev/null; do
+        attempt=$((attempt+1))
+        if [ "$attempt" -ge 40 ]; then
+            echo 'Zapret queue did not become ready.' >&2
+            exit 1
+        fi
+        sleep 0.05
+    done
+fi
 
 # Flag only forwarded client traffic. Queue after SNAT so the injected packets use the WAN source.
 # This service owns mark bit 0x02000000 and clears it before handing packets to nfqws.
-exec /usr/sbin/nft -f - <<EOF
+exec /usr/sbin/nft "$@" -f - <<EOF
 destroy table inet b5_zapret
 table inet b5_zapret {
     chain generated_output {
         type filter hook output priority raw; policy accept;
+        # A local default via management must never carry generated traffic.
+        meta mark & 0x40000000 != 0 oifname != "$wan" counter drop
         # nfqws generates these from packets that already passed SNAT.
         oifname "$wan" meta mark & 0x40000000 != 0 counter notrack
     }

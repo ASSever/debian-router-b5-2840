@@ -104,6 +104,7 @@ func TestRouteAccessContract(t *testing.T) {
 		{"/api/proxy/subscription", 200},
 		{"/api/proxy/subscription/batch", 200},
 		{"/api/proxy/profile", 503},
+		{"/api/zapret/status", 503},
 	}
 	writes := []struct {
 		method, path string
@@ -151,6 +152,10 @@ func TestRouteAccessContract(t *testing.T) {
 		{"POST", "/api/proxy/subscription/check", 400},
 		{"POST", "/api/proxy/subscription/batch", 400},
 		{"PUT", "/api/proxy/profile", 400},
+		{"POST", "/api/zapret/enable", 400},
+		{"POST", "/api/zapret/disable", 400},
+		{"POST", "/api/zapret/profile", 400},
+		{"POST", "/api/zapret/exceptions", 400},
 	}
 	probeSession := func(name string, cookie *http.Cookie, denial int, reason string, passwordChangeRequired bool) {
 		t.Run(name, func(t *testing.T) {

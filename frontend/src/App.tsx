@@ -20,6 +20,7 @@ import DHCPLeasesPanel from "./DHCPLeasesPanel";
 import LANNeighborsPanel from "./LANNeighborsPanel";
 import DeviceRegistryPanel from "./DeviceRegistryPanel";
 import FirewallPanel from "./FirewallPanel";
+import ZapretPanel from "./ZapretPanel";
 import ProxySubscriptionPanel from "./ProxySubscriptionPanel";
 import AdministratorSession from "./AdministratorSession";
 import AuthProvider from "./AuthProvider";
@@ -429,6 +430,7 @@ function RouterApp() {
               </div>
               <div className="ui-page" hidden={path !== "/proxy"}>
                 <ProxySubscriptionPanel />
+                {path === "/proxy" && <ZapretPanel />}
               </div>
               <div className="ui-page" hidden={path !== "/diagnostics"}>
                 <WANDiagnosticPanel
