@@ -76,6 +76,7 @@
 | unit | `debian-router-api.service` | managed | install.sh, приложение | — |
 | unit | `debian-router-agent.service` | managed | install.sh, привилегированный агент | — |
 | unit | `debian-router-pppoe.service` | managed | install.sh, агент управляет экземпляром pppd | — |
+| unit | `debian-router-resolver.service` | managed | Временная служба явного профиля LAN DNS, DynamicUser, порт 15353 на loopback | — |
 | unit | `debian-router-lan-dnsmasq.service` | managed | Агент создаёт transient unit | — |
 | unit | `debian-router-lan-vlans-dnsmasq.service` | managed | Агент создаёт transient unit для VLAN DHCP/DNS | — |
 | unit | `debian-router-wan-static-<id>.timer` | managed | Агент, сторожевой таймер сетевой транзакции | — |

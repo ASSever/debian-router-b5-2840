@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/resolver"
 	"net"
 	"os"
 	"os/signal"
@@ -26,6 +27,9 @@ func main() {
 }
 
 func run(arguments []string) error {
+	if len(arguments) == 1 && arguments[0] == "resolver-worker" {
+		return resolver.Run()
+	}
 	if len(arguments) == 3 && arguments[0] == "check-wan-dns" {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()

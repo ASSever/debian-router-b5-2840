@@ -980,6 +980,18 @@ export const russian: Readonly<Record<string, string>> = {
     "Прежняя конфигурация WAN восстановлена.",
   "Previous WAN line settings restored.":
     "Прежние настройки линии WAN восстановлены.",
+  "Forwarding mode": "Режим пересылки DNS",
+  "Existing dnsmasq policy": "Текущая политика dnsmasq",
+  "On upstream failure": "При отказе сервера",
+  "Return SERVFAIL (leave backup empty)":
+    "Вернуть SERVFAIL (резервный IP оставьте пустым)",
+  "Try the backup IP": "Запросить резервный IP",
+  "Last upstream result": "Последний результат пересылки",
+  "Enter numeric DNS addresses. System DNS stays separate.":
+    "Укажите IP-адреса DNS. Системный DNS остаётся отдельным.",
+  primary: "основной сервер",
+  secondary: "резервный сервер",
+  "Refresh the changed DNS profile.": "Профиль DNS изменился. Обновите данные.",
   "Primary upstream IP": "IP основного сервера DNS",
   Protocol: "Протокол",
   "Provide a LAN prefix routed to this B5 by the upstream router. LAN clients use SLAAC.":

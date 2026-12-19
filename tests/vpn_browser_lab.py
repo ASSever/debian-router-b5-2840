@@ -193,6 +193,14 @@ with ExitStack() as stack, tempfile.TemporaryDirectory(dir='/dev/shm',prefix='st
             assert not any(key in page for key in secrets)
             assert not js("caches.keys().then(k=>k.length)")
             w.backup_check(secrets)
+            call('Page.navigate', url=origin + '/lan')
+            wait(lambda: js("""(()=>{const opt=document.querySelector('option[value="udp"]');
+                if(!opt || opt.parentElement.disabled)return false;
+                const sel=opt.parentElement;
+                sel.value="udp";sel.dispatchEvent(new Event('change',{bubbles:true}));
+                return !!sel.form.querySelector('option[value="secondary"]')})()"""),
+                bool, "LAN DNS controls")
+            print("PASS Chromium LAN DNS profile and explicit fallback selector")
     finally:
         process.terminate()
         try:

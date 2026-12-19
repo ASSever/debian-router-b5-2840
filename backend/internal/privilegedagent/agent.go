@@ -1228,7 +1228,7 @@ func dnsChangeResponse(err error) Response {
 	switch {
 	case err == nil:
 		return Response{Status: "saved"}
-	case errors.Is(err, networkinventory.ErrInvalidLANDNS):
+	case errors.Is(err, networkinventory.ErrInvalidLANDNS), errors.Is(err, networkinventory.ErrDNSConflict):
 		return Response{Error: err.Error()}
 	case errors.Is(err, networkinventory.ErrStaticWANPending):
 		return Response{Error: "network_change_pending"}
