@@ -27,7 +27,7 @@ func (a *api) changeLANDNS(w http.ResponseWriter, r *http.Request) {
 	request := privilegedagent.Request{Operation: "lan-dns-clear"}
 	if r.Method == http.MethodPut {
 		var config network.LANDNSConfig
-		if decodeJSON(w, r, &config) != nil {
+		if decodeJSON(w, r, &config) != nil || network.ValidateLANDNS(config) != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_lan_dns"})
 			return
 		}
@@ -45,7 +45,7 @@ func (a *api) changeLANDNS(w http.ResponseWriter, r *http.Request) {
 	switch response.Error {
 	case "invalid_lan_dns":
 		status = http.StatusBadRequest
-	case "network_change_pending":
+	case "network_change_pending", "lan_dns_conflict":
 		status = http.StatusConflict
 	default:
 		response.Error = "lan_dns_unavailable"

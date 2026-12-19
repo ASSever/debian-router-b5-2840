@@ -539,6 +539,9 @@ func (m *StaticWANManager) syncLAN(ctx context.Context, config *LANConfig, recon
 			return err
 		}
 	}
+	if err := m.syncResolver(ctx, dnsConfig); err != nil {
+		return err
+	}
 	state := filepath.Dir(m.statePath)
 	rules := filepath.Join(state, "lan-nftables.conf")
 	if config == nil {

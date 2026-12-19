@@ -5,13 +5,20 @@ import { useEffect, useState, type FormEvent } from "react";
 
 const endpoint = "/api/network/lan/dns";
 
+type Resolver = { transport: string; fallback: string };
 type DNSConfig = {
+  resolver?: Resolver;
   primary: string;
   backup: string;
   router_only: boolean;
   records: { name: string; address: string }[];
 };
-type DNSStatus = { config: DNSConfig; managed: boolean };
+type DNSStatus = {
+  revision: string;
+  health?: string;
+  config: DNSConfig;
+  managed: boolean;
+};
 
 async function readSettings(api: ApiRequest): Promise<DNSStatus> {
   const response = await api(endpoint, {
@@ -25,6 +32,10 @@ export default function LANDNSPanel() {
   const { t } = useLocale();
   const api = useApi();
   const [managed, setManaged] = useState<boolean>();
+  const [revision, setRevision] = useState("");
+  const [transport, setTransport] = useState("");
+  const [fallback, setFallback] = useState("closed");
+  const [health, setHealth] = useState("");
   const [primary, setPrimary] = useState("");
   const [backup, setBackup] = useState("");
   const [routerOnly, setRouterOnly] = useState(false);
@@ -34,6 +45,10 @@ export default function LANDNSPanel() {
 
   function fill(value: DNSStatus) {
     setManaged(value.managed);
+    setRevision(value.revision);
+    setHealth(value.health ?? "");
+    setTransport(value.config.resolver?.transport ?? "");
+    setFallback(value.config.resolver?.fallback ?? "closed");
     setPrimary(value.config.primary);
     setBackup(value.config.backup);
     setRouterOnly(value.config.router_only);
@@ -79,6 +94,8 @@ export default function LANDNSPanel() {
             return { name: fields[0], address: fields[1] };
           });
         body = JSON.stringify({
+          revision,
+          ...(transport && { resolver: { transport, fallback } }),
           primary: primary.trim(),
           backup: backup.trim(),
           router_only: routerOnly,
@@ -98,6 +115,8 @@ export default function LANDNSPanel() {
       );
       if (!response.ok) {
         const { error } = await response.json();
+        if (error === "lan_dns_conflict")
+          throw new Error("Refresh the changed DNS profile.");
         if (error === "invalid_lan_dns")
           throw new Error(
             "Check DNS names, addresses and upstreams. Use distinct upstreams and a primary before adding a backup.",
@@ -132,11 +151,46 @@ export default function LANDNSPanel() {
       )}
       <div className="static-wan-fields">
         <label className="static-wan-field">
+          {t("Forwarding mode")}
+          <select
+            value={transport}
+            disabled={disabled}
+            onChange={(e) => setTransport(e.target.value)}
+          >
+            <option value="">{t("Existing dnsmasq policy")}</option>
+            <option value="udp">UDP + TCP</option>
+            <option value="tcp">TCP</option>
+          </select>
+        </label>
+        {transport && (
+          <label className="static-wan-field">
+            {t("On upstream failure")}
+            <select
+              value={fallback}
+              disabled={disabled}
+              onChange={(e) => setFallback(e.target.value)}
+            >
+              <option value="closed">
+                {t("Return SERVFAIL (leave backup empty)")}
+              </option>
+              <option value="secondary">{t("Try the backup IP")}</option>
+            </select>
+          </label>
+        )}
+        {health && (
+          <p role="status">
+            {t("Last upstream result")} · {t(health)}
+          </p>
+        )}
+        {transport && (
+          <p>{t("Enter numeric DNS addresses. System DNS stays separate.")}</p>
+        )}
+        <label className="static-wan-field">
           {t("Primary upstream IP")}
           <input
             value={primary}
             disabled={disabled}
-            placeholder={t("System default")}
+            placeholder={transport ? undefined : t("System default")}
             onChange={(event) => setPrimary(event.target.value)}
             autoComplete="off"
           />

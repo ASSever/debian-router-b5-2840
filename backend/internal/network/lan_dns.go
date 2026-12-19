@@ -3,9 +3,11 @@ package network
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/resolver"
 	"net"
 	"net/netip"
 	"os"
@@ -13,6 +15,7 @@ import (
 	"reflect"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 )
@@ -23,15 +26,29 @@ type DNSRecord struct {
 }
 
 type LANDNSConfig struct {
-	Primary    string      `json:"primary"`
-	Backup     string      `json:"backup"`
-	RouterOnly bool        `json:"router_only"`
-	Records    []DNSRecord `json:"records"`
+	Resolver   *resolver.Profile `json:"resolver,omitempty"`
+	Revision   string            `json:"revision,omitempty"`
+	Primary    string            `json:"primary"`
+	Backup     string            `json:"backup"`
+	RouterOnly bool              `json:"router_only"`
+	Records    []DNSRecord       `json:"records"`
 }
 
 type LANDNSStatus struct {
-	Managed bool         `json:"managed"`
-	Config  LANDNSConfig `json:"config"`
+	Revision string       `json:"revision"`
+	Health   string       `json:"health,omitempty"`
+	Managed  bool         `json:"managed"`
+	Config   LANDNSConfig `json:"config"`
+}
+
+var ErrDNSConflict = errors.New("lan_dns_conflict")
+
+func ValidateLANDNS(config LANDNSConfig) error {
+	if len(config.Revision) > 64 {
+		return ErrInvalidLANDNS
+	}
+	_, err := normalizeLANDNS(config)
+	return err
 }
 
 var ErrInvalidLANDNS = errors.New("invalid_lan_dns")
@@ -52,6 +69,9 @@ func normalizeLANDNS(config LANDNSConfig) (LANDNSConfig, error) {
 		*field = addr.Unmap().String()
 	}
 	if config.Primary != "" && config.Primary == config.Backup {
+		return LANDNSConfig{}, ErrInvalidLANDNS
+	}
+	if config.Resolver != nil && !config.Resolver.Valid(config.Primary, config.Backup) {
 		return LANDNSConfig{}, ErrInvalidLANDNS
 	}
 	out := make([]DNSRecord, 0, len(config.Records))
@@ -88,7 +108,7 @@ func (m *StaticWANManager) dnsSettingsPath() string {
 
 func lanUsesDNSAddress(lan LANConfig, dns LANDNSConfig) bool {
 	address := netip.MustParsePrefix(lan.Address).Addr().String()
-	return dns.Primary == address || dns.Backup == address
+	return (dns.Resolver != nil && vlanPlan(lan.Bridge) != nil) || dns.Primary == address || dns.Backup == address
 }
 
 func (m *StaticWANManager) readLANDNS() (LANDNSConfig, error) {
@@ -112,6 +132,19 @@ func (m *StaticWANManager) LANDNSStatus() (LANDNSStatus, error) {
 		}
 		status.Managed = lan != nil
 		status.Config, err = m.readLANDNS()
+		status.Revision = dnsRevision(status.Config)
+		if status.Config.Resolver != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			status.Health = "unavailable"
+			if v, e := m.run(ctx, "/usr/bin/systemctl", "--system", "show", "--property=ActiveState,StatusText", resolverUnit); e == nil && strings.Contains(v+"\n", "ActiveState=active\n") {
+				for _, value := range []string{"idle", "primary", "secondary", "failed"} {
+					if strings.Contains(v+"\n", "StatusText="+value+"\n") {
+						status.Health = value
+					}
+				}
+			}
+		}
 		return err
 	})
 	return status, err
@@ -139,6 +172,17 @@ func (m *StaticWANManager) ApplyLANDNS(ctx context.Context, config LANDNSConfig)
 		return err
 	}
 	return m.withManagedDNS(func(lan *LANConfig) error {
+		old, err := m.readLANDNS()
+		if err != nil {
+			return err
+		}
+		if (config.Revision != "" || config.Resolver != nil || old.Resolver != nil) && config.Revision != dnsRevision(old) {
+			return ErrDNSConflict
+		}
+		config.Revision = ""
+		if lanUsesDNSAddress(*lan, config) {
+			return ErrInvalidLANDNS
+		}
 		if routing, err := m.readRouting(); err != nil || routing.Backup != nil && config.Primary != "" {
 			return ErrInvalidLANDNS
 		}
@@ -172,6 +216,12 @@ func (m *StaticWANManager) ApplyLANDNS(ctx context.Context, config LANDNSConfig)
 		active, err := m.run(ctx, "/usr/bin/systemctl", "--system", "is-active", lanDNSUnit)
 		if err != nil || strings.TrimSpace(active) != "active" || !m.now().Before(journal.Deadline) {
 			return ErrStaticWANNotConfirmed
+		}
+		if config.Resolver != nil {
+			state, err := m.run(ctx, "/usr/bin/systemctl", "--system", "is-active", resolverUnit)
+			if err != nil || strings.TrimSpace(state) != "active" || !m.now().Before(journal.Deadline) {
+				return ErrStaticWANNotConfirmed
+			}
 		}
 		if err := journal.set(m.statePath, confirmed); err != nil {
 			return err
@@ -210,7 +260,12 @@ func (m *StaticWANManager) reloadLANDNS(ctx context.Context) error {
 }
 
 func appendLANDNS(content []byte, config LANDNSConfig) []byte {
-	if config.Primary != "" {
+	if config.Resolver != nil {
+		content = append(content, "no-resolv\ndomain-needed\nbogus-priv\nlocal=/home.arpa/\nlocal=/local/\nserver=127.0.0.1#15353\n"...)
+		for _, entry := range config.Records {
+			content = fmt.Appendf(content, "local=/%s/\n", entry.Name)
+		}
+	} else if config.Primary != "" {
 		content = fmt.Appendf(content, "no-resolv\nstrict-order\nfast-dns-retry=500,4000\nserver=%s\n", config.Primary)
 		if config.Backup != "" {
 			content = fmt.Appendf(content, "server=%s\n", config.Backup)
@@ -340,4 +395,36 @@ func (m *StaticWANManager) wanForwardersReady(ctx context.Context, input wanProf
 	}
 	state, err := m.run(ctx, "/usr/bin/systemctl", "--system", "is-active", lanDNSUnit)
 	return err == nil && strings.TrimSpace(state) == "active"
+}
+
+func dnsRevision(c LANDNSConfig) string {
+	data, _ := json.Marshal(c)
+	return fmt.Sprintf("%x", sha256.Sum256(data))
+}
+
+const resolverUnit = "debian-router-resolver.service"
+
+func (m *StaticWANManager) syncResolver(ctx context.Context, config LANDNSConfig) error {
+	load, err := m.run(ctx, "/usr/bin/systemctl", "--system", "show", "--property=LoadState", "--value", resolverUnit)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(load) == "loaded" {
+		if _, err := m.run(ctx, "/usr/bin/systemctl", "--system", "stop", resolverUnit); err != nil {
+			return err
+		}
+		if err := m.waitLANUnitCollected(ctx, resolverUnit); err != nil {
+			return err
+		}
+	}
+	if config.Resolver == nil {
+		return nil
+	}
+	_, err = m.run(ctx, "/usr/bin/systemd-run", "--system", "--quiet", "--collect", "--unit="+resolverUnit,
+		"--property=PartOf="+lanDNSUnit, "--property=Type=notify", "--property=NotifyAccess=main", "--property=DynamicUser=yes",
+		"--property=ProtectSystem=strict", "--property=ProtectHome=yes", "--property=PrivateTmp=yes",
+		"--property=NoNewPrivileges=yes", "--property=CapabilityBoundingSet=", "--property=Restart=on-failure",
+		"--property=TimeoutStartSec=5s", "--property=MemoryMax=128M", "--property=TasksMax=64",
+		"--property=LoadCredential=settings:"+m.dnsSettingsPath(), "--", m.executable, "resolver-worker")
+	return err
 }
