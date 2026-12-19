@@ -103,6 +103,13 @@
 | file | `/var/lib/debian-router-agent/path-history.json` | conditional | Координатор временного сеанса, журнал последнего выбора, без авторизации на запуск | — |
 | socket | `unix:/var/lib/debian-router-agent/path-control.sock` | conditional | Только root, локальная смена параметров активного координатора | — |
 | file | `/var/lib/debian-router-agent/vpn` | conditional | Закрытые поколения серверного профиля и ключей WireGuard, вне обычного backup | — |
+| file | `/var/lib/debian-router-agent/vpn-client` | conditional | Закрытые поколения клиентского профиля WireGuard | — |
+| nft | `inet:b5_vpn_client` | conditional | Только при включённом исходящем туннеле, точечные разрешения в edge | — |
+| route-table | `ipv4:24160` | conditional | b5wgc, маршрут выбранного клиента | — |
+| route-table | `ipv6:24160` | conditional | b5wgc, маршрут выбранного клиента | — |
+| rule | `ipv4:24160` | conditional | b5wgc, источник в LAN | — |
+| rule | `ipv6:24160` | conditional | b5wgc, источник в LAN | — |
+| rule | `ipv4:24161` | conditional | DNS-проба с адреса туннеля | — |
 | nft | `inet:b5_vpn_server` | conditional | router-agent vpn, при enable также адресные разрешения в debian_router_edge и маршрут подсети b5wgs в IPv4 24224 | — |
 | nft | `inet:b5_transparent` | conditional | router-agent transparent, включая карту решений для новых потоков | — |
 | unit | `b5-path-zapret.service` | conditional | Временный обработчик очереди во время сеанса paths | — |
