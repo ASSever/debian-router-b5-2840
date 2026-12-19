@@ -6,6 +6,40 @@ export const russian: Readonly<Record<string, string>> = {
     "Локальный прокси видит IP подключившегося клиента и переданное им имя. Для запросов по IP действуют правила CIDR и маршрут по умолчанию. Выберите block, чтобы запретить неизвестные назначения.",
   "Device IP or zone CIDR (optional)":
     "IP устройства или CIDR зоны (необязательно)",
+  "Zapret changed. Reload before editing.":
+    "Настройки Zapret изменились. Обновите состояние.",
+  "Another configuration change is running.":
+    "Уже выполняется другое изменение настроек.",
+  "Check the profile and the list of unique domains.":
+    "Проверьте профиль и список доменов без повторов.",
+  "Check the managed interfaces and forwarding rules.":
+    "Проверьте назначение интерфейсов и правила пересылки.",
+  "Change failed. The previous Zapret state was restored.":
+    "Изменение не удалось. Предыдущее состояние Zapret восстановлено.",
+  "Recovery failed. Check the service from the console.":
+    "Восстановление не удалось. Проверьте службу через консоль.",
+  "Zapret status unavailable.": "Не удалось получить состояние Zapret.",
+  "Reload Zapret status": "Обновить состояние Zapret",
+  "Checking Zapret…": "Проверка Zapret…",
+  "Zapret change verified.": "Изменение Zapret проверено.",
+  Running: "Работает",
+  Stopped: "Остановлена",
+  "Starts at boot": "Автозапуск включён",
+  "Boot start disabled": "Автозапуск выключен",
+  "Queue 62232": "Очередь 62232",
+  "queued packets": "пакетов направлено в очередь",
+  "Zapret settings": "Настройки Zapret",
+  "Traffic profile": "Профиль трафика",
+  "Apply traffic profile": "Применить профиль трафика",
+  "Excluded domains, one per line. Prefix ^ for an exact name.":
+    "Исключения по одному домену в строке. Знак ^ в начале задаёт точное совпадение.",
+  "Save exclusions": "Сохранить исключения",
+  "Enabling changes forwarded traffic and starts Zapret at boot. Editing active settings restarts the service.":
+    "Включение меняет обработку транзитного трафика и добавляет Zapret в автозапуск. Изменение активных настроек перезапускает службу.",
+  "Disable Zapret": "Отключить Zapret",
+  "I approve interception on this LAN and WAN.":
+    "Разрешаю перехват для указанных LAN и WAN.",
+  "Enable Zapret": "Включить Zapret",
   Transport: "Транспорт",
   "Preview source IP": "IP источника для проверки",
   "Preview transport": "Протокол для проверки",

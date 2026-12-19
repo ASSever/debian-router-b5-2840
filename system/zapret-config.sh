@@ -16,7 +16,13 @@ case "$#:${1-}" in
 esac
 [ "$(id -u)" -eq 0 ] || { echo 'Run as root.' >&2; exit 2; }
 
-exec 9>/run/lock/debian-router-install.lock
+# The typed worker has already acquired the installer lock for its revision check.
+if [ -n "${B5_ZAPRET_LOCK_FD:-}" ]; then
+    [ "$B5_ZAPRET_LOCK_FD" = 3 ] && [ /proc/self/fd/3 -ef /run/lock/debian-router-install.lock ] || exit 2
+    exec 9>&3
+else
+    exec 9>/run/lock/debian-router-install.lock
+fi
 flock -x 9
 if [ "$1" = show ]; then
     if [ -e "$current" ] || [ -L "$current" ]; then

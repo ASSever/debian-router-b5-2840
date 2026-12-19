@@ -55,6 +55,9 @@ func run(arguments []string) error {
 	if err != nil {
 		return err
 	}
+	if len(arguments) == 1 && arguments[0] == "zapret-worker" {
+		return privilegedagent.ZapretWorker(os.Stdin, os.Stdout, assignment)
+	}
 	if len(arguments) > 0 && arguments[0] == "transparent" {
 		ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 		defer cancel()
