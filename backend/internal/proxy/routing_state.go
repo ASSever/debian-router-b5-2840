@@ -2,8 +2,10 @@ package proxy
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -89,6 +91,10 @@ func (m *ProfileManager) Status() (Profile, error) {
 	if err != nil {
 		return Profile{}, err
 	}
+	return m.readProfile(name)
+}
+
+func (m *ProfileManager) readProfile(name string) (Profile, error) {
 	if name == "initial" {
 		return DefaultProfile(), nil
 	}
@@ -101,6 +107,21 @@ func (m *ProfileManager) Status() (Profile, error) {
 		return Profile{}, ErrProfileUnavailable
 	}
 	return profile, nil
+}
+
+// ETag covers the stored rule order and selection, before binding catalog aliases.
+func (p Profile) ETag() string {
+	data, _ := json.Marshal(p)
+	return fmt.Sprintf("\"%x\"", sha256.Sum256(data))
+}
+
+func (p Profile) requiresRevision() bool {
+	for _, r := range p.Rules {
+		if r.Match == "cidr" || r.Source != "" || r.Network != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *ProfileManager) Apply(ctx context.Context, change ProfileChange) error {
@@ -117,6 +138,14 @@ func (m *ProfileManager) Apply(ctx context.Context, change ProfileChange) error 
 	previous, err := m.activeGeneration()
 	if err != nil {
 		return err
+	}
+	current, err := m.readProfile(previous)
+	if err != nil {
+		return err
+	}
+	// Keep the original API usable for legacy rules only.
+	if (change.IfMatch != "" || current.requiresRevision() || change.Profile.requiresRevision()) && change.IfMatch != current.ETag() {
+		return errors.New("profile_changed")
 	}
 	config, err := CompileProfile(change)
 	if err != nil {

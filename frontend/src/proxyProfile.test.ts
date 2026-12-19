@@ -25,3 +25,32 @@ it("rewrites references on rename and respects domain boundaries", () => {
   });
   expect(preview(next, "notexample.org")?.index).toBe(0);
 });
+
+it("explains address, zone, transport and name without inferring an IP alias", () => {
+  const rules = [
+    { ...rule, source: "127.0.0.2", network: "tcp" },
+    {
+      domain: "2001:db8::/32",
+      match: "cidr",
+      source: "127.0.0.0/8",
+      target: "direct",
+    },
+  ];
+  const policy = { ...p, default: "block", rules };
+  expect(validProfile(policy, [1, 3])).toBe(true);
+  expect(preview(policy, "site.example.org", "127.0.0.2", "tcp")?.index).toBe(
+    1,
+  );
+  expect(preview(policy, "site.example.org", "127.0.0.2", "udp")?.target).toBe(
+    "block",
+  );
+  expect(preview(policy, "2001:db8::10")?.index).toBe(2);
+  expect(preview(policy, "2001:db9::1")?.target).toBe("block");
+  expect(preview(policy, "2001:db8::1", "10.0.0.1")?.index).toBe(0);
+  expect(
+    validProfile(
+      { ...p, rules: [{ ...rules[1], domain: "192.0.2.1/24" }] },
+      [1, 3],
+    ),
+  ).toBe(false);
+});

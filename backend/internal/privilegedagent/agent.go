@@ -571,8 +571,6 @@ func handleConnectionWithAllOperations(
 				writeResponse(connection, Response{Error: err.Error()})
 				return
 			}
-			writeResponse(connection, Response{ProxyProfile: &request.ProxyProfile.Profile})
-			return
 		}
 		profile, err := proxyProfiles.Status()
 		if err != nil {

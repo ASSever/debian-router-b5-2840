@@ -38,3 +38,24 @@ func TestCompileProxyProfileKeepsOrderedRulesAndSelectedMember(t *testing.T) {
 		t.Fatal("accepted unknown target")
 	}
 }
+
+func TestOrderedPolicy(t *testing.T) {
+	r := Rule{Match: "cidr", Domain: "2001:db8::/32", Target: "direct", Network: "udp", Source: "192.0.2.3"}
+	p := DefaultProfile()
+	p.Default = "block"
+	p.Rules = []Rule{r}
+	c, err := CompileProfile(ProfileChange{Profile: p})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, part := range []string{"192.0.2.3/32", "2001:db8::/32", `"network":"udp"`, `"action":"reject"`} {
+		if !bytes.Contains(c, []byte(part)) {
+			t.Fatal(part)
+		}
+	}
+	for _, bad := range []Rule{{Match: "cidr", Domain: "192.0.2.1/24"}, {Match: "cidr", Domain: "fe80::1%lan"}, {Match: "suffix", Domain: "example.org", Source: "10.1.1.1/8"}, {Match: "exact", Domain: "example.org", Network: "all"}, {Match: "exact", Domain: "example.org.."}} {
+		if _, err := bad.conditions(); err == nil {
+			t.Fatal(bad)
+		}
+	}
+}

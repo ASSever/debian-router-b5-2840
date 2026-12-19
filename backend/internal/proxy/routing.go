@@ -29,13 +29,16 @@ type Group struct {
 }
 
 type Rule struct {
-	Match  string `json:"match"`
-	Domain string `json:"domain"`
-	Target string `json:"target"`
+	Source  string `json:"source,omitempty"`
+	Network string `json:"network,omitempty"`
+	Match   string `json:"match"`
+	Domain  string `json:"domain"`
+	Target  string `json:"target"`
 }
 
 // ProfileChange carries selected private server settings across the local agent socket.
 type ProfileChange struct {
+	IfMatch string   `json:"if_match,omitempty"`
 	Profile Profile  `json:"profile"`
 	Servers []Server `json:"servers,omitempty"`
 }
@@ -75,6 +78,9 @@ func PrepareProfile(directory string, profile Profile) (ProfileChange, error) {
 		for _, id := range lines {
 			change.Servers = append(change.Servers, byID[id])
 		}
+	}
+	if _, err := CompileProfile(change); err != nil {
+		return ProfileChange{}, err
 	}
 	return change, nil
 }
@@ -156,16 +162,11 @@ func CompileProfile(change ProfileChange) ([]byte, error) {
 	}
 	rules := make([]map[string]any, 0, len(profile.Rules))
 	for _, rule := range profile.Rules {
-		domain := strings.TrimSuffix(strings.ToLower(rule.Domain), ".")
-		_, ipErr := netip.ParseAddr(domain)
-		if !validHost(domain) || ipErr == nil || targets[rule.Target] == "" || !oneOf(rule.Match, "exact", "suffix") {
+		compiled, err := rule.conditions()
+		if err != nil || targets[rule.Target] == "" {
 			return nil, ErrInvalidProfile
 		}
-		match := "domain"
-		if rule.Match == "suffix" {
-			match = "domain_suffix"
-		}
-		compiled := map[string]any{match: []string{domain}, "action": "reject"}
+		compiled["action"] = "reject"
 		if rule.Target != "block" {
 			compiled["action"], compiled["outbound"] = "route", targets[rule.Target]
 		}
@@ -183,6 +184,57 @@ func CompileProfile(change ProfileChange) ([]byte, error) {
 		"outbounds": outbounds,
 		"route":     map[string]any{"rules": rules, "final": final, "default_domain_resolver": "local-dns"},
 	})
+}
+
+func (r Rule) conditions() (map[string]any, error) {
+	fields := map[string]any{}
+	if r.Source != "" {
+		source, err := policyPrefix(r.Source, true)
+		if err != nil {
+			return nil, err
+		}
+		fields["source_ip_cidr"] = []string{source}
+	}
+	if r.Network != "" {
+		if !oneOf(r.Network, "tcp", "udp") {
+			return nil, ErrInvalidProfile
+		}
+		fields["network"] = r.Network
+	}
+	switch r.Match {
+	case "cidr":
+		dest, err := policyPrefix(r.Domain, false)
+		if err != nil {
+			return nil, err
+		}
+		fields["ip_cidr"] = []string{dest}
+	case "exact", "suffix":
+		domain := strings.TrimSuffix(strings.ToLower(r.Domain), ".")
+		if _, err := netip.ParseAddr(domain); err == nil || !validHost(domain) || strings.HasSuffix(domain, ".") {
+			return nil, ErrInvalidProfile
+		}
+		field := "domain"
+		if r.Match == "suffix" {
+			field = "domain_suffix"
+		}
+		fields[field] = []string{domain}
+	default:
+		return nil, ErrInvalidProfile
+	}
+	return fields, nil
+}
+
+func policyPrefix(value string, allowDevice bool) (string, error) {
+	if allowDevice {
+		if addr, err := netip.ParseAddr(value); err == nil && addr.Zone() == "" && !addr.Is4In6() {
+			return netip.PrefixFrom(addr, addr.BitLen()).String(), nil
+		}
+	}
+	p, err := netip.ParsePrefix(value)
+	if err != nil || p.Addr().Is4In6() || p != p.Masked() {
+		return "", ErrInvalidProfile
+	}
+	return p.String(), nil
 }
 
 func serverTag(line int) string { return fmt.Sprintf("server-%d", line) }

@@ -12,6 +12,7 @@ import { useState, type FormEvent } from "react";
 
 const endpoint = "/api/proxy/profile";
 const errors: Record<string, string> = {
+  profile_changed: "Rules changed. Reopen the profile before applying.",
   invalid_proxy_profile:
     "The profile contains invalid groups, rules, or destinations.",
   server_not_found: "A group references a server line that is unavailable.",
@@ -40,6 +41,9 @@ export default function ProxyRoutingPanel({
   const [error, setError] = useState("");
   const [applied, setApplied] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
+  const [etag, setEtag] = useState("");
+  const [source, setSource] = useState("127.0.0.1");
+  const [network, setNetwork] = useState("tcp");
   const [host, setHost] = useState("");
   const lines = servers.map((s) => s.line);
   function edit(p: Profile) {
@@ -66,6 +70,7 @@ export default function ProxyRoutingPanel({
       if (result.status === 409) throw new Error("subscription_changed");
       if (!result.ok) throw new Error();
       edit(read(await result.json()));
+      setEtag(result.headers.get("etag") ?? "");
     } catch (e) {
       setError(
         e instanceof Error && e.message === "subscription_changed"
@@ -89,7 +94,10 @@ export default function ProxyRoutingPanel({
       const response = await api(endpoint, {
         method: "PUT",
         timeoutMs: 25000,
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(etag ? { "If-Match": etag } : {}),
+        },
         body: JSON.stringify({ ...profile, subscription_id: subscriptionID }),
       });
       const result = await response.json();
@@ -100,6 +108,7 @@ export default function ProxyRoutingPanel({
       const actual = read(result);
       if (!validProfile(actual, lines)) throw new Error();
       edit(actual);
+      setEtag(response.headers.get("etag") ?? "");
       setApplied(true);
     } catch {
       setError("Unable to apply the proxy profile.");
@@ -148,7 +157,7 @@ export default function ProxyRoutingPanel({
     );
   }
   const valid = profile && validProfile(profile, lines);
-  const match = profile && preview(profile, host);
+  const match = profile && preview(profile, host, source, network);
   return (
     <section className="static-wan-form" aria-labelledby="proxy-routing-title">
       <h3 id="proxy-routing-title">{t("Proxy rules and groups")}</h3>
@@ -287,6 +296,11 @@ export default function ProxyRoutingPanel({
                 "First match wins. Exact matches one domain. Suffix also includes subdomains.",
               )}
             </p>
+            <p className="static-wan-note">
+              {t(
+                "The local proxy sees the connecting IP and the name supplied by the client. IP-only requests use CIDR rules or the default. Choose block to deny unknown destinations.",
+              )}
+            </p>
             {profile.rules.map((r, i) => {
               function change(patch: Partial<typeof r>) {
                 if (profile)
@@ -310,16 +324,42 @@ export default function ProxyRoutingPanel({
                     >
                       <option>exact</option>
                       <option>suffix</option>
+                      <option>cidr</option>
                     </select>
                   </label>
                   <label className="static-wan-field">
-                    {t("Domain name")}
+                    {r.match === "cidr"
+                      ? t("Destination CIDR")
+                      : t("Domain name")}
                     <input
                       required
                       maxLength={254}
                       value={r.domain}
                       onChange={(e) => change({ domain: e.target.value })}
                     />
+                  </label>
+                  <label className="static-wan-field">
+                    {t("Device IP or zone CIDR (optional)")}
+                    <input
+                      value={r.source ?? ""}
+                      maxLength={50}
+                      onChange={(e) =>
+                        change({ source: e.target.value || undefined })
+                      }
+                    />
+                  </label>
+                  <label className="static-wan-field">
+                    {t("Transport")}
+                    <select
+                      value={r.network ?? ""}
+                      onChange={(e) =>
+                        change({ network: e.target.value || undefined })
+                      }
+                    >
+                      <option value="">TCP + UDP</option>
+                      <option value="tcp">TCP</option>
+                      <option value="udp">UDP</option>
+                    </select>
                   </label>
                   {destination("Rule destination", r.target, (target) =>
                     change({ target }),
@@ -375,7 +415,28 @@ export default function ProxyRoutingPanel({
             </button>
             <label className="static-wan-field">
               {t("Preview domain")}
-              <input value={host} onChange={(e) => setHost(e.target.value)} />
+              <input
+                placeholder="example.org / 2001:db8::1"
+                value={host}
+                onChange={(e) => setHost(e.target.value)}
+              />
+            </label>
+            <label className="static-wan-field">
+              {t("Preview source IP")}
+              <input
+                value={source}
+                onChange={(e) => setSource(e.target.value)}
+              />
+            </label>
+            <label className="static-wan-field">
+              {t("Preview transport")}
+              <select
+                value={network}
+                onChange={(e) => setNetwork(e.target.value)}
+              >
+                <option value="tcp">TCP</option>
+                <option value="udp">UDP</option>
+              </select>
             </label>
             {host && valid && (
               <output>
@@ -387,6 +448,24 @@ export default function ProxyRoutingPanel({
                     match.target
                   : t("Invalid domain")}
               </output>
+            )}
+            {match && valid && (
+              <p className="static-wan-note">
+                {match.index
+                  ? [
+                      profile.rules[match.index - 1].source || "*",
+                      network,
+                      profile.rules[match.index - 1].match,
+                      profile.rules[match.index - 1].domain,
+                    ].join(" · ")
+                  : t("No rule matched.")}{" "}
+                ·{" "}
+                {match.target === "block"
+                  ? t("No DNS lookup")
+                  : match.target === "direct"
+                    ? t("Local DNS for names")
+                    : t("Name sent to the proxy")}
+              </p>
             )}
             {!valid && (
               <p>
