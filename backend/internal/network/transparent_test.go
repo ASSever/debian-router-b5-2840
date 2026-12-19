@@ -38,3 +38,45 @@ func TestTransparentDNAT(t *testing.T) {
 		t.Fatal("distinguish standard guard and translation")
 	}
 }
+
+func TestTransparentDual(t *testing.T) {
+	a := netip.MustParseAddr
+	lan := []netip.Prefix{netip.MustParsePrefix("192.0.2.1/24"), netip.MustParsePrefix("2001:db8:1::1/64")}
+	d := dualTargets{Client: a("2001:db8:1::2"), Proxy: a("2001:db8:2::2"), Block: a("2001:db8:2::3"), MAC: "02:00:00:00:00:01"}
+	p := transparentPolicy{Client: a("192.0.2.2"), Proxy: a("198.51.100.1"), Block: a("198.51.100.2"), Group: "lab", Seconds: 20, Dual: &d}
+	if err := p.validate(lan, lan); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"::1", "fe80::2%lan", "ff02::1", "fd00::2", "::ffff:198.51.100.2", "2001:db8:1::4", "2001:db8:2::3"} {
+		q := d
+		q.Proxy = a(key)
+		p.Dual = &q
+		if p.validate(lan, lan) == nil {
+			t.Fatal(key)
+		}
+	}
+	for _, key := range []string{"2001:db8:1::1", "2001:db8:1::", "2001:db8:3::2", "192.0.2.5"} {
+		q := d
+		q.Client = a(key)
+		p.Dual = &q
+		if p.validate(lan, lan) == nil {
+			t.Fatal(key)
+		}
+	}
+	for _, key := range []string{"", "00:00:00:00:00:00", "01:00:00:00:00:01", "02:00:00:00:00:01 drop"} {
+		q := d
+		q.MAC = key
+		p.Dual = &q
+		if p.validate(lan, lan) == nil {
+			t.Fatal(key)
+		}
+	}
+	p.Dual = &d
+	if p.validate(append(lan, netip.MustParsePrefix("fd00:100::2/64")), lan) == nil {
+		t.Fatal("TUN overlap")
+	}
+	rules := (tunPlan{Policy: p, lan: "lan", position: "8"}).nft()
+	if strings.Count(rules, "ct count over 128") != 2 || strings.Count(rules, "counter return") != 2 || strings.Count(rules, "counter accept") != 4 || !strings.HasSuffix(rules, "guard oifname \"b5tun\" counter drop\n") {
+		t.Fatal(rules)
+	}
+}
