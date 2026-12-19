@@ -125,6 +125,10 @@ func (p *tunPlan) loadOutbound() error {
 	return errors.New("unsupported_proxy_group")
 }
 
+// The standard WAN guard only matches the conntrack status, it does not translate.
+func hasDNAT(rules string) bool {
+	return strings.Contains(strings.ReplaceAll(rules, "ct status dnat counter drop", ""), " dnat ")
+}
 func prepareTun(policy transparentPolicy, assignment roles.Resolver) (tunPlan, error) {
 	p := tunPlan{Policy: policy, lan: assignment.LAN}
 	conflict := errors.New("transparent_conflict")
@@ -162,7 +166,7 @@ func prepareTun(policy transparentPolicy, assignment roles.Resolver) (tunPlan, e
 		return p, err
 	}
 	rules, err := tunRun(nil, nftPath, "-s", "list", "ruleset")
-	if err != nil || conflictingMarks(rules) || strings.Contains(rules, "mark ") || strings.Contains(rules, tunOwner) || strings.Contains(rules, "flowtable ") || strings.Contains(rules, "jump device_internet") || strings.Contains(rules, "jump zone_policy") || strings.Contains(rules, " dnat ") {
+	if err != nil || conflictingMarks(rules) || strings.Contains(rules, "mark ") || strings.Contains(rules, tunOwner) || strings.Contains(rules, "flowtable ") || strings.Contains(rules, "jump device_internet") || strings.Contains(rules, "jump zone_policy") || hasDNAT(rules) {
 		return p, conflict
 	}
 	edge, err := tunRun(nil, nftPath, "-as", "list", "chain", "inet", firewallTable, "forward")

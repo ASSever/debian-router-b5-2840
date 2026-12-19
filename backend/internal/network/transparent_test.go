@@ -32,3 +32,9 @@ func TestTransparent(t *testing.T) {
 		t.Fatal(rules)
 	}
 }
+
+func TestTransparentDNAT(t *testing.T) {
+	if hasDNAT("iifname @wan_devices ct status dnat counter drop") || !hasDNAT("tcp dport 90 dnat to 192.0.2.2") {
+		t.Fatal("distinguish standard guard and translation")
+	}
+}
