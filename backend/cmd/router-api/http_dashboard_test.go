@@ -74,6 +74,8 @@ func TestReadPackageVersion(t *testing.T) {
 	}
 	for _, test := range []struct{ input, want string }{
 		{"0.1.0-step59-20261205-1200-r67\n", "0.1.0-step59-20261205-1200-r67"},
+		{"0.1.0-step100-20261219-1200-r109", "0.1.0-step100-20261219-1200-r109"},
+		{"0.1.0-step1000-20261219-1200-r109", ""},
 		{"unrecognized\n", ""},
 	} {
 		if err := os.WriteFile(filepath.Join(dir, "VERSION"), []byte(test.input), 0600); err != nil {

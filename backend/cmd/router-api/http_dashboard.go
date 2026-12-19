@@ -14,7 +14,7 @@ import (
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/metrics"
 )
 
-var packageVersionPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(-step[0-9]{2}-[0-9]{8}-[0-9]{4}-r[0-9]+)?$`)
+var packageVersionPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(-step[0-9]{2,3}-[0-9]{8}-[0-9]{4}-r[0-9]+)?$`)
 
 func readPackageVersion(executable string) string {
 	file, err := os.Open(filepath.Join(filepath.Dir(executable), "VERSION"))
