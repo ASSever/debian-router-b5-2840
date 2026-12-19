@@ -986,3 +986,25 @@ h2 {
   max-width: 100%;
   min-width: 0;
 }
+
+.vpn-panel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.vpn-panel canvas {
+  max-width: 100%;
+  height: auto;
+}
+.vpn-panel fieldset {
+  min-inline-size: 0;
+}
+.vpn-peer {
+  margin-block: 1rem;
+  padding-block: 0.75rem;
+  border-top: 1px solid currentColor;
+}
+.vpn-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}

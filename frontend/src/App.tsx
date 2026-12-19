@@ -20,6 +20,7 @@ import DHCPLeasesPanel from "./DHCPLeasesPanel";
 import LANNeighborsPanel from "./LANNeighborsPanel";
 import DeviceRegistryPanel from "./DeviceRegistryPanel";
 import FirewallPanel from "./FirewallPanel";
+import VPNPanel from "./VPNPanel";
 import ZapretPanel from "./ZapretPanel";
 import ProxySubscriptionPanel from "./ProxySubscriptionPanel";
 import AdministratorSession from "./AdministratorSession";
@@ -209,7 +210,8 @@ const pages = [
   { path: "/devices", title: "Devices" },
   { path: "/firewall", title: "Firewall" },
   { path: "/routing", title: "Routing" },
-  { path: "/proxy", title: "Proxy / VPN" },
+  { path: "/proxy", title: "Proxy" },
+  { path: "/vpn", title: "VPN" },
   { path: "/monitoring", title: "Monitoring" },
   { path: "/services", title: "Services" },
   { path: "/diagnostics", title: "Diagnostics" },
@@ -428,6 +430,11 @@ function RouterApp() {
               >
                 <FirewallPanel routing={path === "/routing"} />
               </div>
+              {path === "/vpn" && (
+                <div className="ui-page">
+                  <VPNPanel />
+                </div>
+              )}
               <div className="ui-page" hidden={path !== "/proxy"}>
                 <ProxySubscriptionPanel />
                 {path === "/proxy" && <ZapretPanel />}

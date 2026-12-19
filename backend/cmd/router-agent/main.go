@@ -59,6 +59,9 @@ func run(arguments []string) error {
 	if len(arguments) == 1 && arguments[0] == "vpn" {
 		return vpn.Run(os.Stdin, os.Stdout, assignment)
 	}
+	if len(arguments) == 1 && arguments[0] == "vpn-worker" {
+		return privilegedagent.VPNWorker(os.Stdin, os.Stdout, assignment)
+	}
 	if len(arguments) == 1 && arguments[0] == "zapret-worker" {
 		return privilegedagent.ZapretWorker(os.Stdin, os.Stdout, assignment)
 	}
