@@ -174,6 +174,8 @@ def check(request):
             encrypted_dns_lab.check(request, profile, Path(root))
             import split_dns_lab
             split_dns_lab.check(request, profile, Path(root))
+            import filter_lab
+            filter_lab.check(request, profile, Path(root))
         finally:
             if request(API)["config"] != original:
                 save(request, original)

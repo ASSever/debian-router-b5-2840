@@ -996,6 +996,29 @@ export const russian: Readonly<Record<string, string>> = {
   validated: "подпись проверена",
   bogus: "ошибка DNSSEC",
   insecure: "нет подтверждённой подписи",
+  "DNS filter": "Фильтр DNS",
+  "Apply lists on save": "Применить списки при сохранении",
+  "Port 53 rules do not stop external DoH or DoT. ECH can hide the server name.":
+    "Правила порта 53 не блокируют внешний DoH или DoT. ECH может скрыть имя сервера.",
+  "Worker counters (blocked / forwarded)":
+    "С начала работы процесса (заблокировано / переслано)",
+  "One domain per line, up to 4096 per list. Allow takes priority. No query history.":
+    "По одному домену в строке, до 4096 на список. Исключения имеют приоритет. История запросов не ведётся.",
+  "Block domains": "Блокируемые домены",
+  "Allow exceptions": "Исключения",
+  "Source CIDRs, one per line. Empty means all LAN clients. Addresses can change.":
+    "Подсети источника в CIDR по одной в строке. Пустое поле охватывает всю LAN. Адреса могут меняться.",
+  "Import a trusted list": "Импорт доверенного списка",
+  "Loading replaces the selected draft. Verify the digest independently.":
+    "Загрузка заменит выбранный черновик. Сверьте хеш по независимому каналу.",
+  "HTTPS source": "Источник HTTPS",
+  "Destination list": "Целевой список",
+  "Load for review": "Загрузить для проверки",
+  "Review the imported list before saving.":
+    "Проверьте загруженный список перед сохранением.",
+  "Check the HTTPS source, SHA-256 and list format.":
+    "Проверьте источник HTTPS, SHA-256 и формат списка.",
+  blocked: "заблокировано",
   "Forwarding mode": "Режим пересылки DNS",
   "Existing dnsmasq policy": "Текущая политика dnsmasq",
   "On upstream failure": "При отказе сервера",

@@ -20,6 +20,9 @@ type Rule struct {
 func within(name, suffix string) bool { return name == suffix || strings.HasSuffix(name, "."+suffix) }
 
 func (p Profile) Segmented() bool {
+	if p.Filter != nil && len(p.Filter.Scopes) > 0 {
+		return true
+	}
 	for _, r := range p.Rules {
 		if r.Segment != "" {
 			return true

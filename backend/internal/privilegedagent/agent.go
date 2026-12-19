@@ -335,6 +335,9 @@ func sendRequest(ctx context.Context, socketPath string, request Request) (Respo
 	}
 
 	responseLimit := int64(maxResponseBytes)
+	if request.Operation == "lan-dns-status" || request.Operation == "lan-segments" {
+		responseLimit = networkinventory.DNSWireLimit
+	}
 	if request.Operation == "vpn-panel" {
 		responseLimit = 65536
 	}
@@ -988,6 +991,8 @@ func decodeRequest(reader io.Reader) (Request, error) {
 	switch request.Operation {
 	case "restore-apply":
 		limit = restoreWireLimit
+	case "lan-dns-save":
+		limit = networkinventory.DNSWireLimit
 	case "firewall-rules-apply":
 		limit = networkinventory.FirewallRulesWireLimit
 	}

@@ -187,6 +187,7 @@ func newAPIWithNetworkOperations(
 	mux.HandleFunc("POST /api/network/firewall/confirm", a.auditConfigAction("confirm", "firewall", a.confirmStaticWANSettings))
 	mux.HandleFunc("POST /api/network/firewall/rollback", a.auditConfigAction("rollback", "firewall", a.rollbackStaticWANSettings))
 	mux.HandleFunc("PUT /api/network/lan/dns", a.auditConfigAction("save", "lan-dns", a.changeLANDNS))
+	mux.HandleFunc("POST /api/network/lan/dns/list-preview", a.previewDNSList)
 	mux.HandleFunc("POST /api/network/lan/dns/probe", a.auditConfigAction("probe", "lan-dns", a.probeLANDNS))
 	mux.HandleFunc("POST /api/network/lan/dns/clear-cache", a.auditConfigAction("clear-cache", "lan-dns", a.changeLANDNS))
 	mux.HandleFunc("GET /api/network/lan/reservations", a.administratorRead(a.readDHCPReservations))
