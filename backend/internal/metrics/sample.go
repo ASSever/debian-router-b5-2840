@@ -85,6 +85,7 @@ func Collect(ctx context.Context, store *Store, socket, dataDir string) error {
 	defer ticker.Stop()
 	var previous *network.TrafficSnapshot
 	var previousOwners owners
+	var carrier carrierWindow
 	var previousCPU *cpuCounters
 	var last time.Time
 	var generation map[int]os.FileInfo
@@ -113,6 +114,7 @@ func Collect(ctx context.Context, store *Store, socket, dataDir string) error {
 		cancel()
 		systemCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		point.System, previousCPU = readSystem(systemCtx, dataDir, socket, previousCPU)
+		carrier.observe(point.System.WAN, now)
 		cancel()
 		writeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		err = store.saveTick(writeCtx, point)

@@ -14,6 +14,14 @@ import (
 )
 
 type Link struct {
+	index          int
+	changes        *uint64
+	Duplex         string  `json:"duplex,omitempty"`
+	RXErrors       *uint64 `json:"rx_errors"`
+	TXErrors       *uint64 `json:"tx_errors"`
+	RXDrops        *uint64 `json:"rx_dropped"`
+	TXDrops        *uint64 `json:"tx_dropped"`
+	CarrierSeconds *uint64 `json:"carrier_seconds"`
 	network.Interface
 	Addresses []string `json:"addresses"`
 }
@@ -83,6 +91,8 @@ func activeLink(link network.Interface) *Link {
 		return nil
 	}
 	info := Link{Interface: link, Addresses: make([]string, 0, len(addresses))}
+	info.index = device.Index
+	linkCounters("/sys/class/net/"+device.Name, &info)
 	for _, address := range addresses {
 		info.Addresses = append(info.Addresses, address.String())
 	}

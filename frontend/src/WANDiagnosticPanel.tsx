@@ -175,7 +175,11 @@ export default function WANDiagnosticPanel({
           ? previous
           : { status: data, received },
       );
-      onChecked({ status: data.internet, checkedAt: new Date(received) });
+      onChecked({
+        status: data.internet,
+        checkedAt: new Date(received),
+        publicIPv4: publicIPv4 ? data.public_ipv4 : undefined,
+      });
     } catch (error) {
       setMessage(knownMessage(error, "WAN diagnostics are unavailable."));
     } finally {

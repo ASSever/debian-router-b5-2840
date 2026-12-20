@@ -15,6 +15,7 @@ import {
   type WanProfile,
 } from "./wanProfile";
 
+import TrafficHistory from "./TrafficHistory";
 import "./dashboard.css";
 
 type Rate = {
@@ -25,6 +26,12 @@ type Rate = {
 
 type Space = { used_bytes: number; total_bytes: number };
 type Link = {
+  duplex?: string;
+  rx_errors?: number | null;
+  tx_errors?: number | null;
+  rx_dropped?: number | null;
+  tx_dropped?: number | null;
+  carrier_seconds?: number | null;
   name: string;
   operational_state: string;
   carrier?: boolean | null;
@@ -258,6 +265,14 @@ function RouterAvailability({
           <dd>{currentWAN(ipAddresses("ipv6"))}</dd>
         </div>
         <div>
+          <dt>{t("Observed public IPv4")}</dt>
+          <dd>
+            {!lastCheck && internetCheck?.publicIPv4 && carrier !== false
+              ? internetCheck.publicIPv4
+              : t("Not checked")}
+          </dd>
+        </div>
+        <div>
           <dt>{t("WAN mode")}</dt>
           <dd>
             {wanStatus
@@ -445,6 +460,43 @@ function Measurements({
               <dd>{formatSpace(system.disk)}</dd>
             </div>
             <div>
+              <dt>{t("Observed WAN link uptime")}</dt>
+              <dd>
+                {system.wan?.carrier_seconds == null
+                  ? t("Unavailable")
+                  : t("At least {seconds} s", {
+                      seconds: number(system.wan.carrier_seconds),
+                    })}
+              </dd>
+            </div>
+            {(
+              [
+                ["WAN", system.wan],
+                ["LAN", system.lan],
+              ] as const
+            ).map(([name, link]) => (
+              <div key={name}>
+                <dt>
+                  {name} · {t("Duplex")}
+                </dt>
+                <dd>
+                  {link?.duplex
+                    ? t(link.duplex === "full" ? "Full duplex" : "Half duplex")
+                    : t("Unavailable")}
+                </dd>
+                <dt>{t("Errors RX / TX")}</dt>
+                <dd>
+                  {link?.rx_errors == null ? "—" : number(link.rx_errors)} /{" "}
+                  {link?.tx_errors == null ? "—" : number(link.tx_errors)}
+                </dd>
+                <dt>{t("Drops RX / TX")}</dt>
+                <dd>
+                  {link?.rx_dropped == null ? "—" : number(link.rx_dropped)} /{" "}
+                  {link?.tx_dropped == null ? "—" : number(link.tx_dropped)}
+                </dd>
+              </div>
+            ))}
+            <div>
               <dt>{t("System uptime")}</dt>
               <dd>
                 {measure(
@@ -456,6 +508,7 @@ function Measurements({
               </dd>
             </div>
           </dl>
+          <TrafficHistory at={latest.sampled_at} stale={stale} />
           {!latest.traffic_available && (
             <p role="status">
               {t("Current traffic counters are unavailable.")}

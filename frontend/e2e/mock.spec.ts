@@ -432,3 +432,122 @@ test("expired PPPoE keeps the pending state until the server reports a result", 
   ).toBeVisible();
   expect(state.commands).toEqual(["/api/network/wan/pppoe/rollback"]);
 });
+
+test("LAN interval totals, decimal bits and gaps survive period and viewport changes", async ({
+  page,
+}) => {
+  let probes = 0;
+  await page.route("**/healthz", (route) =>
+    route.fulfill({ json: { status: "ok" } }),
+  );
+  await page.route("**/api/**", (route) => {
+    const u = new URL(route.request().url());
+    if (u.pathname === "/api/auth/session")
+      return route.fulfill({
+        json: { authenticated: true, must_change_password: false },
+      });
+    if (u.pathname === "/api/dashboard")
+      return route.fulfill({
+        json: {
+          stale: false,
+          version: "fixture",
+          points: [
+            {
+              sampled_at: new Date().toISOString(),
+              traffic_available: true,
+              interfaces: [],
+              clients: [],
+              lan_prefixes: [],
+              system: {
+                cpu_percent: 0,
+                temperature_c: null,
+                memory: null,
+                disk: null,
+                uptime_seconds: 90,
+                wan: null,
+                lan: null,
+                wan_gateway: null,
+                wan_dns: null,
+                firewall_enabled: false,
+                services: [],
+              },
+            },
+          ],
+        },
+      });
+    if (u.pathname === "/api/dashboard/history") {
+      const step = Number(u.searchParams.get("step")),
+        from = Number(u.searchParams.get("from")),
+        to = Number(u.searchParams.get("to"));
+      const volume = { download_bytes: step * 1000000, upload_bytes: 0 };
+      return route.fulfill({
+        json: {
+          step,
+          buckets: Array.from({ length: (to - from) / step }, (_, i) => ({
+            start: from + i * step,
+            observed_ms: i ? step * 1000 : 0,
+            unknown: !i,
+            reset: false,
+            download_bytes:
+              i === (to - from) / step - 1 ? volume.download_bytes : 0,
+            upload_bytes: 0,
+          })),
+          totals: [
+            {
+              download_bytes: volume.download_bytes / 2,
+              upload_bytes: 0,
+              address: "192.0.2.1",
+              device_id: "1234",
+              generation: "1",
+              segment: "192.0.2.0/24",
+            },
+            {
+              download_bytes: volume.download_bytes / 2,
+              upload_bytes: 0,
+              address: "2001:db8::1",
+              device_id: "1234",
+              generation: "1",
+              segment: "2001:db8::/64",
+            },
+          ],
+          truncated: false,
+        },
+      });
+    }
+    if (u.searchParams.has("public_ipv4")) probes++;
+    return route.fulfill({ status: 503, json: {} });
+  });
+  await page.goto("/monitoring");
+  const region = page.getByRole("region", { name: "LAN traffic history" });
+  await expect(region.getByText("Download 8 Mbit/s")).toBeVisible();
+  await expect(region.locator("[data-gap=true]")).toHaveCount(1);
+  await expect(region.locator("[data-gap=true] span")).toHaveCount(0);
+  await expect(region.locator("tbody td").first()).toHaveAttribute(
+    "data-bytes",
+    "30000000",
+  );
+  await expect(region.locator("tbody tr")).toHaveCount(1);
+  await expect(region.locator("tbody th")).toContainText(
+    "192.0.2.1, 2001:db8::1",
+  );
+  await region.getByLabel("Period").selectOption("1");
+  await expect(region.locator("tbody td").first()).toHaveAttribute(
+    "data-bytes",
+    "300000000",
+  );
+  await region.getByRole("button", { name: "Segments" }).click();
+  await expect(region.locator("tbody tr")).toHaveCount(2);
+  await expect(region.locator("tbody td").first()).toHaveAttribute(
+    "data-bytes",
+    "150000000",
+  );
+  await expect(region.getByText("2001:db8::/64")).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 780 });
+  await expect(region.getByText("Download 8 Mbit/s")).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+    ),
+  ).toBe(true);
+  expect(probes).toBe(0);
+});
