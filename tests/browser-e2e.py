@@ -109,14 +109,23 @@ def main():
         for key in ("ROUTER_TLS_CERT_FILE", "ROUTER_TLS_KEY_FILE"):
             env.pop(key, None)
         secret = initialize(binary, env)
-        with subprocess.Popen([binary], env=env, stdin=subprocess.DEVNULL,
+        env.update(RUNTIME_DIRECTORY=directory, ROUTER_METRICS_RUNTIME=directory)
+        with subprocess.Popen([binary, "collect-metrics"], env=env, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as collector, \
+             subprocess.Popen([binary], env=env, stdin=subprocess.DEVNULL,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as api:
             try:
                 cert = scratch / "tls" / "server.crt"
                 wait_https(api, cert)
                 run_browser(secret, cert, args.verify_failure, scratch)
             finally:
+                collector.terminate()
                 api.terminate()
+                try:
+                    collector.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    collector.kill()
+                    collector.wait(timeout=5)
                 try:
                     api.wait(timeout=10)
                 except subprocess.TimeoutExpired:

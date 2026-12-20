@@ -50,6 +50,7 @@ printf '%s\n' '1.14.4' '699a1b510aa4396b2176d32d1181920399ebf1e267835da6f3b598d0
 printf '%s\n' 'profile-v1' > "$stage/$package/PROXY_ROUTING_SUPPORT"
 install -m 0755 "$repo/system/zapret-alt11.sh" "$repo/system/zapret-nft.sh" "$repo/system/zapret-config.sh" "$stage/$package/"
 install -m 0644 "$repo/system/debian-router-zapret.service" "$stage/$package/"
+install -m 0644 "$repo/system/debian-router-metrics.service" "$stage/$package/"
 install -m 0644 "$repo/system/debian-router-monitor.service" "$stage/$package/"
 install -m 0644 "$repo/system/debian-router-failover.service" "$stage/$package/"
 install -m 0644 "$repo/system/debian-router-recovery.service" "$stage/$package/"
@@ -98,7 +99,7 @@ expected_listing=$(printf '%s\n' "$package/" "$package/VERSION" "$package/ROLES_
     "$package/router-mqtt" "$package/debian-router-mqtt.service" \
     "$package/router-ddns" "$package/debian-router-ddns.service" \
     "$package/router-rs232" \
-    "$package/router-containers.sh" \
+    "$package/router-containers.sh" "$package/debian-router-metrics.service" \
     "$package/web/" "$package/web/assets/" "$package/web/assets/app.css" \
     "$package/web/assets/app.js" "$package/web/index.html" | sort)
 if [ "$(tar -tzf "$stage/$package.tar.gz" | sort)" != "$expected_listing" ]; then

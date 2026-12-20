@@ -4,6 +4,8 @@ import (
 	"context"
 	"log"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/network"
@@ -77,15 +79,27 @@ func trafficPoint(at time.Time, previous, current *network.TrafficSnapshot) Poin
 }
 
 // Collect samples until shutdown. Baselines are discarded on failed reads and restart.
-func Collect(ctx context.Context, store *Store, socket, dataDir string) {
+func Collect(ctx context.Context, store *Store, socket, dataDir string) error {
 	ticker := time.NewTicker(Interval)
 	defer ticker.Stop()
 	var previous *network.TrafficSnapshot
 	var previousCPU *cpuCounters
+	var last time.Time
+	var generation map[int]os.FileInfo
 	for ctx.Err() == nil {
 		sampleCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
 		response, err := privilegedagent.SendRequest(sampleCtx, socket, "traffic-status")
-		point := trafficPoint(time.Now(), previous, response.Traffic)
+		now := time.Now()
+		if !continuous(last, now) {
+			previous = nil
+			previousCPU = nil
+		}
+		last = now
+		if err != nil {
+			response.Traffic = nil
+		}
+		generation = linkGeneration(previous, response.Traffic, generation)
+		point := trafficPoint(now, previous, response.Traffic)
 		if err != nil || response.Traffic == nil {
 			log.Printf("dashboard traffic unavailable")
 		}
@@ -95,15 +109,45 @@ func Collect(ctx context.Context, store *Store, socket, dataDir string) {
 		point.System, previousCPU = readSystem(systemCtx, dataDir, socket, previousCPU)
 		cancel()
 		writeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		err = store.Save(writeCtx, point)
+		err = store.saveTick(writeCtx, point)
 		cancel()
+		if e := store.ready(err == nil); e != nil {
+			return e
+		}
 		if err != nil && ctx.Err() == nil {
+			previous = nil
+			previousCPU = nil
 			log.Printf("save metrics sample: %v", err)
 		}
 		select {
 		case <-ctx.Done():
-			return
+			return nil
 		case <-ticker.C:
 		}
 	}
+	return nil
+}
+
+// An ifindex may be reused even under the same name. Compare sysfs device
+// identity as well, discarding the baseline if it cannot be confirmed.
+func linkGeneration(prev, cur *network.TrafficSnapshot, old map[int]os.FileInfo) map[int]os.FileInfo {
+	next := make(map[int]os.FileInfo)
+	if cur == nil {
+		return next
+	}
+	for _, link := range cur.Interfaces {
+		st, err := os.Stat(filepath.Join("/sys/class/net", link.Name))
+		if err == nil {
+			next[link.Index] = st
+		}
+	}
+	if prev != nil {
+		for i, link := range prev.Interfaces {
+			a, b := old[link.Index], next[link.Index]
+			if a == nil || b == nil || !os.SameFile(a, b) {
+				prev.Interfaces[i].Index = -1
+			}
+		}
+	}
+	return next
 }
