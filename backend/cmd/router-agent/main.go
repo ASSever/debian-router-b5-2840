@@ -18,6 +18,7 @@ import (
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/privilegedagent"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/vpn"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/wifiap"
 )
 
 func main() {
@@ -28,6 +29,9 @@ func main() {
 }
 
 func run(arguments []string) error {
+	if len(arguments) > 0 && arguments[0] == "wifi-ap" {
+		return wifiap.Run(arguments[1:])
+	}
 	if (len(arguments) == 2 || len(arguments) == 3) && arguments[0] == "sqm-status" {
 		lan := ""
 		if len(arguments) == 3 {
