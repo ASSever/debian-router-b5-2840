@@ -3,6 +3,7 @@ package monitor
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"path/filepath"
@@ -87,6 +88,13 @@ func initialize(ctx context.Context, db *sql.DB) error {
 	default:
 		return fmt.Errorf("unsupported monitor history version %d", version)
 	}
+	// Keep the original checks table readable and writable by the previous daemon.
+	if _, err := tx.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS probe_details(id INTEGER PRIMARY KEY, detail TEXT NOT NULL)"); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "CREATE TRIGGER IF NOT EXISTS prune_probe AFTER DELETE ON checks BEGIN DELETE FROM probe_details WHERE id=old.id; END"); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
@@ -99,11 +107,25 @@ func (h *History) Save(ctx context.Context, samples []Sample, now time.Time) err
 	}
 	defer tx.Rollback()
 	for _, sample := range samples {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO checks
+		row, err := tx.ExecContext(ctx, `INSERT INTO checks
 			(target, checked_at_ms, result, dns, transport, duration_ms) VALUES (?, ?, ?, ?, ?, ?)`,
 			sample.Target, sample.CheckedAt.UnixMilli(), sample.Result, sample.DNS, sample.Transport, sample.DurationMS,
-		); err != nil {
+		)
+		if err != nil {
 			return err
+		}
+		if sample.Details != (Details{}) {
+			id, err := row.LastInsertId()
+			if err != nil {
+				return err
+			}
+			payload, err := json.Marshal(sample.Details)
+			if err != nil {
+				return err
+			}
+			if _, err = tx.ExecContext(ctx, "INSERT INTO probe_details VALUES(?,?)", id, string(payload)); err != nil {
+				return err
+			}
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM checks
@@ -131,8 +153,15 @@ func ReadHistory(ctx context.Context, dir string, limit int) ([]Sample, error) {
 	if version != historyVersion {
 		return nil, fmt.Errorf("unsupported monitor history version %d", version)
 	}
-	rows, err := db.QueryContext(ctx, `SELECT target, checked_at_ms, result, dns, transport, duration_ms
-		FROM checks ORDER BY id DESC LIMIT ?`, limit)
+	var extended int
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='probe_details'").Scan(&extended); err != nil {
+		return nil, err
+	}
+	query := "SELECT target, checked_at_ms, result, dns, transport, duration_ms, '{}' FROM checks ORDER BY id DESC LIMIT ?"
+	if extended != 0 {
+		query = "SELECT target, checked_at_ms, result, dns, transport, duration_ms, COALESCE(detail,'{}') FROM checks LEFT JOIN probe_details USING(id) ORDER BY checks.id DESC LIMIT ?"
+	}
+	rows, err := db.QueryContext(ctx, query, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +170,11 @@ func ReadHistory(ctx context.Context, dir string, limit int) ([]Sample, error) {
 	for rows.Next() {
 		var sample Sample
 		var checkedAt int64
-		if err := rows.Scan(&sample.Target, &checkedAt, &sample.Result, &sample.DNS, &sample.Transport, &sample.DurationMS); err != nil {
+		var payload string
+		if err := rows.Scan(&sample.Target, &checkedAt, &sample.Result, &sample.DNS, &sample.Transport, &sample.DurationMS, &payload); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(payload), &sample.Details); err != nil {
 			return nil, err
 		}
 		sample.CheckedAt = time.UnixMilli(checkedAt).UTC()

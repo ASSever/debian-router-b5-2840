@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/monitor"
 	networkinventory "github.com/ASSever/debian-router-b5-2840/backend/internal/network"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/proxy"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
@@ -63,6 +64,7 @@ type Request struct {
 
 // Response carries operation-specific data. BackupConfigs can contain private credentials.
 type Response struct {
+	Monitor              *monitor.Report                        `json:"monitor,omitempty"`
 	SQM                  *sqm.Status                            `json:"sqm,omitempty"`
 	VPN                  *vpn.Panel                             `json:"vpn,omitempty"`
 	VPNSecret            *[]byte                                `json:"vpn_secret,omitempty"`
@@ -347,7 +349,7 @@ func sendRequest(ctx context.Context, socketPath string, request Request) (Respo
 	if request.Operation == "firewall-rules-status" {
 		responseLimit = networkinventory.FirewallRulesWireLimit
 	}
-	if request.Operation == "routing-status" || request.Operation == "traffic-status" || request.Operation == "device-traffic" {
+	if request.Operation == "monitor-status" || request.Operation == "routing-status" || request.Operation == "traffic-status" || request.Operation == "device-traffic" {
 		responseLimit = 1 << 20
 	}
 	if request.Operation == "lan-dhcp-leases" {
@@ -627,7 +629,7 @@ func handleConnectionWithAllOperations(
 		defer cancel()
 		writeResponse(connection, handleLANRequest(ctx, manager, request))
 
-	case "status", "service-status", "diagnostic-report", "backup-configs":
+	case "status", "service-status", "monitor-status", "diagnostic-report", "backup-configs":
 		if request.Interface != "" || request.StaticWANConfig != nil || request.PPPoEConfig != nil || request.TransactionID != "" {
 			writeResponse(connection, Response{Error: "invalid_request"})
 			return
@@ -659,6 +661,10 @@ func handleConnectionWithAllOperations(
 			defer cancel()
 			diagnostic := readDiagnostics(ctx)
 			writeResponse(connection, Response{Diagnostic: &diagnostic})
+			return
+		}
+		if request.Operation == "monitor-status" {
+			writeResponse(connection, monitorStatus())
 			return
 		}
 		if request.Operation == "service-status" {
