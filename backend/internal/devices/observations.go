@@ -1,6 +1,8 @@
 package devices
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"net"
 	"net/netip"
 	"slices"
@@ -184,4 +186,19 @@ func counterDelta(before, after network.ClientTraffic) *TrafficDelta {
 		Upload:   network.TrafficCount{Bytes: after.Upload.Bytes - before.Upload.Bytes, Packets: after.Upload.Packets - before.Upload.Packets},
 		Download: network.TrafficCount{Bytes: after.Download.Bytes - before.Download.Bytes, Packets: after.Download.Packets - before.Download.Packets},
 	}
+}
+
+// ObservedIDs uses the registry's conflict and freshness checks without
+// opening its database. A device is scoped to the physical LAN role.
+func ObservedIDs(source Sources, at time.Time) map[netip.Addr]string {
+	obs := buildObservations(source, at, observations{})
+	if obs.truncated {
+		return nil
+	}
+	ids := make(map[netip.Addr]string, len(obs.samples))
+	for ip, s := range obs.samples {
+		digest := sha256.Sum256([]byte(s.key.Zone + "\x00" + s.key.MAC))
+		ids[ip] = hex.EncodeToString(digest[:16])
+	}
+	return ids
 }

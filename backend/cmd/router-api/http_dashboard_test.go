@@ -86,3 +86,39 @@ func TestReadPackageVersion(t *testing.T) {
 		}
 	}
 }
+
+func TestHistoryEndpoint(t *testing.T) {
+	db, p := newAdministratorDB(t)
+	if err := admin.ChangePassword(t.Context(), db, p, "History fixture administrator"); err != nil {
+		t.Fatal(err)
+	}
+	token, e := authsession.Create(t.Context(), db, time.Now())
+	if e != nil {
+		t.Fatal(e)
+	}
+	store, e := metrics.Open(t.Context(), filepath.Join(t.TempDir(), "history.db"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer store.Close()
+	h := withDashboard(newAPI(db), db, store, "")
+	for _, test := range []struct {
+		query  string
+		auth   bool
+		status int
+	}{
+		{"", false, 401}, {"", true, 400}, {"from=0&to=60&step=30", true, 200},
+		{"from=1&to=60&step=30", true, 400}, {"from=0&to=60&step=30&step=30", true, 400},
+		{"from=0&to=999999999&step=30", true, 400},
+	} {
+		r := httptest.NewRequest("GET", "https://localhost/api/dashboard/history?"+test.query, nil)
+		if test.auth {
+			r.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != test.status || w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatal(w.Code, test)
+		}
+	}
+}
