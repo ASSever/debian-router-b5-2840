@@ -17,6 +17,7 @@ const SchemaVersion = 1
 type Store struct {
 	db     *sql.DB
 	health string
+	limits budgets
 }
 
 func Open(ctx context.Context, path string) (*Store, error) {
@@ -65,6 +66,11 @@ func initialize(ctx context.Context, db *sql.DB) error {
 	default:
 		return fmt.Errorf("unsupported metrics schema %d", version)
 	}
+	if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS traffic_v1(
+ step INTEGER NOT NULL,start INTEGER NOT NULL,payload BLOB NOT NULL,
+ PRIMARY KEY(step,start)) WITHOUT ROWID`); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
@@ -89,6 +95,11 @@ func (s *Store) Save(ctx context.Context, point Point) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM samples WHERE sampled_at_ms < ? OR
 		id <= (SELECT MAX(id) FROM samples) - ?`, point.At.Add(-24*time.Hour).UnixMilli(), maxRows); err != nil {
 		return err
+	}
+	if point.history != nil {
+		if err := s.saveHistory(ctx, tx, point.At, *point.history); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }

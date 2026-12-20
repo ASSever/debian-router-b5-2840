@@ -1,13 +1,17 @@
 package main
 
 import (
+	"context"
 	"database/sql"
+	"errors"
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -33,6 +37,7 @@ func readPackageVersion(executable string) string {
 func withDashboard(handler http.Handler, db *sql.DB, store *metrics.Store, version string) http.Handler {
 	a := &api{db: db, now: time.Now}
 	mux := http.NewServeMux()
+	mux.Handle("GET /api/dashboard/history", a.history(store))
 	mux.Handle("GET /api/dashboard", securityHeaders(requireHTTPS(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if !a.authorizeAdministrator(w, r) {
@@ -57,4 +62,52 @@ func withDashboard(handler http.Handler, db *sql.DB, store *metrics.Store, versi
 	}))))
 	mux.Handle("/", handler)
 	return mux
+}
+
+func (a *api) history(store *metrics.Store) http.Handler {
+	return securityHeaders(requireHTTPS(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		if !a.authorizeAdministrator(w, r) {
+			return
+		}
+		invalid := func() { writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_history_range"}) }
+		if len(r.URL.RawQuery) > 128 {
+			invalid()
+			return
+		}
+		q, err := url.ParseQuery(r.URL.RawQuery)
+		if err != nil || len(q) != 3 {
+			invalid()
+			return
+		}
+		var values [3]int64
+		for i, key := range []string{"from", "to", "step"} {
+			if len(q[key]) != 1 {
+				invalid()
+				return
+			}
+			values[i], err = strconv.ParseInt(q.Get(key), 10, 64)
+			if err != nil {
+				invalid()
+				return
+			}
+		}
+		if store == nil || !store.Available() {
+			writeJSON(w, 503, map[string]string{"error": "dashboard_unavailable"})
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		history, err := store.History(ctx, values[0], values[1], values[2])
+		switch {
+		case errors.Is(err, metrics.ErrRange):
+			invalid()
+		case errors.Is(err, metrics.ErrBudget):
+			writeJSON(w, 422, map[string]string{"error": "history_budget"})
+		case err != nil:
+			writeJSON(w, 503, map[string]string{"error": "dashboard_unavailable"})
+		default:
+			writeJSON(w, 200, history)
+		}
+	})))
 }

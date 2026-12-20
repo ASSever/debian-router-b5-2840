@@ -83,6 +83,10 @@ func Run(ctx context.Context, dir, socket, runtime string) error {
 		return err
 	}
 	defer store.Close()
+	store.limits, err = parseBudgets(os.Getenv("ROUTER_METRICS_ROWS"))
+	if err != nil {
+		return err
+	}
 	store.health = filepath.Join(runtime, "available")
 	if err := store.ready(false); err != nil {
 		return err

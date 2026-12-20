@@ -19,6 +19,7 @@ type TrafficRate struct {
 }
 
 type Point struct {
+	history          *window
 	At               time.Time      `json:"sampled_at"`
 	TrafficAvailable bool           `json:"traffic_available"`
 	Interfaces       []TrafficRate  `json:"interfaces"`
@@ -83,6 +84,7 @@ func Collect(ctx context.Context, store *Store, socket, dataDir string) error {
 	ticker := time.NewTicker(Interval)
 	defer ticker.Stop()
 	var previous *network.TrafficSnapshot
+	var previousOwners owners
 	var previousCPU *cpuCounters
 	var last time.Time
 	var generation map[int]os.FileInfo
@@ -103,6 +105,10 @@ func Collect(ctx context.Context, store *Store, socket, dataDir string) error {
 		if err != nil || response.Traffic == nil {
 			log.Printf("dashboard traffic unavailable")
 		}
+		ids := identify(sampleCtx, socket, response.Traffic)
+		delta := difference(previous, response.Traffic, previousOwners, ids)
+		point.history = &delta
+		previousOwners = ids
 		previous = response.Traffic
 		cancel()
 		systemCtx, cancel := context.WithTimeout(ctx, 10*time.Second)

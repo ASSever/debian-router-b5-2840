@@ -36,6 +36,17 @@ func TestRegistryReusedAddressAndProfileRevision(t *testing.T) {
 			}},
 		}
 	}
+	ip := netip.MustParseAddr(ipv4)
+	id := ObservedIDs(source(first, "REACHABLE", 1), start)[ip]
+	if len(id) != 32 || ObservedIDs(source(second, "REACHABLE", 1), start)[ip] == id ||
+		ObservedIDs(source(first, "STALE", 1), start)[ip] != "" {
+		t.Fatal("device history ownership")
+	}
+	conflict := source(first, "REACHABLE", 1)
+	conflict.Leases.Entries[0].MAC = second
+	if ObservedIDs(conflict, start)[ip] != "" {
+		t.Fatal("ambiguous device")
+	}
 	observe := func(s Sources, at time.Time) {
 		t.Helper()
 		if err := registry.Observe(ctx, s, at); err != nil {
