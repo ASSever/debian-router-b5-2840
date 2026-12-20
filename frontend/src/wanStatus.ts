@@ -8,4 +8,8 @@ export const internetStates = {
 };
 
 export type InternetState = keyof typeof internetStates;
-export type InternetCheck = { status: InternetState; checkedAt: Date };
+export type InternetCheck = {
+  status: InternetState;
+  checkedAt: Date;
+  publicIPv4?: string;
+};

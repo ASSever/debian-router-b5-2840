@@ -1,5 +1,45 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Last hour": "Последний час",
+  "24 hours": "24 часа",
+  "7 days": "7 дней",
+  "90 days": "90 дней",
+  "365 days": "365 дней",
+  "LAN traffic history": "История трафика LAN",
+  Period: "Период",
+  "History ends at the last saved sample.":
+    "История заканчивается последним сохранённым измерением.",
+  "History unavailable. Try a shorter period.":
+    "История недоступна. Выберите более короткий период.",
+  GB: "ГБ",
+  MB: "МБ",
+  kB: "кБ",
+  B: "Б",
+  "Partial coverage. Totals include measured bytes only. Gaps are not zero.":
+    "Есть пропуски. В итогах учтены только измеренные байты. Пропуски не означают нулевой трафик.",
+  "Some sources are omitted. Use a shorter period.":
+    "Часть источников скрыта. Сократите период.",
+  Segments: "Сегменты",
+  "Devices and addresses": "Устройства и адреса",
+  "LAN prefix": "Префикс LAN",
+  "Device or IP": "Устройство или IP",
+  "No attributed traffic in this period.":
+    "За этот период нет данных по адресам.",
+  "Only confirmed addresses share a device ID. One device may have several IPs.":
+    "По ID объединены только подтверждённые адреса. У одного устройства может быть несколько IP.",
+  "Mbit/s": "Мбит/с",
+  "kbit/s": "кбит/с",
+  "bit/s": "бит/с",
+  "LAN download and upload in bits per second":
+    "Загрузка и отправка в LAN, бит/с",
+  "Inspect interval": "Выбрать интервал",
+  "Observed WAN link uptime": "Непрерывная связь WAN по наблюдениям",
+  "At least {seconds} s": "Не менее {seconds} с",
+  Duplex: "Дуплекс",
+  "Full duplex": "Полный дуплекс",
+  "Half duplex": "Полудуплекс",
+  "Errors RX / TX": "Ошибки RX / TX",
+  "Drops RX / TX": "Потери RX / TX",
   "Rules changed. Reopen the profile before applying.":
     "Правила изменились. Перед применением откройте профиль заново.",
   "The local proxy sees the connecting IP and the name supplied by the client. IP-only requests use CIDR rules or the default. Choose block to deny unknown destinations.":

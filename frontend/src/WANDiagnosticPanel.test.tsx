@@ -57,6 +57,7 @@ it("shows CGNAT and opts in to a public observation for exactly one probe", asyn
   fireEvent.click(button);
   expect(await screen.findByText("Internet up")).toBeVisible();
   expect(request.mock.calls[1][0]).toBe("/api/network/wan/diagnostic");
+  expect(onChecked.mock.lastCall?.[0].publicIPv4).toBeUndefined();
   const checkbox = screen.getByRole("checkbox");
   fireEvent.click(checkbox);
   fireEvent.click(button);
@@ -67,6 +68,7 @@ it("shows CGNAT and opts in to a public observation for exactly one probe", asyn
   expect(checkbox).not.toBeChecked();
   expect(onChecked).toHaveBeenLastCalledWith({
     status: "up",
+    publicIPv4: "93.184.215.14",
     checkedAt: expect.any(Date),
   });
 });
