@@ -74,20 +74,21 @@ func daemon(configPath, stateDir string) error {
 		return fmt.Errorf("open monitor history: %w", err)
 	}
 	defer history.Close()
+	scheduler := monitor.NewScheduler(cfg)
+	if runtimeDir := os.Getenv("RUNTIME_DIRECTORY"); runtimeDir != "" {
+		closeServer, err := scheduler.Listen(runtimeDir)
+		if err != nil {
+			return fmt.Errorf("monitor socket: %w", err)
+		}
+		defer closeServer()
+	}
 	if err := notifyReady(); err != nil {
 		return fmt.Errorf("notify systemd: %w", err)
 	}
 
-	prober := monitor.NewProber(cfg)
 	interval := time.Duration(cfg.IntervalSeconds) * time.Second
 	for ctx.Err() == nil {
-		samples := prober.CheckAll(ctx, cfg.Targets)
-		if ctx.Err() != nil {
-			break
-		}
-		saveCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		err := history.Save(saveCtx, samples, time.Now())
-		cancel()
+		err := scheduler.Tick(ctx, history, stateDir)
 		if err != nil && ctx.Err() == nil {
 			log.Printf("save monitor history: %v", err)
 		}

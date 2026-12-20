@@ -26,6 +26,10 @@ type Config struct {
 type Target struct {
 	Name    string `json:"name"`
 	Address string `json:"address"`
+	Kind    string `json:"kind"`
+	Path    string `json:"path"`
+	TLSName string `json:"tls_name,omitempty"`
+	Query   string `json:"query,omitempty"`
 	host    string
 	port    string
 }
@@ -38,8 +42,8 @@ func LoadConfig(path string) (Config, error) {
 	err := readConfig(path, &cfg)
 	if errors.Is(err, os.ErrNotExist) && path == DefaultConfigPath {
 		cfg.Targets = []Target{
-			{Name: "internet", Address: "github.com:443"},
-			{Name: "sing-box-listener", Address: "127.0.0.1:11080"},
+			{Name: "internet", Path: "wan", Address: "github.com:443"},
+			{Name: "sing-box-listener", Path: "local", Address: "127.0.0.1:11080"},
 		}
 	} else if err != nil {
 		return Config{}, err
@@ -81,7 +85,7 @@ func (c *Config) validate() error {
 	}
 	if c.DNSServer != "" {
 		server, err := netip.ParseAddrPort(c.DNSServer)
-		if err != nil || server.Port() == 0 {
+		if err != nil || server.Port() == 0 || server.Addr().Zone() != "" {
 			return errors.New("dns_server must be an IP address with a nonzero port")
 		}
 	}
@@ -95,7 +99,44 @@ func (c *Config) validate() error {
 			return fmt.Errorf("target %d needs a unique name using letters, digits, hyphens or underscores", i+1)
 		}
 		seen[target.Name] = true
+		if target.Path == "" {
+			target.Path = "system"
+		} // Unlabelled legacy probes follow the host route only.
+		switch target.Path {
+		case "wan", "wan-vlan", "pppoe", "lan", "local", "system":
+		default:
+			return errors.New("invalid monitor path")
+		}
+		if target.Kind == "" {
+			target.Kind = "tcp"
+		}
+		if target.Kind != "https" && target.TLSName != "" || target.Kind != "dns" && target.Query != "" {
+			return errors.New("unexpected probe parameters")
+		}
+		switch target.Kind {
+		case "icmp":
+			if !validHost(target.Address) {
+				return errors.New("invalid echo destination")
+			}
+			target.host = target.Address
+			continue
+		case "dns":
+			if _, err := netip.ParseAddrPort(target.Address); err != nil || !validHost(target.Query) || net.ParseIP(target.Query) != nil {
+				return errors.New("DNS needs server IP:port and query name")
+			}
+		case "tcp", "https":
+		default:
+			return errors.New("unsupported monitor probe")
+		}
 		host, port, err := net.SplitHostPort(target.Address)
+		if target.Kind == "https" {
+			if target.TLSName == "" {
+				target.TLSName = strings.TrimSuffix(host, ".")
+			}
+			if !validHost(target.TLSName) {
+				return errors.New("invalid TLS identity")
+			}
+		}
 		number, portErr := strconv.ParseUint(port, 10, 16)
 		if err != nil || portErr != nil || number == 0 || !validHost(host) {
 			return fmt.Errorf("target %d needs a DNS name or IP address with a nonzero port", i+1)
@@ -107,8 +148,8 @@ func (c *Config) validate() error {
 }
 
 func validHost(host string) bool {
-	if _, err := netip.ParseAddr(host); err == nil {
-		return true
+	if addr, err := netip.ParseAddr(host); err == nil {
+		return addr.Zone() == "" && !addr.IsUnspecified() && !addr.IsMulticast()
 	}
 	host = strings.TrimSuffix(host, ".")
 	if len(host) > 253 {

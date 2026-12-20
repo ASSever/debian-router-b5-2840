@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/metrics"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/privilegedagent"
 )
 
 var packageVersionPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(-step[0-9]{2,3}-[0-9]{8}-[0-9]{4}-r[0-9]+)?$`)
@@ -37,6 +38,18 @@ func readPackageVersion(executable string) string {
 func withDashboard(handler http.Handler, db *sql.DB, store *metrics.Store, version string) http.Handler {
 	a := &api{db: db, now: time.Now}
 	mux := http.NewServeMux()
+	mux.Handle("GET /api/monitor", securityHeaders(requireHTTPS(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		if !a.authorizeAdministrator(w, r) {
+			return
+		}
+		response, err := privilegedagent.SendRequest(r.Context(), privilegedagent.DefaultSocketPath(), "monitor-status")
+		if err != nil || response.Monitor == nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "monitor_unavailable"})
+			return
+		}
+		writeJSON(w, http.StatusOK, response.Monitor)
+	}))))
 	mux.Handle("GET /api/dashboard/history", a.history(store))
 	mux.Handle("GET /api/dashboard", securityHeaders(requireHTTPS(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
