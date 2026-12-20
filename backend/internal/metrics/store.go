@@ -15,7 +15,8 @@ const maxRows = 2880
 const SchemaVersion = 1
 
 type Store struct {
-	db *sql.DB
+	db     *sql.DB
+	health string
 }
 
 func Open(ctx context.Context, path string) (*Store, error) {
@@ -24,6 +25,10 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
+	if _, err := db.ExecContext(ctx, "PRAGMA busy_timeout=2000"); err != nil {
+		db.Close()
+		return nil, err
+	}
 	if err := initialize(ctx, db); err != nil {
 		db.Close()
 		return nil, err
@@ -69,6 +74,9 @@ func (s *Store) Save(ctx context.Context, point Point) error {
 	payload, err := json.Marshal(point)
 	if err != nil {
 		return err
+	}
+	if len(payload) > 256*1024 {
+		return fmt.Errorf("metrics sample too large")
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

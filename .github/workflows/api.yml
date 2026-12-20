@@ -55,7 +55,7 @@ jobs:
         run: go test -race ./internal/network -run 'TestJournal'
       - name: Check device registry collection races
         working-directory: backend
-        run: go test -race ./internal/devices ./internal/wifiap
+        run: go test -race ./internal/devices ./internal/wifiap ./internal/metrics
       - name: Name the package
         id: version
         shell: bash

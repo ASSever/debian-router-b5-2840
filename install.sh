@@ -92,7 +92,7 @@ uninstall_router() {
 
     check_removal_state || exit 7
     set --
-    for unit in debian-router-api.service debian-router-monitor.service \
+    for unit in debian-router-api.service debian-router-metrics.service debian-router-monitor.service \
         debian-router-recovery.service debian-router-failover.service \
         debian-router-mqtt.service debian-router-ddns.service debian-router-zapret.service \
         debian-router-sing-box.service debian-router-pppoe.service \
@@ -232,6 +232,13 @@ if [ "$mode" != --check ]; then
     containers_listing=$(printf '%s\n' "$rs232_listing" "$package/router-containers.sh" | sort)
     actual_listing=$(tar -tzf "$stage/$archive" | sort)
     roles_listing=$(printf '%s\n' "$containers_listing" "$package/ROLES_SUPPORT" | sort)
+    metrics_unit=debian-router-metrics.service
+    metrics_listing=$(printf '%s\n' "$roles_listing" "$package/$metrics_unit" | sort)
+    has_metrics=no
+    if [ "$actual_listing" = "$metrics_listing" ]; then
+        has_metrics=yes
+        actual_listing=$roles_listing
+    fi
     has_roles=no
     if [ "$actual_listing" = "$roles_listing" ]; then
         has_roles=yes
@@ -430,6 +437,10 @@ if [ "$mode" != --check ]; then
 
     prefix=/opt/debian-router-b5-2840
     release_dir=$prefix/releases/$package_version
+    if [ "$has_metrics" = yes ] && { [ ! -f "$stage/$package/$metrics_unit" ] || [ -L "$stage/$package/$metrics_unit" ]; }; then
+        echo 'Invalid metrics unit.' >&2
+        exit 6
+    fi
     service=/etc/systemd/system/debian-router-api.service
     agent_service=/etc/systemd/system/debian-router-agent.service
     pppoe_service=/etc/systemd/system/debian-router-pppoe.service
@@ -494,6 +505,11 @@ if [ "$mode" != --check ]; then
             [ "$(cat "$release_dir/VERSION")" != "$package_version" ] ||
             ! cmp -s "$stage/$package/router-api" "$release_dir/router-api"; then
             echo 'Installed version differs from verified release.' >&2
+            exit 6
+        fi
+        if [ "$has_metrics" = yes ] && { [ -L "$release_dir/$metrics_unit" ] ||
+            ! cmp -s "$stage/$package/$metrics_unit" "$release_dir/$metrics_unit"; }; then
+            echo 'Installed metrics unit differs.' >&2
             exit 6
         fi
         if [ "$has_roles" = yes ] && {
@@ -620,6 +636,9 @@ if [ "$mode" != --check ]; then
         printf '%s\n' "$package_version" > "$release_tmp/VERSION"
         if [ "$has_roles" = yes ]; then
             install -m 0444 "$roles_snapshot" "$release_tmp/roles.json"
+            if [ "$has_metrics" = yes ]; then
+                install -m 0644 "$stage/$package/$metrics_unit" "$release_tmp/"
+            fi
             install -m 0444 "$stage/$package/ROLES_SUPPORT" "$release_tmp/ROLES_SUPPORT"
         fi
         if [ "$has_agent" = yes ]; then
@@ -1029,11 +1048,12 @@ EOF
             echo "Could not prepare $optional_unit." >&2
             return 1
         fi
-        if [ -e "$4" ] && ! "$release_dir/$3" check-config; then
+        if [ -n "$4" ] && [ -e "$4" ] && ! "$release_dir/$3" check-config; then
             echo "Could not validate the configuration for $optional_unit." >&2
             return 1
         fi
     }
+    prepare_optional_service "$has_metrics" "$metrics_unit" router-api "" || exit 7
     prepare_optional_service "$has_failover" "$failover_unit" router-failover /etc/debian-router-b5-2840/failover.json || exit 7
     prepare_optional_service "$has_recovery" "$recovery_unit" router-recovery /etc/debian-router-b5-2840/recovery.json || exit 7
     prepare_optional_service "$has_mqtt" "$mqtt_unit" router-mqtt /etc/debian-router-b5-2840/mqtt.json || exit 7
@@ -1043,7 +1063,12 @@ EOF
         optional_unit=$2
         optional_file=/etc/systemd/system/$optional_unit
         optional_state=$stage/optional-$optional_unit
-        if [ "$1" = yes ] && cmp -s "$stage/$optional_unit" "$optional_file"; then return 0; fi
+        if [ "$1" = yes ] && cmp -s "$stage/$optional_unit" "$optional_file"; then
+            if [ "$optional_unit" != "$metrics_unit" ] ||
+                { systemctl is-enabled --quiet "$metrics_unit" && systemctl is-active --quiet "$metrics_unit"; }; then
+                return 0
+            fi
+        fi
         if [ "$1" = no ] && [ ! -f "$optional_file" ]; then return 0; fi
         mkdir "$optional_state" || return 1
         if [ -f "$optional_file" ]; then
@@ -1075,6 +1100,9 @@ EOF
         optional_state=$stage/optional-$optional_unit
         [ -e "$optional_state/changed" ] || return 0
         systemctl stop "$optional_unit" || :
+        if [ "$optional_unit" = "$metrics_unit" ] && [ ! -e "$optional_state/enabled" ]; then
+            systemctl disable "$optional_unit" || :
+        fi
         if [ -f "$optional_state/previous" ]; then
             mv -Tf "$optional_state/previous" "$optional_file"
         else
@@ -1247,6 +1275,7 @@ EOF
 
     rollback_install() {
         rollback_runtime_failed=no
+        rollback_optional_service "$metrics_unit"
         rollback_optional_service "$ddns_unit"
         rollback_optional_service "$mqtt_unit"
         rollback_optional_service "$recovery_unit"
@@ -1405,6 +1434,11 @@ EOF
             exit 7
         fi
     fi
+    # Remove the independent writer before starting a legacy API on downgrade.
+    if [ "$has_metrics" = no ] && ! activate_optional_service no "$metrics_unit"; then
+        rollback_install
+        exit 7
+    fi
     if ! systemctl enable debian-router-api.service; then
         rollback_install
         echo 'Could not enable the API; the previous release was restored.' >&2
@@ -1456,6 +1490,24 @@ EOF
         rollback_install
         echo 'Could not activate the monitor; the previous release was restored.' >&2
         exit 7
+    fi
+    metrics_ready() {
+        for attempt in $(seq 1 32); do
+            if systemctl is-active --quiet "$metrics_unit" &&
+                [ -f /run/debian-router-metrics/available ]; then return 0; fi
+            sleep 1
+        done
+        return 1
+    }
+    # A legacy API has stopped writing by this point.
+    if [ "$has_metrics" = yes ]; then
+        if ! activate_optional_service yes "$metrics_unit" ||
+            ! systemctl enable --now "$metrics_unit" ||
+            ! metrics_ready; then
+            rollback_install
+            echo 'Metrics startup failed; the previous release was restored.' >&2
+            exit 7
+        fi
     fi
     if [ "$has_monitor" = yes ]; then printf 'Monitor service: %s\n' "$monitor_unit"; fi
     if ! activate_optional_service "$has_failover" "$failover_unit" ||

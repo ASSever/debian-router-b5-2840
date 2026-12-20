@@ -38,7 +38,7 @@ func withDashboard(handler http.Handler, db *sql.DB, store *metrics.Store, versi
 		if !a.authorizeAdministrator(w, r) {
 			return
 		}
-		if store == nil {
+		if store == nil || !store.Available() {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "dashboard_unavailable"})
 			return
 		}

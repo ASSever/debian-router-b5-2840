@@ -34,6 +34,14 @@ func main() {
 	if dataDir == "" {
 		dataDir = "."
 	}
+	if len(os.Args) == 2 && os.Args[1] == "collect-metrics" {
+		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer cancel()
+		if err := metrics.Run(ctx, dataDir, agentSocketPath(), os.Getenv("RUNTIME_DIRECTORY")); err != nil {
+			log.Fatalf("metrics collector: %v", err)
+		}
+		return
+	}
 	db, err := database.Open(filepath.Join(dataDir, "router.db"))
 	if err != nil {
 		log.Fatalf("open state database: %v", err)
@@ -66,22 +74,15 @@ func main() {
 
 	stop, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	initCtx, finishInit := context.WithTimeout(stop, 5*time.Second)
-	history, err := metrics.Open(initCtx, filepath.Join(dataDir, "metrics.db"))
-	finishInit()
+	runtimeDir := os.Getenv("ROUTER_METRICS_RUNTIME")
+	if runtimeDir == "" {
+		runtimeDir = "/run/debian-router-metrics"
+	}
+	history, err := metrics.Reader(filepath.Join(dataDir, "metrics.db"), filepath.Join(runtimeDir, "available"))
 	if err != nil {
-		log.Printf("open metrics history: %v", err)
+		log.Printf("open metrics reader: %v", err)
 	} else {
-		collectorDone := make(chan struct{})
-		go func() {
-			defer close(collectorDone)
-			metrics.Collect(stop, history, agentSocketPath(), dataDir)
-		}()
-		defer func() {
-			cancel()
-			<-collectorDone
-			history.Close()
-		}()
+		defer history.Close()
 	}
 	var version string
 	if executable, err := os.Executable(); err == nil {

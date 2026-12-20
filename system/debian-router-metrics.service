@@ -1,0 +1,31 @@
+[Unit]
+Description=Debian Router metrics collector
+After=debian-router-agent.service
+Wants=debian-router-agent.service
+
+[Service]
+Type=exec
+DynamicUser=yes
+User=debian-router-api
+Group=debian-router-agent
+StateDirectory=debian-router-b5-2840
+StateDirectoryMode=0700
+RuntimeDirectory=debian-router-metrics
+RuntimeDirectoryMode=0700
+UMask=0077
+Environment=ROUTER_AGENT_SOCKET=/run/debian-router-agent/agent.sock
+ExecStart=@RELEASE@/router-api collect-metrics
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+InaccessiblePaths=-/var/lib/debian-router-b5-2840/tls -/var/lib/debian-router-b5-2840/tls-lan -/var/lib/debian-router-b5-2840/router.db
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
+CapabilityBoundingSet=
+TasksMax=64
+MemoryMax=128M
+
+[Install]
+WantedBy=multi-user.target
