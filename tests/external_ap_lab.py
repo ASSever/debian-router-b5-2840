@@ -36,6 +36,9 @@ def lan_post(path, body):
     return sp.run(args, input=json.dumps(body), check=True, text=True, capture_output=True).stdout
 
 def confirm_lan(tx):
+    # The physical NIC and the managed bridge have different gateway MACs.
+    run("ip", "-n", "stage67-lan", "neigh", "flush", "to", "192.0.2.1", "dev", "peer")
+
     def login():
         return bool(lan_post("/api/auth/login", {"password": (private / "fixture-admin").read_text()}))
     wait(login, seconds=105)
@@ -98,7 +101,9 @@ def ap_client(vid):
     for dev in (port, tag):
         run(*link, "set", dev, "master", bridge, "up")
     run(*link, "set", bridge, "up")
-    run("ip", "-n", ns, "link", "set", "client", "up")
+    # dnsmasq retains VLAN leases when the lab tears down the bridge.
+    # Recreating veth pairs must not consume another address on a second run.
+    run("ip", "-n", ns, "link", "set", "client", "address", f"02:00:00:01:16:{vid}", "up")
 
 
 def check(request):
@@ -160,7 +165,7 @@ def check(request):
     for dev in ("wifi", peer):
         run(*link, "set", dev, "master", "ordinary", "up")
     run(*link, "set", "ordinary", "up")
-    run("ip", "-n", "ap116-main", "link", "set", "client", "up")
+    run("ip", "-n", "ap116-main", "link", "set", "client", "address", "02:00:00:01:16:01", "up")
     get_lease("ap116-main", "client", {"192.0.2.101", "192.0.2.102"}, "192.0.2.1")
     assert dns("ap116-main", "192.0.2.1", "router.home.arpa") == "192.0.2.1"
     forwards_to_wan("ap116-main")
