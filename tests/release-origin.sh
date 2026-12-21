@@ -23,11 +23,11 @@ reject() {
 }
 verify "$version"
 reject 0.1.0-step999-20000101-0000-r1 'Release version does not match'
-mv "$tmp/$archive.bundle" "$tmp/original"
+mv "$tmp/$archive.bundle.json" "$tmp/original"
 reject "$version" 'Missing provenance'
-printf '{}\n' > "$tmp/$archive.bundle"
+printf '{}\n' > "$tmp/$archive.bundle.json"
 reject "$version" 'signature or origin rejected'
-mv "$tmp/original" "$tmp/$archive.bundle"
+mv "$tmp/original" "$tmp/$archive.bundle.json"
 printf '%040d\n' 0 > "$tmp/$archive.commit"
 reject "$version" 'signature or origin rejected'
 cp "$dir/$archive.commit" "$tmp/"

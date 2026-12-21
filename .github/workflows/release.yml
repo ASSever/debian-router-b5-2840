@@ -103,14 +103,14 @@ jobs:
         run: |
           cd release
           archive=router-api-linux-amd64.tar.gz
-          cp "$BUNDLE" "$archive.bundle"
+          cp "$BUNDLE" "$archive.bundle.json"
           sha256sum -c "$archive.sha256"
           test "$(cat "$archive.commit")" = "$GITHUB_SHA"
           for file in "$archive" install.sh; do
-            gh attestation verify "$file" --bundle "$archive.bundle" --custom-trusted-root sigstore-public.jsonl \
+            gh attestation verify "$file" --bundle "$archive.bundle.json" --custom-trusted-root sigstore-public.jsonl \
               --repo "$GITHUB_REPOSITORY" --source-digest "$GITHUB_SHA" --signer-digest "$GITHUB_SHA" \
               --source-ref refs/heads/main --deny-self-hosted-runners --cert-identity "https://github.com/$GITHUB_WORKFLOW_REF"
           done
-          gh release create "v$VERSION" "$archive" "$archive.sha256" "$archive.commit" "$archive.bundle" install.sh sigstore-public.jsonl \
+          gh release create "v$VERSION" "$archive" "$archive.sha256" "$archive.commit" "$archive.bundle.json" install.sh sigstore-public.jsonl \
             -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Debian Router $VERSION" \
             --notes "Verified build from $GITHUB_SHA. Bootstrap SHA-256: $(sha256sum install.sh | cut -d' ' -f1)" --latest
