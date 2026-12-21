@@ -79,8 +79,9 @@ def serve(address, log):
     time.sleep(600)
 
 
-def dig(name, expected, kind="A", tcp=False, dest="192.0.2.1"):
-    result = sp.check_output(LAN + ["dig", "@" + dest, name, kind, "+tries=1",
+def dig(name, expected, kind="A", tcp=False, dest="192.0.2.1", *, source=None):
+    bind = ["-b", source] if source else []
+    result = sp.check_output(LAN + ["dig", *bind, "@" + dest, name, kind, "+tries=1",
                               "+time=6", "+tcp" if tcp else "+notcp"], text=True)
     assert expected in result, (name, expected, result[:350])
 
