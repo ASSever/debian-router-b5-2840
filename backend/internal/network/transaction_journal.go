@@ -292,3 +292,6 @@ func recoverTransactionJournal(ctx context.Context, state string, pppoe bool, ro
 	}
 	return rollback(ctx, j.ID)
 }
+
+// SystemMaintenanceReady is advisory for display. Writes recheck under both locks.
+func (m *StaticWANManager) SystemMaintenanceReady() error { return requireStableNetwork(m.statePath) }

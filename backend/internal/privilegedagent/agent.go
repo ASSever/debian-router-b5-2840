@@ -33,6 +33,7 @@ const (
 
 // Request is the only message accepted by the privileged agent.
 type Request struct {
+	SystemChange         *SystemChange                        `json:"system_change,omitempty"`
 	Journal              *JournalQuery                        `json:"journal,omitempty"`
 	MQTTChange           *mqtt.Change                         `json:"mqtt_change,omitempty"`
 	DDNSChange           *ddns.Change                         `json:"ddns_change,omitempty"`
@@ -71,6 +72,7 @@ type Request struct {
 
 // Response carries operation-specific data. BackupConfigs can contain private credentials.
 type Response struct {
+	System               *SystemInfo                            `json:"system,omitempty"`
 	Journal              *JournalPage                           `json:"journal,omitempty"`
 	MQTT                 *mqtt.Panel                            `json:"mqtt,omitempty"`
 	DDNS                 *ddns.Panel                            `json:"ddns,omitempty"`
@@ -462,6 +464,19 @@ func handleConnectionWithAllOperations(
 	request, err := decodeRequest(connection)
 	if err != nil {
 		writeResponse(connection, Response{Error: "invalid_request"})
+		return
+	}
+	if request.SystemChange != nil || request.Operation == "system-info" || request.Operation == "system-change" {
+		manager, ok := staticWAN.(*networkinventory.StaticWANManager)
+		if !ok || manager == nil {
+			writeResponse(connection, Response{Error: "unavailable"})
+			return
+		}
+		if request == (Request{Operation: "system-info"}) || (request.SystemChange != nil && request == (Request{Operation: "system-change", SystemChange: request.SystemChange}) && request.SystemChange.Valid()) {
+			writeResponse(connection, systemRequest(manager, request.SystemChange))
+		} else {
+			writeResponse(connection, Response{Error: "invalid_system_change"})
+		}
 		return
 	}
 	if request.Journal != nil || request.Operation == "journal-page" {

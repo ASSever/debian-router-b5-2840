@@ -32,3 +32,7 @@ func withFileLock(path string, operation func() error) error {
 	defer staticWANTestLock.Unlock()
 	return operation()
 }
+
+func (m *StaticWANManager) WithSystemMaintenance(change func() error) error {
+	return errors.New("system maintenance requires Linux")
+}

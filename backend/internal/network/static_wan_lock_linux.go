@@ -44,3 +44,22 @@ func withFileLockMode(path string, mode int, operation func() error) error {
 	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
 	return operation()
 }
+
+// WithSystemMaintenance serializes a system write with installations and
+// network transactions. Never queue a reboot behind an in-flight change.
+func (m *StaticWANManager) WithSystemMaintenance(change func() error) error {
+	f, err := os.Open("/run/lock/debian-router-install.lock")
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		return err
+	}
+	return withFileLockMode(wanLockPath(m.statePath), syscall.LOCK_EX|syscall.LOCK_NB, func() error {
+		if err := m.SystemMaintenanceReady(); err != nil {
+			return err
+		}
+		return change()
+	})
+}
