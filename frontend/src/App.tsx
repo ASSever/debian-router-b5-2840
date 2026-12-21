@@ -1,3 +1,4 @@
+import ContainersPanel from "./ContainersPanel";
 import MQTTPanel from "./MQTTPanel";
 import DDNSPanel from "./DDNSPanel";
 import { useLocale } from "./locale";
@@ -219,6 +220,7 @@ const pages = [
   { path: "/services", title: "Services" },
   { path: "/ddns", title: "DDNS" },
   { path: "/mqtt", title: "MQTT" },
+  { path: "/containers", title: "Containers" },
   { path: "/diagnostics", title: "Diagnostics" },
   { path: "/system", title: "System" },
 ].map((page) => ({ ...page, caseSensitive: true }));
@@ -439,6 +441,11 @@ function RouterApp() {
               {path === "/ddns" && (
                 <div className="ui-page">
                   <DDNSPanel />
+                </div>
+              )}
+              {path === "/containers" && (
+                <div className="ui-page">
+                  <ContainersPanel />
                 </div>
               )}
               {path === "/mqtt" && (
