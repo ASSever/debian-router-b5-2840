@@ -147,6 +147,8 @@ func newAPIWithNetworkOperations(
 	mux.HandleFunc("POST /api/diagnostics/pcap", a.auditConfigAction("download", "diagnostics", a.captureFile))
 	mux.HandleFunc("GET /api/diagnostics/probe", a.interactive)
 	mux.HandleFunc("POST /api/diagnostics/probe", a.auditConfigAction("probe", "diagnostics", a.interactive))
+	mux.HandleFunc("GET /api/diagnostics/journal", a.journal)
+	mux.HandleFunc("POST /api/diagnostics/journal", a.journal)
 	mux.HandleFunc("GET /api/diagnostics/report", a.diagnosticReport(readAgentDiagnostics))
 	mux.HandleFunc("POST /api/backup", a.backupDownload())
 	mux.HandleFunc("POST "+restoreRoute, a.auditConfigAction("restore", "backup", a.restoreDownload))

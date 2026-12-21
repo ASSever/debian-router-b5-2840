@@ -33,6 +33,7 @@ const (
 
 // Request is the only message accepted by the privileged agent.
 type Request struct {
+	Journal              *JournalQuery                        `json:"journal,omitempty"`
 	MQTTChange           *mqtt.Change                         `json:"mqtt_change,omitempty"`
 	DDNSChange           *ddns.Change                         `json:"ddns_change,omitempty"`
 	ServiceChange        *ServiceChange                       `json:"service_change,omitempty"`
@@ -70,6 +71,7 @@ type Request struct {
 
 // Response carries operation-specific data. BackupConfigs can contain private credentials.
 type Response struct {
+	Journal              *JournalPage                           `json:"journal,omitempty"`
 	MQTT                 *mqtt.Panel                            `json:"mqtt,omitempty"`
 	DDNS                 *ddns.Panel                            `json:"ddns,omitempty"`
 	Containers           *ContainerStatus                       `json:"containers,omitempty"`
@@ -460,6 +462,16 @@ func handleConnectionWithAllOperations(
 	request, err := decodeRequest(connection)
 	if err != nil {
 		writeResponse(connection, Response{Error: "invalid_request"})
+		return
+	}
+	if request.Journal != nil || request.Operation == "journal-page" {
+		if request != (Request{Operation: "journal-page", Journal: request.Journal}) || request.Journal == nil || !request.Journal.Valid() {
+			writeResponse(connection, Response{Error: "invalid_journal"})
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		writeResponse(connection, readJournal(ctx, *request.Journal))
 		return
 	}
 	if request.DDNSChange != nil || request.Operation == "ddns-panel" {
