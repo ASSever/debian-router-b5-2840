@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -47,18 +48,10 @@ func describeSnapshot(now time.Time, settings map[string]string, configs []privi
 	return f
 }
 
-func snapshotScratch() (string, error) {
-	dir := ""
-	if runtime.GOOS == "linux" {
-		dir = "/dev/shm"
-	}
-	return os.MkdirTemp(dir, "router-backup-")
-}
-
 // The API already holds its exclusive write barrier. Use a single connection
 // across both data_version reads. A commit from any other process invalidates
 // the capture, including one made while the agent was reading the files.
-func captureSnapshot(ctx context.Context, db *sql.DB, dir string, now time.Time, load func(context.Context) ([]privilegedagent.BackupConfig, error)) error {
+func captureSnapshot(ctx context.Context, db *sql.DB, out io.Writer, now time.Time, load func(context.Context) ([]privilegedagent.BackupConfig, error)) error {
 	conn, err := db.Conn(ctx)
 	if err != nil {
 		return err
@@ -72,8 +65,8 @@ func captureSnapshot(ctx context.Context, db *sql.DB, dir string, now time.Time,
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(dir, "router.db")
-	if err = snapshotBackupDB(ctx, conn, path); err != nil {
+	var image bytes.Buffer
+	if err = snapshotBackupDB(ctx, conn, &image); err != nil {
 		return err
 	}
 	if err = conn.QueryRowContext(ctx, "PRAGMA data_version").Scan(&after); err != nil {
@@ -82,27 +75,23 @@ func captureSnapshot(ctx context.Context, db *sql.DB, dir string, now time.Time,
 	if before != after {
 		return errSnapshotBusy
 	}
-	settings, err := database.ReadRestoreSettings(ctx, path, 2)
+	settings, err := database.ReadRestoreSettings(ctx, image.Bytes(), 2)
 	if err != nil {
 		return err
 	}
-	info, err := os.Stat(path)
-	if err != nil {
-		return err
-	}
-	total := info.Size() + 32768
+	total := int64(image.Len() + 32768)
 	for _, c := range configs {
 		total += int64(len(c.Data))
 	}
 	if total > maxRestoreBytes || len(configs) > 61 {
 		return errors.New("snapshot too large")
 	}
-	return writeSnapshot(ctx, dir, now, configs, describeSnapshot(now, settings, configs))
+	return writeSnapshot(ctx, out, &image, now, configs, describeSnapshot(now, settings, configs))
 }
 
 // Only an operator with access to the private service state and agent can
 // request a local snapshot. No caller-supplied paths or archive data on stdout.
-func saveLocalSnapshot(state string) error {
+func saveLocalSnapshot(state string, encrypted bool) error {
 	if runtime.GOOS != "linux" || !filepath.IsAbs(state) {
 		return errSnapshotBusy
 	}
@@ -121,19 +110,34 @@ func saveLocalSnapshot(state string) error {
 		return err
 	}
 	defer db.Close()
-	dir, err := snapshotScratch()
-	if err != nil {
+	var body bytes.Buffer
+	if err = captureSnapshot(ctx, db, &body, time.Now(), loadBackupConfigs); err != nil {
 		return err
 	}
-	defer os.RemoveAll(dir)
-	if err = captureSnapshot(ctx, db, dir, time.Now(), loadBackupConfigs); err != nil {
-		return err
+	defer clear(body.Bytes())
+	data := body.Bytes()
+	suffix := ".zip"
+	if encrypted {
+		pass, err := localPassphrase()
+		if err != nil {
+			return err
+		}
+		data, err = sealPassword(data, pass)
+		if err != nil {
+			return err
+		}
+		plain, err := openArchive(data, pass)
+		if err != nil || !bytes.Equal(plain, body.Bytes()) {
+			return errors.New("verification failed")
+		}
+		clear(plain)
+		suffix += ".age"
 	}
-	return publishLocal(state, filepath.Join(dir, backupFilename))
+	return publishLocal(state, "snapshots", "snapshot-"+rand.Text()+suffix, data)
 }
 
-func publishLocal(state, path string) error {
-	dir := filepath.Join(state, "snapshots")
+func publishLocal(state, folder, name string, data []byte) error {
+	dir := filepath.Join(state, folder)
 	if err := os.Mkdir(dir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
 		return err
 	}
@@ -141,21 +145,16 @@ func publishLocal(state, path string) error {
 	if err != nil || !info.IsDir() || info.Mode().Perm() != 0700 {
 		return errors.New("unsafe snapshot directory")
 	}
-	source, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer source.Close()
 	f, err := os.CreateTemp(dir, ".partial-")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(f.Name())
-	_, err = io.Copy(f, source)
+	_, err = f.Write(data)
 	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
 		return err
 	}
-	if err = os.Link(f.Name(), filepath.Join(dir, "snapshot-"+rand.Text()+".zip")); err != nil {
+	if err = os.Link(f.Name(), filepath.Join(dir, name)); err != nil {
 		return err
 	}
 	parent, err := os.Open(dir)

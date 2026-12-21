@@ -2,6 +2,7 @@ import { useLocale } from "./locale";
 import { jsonBody } from "./api";
 import { useRef, useState, type ReactNode } from "react";
 import { useApi } from "./auth";
+import BackupSchedule from "./BackupSchedule";
 import RestoreBackup from "./RestoreBackup";
 
 export function FailureReport() {
@@ -39,6 +40,7 @@ export function SystemPanel({
         </Download>
       </div>
       <RestoreBackup onRestored={onRestored} />
+      <BackupSchedule />
     </section>
   );
 }
@@ -60,11 +62,23 @@ function Download({
 }) {
   const { t } = useLocale();
   const api = useApi();
+  const [legacy, setLegacy] = useState(false);
+  const passphrase = useRef<HTMLInputElement>(null);
+  const encrypt = method === "POST" && !legacy;
   const password = useRef<HTMLInputElement>(null);
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState("");
 
   const download = async () => {
+    const key = passphrase.current?.value ?? "";
+    if (passphrase.current) passphrase.current.value = "";
+    if (
+      encrypt &&
+      (key.length < 14 || new TextEncoder().encode(key).length > 512)
+    ) {
+      setError("Use 14 or more characters, up to 512 bytes.");
+      return;
+    }
     setDownloading(true);
     setError("");
     try {
@@ -83,7 +97,8 @@ function Download({
           return;
         }
       }
-      const response = await api(endpoint, {
+      const response = await api(encrypt ? endpoint + "/encrypted" : endpoint, {
+        ...(encrypt ? jsonBody({ passphrase: key }) : {}),
         method,
         timeoutMs: method === "POST" ? 140_000 : 25_000,
       });
@@ -101,7 +116,7 @@ function Download({
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement("a");
       link.href = url;
-      link.download = filename;
+      link.download = encrypt ? filename + ".age" : filename;
       link.click();
       window.setTimeout(URL.revokeObjectURL, 1000, url);
     } catch {
@@ -124,6 +139,36 @@ function Download({
           />
         </label>
       )}
+      {method === "POST" && (
+        <>
+          <label>
+            <input
+              type="checkbox"
+              checked={legacy}
+              disabled={downloading}
+              onChange={(event) => setLegacy(event.target.checked)}
+            />
+            {t("Legacy ZIP without encryption")}
+          </label>
+          {encrypt && (
+            <>
+              <label>
+                {t("New backup passphrase")}
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  ref={passphrase}
+                  disabled={downloading}
+                />
+              </label>
+              <p>
+                {t("Use 14 or more characters, up to 512 bytes.")}{" "}
+                {t("Keep this passphrase separately. It cannot be recovered.")}
+              </p>
+            </>
+          )}
+        </>
+      )}
       <button
         className="refresh-button"
         type="button"
@@ -132,7 +177,7 @@ function Download({
       >
         {downloading ? t("Preparing download…") : label}
       </button>
-      {children && <p>{children}</p>}
+      {legacy && <p role="alert">{children}</p>}
       {error && <p role="alert">{t(error)}</p>}
     </div>
   );

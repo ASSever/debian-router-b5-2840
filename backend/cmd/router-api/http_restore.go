@@ -7,11 +7,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
 	"log"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -36,7 +36,7 @@ func guardRestoreWithLock(handler http.Handler, writes *sync.RWMutex) http.Handl
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodGet || r.Method == http.MethodHead:
-		case r.Method == http.MethodPost && (r.URL.Path == restoreRoute || r.URL.Path == "/api/backup"):
+		case r.Method == http.MethodPost && (r.URL.Path == restoreRoute || r.URL.Path == encryptedRoute || r.URL.Path == "/api/backup"):
 			if !writes.TryLock() {
 				writeJSON(w, http.StatusConflict, map[string]string{"error": "restore_busy"})
 				return
@@ -60,7 +60,7 @@ func guardRestoreWithLock(handler http.Handler, writes *sync.RWMutex) http.Handl
 			}
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			unlock, err := stateBarrier(r.URL.Path == "/api/backup" || r.URL.Path == restoreRoute)
+			unlock, err := stateBarrier(r.URL.Path == encryptedRoute || r.URL.Path == "/api/backup" || r.URL.Path == restoreRoute)
 			if err != nil {
 				writeJSON(w, http.StatusConflict, map[string]string{"error": "snapshot_busy"})
 				return
@@ -79,7 +79,7 @@ func (a *api) restoreDownload(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "origin_rejected"})
 		return
 	}
-	if r.Header.Get("Content-Type") != "application/zip" {
+	if r.Header.Get("Content-Type") != "application/zip" && !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data;") {
 		writeJSON(w, http.StatusUnsupportedMediaType, map[string]string{"error": "zip_required"})
 		return
 	}
@@ -91,19 +91,14 @@ func (a *api) restoreDownload(w http.ResponseWriter, r *http.Request) {
 	_ = controller.SetReadDeadline(now.Add(45 * time.Second))
 	// Allow upload, validation, and completion of the durable restore journal.
 	_ = controller.SetWriteDeadline(now.Add(150 * time.Second))
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRestoreBytes))
+	raw, err := readArchiveUpload(w, r)
+	defer clear(raw)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_restore_archive"})
 		return
 	}
-	dir, err := os.MkdirTemp("", "router-restore-")
-	if err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "restore_failed"})
-		return
-	}
-	defer os.RemoveAll(dir)
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
-	archive, err := parseRestoreArchive(ctx, raw, dir)
+	archive, err := parseRestoreArchive(ctx, raw, "")
 	cancel()
 	if err != nil || r.Context().Err() != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_restore_archive"})

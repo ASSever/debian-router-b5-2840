@@ -9,8 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 
@@ -26,7 +24,7 @@ type restoreArchive struct {
 	subscription []byte
 }
 
-func parseRestoreArchive(ctx context.Context, raw []byte, stagingDir string) (restoreArchive, error) {
+func parseRestoreArchive(ctx context.Context, raw []byte, _ string) (restoreArchive, error) {
 	var result restoreArchive
 	archive, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
 	if err != nil || len(archive.File) > 64 {
@@ -88,14 +86,11 @@ func parseRestoreArchive(ctx context.Context, raw []byte, stagingDir string) (re
 		}
 		result.configs = append(result.configs, privilegedagent.BackupConfig{Name: relative, Data: data})
 	}
-	dbPath := filepath.Join(stagingDir, "restore.db")
-	if len(members["database/router.db"]) == 0 {
+	data := members["database/router.db"]
+	if len(data) == 0 {
 		return result, errors.New("missing SQLite snapshot")
 	}
-	if err := os.WriteFile(dbPath, members["database/router.db"], 0600); err != nil {
-		return result, err
-	}
-	result.settings, err = database.ReadRestoreSettings(ctx, dbPath, format.Version)
+	result.settings, err = database.ReadRestoreSettings(ctx, data, format.Version)
 	if err == nil && format.Version == 2 && !reflect.DeepEqual(format, describeSnapshot(format.CreatedAt, result.settings, captured)) {
 		return result, errors.New("inconsistent configuration revision")
 	}

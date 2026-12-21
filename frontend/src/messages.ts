@@ -1,5 +1,27 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Use 14 or more characters, up to 512 bytes.": "От 14 символов до 512 байт.",
+  "Keep this passphrase separately. It cannot be recovered.":
+    "Храните этот пароль отдельно. Восстановить его невозможно.",
+  "New backup passphrase": "Новый пароль резервной копии",
+  "Legacy ZIP without encryption": "Старый формат ZIP без шифрования",
+  "Backup passphrase or age identity": "Пароль копии или закрытый ключ age",
+  "Check the archive and decryption key.":
+    "Проверьте архив и ключ расшифровки.",
+  "Interval in hours": "Интервал в часах",
+  "Copies to keep": "Количество копий",
+  "Storage limit (MiB)": "Лимит хранения (МиБ)",
+  "Backup schedule unavailable.": "Расписание недоступно.",
+  "Backup schedule verified.": "Расписание сохранено и проверено.",
+  "Schedule not confirmed. Check the recipient and refresh.":
+    "Расписание не подтверждено. Проверьте ключ получателя и обновите данные.",
+  "Automatic encrypted backups": "Автоматические зашифрованные копии",
+  "Latest backup": "Последняя копия",
+  "Automatic backup failed.": "Ошибка автоматического копирования.",
+  "Enable local schedule": "Включить локальное расписание",
+  "Public age recipient": "Открытый ключ получателя age",
+  "Keep the private key offline. Older automatic copies rotate after a successful write.":
+    "Храните закрытый ключ отдельно. Старые автоматические копии удаляются после успешной записи новой.",
   "Administrator sessions": "Сеансы администратора",
   "Session list unavailable.": "Не удалось получить список сеансов.",
   "Sessions changed. Refresh the list.":

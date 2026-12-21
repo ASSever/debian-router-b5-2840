@@ -21,6 +21,12 @@ import (
 const listenAddress = "127.0.0.1:8081"
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "snapshot-check" {
+		if checkEncryptedSnapshot(os.Stdin) != nil {
+			log.Fatal("archive verification failed")
+		}
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "measurement-lab" {
 		if err := serveLab(); err != nil {
 			log.Fatal("isolated measurement lab unavailable")
@@ -48,8 +54,8 @@ func main() {
 		}
 		return
 	}
-	if len(os.Args) == 2 && os.Args[1] == "snapshot" {
-		if err := saveLocalSnapshot(dataDir); err != nil {
+	if len(os.Args) == 2 && (os.Args[1] == "snapshot" || os.Args[1] == "snapshot-age") {
+		if err := saveLocalSnapshot(dataDir, os.Args[1] == "snapshot-age"); err != nil {
 			log.Fatal("snapshot unavailable or configuration busy")
 		}
 		return
@@ -117,6 +123,9 @@ func main() {
 	}()
 	handler := newAPIWithRegistry(db, registry)
 	defer handler.owner.probes.stop("")
+	archiveDone := make(chan struct{})
+	go func() { defer close(archiveDone); handler.owner.scheduleArchives(stop) }()
+	defer func() { cancel(); <-archiveDone }()
 	refreshDone := make(chan struct{})
 	go func() { defer close(refreshDone); handler.owner.scheduleFeeds(stop) }()
 	defer func() { cancel(); <-refreshDone }()

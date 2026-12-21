@@ -4,8 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"net/url"
-	"path/filepath"
+	"modernc.org/sqlite/vfs"
+	"testing/fstest"
+
 	"strings"
 )
 
@@ -17,22 +18,22 @@ const DesiredSettingKey = "desired.config"
 
 // ReadRestoreSettings opens the uploaded snapshot read-only. Its SQL objects
 // are never attached to the live database.
-func ReadRestoreSettings(ctx context.Context, path string, format int) (map[string]string, error) {
-	path, err := filepath.Abs(path)
+func ReadRestoreSettings(ctx context.Context, data []byte, format int) (map[string]string, error) {
+	// Expose exactly one immutable file to SQLite. The source remains in memory.
+	name, files, err := vfs.New(fstest.MapFS{"snapshot.db": {Data: data, Mode: 0400}})
 	if err != nil {
 		return nil, err
 	}
-	path = filepath.ToSlash(path)
-	if !strings.HasPrefix(path, "/") {
-		path = "/" + path
-	}
-	uri := url.URL{Scheme: "file", Path: path, RawQuery: "mode=ro&immutable=1&_pragma=trusted_schema(OFF)"}
-	db, err := sql.Open("sqlite", uri.String())
+	defer files.Close()
+	db, err := sql.Open("sqlite", "file:snapshot.db?mode=ro&immutable=1&vfs="+name)
 	if err != nil {
 		return nil, err
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
+	if _, err = db.ExecContext(ctx, "PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA temp_store=MEMORY"); err != nil {
+		return nil, err
+	}
 	var integrity string
 	if err := db.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&integrity); err != nil || integrity != "ok" {
 		return nil, errors.New("invalid SQLite snapshot")
