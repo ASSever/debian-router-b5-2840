@@ -1,0 +1,30 @@
+[Unit]
+Description=Debian Router isolated loopback measurements
+PartOf=debian-router-api.service
+After=debian-router-api.service
+
+[Service]
+Type=exec
+ExecStart=/opt/debian-router-b5-2840/current/router-api measurement-lab
+DynamicUser=yes
+Group=debian-router-agent
+RuntimeDirectory=debian-router-lab
+RuntimeDirectoryMode=0750
+UMask=0077
+PrivateNetwork=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths=-/run/debian-router-agent -/var/lib/debian-router-b5-2840
+NoNewPrivileges=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK AF_PACKET
+CapabilityBoundingSet=CAP_NET_RAW
+AmbientCapabilities=CAP_NET_RAW
+MemoryMax=96M
+CPUQuota=50%
+TasksMax=32
+RuntimeMaxSec=10min
+TimeoutStopSec=3s
+KillMode=control-group
