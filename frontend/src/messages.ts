@@ -1,5 +1,22 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  Containers: "Контейнеры",
+  "Read only. Installation and management require a separate administrator session.":
+    "Только просмотр. Для установки и управления нужен отдельный сеанс администратора.",
+  "Check manually": "Нужна ручная проверка",
+  "Not detected": "Нет",
+  "Local listener": "Слушает на локальном адресе",
+  "Matches installer": "Совпадает с установщиком",
+  "Unit not found": "Служба не найдена",
+  "Network profile": "Сетевой профиль",
+  "Unix socket": "Сокет Unix",
+  "The installer leaves NAT and forwarding to the router. File checks cannot verify runtime overrides.":
+    "Маршрутизатор управляет NAT и пересылкой пакетов. Проверка файла не учитывает отдельные параметры запуска.",
+  "Forward local port 19443 over SSH to 127.0.0.1 port 9443 on the router. Verify the certificate before signing in.":
+    "Перенаправьте локальный порт 19443 через SSH на адрес 127.0.0.1 и порт 9443 маршрутизатора. Перед входом проверьте сертификат.",
+  "Open via SSH tunnel": "Открыть через SSH-туннель",
+  "The link requires a local Portainer listener and the project profile. Check ports 8000, 9000 and 9443 for conflicts.":
+    "Для ссылки нужны локальный Portainer и профиль проекта. Проверьте конфликты портов 8000, 9000 и 9443.",
   "Connection failed. Check the broker, certificate and account.":
     "Не удалось подключиться. Проверьте брокер, сертификат и учётную запись.",
   "Connection verified. No settings saved.":

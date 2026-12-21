@@ -8,6 +8,23 @@ import (
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/privilegedagent"
 )
 
+func (a *api) containers(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if !a.authorizeAdministrator(w, r) {
+		return
+	}
+	if r.URL.RawQuery != "" || r.ContentLength != 0 || len(r.TransferEncoding) > 0 {
+		writeJSON(w, 400, map[string]string{"error": "invalid_request"})
+		return
+	}
+	response, err := privilegedagent.SendRequest(r.Context(), agentSocketPath(), "container-status")
+	if err != nil || response.Containers == nil {
+		writeJSON(w, 503, map[string]string{"error": "service_unavailable"})
+		return
+	}
+	writeJSON(w, 200, response.Containers)
+}
+
 func (a *api) serviceRegistry(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !a.authorizeAdministrator(w, r) {

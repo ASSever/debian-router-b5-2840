@@ -72,6 +72,7 @@ type Request struct {
 type Response struct {
 	MQTT                 *mqtt.Panel                            `json:"mqtt,omitempty"`
 	DDNS                 *ddns.Panel                            `json:"ddns,omitempty"`
+	Containers           *ContainerStatus                       `json:"containers,omitempty"`
 	Registry             *[]RegistryEntry                       `json:"registry,omitempty"`
 	ServiceResult        *RegistryEntry                         `json:"service_result,omitempty"`
 	MonitorConfig        *monitor.Config                        `json:"monitor_config,omitempty"`
@@ -475,6 +476,16 @@ func handleConnectionWithAllOperations(
 			return
 		}
 		writeResponse(connection, mqttPanel(request.MQTTChange))
+		return
+	}
+	if request.Operation == "container-status" {
+		if request != (Request{Operation: "container-status"}) {
+			writeResponse(connection, Response{Error: "invalid_request"})
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		writeResponse(connection, Response{Containers: containerStatus(ctx)})
 		return
 	}
 	if request.ServiceChange != nil || request.Operation == "service-change" || request.Operation == "service-registry" {
