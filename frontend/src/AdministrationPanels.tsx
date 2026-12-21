@@ -33,7 +33,9 @@ export function SystemPanel({
           method="POST"
           errorMessage="The backup could not be downloaded. Try again after pending changes are resolved."
         >
-          {t("The backup can contain credentials. Store it securely.")}
+          {t(
+            "This ZIP is unencrypted and may contain credentials. Keep it private.",
+          )}
         </Download>
       </div>
       <RestoreBackup onRestored={onRestored} />
@@ -87,6 +89,12 @@ function Download({
       });
       if (response.status === 401 || response.status === 403) {
         setError("Sign in as administrator to download this file.");
+        return;
+      }
+      if (response.status === 409 && method === "POST") {
+        setError(
+          "Configuration busy or changed. Retry with a new authorization.",
+        );
         return;
       }
       if (!response.ok) throw new Error("Download unavailable");

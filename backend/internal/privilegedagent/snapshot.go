@@ -1,0 +1,139 @@
+package privilegedagent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"time"
+
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/ddns"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/monitor"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/mqtt"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/proxy"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/vpn"
+)
+
+// These are reference data, never paths that the legacy restore worker can write.
+var referenceFiles = []string{"reference/roles.json", "reference/system.json", "reference/wireguard.json", "reference/ddns.json", "reference/mqtt.json", "reference/monitor.json"}
+
+func IsSnapshotReference(name string) bool { return slices.Contains(referenceFiles, name) }
+
+// Read only fixed settings files belonging to DynamicUser services. The agent
+// has no DAC capabilities. Do not follow /var/lib aliases or credential references.
+func SnapshotSettings(out io.Writer) error {
+	if os.Geteuid() != 0 {
+		return errors.New("root required")
+	}
+	root, err := os.OpenRoot("/var/lib/private")
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	var files []BackupConfig
+	for _, item := range []struct{ name, file string }{{"monitor", "ui.json"}, {"mqtt", "settings.json"}, {"ddns", "profiles.json"}} {
+		data, err := ReadBackupFile(root, "debian-router-"+item.name+"/"+item.file, 128<<10)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		data, err = serviceReference(item.name, data)
+		if err != nil {
+			return errors.New("invalid service configuration")
+		}
+		files = append(files, BackupConfig{Name: "reference/" + item.name + ".json", Data: data})
+	}
+	return json.NewEncoder(out).Encode(files)
+}
+
+// Decode into the public types so credential references and unknown fields
+// can never become part of a reference file.
+func serviceReference(service string, data []byte) ([]byte, error) {
+	var view any
+	switch service {
+	case "monitor":
+		view = &monitor.Config{}
+	case "ddns":
+		view = &struct {
+			Revision string
+			Profiles []ddns.Profile
+		}{}
+	case "mqtt":
+		view = &struct {
+			Revision string
+			Settings mqtt.Settings
+		}{}
+	default:
+		return nil, errors.New("unknown service")
+	}
+	if err := json.Unmarshal(data, view); err != nil {
+		return nil, err
+	}
+	return json.Marshal(view)
+}
+
+func captureConfiguration() ([]BackupConfig, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	defer cancel()
+	release, err := proxy.LockSnapshot(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	files, err := readBackupConfigs("/")
+	if err != nil {
+		return nil, err
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.CommandContext(ctx, "/usr/bin/systemd-run", "--system", "--quiet", "--pipe", "--collect", "--wait",
+		"-p", "RuntimeMaxSec=4s", "-p", "ProtectSystem=strict", "-p", "PrivateNetwork=yes", "-p", "ProtectHome=yes",
+		"-p", "NoNewPrivileges=yes", "-p", "LimitCORE=0", "-p", "CapabilityBoundingSet=CAP_DAC_READ_SEARCH",
+		"--", exe, "snapshot-settings")
+	raw, err := cmd.Output()
+	if err != nil {
+		return nil, err
+	}
+	var refs []BackupConfig
+	if err = json.Unmarshal(raw, &refs); err != nil {
+		return nil, err
+	}
+	keyless, err := vpn.SnapshotConfiguration()
+	if err != nil {
+		return nil, err
+	}
+	refs = append(refs, BackupConfig{"reference/wireguard.json", keyless})
+	root, err := os.OpenRoot("/")
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	data, err := ReadBackupFile(root, "etc/debian-router-roles.json", 16384)
+	if err == nil {
+		refs = append(refs, BackupConfig{"reference/roles.json", data})
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	name, err := os.Hostname()
+	if err != nil {
+		return nil, err
+	}
+	clock, err := exec.CommandContext(ctx, "/usr/bin/timedatectl", "show", "-p", "Timezone", "-p", "NTP").Output()
+	if err != nil || len(clock) == 0 {
+		return nil, errors.New("time settings unavailable")
+	}
+	system, err := json.Marshal(map[string]string{"hostname": name, "clock": string(clock), "release": systemText(filepath.Join(filepath.Dir(exe), "VERSION"))})
+	if err != nil {
+		return nil, err
+	}
+	refs = append(refs, BackupConfig{"reference/system.json", system})
+	return append(files, refs...), nil
+}

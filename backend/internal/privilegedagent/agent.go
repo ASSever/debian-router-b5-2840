@@ -728,15 +728,19 @@ func handleConnectionWithAllOperations(
 				return
 			}
 			var configs []BackupConfig
-			err := manager.WithStableBackupConfig(func() error {
+			err := manager.WithSystemMaintenance(func() error {
 				if networkinventory.RestoredNetworkHeld() {
 					return networkinventory.ErrStaticWANPending
 				}
 				var readErr error
-				configs, readErr = readBackupConfigs("/")
+				configs, readErr = captureConfiguration()
 				return readErr
 			})
 			if err != nil {
+				if errors.Is(err, networkinventory.ErrStaticWANPending) {
+					writeResponse(connection, Response{Error: "snapshot_busy"})
+					return
+				}
 				writeResponse(connection, Response{Error: "backup_configs_unavailable"})
 				return
 			}

@@ -120,6 +120,9 @@ func run(arguments []string) error {
 		defer cancel()
 		return manager.RoleWorker(ctx, arguments[1], arguments[2])
 	}
+	if len(arguments) == 1 && arguments[0] == "snapshot-settings" {
+		return privilegedagent.SnapshotSettings(os.Stdout)
+	}
 	if len(arguments) == 2 && arguments[0] == "restore-worker" {
 		return privilegedagent.RestoreWorker(arguments[1], os.Stdin, os.Stdout)
 	}

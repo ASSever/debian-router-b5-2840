@@ -1732,8 +1732,10 @@ export const russian: Readonly<Record<string, string>> = {
     "Сеанс администратора завершён. Проверьте сеанс.",
   "The authentication request could not be completed. Try again.":
     "Не удалось выполнить запрос аутентификации. Повторите попытку.",
-  "The backup can contain credentials. Store it securely.":
-    "Резервная копия может содержать учётные данные. Храните её в защищённом месте.",
+  "This ZIP is unencrypted and may contain credentials. Keep it private.":
+    "ZIP не зашифрован и может содержать учётные данные. Храните его в закрытом месте.",
+  "Configuration busy or changed. Retry with a new authorization.":
+    "Конфигурация занята или изменилась. Подтвердите пароль и повторите попытку.",
   "The backup could not be downloaded. Try again after pending changes are resolved.":
     "Не удалось скачать резервную копию. Дождитесь завершения текущих изменений и повторите попытку.",
   "The change could not be completed. Check the DHCP lease and try again before the rollback deadline.":

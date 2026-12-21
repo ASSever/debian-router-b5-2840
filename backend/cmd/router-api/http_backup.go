@@ -45,15 +45,16 @@ func (a *api) backupDownload() http.HandlerFunc {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 		defer cancel()
-		dir, err := os.MkdirTemp("", "router-backup-")
+		dir, err := snapshotScratch()
 		if err != nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "backup_unavailable"})
 			return
 		}
 		defer os.RemoveAll(dir)
-		configs, err := loadBackupConfigs(ctx)
-		if err == nil {
-			err = createBackup(ctx, a.db, dir, a.now(), configs)
+		err = captureSnapshot(ctx, a.db, dir, a.now(), loadBackupConfigs)
+		if errors.Is(err, errSnapshotBusy) {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "snapshot_busy"})
+			return
 		}
 		if err != nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "backup_unavailable"})
@@ -80,6 +81,9 @@ func (a *api) backupDownload() http.HandlerFunc {
 
 func loadBackupConfigs(ctx context.Context) ([]privilegedagent.BackupConfig, error) {
 	response, err := privilegedagent.SendRequest(ctx, agentSocketPath(), "backup-configs")
+	if response.Error == "snapshot_busy" {
+		return nil, errSnapshotBusy
+	}
 	if err != nil || response.Status != "ok" || response.Error != "" || response.BackupConfigs == nil {
 		return nil, errors.New("router configs unavailable")
 	}
@@ -101,7 +105,7 @@ func loadBackupConfigs(ctx context.Context) ([]privilegedagent.BackupConfig, err
 	}), nil
 }
 
-func snapshotBackupDB(ctx context.Context, db *sql.DB, path string) error {
+func snapshotBackupDB(ctx context.Context, db *sql.Conn, path string) error {
 	if _, err := db.ExecContext(ctx, "VACUUM INTO ?", path); err != nil {
 		return err
 	}
@@ -114,12 +118,15 @@ func snapshotBackupDB(ctx context.Context, db *sql.DB, path string) error {
 	if _, err := snapshot.ExecContext(ctx, "PRAGMA secure_delete = ON"); err != nil {
 		return err
 	}
-	if _, err := snapshot.ExecContext(ctx, "DELETE FROM sessions; DELETE FROM settings WHERE key GLOB 'admin.session.*'"); err != nil {
+	if _, err := snapshot.ExecContext(ctx, "DELETE FROM sessions; DELETE FROM settings WHERE key GLOB 'admin.session.*' OR key GLOB 'restore.*' OR key IN ('admin.password_hash','admin.must_change')"); err != nil {
 		return err
 	}
 	if _, err := snapshot.ExecContext(ctx, `DROP TABLE IF EXISTS config_audit;
 		DROP TABLE IF EXISTS desired_revisions;
-		DROP TABLE IF EXISTS device_profiles;
+		INSERT OR REPLACE INTO settings(key,value)
+ SELECT 'snapshot.devices',json_group_array(json_object('zone',zone,'mac',mac,'name',name,'comment',comment,'offline_after_minutes',offline_after_minutes))
+ FROM (SELECT * FROM device_profiles WHERE name!='' OR comment!='' OR offline_after_minutes!=15 ORDER BY zone,mac);
+ DROP TABLE IF EXISTS device_profiles;
 		DELETE FROM schema_migrations WHERE version > 2; VACUUM`); err != nil {
 		return err
 	}
@@ -134,10 +141,11 @@ func snapshotBackupDB(ctx context.Context, db *sql.DB, path string) error {
 }
 
 func createBackup(ctx context.Context, db *sql.DB, dir string, now time.Time, configs []privilegedagent.BackupConfig) error {
+	return captureSnapshot(ctx, db, dir, now, func(context.Context) ([]privilegedagent.BackupConfig, error) { return configs, nil })
+}
+
+func writeSnapshot(ctx context.Context, dir string, now time.Time, configs []privilegedagent.BackupConfig, format snapshotFormat) error {
 	dbPath := filepath.Join(dir, "router.db")
-	if err := snapshotBackupDB(ctx, db, dbPath); err != nil {
-		return err
-	}
 	dbFile, err := os.Open(dbPath)
 	if err != nil {
 		return err
@@ -169,10 +177,7 @@ func createBackup(ctx context.Context, db *sql.DB, dir string, now time.Time, co
 		fmt.Fprintf(&manifest, "%x  %s\n", hash.Sum(nil), name)
 		return ctx.Err()
 	}
-	version, err := json.Marshal(struct {
-		Version   int       `json:"version"`
-		CreatedAt time.Time `json:"created_at"`
-	}{1, now.UTC()})
+	version, err := json.Marshal(format)
 	if err != nil {
 		return err
 	}
@@ -195,6 +200,9 @@ func createBackup(ctx context.Context, db *sql.DB, dir string, now time.Time, co
 		return err
 	}
 	if err := archive.Close(); err != nil {
+		return err
+	}
+	if err := out.Sync(); err != nil {
 		return err
 	}
 	return out.Close()
