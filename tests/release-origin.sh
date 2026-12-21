@@ -8,7 +8,7 @@ version=$2
 archive=router-api-linux-amd64.tar.gz
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-cp "$dir/$archive" "$dir/$archive".* "$dir/sigstore-public.jsonl" "$dir"/gh_*_linux_amd64.tar.gz "$tmp/"
+cp "$dir/upgrade_guard.py" "$dir/$archive" "$dir/$archive".* "$dir/sigstore-public.jsonl" "$dir"/gh_*_linux_amd64.tar.gz "$tmp/"
 verify() {
     sh "$dir/install.sh" --offline "$tmp" --fetch-version "$1"
 }
@@ -22,6 +22,9 @@ reject() {
     printf 'PASS refusal: %s\n' "$2"
 }
 verify "$version"
+printf 'modified' >> "$tmp/upgrade_guard.py"
+reject "$version" 'Untrusted recovery worker'
+cp "$dir/upgrade_guard.py" "$tmp/"
 reject 0.1.0-step999-20000101-0000-r1 'Release version does not match'
 mv "$tmp/$archive.bundle.json" "$tmp/original"
 reject "$version" 'Missing provenance'

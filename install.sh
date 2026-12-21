@@ -63,7 +63,11 @@ verify_origin() {
     repo=ASSever/debian-router-b5-2840
     identity="https://github.com/$repo/.github/workflows/release.yml@refs/heads/main"
     cp -- "$0" "$stage/install.sh"
-    for artifact in "$archive" install.sh; do
+    guard_sha=99a63983b6982217de93d6f3cdd71e59b82abee3dfe02bcd098920045e796e9e
+    fetch_asset upgrade_guard.py "$release_url/upgrade_guard.py" 512 || release_error 'Missing recovery worker.'
+    [ "$(sha256sum < "$stage/upgrade_guard.py" | cut -d' ' -f1)" = "$guard_sha" ] ||
+        release_error 'Untrusted recovery worker.'
+    for artifact in "$archive" install.sh upgrade_guard.py; do
         # The same single bundle must cover the package and this bootstrap.
         result=$(env -i HOME="$stage" PATH=/usr/bin:/bin GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1 \
             timeout 45 "$stage/gh" attestation verify "$stage/$artifact" \
@@ -135,6 +139,14 @@ if [ "${ID-}/${VERSION_ID-}/$architecture" != debian/13/amd64 ]; then
     exit 3
 fi
 
+upgrade_state=/var/lib/debian-router-upgrade
+require_idle() {
+    if [ -e "$upgrade_state/pending" ] || [ -L "$upgrade_state" ]; then
+        echo 'Upgrade recovery incomplete. Further changes blocked.' >&2
+        exit 7
+    fi
+}
+
 uninstall_router() {
     if [ "$(id -u)" -ne 0 ]; then
         echo 'Run the removal as root: sudo sh ./install.sh --uninstall' >&2
@@ -142,6 +154,7 @@ uninstall_router() {
     fi
     exec 9>/run/lock/debian-router-install.lock
     flock -x 9
+    require_idle
 
     prefix=/opt/debian-router-b5-2840
     units_dir=/etc/systemd/system
@@ -536,6 +549,7 @@ if [ "$mode" != --check ]; then
     agent_current=$prefix/agent-current
     exec 9>/run/lock/debian-router-install.lock
     flock -x 9
+    require_idle
     check_release_order
     for pending in /var/lib/debian-router-agent/role-changes/*.json /var/lib/debian-router-agent/role-lan-hold \
         /var/lib/debian-router-agent/dhcp-release.json /var/lib/debian-router-agent/wan-pppoe/*; do
@@ -861,6 +875,32 @@ if [ "$mode" != --check ]; then
         cp -p "$pppoe_service" "$stage/previous-pppoe.service"
         if systemctl is-enabled --quiet debian-router-pppoe.service; then pppoe_was_enabled=yes; fi
         if systemctl is-active --quiet debian-router-pppoe.service; then pppoe_was_active=yes; fi
+    fi
+
+    # admin-status opens SQLite and may migrate it, even before activation.
+    test -x /usr/bin/python3 || { echo 'Python 3 is required for safe upgrades.' >&2; exit 4; }
+    install -d -m 0700 "$upgrade_state"
+    install -m 0700 "$stage/upgrade_guard.py" "$upgrade_state/worker.new"
+    mv -Tf "$upgrade_state/worker.new" "$upgrade_state/worker.py"
+    guard() {
+        /usr/bin/python3 -I "$upgrade_state/worker.py" "$@"
+    }
+    guarded_exit() {
+        status=$?
+        trap - EXIT
+        if [ -e "$upgrade_state/pending" ]; then
+            guard abort || echo 'Incomplete recovery. Check the upgrade journal.' >&2
+            status=7
+        fi
+        cleanup
+        exit "$status"
+    }
+    trap guarded_exit EXIT
+    if [ -n "$previous_release" ]; then
+        guard begin "$release_dir"
+    elif [ -n "$previous_agent_release" ] || [ -e /var/lib/debian-router-b5-2840/router.db ]; then
+        echo 'A partial installation requires recovery.' >&2
+        exit 7
     fi
 
     case "$package_version" in
@@ -1207,6 +1247,7 @@ EOF
         fi
     }
 
+    guard activation
     unit_tmp=$stage/debian-router-api.service
     if [ "$has_agent" = yes ]; then
         cat > "$unit_tmp" <<'EOF'
@@ -1364,6 +1405,8 @@ EOF
     }
 
     rollback_install() {
+        # Never restart an older API against a partially migrated database.
+        if [ -e "$upgrade_state/pending" ]; then exit 7; fi
         rollback_runtime_failed=no
         rollback_optional_service "$metrics_unit"
         rollback_optional_service "$ddns_unit"
@@ -1612,6 +1655,7 @@ EOF
     if [ "$has_recovery" = yes ]; then printf 'Recovery service: %s\n' "$recovery_unit"; fi
     if [ "$has_mqtt" = yes ]; then printf 'MQTT service: %s\n' "$mqtt_unit"; fi
     if [ "$has_ddns" = yes ]; then printf 'DDNS service: %s\n' "$ddns_unit"; fi
+    guard commit "$release_dir"
     printf 'Installed API release: %s\n' "$package_version"
     if [ "$has_agent" = yes ]; then
         printf 'Privileged agent: active, socket %s\n' '/run/debian-router-agent/agent.sock'

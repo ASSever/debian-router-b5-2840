@@ -172,3 +172,21 @@ func TestDeviceMigrationFailureKeepsVersionThree(t *testing.T) {
 		t.Fatalf("migration partially recorded version=%d: %v", version, err)
 	}
 }
+
+func TestIncompleteMigrationHistory(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "router.db")
+	db, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("DELETE FROM schema_migrations WHERE version=2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if reopened, err := Open(path); err == nil {
+		reopened.Close()
+		t.Fatal("accepted a gap in migration history")
+	}
+}
