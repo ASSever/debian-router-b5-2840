@@ -1,3 +1,4 @@
+import DDNSPanel from "./DDNSPanel";
 import { useLocale } from "./locale";
 import LocaleProvider from "./LocaleProvider";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -215,6 +216,7 @@ const pages = [
   { path: "/vpn", title: "VPN" },
   { path: "/monitoring", title: "Monitoring" },
   { path: "/services", title: "Services" },
+  { path: "/ddns", title: "DDNS" },
   { path: "/diagnostics", title: "Diagnostics" },
   { path: "/system", title: "System" },
 ].map((page) => ({ ...page, caseSensitive: true }));
@@ -432,6 +434,11 @@ function RouterApp() {
               >
                 <FirewallPanel routing={path === "/routing"} />
               </div>
+              {path === "/ddns" && (
+                <div className="ui-page">
+                  <DDNSPanel />
+                </div>
+              )}
               {path === "/vpn" && (
                 <div className="ui-page">
                   <VPNPanel />

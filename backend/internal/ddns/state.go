@@ -53,14 +53,14 @@ func saveStatus(dir string, status Status) error {
 }
 
 func (u *updater) check(ctx context.Context, status Status, now time.Time) Status {
+	if status.RequiresRestart || status.RetryAt != nil && now.Before(*status.RetryAt) {
+		return status
+	}
 	status.CheckedAt = now
 	address, err := u.address(ctx)
 	status.ObservedAddress = ""
 	if err == nil {
 		status.ObservedAddress = address.String()
-	}
-	if status.RequiresRestart || status.RetryAt != nil && now.Before(*status.RetryAt) {
-		return status
 	}
 	status.RetryAt = nil
 	status.Error = ""
@@ -84,6 +84,9 @@ func (u *updater) check(ctx context.Context, status Status, now time.Time) Statu
 			status.RequiresRestart = code == "authentication_failed" || code == "provider_rejected"
 			if cooldown {
 				retryAt := now.Add(30 * time.Minute)
+				if u.retry.After(retryAt) {
+					retryAt = u.retry
+				}
 				status.RetryAt = &retryAt
 			}
 		}

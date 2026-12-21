@@ -152,15 +152,17 @@ func parseRegistry(raw string, managed bool) []RegistryEntry {
 }
 
 // Do not dispatch service operations to an override or an unrelated unit.
-func stockMonitor() bool {
+func stockMonitor() bool { return stockUnit("monitor") }
+
+func stockUnit(name string) bool {
 	const prefix = "/opt/debian-router-b5-2840/"
-	const unit = "debian-router-monitor.service"
+	unit := "debian-router-" + name + ".service"
 	release, err := filepath.EvalSymlinks(prefix + "current")
 	if err != nil || filepath.Dir(release) != prefix+"releases" {
 		return false
 	}
 	template, err := os.ReadFile(filepath.Join(release, unit))
-	if err != nil || !bytes.Contains(bytes.ReplaceAll(template, []byte("\r\n"), []byte("\n")), []byte("ExecStart=@RELEASE@/router-monitor\n")) {
+	if err != nil || !bytes.Contains(bytes.ReplaceAll(template, []byte("\r\n"), []byte("\n")), []byte("ExecStart=@RELEASE@/router-"+name+"\n")) {
 		return false
 	}
 	file := "/etc/systemd/system/" + unit
