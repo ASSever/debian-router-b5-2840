@@ -15,6 +15,15 @@ type SystemState = {
   ntp: boolean;
   synchronized: boolean;
   updates: number | null;
+  maintenance?: {
+    available: number | null;
+    installed: number | null;
+    age_hours: number | null;
+    interrupted: boolean | null;
+    busy: boolean | null;
+    low_space: boolean | null;
+    reboot: boolean | null;
+  };
   revision: string;
   allowed: string;
   pending: boolean;
@@ -31,6 +40,9 @@ export default function SystemOverview() {
   const api = useApi(),
     { t } = useLocale();
   const [data, setData] = useState<SystemState>();
+  const m = data?.maintenance;
+  const flag = (value?: boolean | null) =>
+    t(value == null ? "Unknown" : value ? "Yes" : "No");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [generation, refresh] = useState(0);
@@ -175,6 +187,34 @@ export default function SystemOverview() {
                   </div>
                 ))}
               </dl>
+              <h4>{t("Debian maintenance")}</h4>
+              <dl>
+                {[
+                  ["Security updates available", m?.available ?? t("Unknown")],
+                  [
+                    "Installed at latest indexed security version",
+                    m?.installed ?? t("Unknown"),
+                  ],
+                  ["Security index age (hours)", m?.age_hours ?? t("Unknown")],
+                  ["APT or dpkg lock held", flag(m?.busy)],
+                  ["Incomplete package state", flag(m?.interrupted)],
+                  [
+                    "Under 256 MiB free on /, /var or /boot",
+                    flag(m?.low_space),
+                  ],
+                  ["Reboot requested by packages", flag(m?.reboot)],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <dt>{t(String(label))}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p>
+                {t(
+                  "Local indexes only. Check Debian updates in a terminal. Updating the router app does not upgrade Debian.",
+                )}
+              </p>
               <p>Boot ID</p>
               <code data-boot-id="">{data.boot_id}</code>
             </article>

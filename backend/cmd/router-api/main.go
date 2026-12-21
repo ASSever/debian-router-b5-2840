@@ -21,6 +21,12 @@ import (
 const listenAddress = "127.0.0.1:8081"
 
 func main() {
+	if len(os.Args) == 2 && (os.Args[1] == "factory-reset" || os.Args[1] == "factory-reset-console") {
+		if err := factoryCommand(os.Args[1] == "factory-reset-console"); err != nil {
+			log.Fatal("application reset cancelled or failed; check admin-status and the private backup")
+		}
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "snapshot-check" {
 		if checkEncryptedSnapshot(os.Stdin) != nil {
 			log.Fatal("archive verification failed")
