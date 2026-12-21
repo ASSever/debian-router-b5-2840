@@ -41,6 +41,11 @@ func (a *api) refreshDue(ctx context.Context) {
 		return
 	}
 	defer a.writes.RUnlock()
+	release, err := stateBarrier(false)
+	if err != nil {
+		return
+	}
+	defer release()
 	dir := proxyStateDirectory()
 	if _, err := os.Lstat(filepath.Join(dir, restoreJournalName)); !errors.Is(err, os.ErrNotExist) || !a.proxyImportLock.TryLock() {
 		return

@@ -59,6 +59,14 @@ func guardRestoreWithLock(handler http.Handler, writes *sync.RWMutex) http.Handl
 				return
 			}
 		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			unlock, err := stateBarrier(r.URL.Path == "/api/backup" || r.URL.Path == restoreRoute)
+			if err != nil {
+				writeJSON(w, http.StatusConflict, map[string]string{"error": "snapshot_busy"})
+				return
+			}
+			defer unlock()
+		}
 		handler.ServeHTTP(w, r)
 	})
 }

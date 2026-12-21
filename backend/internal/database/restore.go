@@ -17,7 +17,7 @@ const DesiredSettingKey = "desired.config"
 
 // ReadRestoreSettings opens the uploaded snapshot read-only. Its SQL objects
 // are never attached to the live database.
-func ReadRestoreSettings(ctx context.Context, path string) (map[string]string, error) {
+func ReadRestoreSettings(ctx context.Context, path string, format int) (map[string]string, error) {
 	path, err := filepath.Abs(path)
 	if err != nil {
 		return nil, err
@@ -89,7 +89,13 @@ func ReadRestoreSettings(ctx context.Context, path string) (map[string]string, e
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if settings["admin.password_hash"] == "" || (settings["admin.must_change"] != "0" && settings["admin.must_change"] != "1") {
+	if format == 2 {
+		for key := range settings {
+			if strings.HasPrefix(key, "admin.session.") || key == "admin.password_hash" || key == "admin.must_change" || strings.HasPrefix(key, "restore.") {
+				return nil, errors.New("private account data in snapshot")
+			}
+		}
+	} else if format != 1 || settings["admin.password_hash"] == "" || (settings["admin.must_change"] != "0" && settings["admin.must_change"] != "1") {
 		return nil, errors.New("archive lacks initialized administrator")
 	}
 	return settings, nil
@@ -102,7 +108,7 @@ func WriteRestoredSettings(ctx context.Context, tx *sql.Tx, settings map[string]
 		return err
 	}
 	for key, value := range settings {
-		if strings.HasPrefix(key, "admin.") || strings.HasPrefix(key, "restore.") || key == DesiredSettingKey {
+		if strings.HasPrefix(key, "admin.") || strings.HasPrefix(key, "restore.") || strings.HasPrefix(key, "snapshot.") || key == DesiredSettingKey {
 			continue
 		}
 		if _, err := tx.ExecContext(ctx, "INSERT INTO settings(key,value) VALUES (?,?)", key, value); err != nil {

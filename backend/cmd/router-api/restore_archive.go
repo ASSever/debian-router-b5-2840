@@ -11,8 +11,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
-	"time"
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/database"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/privilegedagent"
@@ -55,20 +55,25 @@ func parseRestoreArchive(ctx context.Context, raw []byte, stagingDir string) (re
 	if err := verifyRestoreManifest(members); err != nil {
 		return result, err
 	}
-	var format struct {
-		Version   int       `json:"version"`
-		CreatedAt time.Time `json:"created_at"`
-	}
-	if json.Unmarshal(members["format.json"], &format) != nil || format.Version != 1 || format.CreatedAt.IsZero() {
+	var format snapshotFormat
+	if json.Unmarshal(members["format.json"], &format) != nil || (format.Version != 1 && format.Version != 2) || format.CreatedAt.IsZero() {
 		return result, errors.New("unsupported backup format")
 	}
 	var configSize int
+	var captured []privilegedagent.BackupConfig
 	for _, file := range archive.File {
 		relative, isConfig := strings.CutPrefix(file.Name, "configs/")
 		if !isConfig {
 			continue
 		}
 		data := members[file.Name]
+		captured = append(captured, privilegedagent.BackupConfig{Name: relative, Data: data})
+		if privilegedagent.IsSnapshotReference(relative) {
+			if format.Version != 2 || !json.Valid(data) {
+				return result, errors.New("invalid reference")
+			}
+			continue
+		}
 		if relative == privilegedagent.APIBackupSubscription {
 			var state map[string]json.RawMessage
 			if len(data) > privilegedagent.MaxBackupConfigBytes || json.Unmarshal(data, &state) != nil || state == nil {
@@ -90,7 +95,10 @@ func parseRestoreArchive(ctx context.Context, raw []byte, stagingDir string) (re
 	if err := os.WriteFile(dbPath, members["database/router.db"], 0600); err != nil {
 		return result, err
 	}
-	result.settings, err = database.ReadRestoreSettings(ctx, dbPath)
+	result.settings, err = database.ReadRestoreSettings(ctx, dbPath, format.Version)
+	if err == nil && format.Version == 2 && !reflect.DeepEqual(format, describeSnapshot(format.CreatedAt, result.settings, captured)) {
+		return result, errors.New("inconsistent configuration revision")
+	}
 	return result, err
 }
 
@@ -99,7 +107,7 @@ func allowedRestoreMember(name string) bool {
 		return true
 	}
 	relative, ok := strings.CutPrefix(name, "configs/")
-	return ok && privilegedagent.IsBackupConfig(relative)
+	return ok && (privilegedagent.IsBackupConfig(relative) || privilegedagent.IsSnapshotReference(relative))
 }
 
 func verifyRestoreManifest(members map[string][]byte) error {

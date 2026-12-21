@@ -48,6 +48,12 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) == 2 && os.Args[1] == "snapshot" {
+		if err := saveLocalSnapshot(dataDir); err != nil {
+			log.Fatal("snapshot unavailable or configuration busy")
+		}
+		return
+	}
 	db, err := database.Open(filepath.Join(dataDir, "router.db"))
 	if err != nil {
 		log.Fatalf("open state database: %v", err)
@@ -60,7 +66,12 @@ func main() {
 		return
 	}
 	recovery, finishRecovery := context.WithTimeout(context.Background(), 45*time.Second)
+	release, err := stateBarrier(false)
+	if err != nil {
+		log.Fatal("snapshot in progress")
+	}
 	_, err = recoverRestore(recovery, db, dataDir)
+	release()
 	finishRecovery()
 	if err != nil {
 		log.Fatal("pending backup restore recovery failed")
