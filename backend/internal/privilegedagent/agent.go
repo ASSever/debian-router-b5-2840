@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/ddns"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/sqm"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/vpn"
 	"io"
@@ -31,6 +32,7 @@ const (
 
 // Request is the only message accepted by the privileged agent.
 type Request struct {
+	DDNSChange           *ddns.Change                         `json:"ddns_change,omitempty"`
 	ServiceChange        *ServiceChange                       `json:"service_change,omitempty"`
 	MonitorChange        *monitor.Change                      `json:"monitor_change,omitempty"`
 	SQM                  *sqm.Change                          `json:"sqm,omitempty"`
@@ -66,6 +68,7 @@ type Request struct {
 
 // Response carries operation-specific data. BackupConfigs can contain private credentials.
 type Response struct {
+	DDNS                 *ddns.Panel                            `json:"ddns,omitempty"`
 	Registry             *[]RegistryEntry                       `json:"registry,omitempty"`
 	ServiceResult        *RegistryEntry                         `json:"service_result,omitempty"`
 	MonitorConfig        *monitor.Config                        `json:"monitor_config,omitempty"`
@@ -453,6 +456,14 @@ func handleConnectionWithAllOperations(
 	request, err := decodeRequest(connection)
 	if err != nil {
 		writeResponse(connection, Response{Error: "invalid_request"})
+		return
+	}
+	if request.DDNSChange != nil || request.Operation == "ddns-panel" {
+		if request != (Request{Operation: "ddns-panel", DDNSChange: request.DDNSChange}) {
+			writeResponse(connection, Response{Error: "invalid_settings"})
+			return
+		}
+		writeResponse(connection, ddnsPanel(request.DDNSChange))
 		return
 	}
 	if request.ServiceChange != nil || request.Operation == "service-change" || request.Operation == "service-registry" {

@@ -35,6 +35,16 @@ func main() {
 		}
 		return
 	}
+	if *configPath == ddns.DefaultConfigPath && flag.NArg() == 0 && os.Getenv("RUNTIME_DIRECTORY") != "" {
+		if _, err := os.Stat(*configPath); os.IsNotExist(err) {
+			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+			if err := ddns.ServeProfiles(ctx, *stateDir, os.Getenv("RUNTIME_DIRECTORY")); err != nil {
+				log.Fatal("DDNS profile storage unavailable")
+			}
+			return
+		}
+	}
 	config, err := ddns.LoadConfig(*configPath)
 	if err != nil {
 		log.Print(err)

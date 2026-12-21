@@ -1,7 +1,6 @@
 [Unit]
 Description=Debian Router Dynamic DNS Updater
 After=network.target
-ConditionPathExists=/etc/debian-router-b5-2840/ddns.json
 
 [Service]
 Type=simple
@@ -13,6 +12,8 @@ TimeoutStopSec=10s
 DynamicUser=yes
 StateDirectory=debian-router-ddns
 StateDirectoryMode=0700
+RuntimeDirectory=debian-router-ddns
+RuntimeDirectoryMode=0755
 UMask=0077
 CapabilityBoundingSet=
 NoNewPrivileges=yes

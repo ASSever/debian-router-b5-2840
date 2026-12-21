@@ -1,5 +1,55 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Settings changed. Reopen the editor.":
+    "Настройки изменились. Откройте редактор заново.",
+  "Check the settings and try again.":
+    "Проверьте параметры и повторите попытку.",
+  "This record already exists.": "Такая запись уже существует.",
+  "Enter new credentials for this endpoint.":
+    "Введите данные доступа для нового адреса.",
+  "Profile limit reached.": "Достигнут лимит профилей.",
+  "Settings saved.": "Настройки сохранены.",
+  "Manual configuration is read-only.":
+    "Действует ручная конфигурация. Редактирование в панели отключено.",
+  "Publish up to six DNS records. Only enabled profiles send requests.":
+    "Можно добавить до шести записей DNS. Запросы отправляют только включённые профили.",
+  "Published address": "Опубликованный адрес",
+  "Last update": "Последнее обновление",
+  "Next retry": "Следующий повтор",
+  "Add record": "Добавить запись",
+  "Delete record": "Удалить запись",
+  "DNS record": "Запись DNS",
+  "Profile ID": "Идентификатор профиля",
+  "Provider protocol": "Протокол провайдера",
+  "Record type": "Тип записи",
+  "Update URL": "Адрес обновления",
+  "External IP check URL (optional)":
+    "Сервис проверки внешнего IP (необязательно)",
+  "Interval (seconds)": "Интервал в секундах",
+  "Provider login": "Логин провайдера",
+  "Provider password": "Пароль провайдера",
+  "Use dual stack only if supported. Leave the IP check URL empty to use the interface address.":
+    "Выбирайте A / AAAA только при поддержке провайдером. Для адреса интерфейса оставьте поле проверки IP пустым.",
+  "Leave both credential fields empty to keep them for the same endpoint.":
+    "Чтобы сохранить данные доступа для прежнего адреса, оставьте оба поля пустыми.",
+  "Allow publication of private addresses":
+    "Разрешить публикацию частных адресов",
+  "Enable updates": "Включить обновления",
+  address_source_error: "Ошибка проверки внешнего адреса",
+  provider_rejected: "Провайдер отклонил обновление",
+  provider_http_error: "Ошибка HTTP у провайдера",
+  provider_transport_error: "Сбой соединения с провайдером",
+  rate_limited: "Достигнут лимит запросов",
+  authentication_failed: "Ошибка входа",
+  provider_unavailable: "Провайдер недоступен",
+  invalid_provider_response: "Недопустимый ответ провайдера",
+  no_interface_address: "Нет подходящего адреса",
+  multiple_interface_addresses: "Обнаружено несколько адресов",
+  interface_unavailable: "Интерфейс недоступен",
+  updated: "Обновлено",
+  unchanged: "Без изменений",
+  pending: "Ожидание",
+  error: "Ошибка",
   "Last sampled service status": "Последний снимок служб",
   "Service control": "Управление службами",
   "Only the connectivity monitor can be changed here. Network and management services are protected.":

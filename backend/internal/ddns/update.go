@@ -14,9 +14,11 @@ import (
 )
 
 type updater struct {
-	config Config
-	creds  Credentials
-	client *http.Client
+	config  Config
+	creds   Credentials
+	client  *http.Client
+	profile *Profile
+	retry   time.Time
 }
 
 func newUpdater(config Config, creds Credentials) *updater {
@@ -33,7 +35,7 @@ func (u *updater) address(ctx context.Context) (netip.Addr, error) {
 	if u.config.AddressURL != "" {
 		body, status, err := u.get(ctx, u.config.AddressURL, false)
 		ip, parseErr := netip.ParseAddr(strings.TrimSpace(body))
-		if err != nil || status != http.StatusOK || parseErr != nil || !usable(ip) {
+		if err != nil || status != http.StatusOK || parseErr != nil || !u.usable(ip) {
 			return netip.Addr{}, errors.New("address_source_error")
 		}
 		return ip, nil
@@ -49,7 +51,7 @@ func (u *updater) address(ctx context.Context) (netip.Addr, error) {
 	var selected netip.Addr
 	for _, address := range addresses {
 		prefix, err := netip.ParsePrefix(address.String())
-		if err != nil || !usable(prefix.Addr()) {
+		if err != nil || !u.usable(prefix.Addr()) {
 			continue
 		}
 		if selected.IsValid() && selected != prefix.Addr() {
@@ -63,7 +65,15 @@ func (u *updater) address(ctx context.Context) (netip.Addr, error) {
 	return selected, nil
 }
 
-func usable(address netip.Addr) bool { return address.Is4() && address.IsGlobalUnicast() }
+func (u *updater) usable(a netip.Addr) bool {
+	if !a.IsGlobalUnicast() || a.Zone() != "" || a.Is4In6() {
+		return false
+	}
+	if u.profile == nil {
+		return a.Is4() && (u.config.AllowPrivate || public(a))
+	}
+	return (u.profile.Type == "A") == a.Is4() && (u.profile.AllowPrivate || public(a))
+}
 
 func (u *updater) get(ctx context.Context, endpoint string, authenticated bool) (string, int, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
@@ -79,6 +89,9 @@ func (u *updater) get(ctx context.Context, endpoint string, authenticated bool) 
 		return "", 0, err
 	}
 	defer response.Body.Close()
+	if authenticated && (response.StatusCode == 429 || response.StatusCode == 503) {
+		u.retry = retryAfter(response.Header.Get("Retry-After"), time.Now().UTC())
+	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, 1025))
 	if err != nil || len(body) > 1024 {
 		return "", response.StatusCode, errors.New("response cannot be read")
@@ -96,7 +109,7 @@ func (u *updater) update(ctx context.Context, address netip.Addr) (code string, 
 		return "rate_limited", true
 	case http.StatusUnauthorized, http.StatusForbidden:
 		return "authentication_failed", false
-	case http.StatusInternalServerError:
+	case http.StatusInternalServerError, http.StatusServiceUnavailable:
 		return "provider_unavailable", true
 	}
 	if err != nil {

@@ -18,6 +18,7 @@ const DefaultConfigPath = "/etc/debian-router-b5-2840/ddns.json"
 const DefaultStateDir = "/var/lib/debian-router-ddns"
 
 type Config struct {
+	AllowPrivate    bool   `json:"allow_private"`
 	Endpoint        string `json:"endpoint"`
 	Record          string `json:"record"`
 	Interface       string `json:"interface"`
@@ -46,6 +47,10 @@ func LoadConfig(path string) (Config, error) {
 	if len(data) == 0 || data[0] != '{' || decoder.Decode(&config) != nil || decoder.Decode(new(any)) != io.EOF {
 		return Config{}, errors.New("invalid DDNS config JSON")
 	}
+	return validateConfig(config)
+}
+
+func validateConfig(config Config) (Config, error) {
 	config.Record = strings.ToLower(strings.TrimSuffix(config.Record, "."))
 	labels := strings.Split(config.Record, ".")
 	if len(config.Record) > 253 || len(labels) < 2 {
