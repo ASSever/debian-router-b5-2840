@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -26,7 +27,7 @@ func TestSnapshotConcurrentCommit(t *testing.T) {
 	}
 	defer other.Close()
 	dir := t.TempDir()
-	err = captureSnapshot(ctx, db, dir, time.Now(), func(context.Context) ([]privilegedagent.BackupConfig, error) {
+	err = captureSnapshot(ctx, db, io.Discard, time.Now(), func(context.Context) ([]privilegedagent.BackupConfig, error) {
 		_, err := other.Exec("INSERT INTO settings VALUES ('interleaved','true')")
 		return nil, err
 	})
@@ -61,11 +62,17 @@ func TestSnapshotRevisionAndSecretPolicy(t *testing.T) {
 	if f.Revision == describeSnapshot(time.Now(), result.settings, []privilegedagent.BackupConfig{cfg}).Revision {
 		t.Fatal("missed file change")
 	}
-	if err = publishLocal(dir, filepath.Join(dir, "absent")); err == nil {
-		t.Fatal("accepted failed read")
+	if err = os.Mkdir(filepath.Join(dir, "snapshots"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Mkdir(filepath.Join(dir, "snapshots", "exists"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = publishLocal(dir, "snapshots", "exists", raw); err == nil {
+		t.Fatal("overwrote destination")
 	}
 	entries, err := os.ReadDir(filepath.Join(dir, "snapshots"))
-	if err != nil || len(entries) != 0 {
+	if err != nil || len(entries) != 1 {
 		t.Fatal("partial archive published")
 	}
 }

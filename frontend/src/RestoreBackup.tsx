@@ -10,6 +10,7 @@ export default function RestoreBackup({
 }) {
   const { t } = useLocale();
   const api = useApi();
+  const [encrypted, setEncrypted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
@@ -20,13 +21,23 @@ export default function RestoreBackup({
     event.preventDefault();
     const archive = new FormData(event.currentTarget).get("archive");
     if (!(archive instanceof File) || archive.size === 0) return;
-    if (archive.size > 32 * 1024 * 1024) {
+    if (archive.size > 32 * 1024 * 1024 + (encrypted ? 131072 : 0)) {
       setError("The ZIP exceeds 32 MiB.");
       return;
     }
     setBusy(true);
     setError("");
     try {
+      const payload = new FormData();
+      if (encrypted) {
+        const key =
+          event.currentTarget.querySelector<HTMLInputElement>(
+            "input[name=key]",
+          )!;
+        payload.append("key", key.value);
+        key.value = "";
+        payload.append("archive", archive);
+      }
       const input = event.currentTarget.querySelector<HTMLInputElement>(
         "input[name=password]",
       )!;
@@ -42,12 +53,17 @@ export default function RestoreBackup({
       }
       const response = await api("/api/backup/restore", {
         method: "POST",
-        headers: { "Content-Type": "application/zip" },
-        body: archive,
+        ...(encrypted
+          ? { body: payload }
+          : { headers: { "Content-Type": "application/zip" }, body: archive }),
         timeoutMs: 150_000,
       });
       if (response.status === 400) {
-        setError("This backup failed ZIP, checksum, or SQLite validation.");
+        setError(
+          encrypted
+            ? "Check the archive and decryption key."
+            : "This backup failed ZIP, checksum, or SQLite validation.",
+        );
       } else if (response.status === 409) {
         setError("Another change is in progress. Wait for it to finish.");
       } else if (response.status === 401 || response.status === 403) {
@@ -98,6 +114,7 @@ export default function RestoreBackup({
         aria-labelledby={titleId}
         onClose={() => {
           setError("");
+          setEncrypted(false);
           dialog.current?.querySelector("form")?.reset();
           opener.current?.focus();
         }}
@@ -125,13 +142,26 @@ export default function RestoreBackup({
             />
           </label>
           <label>
-            {t("Backup ZIP")}
+            {t("Backup ZIP")} / age
             <input
               type="file"
               name="archive"
-              accept=".zip,application/zip"
+              accept=".zip,.age,application/zip"
+              onChange={(e) =>
+                setEncrypted(
+                  !!e.target.files?.[0]?.name.toLowerCase().endsWith(".age"),
+                )
+              }
               required
             />
+          </label>
+          <label>
+            {encrypted && (
+              <>
+                {t("Backup passphrase or age identity")}
+                <input type="password" name="key" required autoComplete="off" />
+              </>
+            )}
           </label>
           <label>
             <input type="checkbox" required />
