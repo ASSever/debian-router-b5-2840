@@ -1,5 +1,50 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Last sampled service status": "Последний снимок служб",
+  "Service control": "Управление службами",
+  "Only the connectivity monitor can be changed here. Network and management services are protected.":
+    "Здесь можно управлять только монитором доступности. Сетевые службы и службы управления защищены.",
+  "Service status unavailable. Retrying…":
+    "Состояние служб недоступно. Повторяем запрос…",
+  "Reading service state…": "Чтение состояния служб…",
+  "Connectivity monitor": "Монитор доступности",
+  Start: "Запустить",
+  Stop: "Остановить",
+  Restart: "Перезапустить",
+  "Enable on boot": "Включить автозапуск",
+  "Disable on boot": "Отключить автозапуск",
+  "Check the administrator password.": "Проверьте пароль администратора.",
+  "Service operation in progress.": "Уже выполняется операция со службой.",
+  "Service state changed. Select the operation again.":
+    "Состояние службы изменилось. Выберите действие заново.",
+  "This service is protected.": "Эта служба защищена.",
+  "Operation failed. Previous state restored.":
+    "Операция не удалась. Прежнее состояние восстановлено.",
+  "Could not restore the service. Check its state before retrying.":
+    "Не удалось восстановить службу. Проверьте её перед повтором.",
+  "Service result unknown. Check the current state.":
+    "Результат операции неизвестен. Проверьте текущее состояние.",
+  "Service state verified.": "Состояние службы проверено.",
+  Yes: "Да",
+  No: "Нет",
+  Installed: "Установлена",
+  "On boot": "Автозапуск",
+  Active: "Работает",
+  "Related services": "Связанные службы",
+  "Read only": "Только просмотр",
+  "This changes the next boot only.":
+    "Настройка действует со следующей загрузки.",
+  "Configured checks will resume.": "Запланированные проверки возобновятся.",
+  "Checks will pause. Saved history will remain available on disk.":
+    "Проверки приостановятся. История сохранится на диске.",
+  "Confirm operation": "Подтвердить действие",
+  disabled: "отключён",
+  enabled: "включён",
+  transient: "временная",
+  masked: "заблокирован",
+  static: "статический",
+  generated: "создан автоматически",
+  indirect: "косвенный",
   "Connectivity checks": "Проверки доступности",
   "Edit targets": "Изменить цели",
   "Monitor settings saved.": "Настройки мониторинга сохранены.",
