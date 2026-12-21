@@ -1,3 +1,4 @@
+import MonitorPanel from "./MonitorPanel";
 import { useLocale } from "./locale";
 import { useEffect, useState } from "react";
 import { Link as PageLink } from "react-router";
@@ -178,6 +179,7 @@ function DashboardContent({
           internetCheck={internetCheck}
         />
       )}
+      {view === "monitoring" && <MonitorPanel />}
       {unavailable && (
         <p role="alert">{t("Dashboard data is unavailable. Retrying…")}</p>
       )}

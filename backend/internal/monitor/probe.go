@@ -46,6 +46,7 @@ func (cfg Config) Revision() string {
 }
 
 type Prober struct {
+	managed  bool
 	resolve  func(context.Context, string, string) ([]netip.Addr, error)
 	timeout  time.Duration
 	dns      string
@@ -53,7 +54,7 @@ type Prober struct {
 }
 
 func NewProber(cfg Config) Prober {
-	return Prober{timeout: time.Duration(cfg.TimeoutSeconds) * time.Second, dns: cfg.DNSServer, revision: cfg.Revision()}
+	return Prober{managed: cfg.managed, timeout: time.Duration(cfg.TimeoutSeconds) * time.Second, dns: cfg.DNSServer, revision: cfg.Revision()}
 }
 
 func (p Prober) CheckAll(ctx context.Context, targets []Target) []Sample {
@@ -143,7 +144,7 @@ func (p Prober) check(parent context.Context, t Target) (s Sample) {
 		} else {
 			s.Family = 6
 		}
-		if t.Path != "system" && (addr.IsLoopback() != (t.Path == "local") || addr.IsMulticast() || addr.IsUnspecified()) {
+		if p.managed && !allowedAddress(t, addr) || t.Path != "system" && (addr.IsLoopback() != (t.Path == "local") || addr.IsMulticast() || addr.IsUnspecified()) {
 			s.Result = "path_denied"
 			continue
 		}

@@ -95,6 +95,9 @@ func initialize(ctx context.Context, db *sql.DB) error {
 	if _, err := tx.ExecContext(ctx, "CREATE TRIGGER IF NOT EXISTS prune_probe AFTER DELETE ON checks BEGIN DELETE FROM probe_details WHERE id=old.id; END"); err != nil {
 		return err
 	}
+	if _, err = tx.ExecContext(ctx, incidentSchema); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
@@ -114,6 +117,11 @@ func (h *History) Save(ctx context.Context, samples []Sample, now time.Time) err
 		if err != nil {
 			return err
 		}
+		if sample.Revision != "" {
+			if err := trackIncident(ctx, tx, sample); err != nil {
+				return err
+			}
+		}
 		if sample.Details != (Details{}) {
 			id, err := row.LastInsertId()
 			if err != nil {
@@ -132,6 +140,9 @@ func (h *History) Save(ctx context.Context, samples []Sample, now time.Time) err
 		WHERE checked_at_ms < ? OR id <= (SELECT MAX(id) FROM checks) - ?`,
 		now.Add(-historyMaxAge).UnixMilli(), historyMaxRows,
 	); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "DELETE FROM incidents WHERE started < ? OR id <= (SELECT MAX(id) FROM incidents)-2048", now.Add(-historyMaxAge).UnixMilli()); err != nil {
 		return err
 	}
 	return tx.Commit()

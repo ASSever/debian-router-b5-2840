@@ -18,12 +18,15 @@ type Quality struct {
 }
 
 type Report struct {
-	At       time.Time          `json:"at"`
-	Revision string             `json:"revision"`
-	Config   Config             `json:"config"`
-	History  []Sample           `json:"history"`
-	Quality  map[string]Quality `json:"quality"`
-	Stale    bool               `json:"stale"`
+	Incomplete bool               `json:"incomplete"`
+	Editable   bool               `json:"editable"`
+	Events     []Event            `json:"events"`
+	At         time.Time          `json:"at"`
+	Revision   string             `json:"revision"`
+	Config     Config             `json:"config"`
+	History    []Sample           `json:"history"`
+	Quality    map[string]Quality `json:"quality"`
+	Stale      bool               `json:"stale"`
 }
 
 // Latest twenty attempts in the report window. A gap does not count as a probe.
@@ -66,6 +69,9 @@ func summarize(history []Sample, name, revision string) Quality {
 }
 
 type Scheduler struct {
+	file     string
+	current  atomic.Pointer[Config]
+	Wake     chan struct{}
 	report   atomic.Pointer[Report]
 	cfg      Config
 	prober   Prober
@@ -74,7 +80,7 @@ type Scheduler struct {
 }
 
 func NewScheduler(cfg Config) *Scheduler {
-	return &Scheduler{cfg: cfg, prober: NewProber(cfg), next: make(map[string]time.Time), failures: make(map[string]int)}
+	return &Scheduler{Wake: make(chan struct{}, 1), cfg: cfg, prober: NewProber(cfg), next: make(map[string]time.Time), failures: make(map[string]int)}
 }
 
 func (s *Scheduler) record(row Sample, now time.Time) {
@@ -89,6 +95,12 @@ func (s *Scheduler) record(row Sample, now time.Time) {
 }
 
 func (s *Scheduler) Tick(ctx context.Context, h *History, dir string) error {
+	if cfg := s.current.Load(); cfg != nil && cfg.Revision() != s.prober.revision {
+		s.cfg = *cfg
+		s.prober = NewProber(*cfg)
+		clear(s.next)
+		clear(s.failures)
+	}
 	var due []Target
 	for _, t := range s.cfg.Targets {
 		if !s.next[t.Name].After(time.Now()) {
@@ -120,6 +132,15 @@ func (s *Scheduler) Tick(ctx context.Context, h *History, dir string) error {
 		q.Next = s.next[t.Name]
 		report.Quality[t.Name] = q
 	}
+	report.Events, err = h.events(save)
+	if err != nil {
+		return err
+	}
+	report.Editable = s.current.Load() != nil
 	s.report.Store(&report)
 	return nil
+}
+
+func (s *Scheduler) Interval() time.Duration {
+	return time.Duration(s.cfg.IntervalSeconds) * time.Second
 }

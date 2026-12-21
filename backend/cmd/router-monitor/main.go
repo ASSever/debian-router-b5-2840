@@ -75,6 +75,9 @@ func daemon(configPath, stateDir string) error {
 	}
 	defer history.Close()
 	scheduler := monitor.NewScheduler(cfg)
+	if err = scheduler.Manage(configPath, stateDir); err != nil {
+		return err
+	}
 	if runtimeDir := os.Getenv("RUNTIME_DIRECTORY"); runtimeDir != "" {
 		closeServer, err := scheduler.Listen(runtimeDir)
 		if err != nil {
@@ -86,15 +89,16 @@ func daemon(configPath, stateDir string) error {
 		return fmt.Errorf("notify systemd: %w", err)
 	}
 
-	interval := time.Duration(cfg.IntervalSeconds) * time.Second
 	for ctx.Err() == nil {
 		err := scheduler.Tick(ctx, history, stateDir)
 		if err != nil && ctx.Err() == nil {
 			log.Printf("save monitor history: %v", err)
 		}
-		pause := time.NewTimer(interval)
+		pause := time.NewTimer(scheduler.Interval())
 		select {
 		case <-ctx.Done():
+			pause.Stop()
+		case <-scheduler.Wake:
 			pause.Stop()
 		case <-pause.C:
 		}

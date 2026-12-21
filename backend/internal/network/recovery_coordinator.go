@@ -278,3 +278,9 @@ func (p tunPlan) coordinate(parent context.Context, pid int) (result error) {
 		}
 	}
 }
+
+// RecordedTransitions returns committed coordinator decisions without profile configuration.
+func RecordedTransitions() ([]pathpolicy.Event, error) {
+	state, err := readHistory()
+	return state.History, err
+}

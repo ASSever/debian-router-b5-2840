@@ -38,12 +38,13 @@ func readPackageVersion(executable string) string {
 func withDashboard(handler http.Handler, db *sql.DB, store *metrics.Store, version string) http.Handler {
 	a := &api{db: db, now: time.Now}
 	mux := http.NewServeMux()
+	mux.Handle("PUT /api/monitor", securityHeaders(requireHTTPS(http.HandlerFunc(a.changeMonitor))))
 	mux.Handle("GET /api/monitor", securityHeaders(requireHTTPS(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if !a.authorizeAdministrator(w, r) {
 			return
 		}
-		response, err := privilegedagent.SendRequest(r.Context(), privilegedagent.DefaultSocketPath(), "monitor-status")
+		response, err := privilegedagent.SendRequest(r.Context(), agentSocketPath(), "monitor-status")
 		if err != nil || response.Monitor == nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "monitor_unavailable"})
 			return
