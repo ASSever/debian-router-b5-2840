@@ -105,7 +105,10 @@ def views(request, base, root):
 
 def clock(root):
     # Shift time only in a dedicated validating process, never in the guest kernel.
-    proc = sp.Popen(["env", "LD_PRELOAD=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1",
+    faketime = Path("/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1")
+    if not faketime.is_file():
+        raise RuntimeError("The Debian amd64 DNSSEC fixture requires libfaketime")
+    proc = sp.Popen(["env", f"LD_PRELOAD={faketime}",
                      "FAKETIME=+2d", "FAKETIME_DONT_FAKE_MONOTONIC=1", "dnsmasq", "-k",
                      "--no-hosts", "--no-resolv", "--bind-interfaces", "--listen-address=127.0.0.1",
                      "--port=16153", "--dnssec", "--conf-file=" + str(root / "anchor"),

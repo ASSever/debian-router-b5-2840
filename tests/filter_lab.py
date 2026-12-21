@@ -91,7 +91,9 @@ def check(request, base, root):
     dig("ok.ads.example.test", "192.0.2.53")
     dig("sub.ok.ads.example.test", "192.0.2.53")
     dig("deny.ads.example.test", "REFUSED")
-    dig("v6.ads.example.test", "REFUSED", "AAAA", True, "2001:db8:64:1::1")
+    # After an RA the kernel may prefer a SLAAC address outside the policy's /120.
+    dig("v6.ads.example.test", "REFUSED", "AAAA", True, "2001:db8:64:1::1",
+        source="2001:db8:64:1::100")
     assert "deny.ads." not in (root / "primary").read_text()
     assert "v6.ads." not in (root / "secondary").read_text()
     stats = request(API)
