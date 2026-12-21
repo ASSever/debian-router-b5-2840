@@ -112,7 +112,9 @@ def phase(value):
 
 def validate_release(directory):
     require(directory.parent == PREFIX / "releases" and directory.resolve() == directory)
-    require((directory / "VERSION").read_text().strip() == directory.name)
+    version = directory / "VERSION"
+    require(stat.S_ISREG(version.lstat().st_mode) and version.stat().st_mode & 0o004)
+    require(version.read_text().strip() == directory.name)
     for name in ("router-api", "router-agent"):
         path = directory / name
         require(stat.S_ISREG(path.lstat().st_mode) and path.stat().st_uid == 0 and not path.stat().st_mode & 0o022)

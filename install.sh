@@ -63,7 +63,7 @@ verify_origin() {
     repo=ASSever/debian-router-b5-2840
     identity="https://github.com/$repo/.github/workflows/release.yml@refs/heads/main"
     cp -- "$0" "$stage/install.sh"
-    guard_sha=99a63983b6982217de93d6f3cdd71e59b82abee3dfe02bcd098920045e796e9e
+    guard_sha=931dd12ba006374c6b6f3ed120f9eb2dba3596cd4802e7ddf123f03fcbe0e1be
     fetch_asset upgrade_guard.py "$release_url/upgrade_guard.py" 512 || release_error 'Missing recovery worker.'
     [ "$(sha256sum < "$stage/upgrade_guard.py" | cut -d' ' -f1)" = "$guard_sha" ] ||
         release_error 'Untrusted recovery worker.'
@@ -737,7 +737,7 @@ if [ "$mode" != --check ]; then
         release_tmp=$prefix/releases/.new-$package_version-$$
         install -d -m 0755 "$release_tmp"
         install -m 0755 "$stage/$package/router-api" "$release_tmp/router-api"
-        printf '%s\n' "$package_version" > "$release_tmp/VERSION"
+        install -m 0644 "$stage/$package/VERSION" "$release_tmp/VERSION"
         if [ "$has_roles" = yes ]; then
             install -m 0444 "$roles_snapshot" "$release_tmp/roles.json"
             if [ "$has_metrics" = yes ]; then
@@ -1089,15 +1089,17 @@ EOF
                 "$stage/alt11.tar.gz" SHA256:bbf6b3fbaa4bfd392db48631230a236bc70912b9836ca94024ce7fa2725eddc2 || return 1
             zapret_tmp=$(mktemp -d "$release_dir/.zapret.XXXXXXXX") || return 1
             chmod 0755 "$zapret_tmp" || return 1
-            mkdir -p "$zapret_tmp/bin" "$zapret_tmp/lists" || return 1
+            install -d -m 0755 "$zapret_tmp/bin" "$zapret_tmp/lists" || return 1
             tar -xOzf "$stage/nfqws.tar.gz" "$base/binaries/linux-x86_64/nfqws" > "$zapret_tmp/bin/nfqws" || return 1
             chmod 0755 "$zapret_tmp/bin/nfqws" || return 1
             for payload in ACTIVE_DISCORD_UDP.bin quic_initial_www_google_com.bin \
                 tls_clienthello_www_google_com.bin tls_clienthello_www_sferum_ru.bin stun2.bin; do
                 tar -xOzf "$stage/alt11.tar.gz" "$flowseal/bin/$payload" > "$zapret_tmp/bin/$payload" || return 1
+                chmod 0644 "$zapret_tmp/bin/$payload" || return 1
             done
             for payload in list-general.txt list-google.txt list-exclude.txt ipset-all.txt ipset-exclude.txt; do
                 tar -xOzf "$stage/alt11.tar.gz" "$flowseal/lists/$payload" > "$zapret_tmp/lists/$payload" || return 1
+                chmod 0644 "$zapret_tmp/lists/$payload" || return 1
             done
             "$release_dir/zapret-alt11.sh" "$zapret_tmp" --dry-run >"$stage/zapret-check.log" 2>&1 || return 1
             mv -T "$zapret_tmp" "$zapret_assets" || return 1

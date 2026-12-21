@@ -25,6 +25,16 @@ class ReleaseTests(unittest.TestCase):
             for action in re.findall(r"uses: (\S+)", workflow.read_text()):
                 self.assertRegex(action, r"^actions/[\w-]+@[0-9a-f]{40}$")
 
+    def test_public_metadata_under_restrictive_umask(self):
+        source = Path("install.sh").read_text()
+        line = next(line for line in source.splitlines() if line.endswith(' "$release_tmp/VERSION"'))
+        with tempfile.TemporaryDirectory() as work:
+            Path(work, "pkg").mkdir()
+            Path(work, "pkg", "VERSION").write_text("test-release\\n")
+            script = 'umask 077; stage=$PWD; release_tmp=$PWD; package=pkg; ' + line
+            subprocess.run(["sh", "-ec", script], cwd=work, check=True)
+            self.assertEqual(Path(work, "VERSION").stat().st_mode & 0o777, 0o644)
+
     def test_redirected_download(self):
         # A tiny metadata limit must not terminate the transport when stdout
         # points to an existing installer log larger than that limit.
