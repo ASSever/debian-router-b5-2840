@@ -51,6 +51,20 @@ class NextStepTests(unittest.TestCase):
         rows[40] = rows[40].replace("verified", "planned")
         self.assertEqual(next_step("\n".join(rows), defer_rs232=True)[1][0], "41")
 
+    def test_step_127_needs_its_own_exception(self):
+        rows = roadmap_rows(128)
+        rows[41] = rows[41].replace("verified", "b5-pending")
+        rows[126] = "| 127 | planned | RS232: test | Acceptance |"
+        rows[127] = rows[127].replace("verified", "planned")
+        def select():
+            return next_step("\n".join(rows), defer_rs232=True)[1][0]
+
+        self.assertEqual(select(), "127")
+        rows[126] = rows[126].replace("Acceptance", "Постоянно отложен владельцем.")
+        self.assertEqual(select(), "128")
+        rows[126] = rows[126].replace("planned", "b5-pending")
+        self.assertEqual(select(), "127")
+
     def test_deferral_requires_pending_rs232(self):
         with self.assertRaisesRegex(ValueError, "requires step 42 to be b5-pending"):
             next_step("\n".join(roadmap_rows(50)), defer_rs232=True)
