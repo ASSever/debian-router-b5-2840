@@ -43,7 +43,7 @@ verify_origin() {
     roots_sha=3c2cc7f357dc064ec527fdcd78da6e9245c21a381e1abaa0f2b62b186bcac1a1
     cli=gh_2.108.0_linux_amd64
     cli_sha=09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e
-    fetch_asset "$archive.bundle" "$release_url/$archive.bundle" 2048 || release_error 'Missing provenance bundle.'
+    fetch_asset "$archive.bundle.json" "$release_url/$archive.bundle.json" 2048 || release_error 'Missing provenance bundle.'
     fetch_asset "$archive.commit" "$release_url/$archive.commit" 2 || release_error 'Missing source commit.'
     fetch_asset "$roots" "$release_url/$roots" 128 || release_error 'Missing Sigstore trust root.'
     commit=$(cat "$stage/$archive.commit")
@@ -65,7 +65,7 @@ verify_origin() {
         # The same single bundle must cover the package and this bootstrap.
         result=$(env -i HOME="$stage" PATH=/usr/bin:/bin GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1 \
             timeout 45 "$stage/gh" attestation verify "$stage/$artifact" \
-            --bundle "$stage/$archive.bundle" --custom-trusted-root "$stage/$roots" \
+            --bundle "$stage/$archive.bundle.json" --custom-trusted-root "$stage/$roots" \
             --repo "$repo" --source-ref refs/heads/main --source-digest "$commit" --signer-digest "$commit" \
             --cert-identity "$identity" --cert-oidc-issuer https://token.actions.githubusercontent.com \
             --predicate-type https://slsa.dev/provenance/v1 --deny-self-hosted-runners --format json \

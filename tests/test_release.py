@@ -12,6 +12,9 @@ class ReleaseTests(unittest.TestCase):
         installer = Path("install.sh").read_bytes()
         digest = hashlib.sha256(installer).hexdigest()
         self.assertEqual(Path("README.md").read_text().count(digest), 2)
+        self.assertIn(b'--bundle "$stage/$archive.bundle.json"', installer)
+        workflow = Path(".github/workflows/release.yml").read_text()
+        self.assertIn('--bundle "$archive.bundle.json"', workflow)
         roots = Path("scripts/sigstore-public.jsonl").read_bytes()
         self.assertIn(hashlib.sha256(roots).hexdigest().encode(), installer)
         for workflow in Path(".github/workflows").glob("*.yml"):
