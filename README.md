@@ -11,8 +11,8 @@
 **[TARGET B5-2840]** Используйте пустой закрытый каталог и доверенную копию этих команд. Перед первым запуском сверьте хеш установщика с проверенной ревизией проекта по независимому каналу. При ошибке любой команды остановитесь. Нужны системные корневые сертификаты и доступ к GitHub.
 
 ```sh
-/usr/lib/apt/apt-helper download-file https://github.com/ASSever/debian-router-b5-2840/releases/latest/download/install.sh ./debian-router-install.sh SHA256:d2d4037e7bfbd86863a1ebb73d8da5f3885b73a34f6fede15125c76d16b5e973
-printf '%s  %s\n' d2d4037e7bfbd86863a1ebb73d8da5f3885b73a34f6fede15125c76d16b5e973 ./debian-router-install.sh | sha256sum -c - && sudo sh ./debian-router-install.sh
+/usr/lib/apt/apt-helper download-file https://github.com/ASSever/debian-router-b5-2840/releases/latest/download/install.sh ./debian-router-install.sh SHA256:7c1a76bc66fd6d6e602f7f35efe8d31e5f89d575587545d4754ecf84d0d685ec
+printf '%s  %s\n' 7c1a76bc66fd6d6e602f7f35efe8d31e5f89d575587545d4754ecf84d0d685ec ./debian-router-install.sh | sha256sum -c - && sudo sh ./debian-router-install.sh
 ```
 
 Для входа под root уберите только `sudo`. Установщик сверяет подписанное происхождение архива и собственных байтов. Для B5 используйте [точный выпуск и независимый откат](docs/update.md). Начиная с шага 13, установщик также включает службу `debian-router-agent` с ограниченным Unix socket API. Запускайте установку в интерактивном терминале: при первом запуске она покажет случайный пароль для `admin` **один раз**. Сохраните его в менеджере паролей. Установщик передаёт вывод напрямую терминалу, не записывает пароль в файл, журнал, аргументы процесса или переменные окружения. В SQLite хранится только хеш Argon2id и признак обязательной смены пароля. Повтор установки пароль не показывает. Если терминала нет и администратора ещё нет, установка остановится до переключения работающей версии.

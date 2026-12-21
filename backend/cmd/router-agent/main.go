@@ -29,6 +29,9 @@ func main() {
 }
 
 func run(arguments []string) error {
+	if len(arguments) == 2 && arguments[0] == "update-worker" {
+		return privilegedagent.RunUpdateWorker(arguments[1])
+	}
 	if len(arguments) > 0 && arguments[0] == "wifi-ap" {
 		return wifiap.Run(arguments[1:])
 	}

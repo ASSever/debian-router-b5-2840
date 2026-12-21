@@ -33,6 +33,7 @@ const (
 
 // Request is the only message accepted by the privileged agent.
 type Request struct {
+	Update               *UpdateChange                        `json:"update,omitempty"`
 	SystemChange         *SystemChange                        `json:"system_change,omitempty"`
 	Journal              *JournalQuery                        `json:"journal,omitempty"`
 	MQTTChange           *mqtt.Change                         `json:"mqtt_change,omitempty"`
@@ -72,6 +73,7 @@ type Request struct {
 
 // Response carries operation-specific data. BackupConfigs can contain private credentials.
 type Response struct {
+	Update               *UpdateStatus                          `json:"update,omitempty"`
 	System               *SystemInfo                            `json:"system,omitempty"`
 	Journal              *JournalPage                           `json:"journal,omitempty"`
 	MQTT                 *mqtt.Panel                            `json:"mqtt,omitempty"`
@@ -491,6 +493,10 @@ func handleConnectionWithAllOperations(
 	request, err := decodeRequest(connection)
 	if err != nil {
 		writeResponse(connection, Response{Error: "invalid_request"})
+		return
+	}
+	if request.Update != nil || request.Operation == "update-status" || request.Operation == "update-request" {
+		writeResponse(connection, updateRequest(request))
 		return
 	}
 	if request.SystemChange != nil || request.Operation == "system-info" || request.Operation == "system-change" {
