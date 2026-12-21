@@ -1,4 +1,5 @@
 import { useLocale } from "./locale";
+import { jsonBody } from "./api";
 import { useApi } from "./auth";
 import { useId, useRef, useState, type FormEvent } from "react";
 
@@ -26,6 +27,19 @@ export default function RestoreBackup({
     setBusy(true);
     setError("");
     try {
+      const input = event.currentTarget.querySelector<HTMLInputElement>(
+        "input[name=password]",
+      )!;
+      const body = jsonBody({ action: "restore", password: input.value });
+      input.value = "";
+      const grant = await api("/api/auth/archive-permit", {
+        method: "POST",
+        ...body,
+      });
+      if (!grant.ok) {
+        setError("Operation denied. Check the password and refresh.");
+        return;
+      }
       const response = await api("/api/backup/restore", {
         method: "POST",
         headers: { "Content-Type": "application/zip" },
@@ -101,6 +115,15 @@ export default function RestoreBackup({
               "Files are restored on disk. Running services load them at their next start.",
             )}
           </p>
+          <label>
+            {t("Administrator password")}
+            <input
+              name="password"
+              required
+              type="password"
+              autoComplete="current-password"
+            />
+          </label>
           <label>
             {t("Backup ZIP")}
             <input

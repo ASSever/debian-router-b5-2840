@@ -1,3 +1,4 @@
+import AccountSessions from "./AccountSessions";
 import LanCertificate from "./LanCertificate";
 import SystemOverview from "./SystemOverview";
 import ServiceJournal from "./ServiceJournal";
@@ -488,6 +489,7 @@ function RouterApp() {
                   <>
                     <SystemOverview />
                     <LanCertificate />
+                    <AccountSessions />
                   </>
                 )}
                 <SystemPanel

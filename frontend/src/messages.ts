@@ -1,5 +1,31 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Administrator sessions": "Сеансы администратора",
+  "Session list unavailable.": "Не удалось получить список сеансов.",
+  "Sessions changed. Refresh the list.":
+    "Состав сеансов изменился. Обновите список.",
+  "Operation denied. Check the password and refresh.":
+    "Операция отклонена. Проверьте пароль и обновите данные.",
+  "Session settings verified.": "Проверка сеансов выполнена.",
+  Session: "Сеанс",
+  "This session": "Текущий сеанс",
+  "Signed in": "Вход",
+  "Last activity": "Последняя активность",
+  Expires: "Истекает",
+  "Absolute deadline": "Предельное время окончания",
+  "Session operation": "Действие с сеансами",
+  "Set limits for new logins": "Задать сроки для новых сеансов",
+  "End session": "Завершить сеанс",
+  "End other sessions": "Завершить другие сеансы",
+  "Sign out everywhere, including here":
+    "Выйти на всех устройствах, включая это",
+  "New logins only. Choose 1 to 720 minutes. Idle time cannot exceed the absolute limit.":
+    "Только для новых сеансов. Выберите от 1 до 720 минут. Срок бездействия не должен превышать общий срок.",
+  "Idle limit (minutes)": "Допустимое бездействие (мин)",
+  "Absolute limit (minutes)": "Максимальная длительность (мин)",
+  "Affected browsers must sign in again.":
+    "В выбранных браузерах потребуется войти заново.",
+  "Check both time limits.": "Проверьте оба срока.",
   "For confirmation only, enter the SHA-256 verified independently via SSH.":
     "Только для подтверждения введите SHA-256, независимо сверенный через SSH.",
   "LAN certificate": "Сертификат локальной сети",

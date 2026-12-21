@@ -33,6 +33,9 @@ func (a *api) backupDownload() http.HandlerFunc {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "origin_rejected"})
 			return
 		}
+		if !a.consumeArchivePermit(w, r, "backup") {
+			return
+		}
 		select {
 		case inProgress <- struct{}{}:
 			defer func() { <-inProgress }()
@@ -111,7 +114,7 @@ func snapshotBackupDB(ctx context.Context, db *sql.DB, path string) error {
 	if _, err := snapshot.ExecContext(ctx, "PRAGMA secure_delete = ON"); err != nil {
 		return err
 	}
-	if _, err := snapshot.ExecContext(ctx, "DELETE FROM sessions"); err != nil {
+	if _, err := snapshot.ExecContext(ctx, "DELETE FROM sessions; DELETE FROM settings WHERE key GLOB 'admin.session.*'"); err != nil {
 		return err
 	}
 	if _, err := snapshot.ExecContext(ctx, `DROP TABLE IF EXISTS config_audit;

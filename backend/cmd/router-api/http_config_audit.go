@@ -17,7 +17,7 @@ import (
 func (a *api) configAuditEvent(r *http.Request, action, object string) database.AuditEvent {
 	cookie, _ := r.Cookie(sessionCookieName)
 	session := ""
-	if cookie != nil {
+	if cookie != nil && object != "sessions" && object != "password" && object != "archive" && object != "access" && object != "backup" {
 		digest := sha256.Sum256([]byte("router-config-audit/v1\x00" + cookie.Value))
 		session = hex.EncodeToString(digest[:16])
 	}
@@ -51,8 +51,9 @@ type configAuditKey struct{}
 
 type auditedResponse struct {
 	http.ResponseWriter
-	status     int
-	authorized bool
+	status        int
+	authorized    bool
+	sessionAction string
 }
 
 func (result *auditedResponse) Unwrap() http.ResponseWriter { return result.ResponseWriter }
@@ -74,6 +75,9 @@ func (a *api) auditConfigAction(action, object string, handler http.HandlerFunc)
 		handler(result, r.WithContext(context.WithValue(r.Context(), configAuditKey{}, result)))
 		if !result.authorized {
 			return
+		}
+		if object == "sessions" && result.sessionAction != "" {
+			event.Action = result.sessionAction
 		}
 		event.Result = "success"
 		if result.status >= 400 {
