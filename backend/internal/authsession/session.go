@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
-	"errors"
 	"io"
 	"time"
 )
@@ -45,7 +44,7 @@ func CreateTx(ctx context.Context, tx *sql.Tx, now time.Time) (string, error) {
 	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at <= ?", now.Unix()); err != nil {
 		return "", err
 	}
-	if _, err := tx.ExecContext(ctx, "INSERT INTO sessions(token_hash, expires_at) VALUES (?, ?)", digest[:], now.Add(Lifetime).Unix()); err != nil {
+	if err := insert(ctx, tx, digest[:], now.Unix()); err != nil {
 		return "", err
 	}
 	return token, nil
@@ -56,14 +55,7 @@ func Valid(ctx context.Context, db *sql.DB, token string, now time.Time) (bool, 
 	if token == "" || len(token) > 128 {
 		return false, nil
 	}
-	digest := sha256.Sum256([]byte(token))
-	var found int
-	err := db.QueryRowContext(ctx,
-		"SELECT 1 FROM sessions WHERE token_hash = ? AND expires_at > ?", digest[:], now.Unix()).Scan(&found)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
-	return err == nil, err
+	return Check(ctx, db, token, now, true)
 }
 
 // Revoke removes a session if it exists. Unknown tokens are harmless.
@@ -72,6 +64,13 @@ func Revoke(ctx context.Context, db *sql.DB, token string) error {
 		return nil
 	}
 	digest := sha256.Sum256([]byte(token))
-	_, err := db.ExecContext(ctx, "DELETE FROM sessions WHERE token_hash = ?", digest[:])
-	return err
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err = remove(ctx, tx, digest[:]); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

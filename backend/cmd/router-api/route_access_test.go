@@ -111,7 +111,9 @@ func TestRouteAccessContract(t *testing.T) {
 		method, path string
 		ready        int
 	}{
-		{"POST", "/api/backup", 503},
+		{"POST", "/api/backup", 403},
+		{"POST", "/api/auth/sessions", 400},
+		{"POST", "/api/auth/archive-permit", 400},
 		{"POST", "/api/backup/restore", 415},
 		{"PUT", "/api/config/desired", 428},
 		{"POST", "/api/config/desired/rollback", 428},

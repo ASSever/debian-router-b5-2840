@@ -122,7 +122,7 @@ func Reset(ctx context.Context, db *sql.DB, present func(string) error) error {
 	if rows != 1 {
 		return errors.New("administrator change flag is missing")
 	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions"); err != nil {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions; DELETE FROM settings WHERE key GLOB 'admin.session.*'"); err != nil {
 		return fmt.Errorf("revoke sessions after password reset: %w", err)
 	}
 	if err := present(password); err != nil {
@@ -224,7 +224,7 @@ func ChangePassword(ctx context.Context, db *sql.DB, current, replacement string
 	if rows != 1 {
 		return errors.New("administrator change flag is missing")
 	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions"); err != nil {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions; DELETE FROM settings WHERE key GLOB 'admin.session.*'"); err != nil {
 		return fmt.Errorf("revoke sessions after password change: %w", err)
 	}
 	return tx.Commit()

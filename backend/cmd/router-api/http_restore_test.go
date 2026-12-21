@@ -57,7 +57,16 @@ func TestRestoreFromBackupKeepsLocalAdministrator(t *testing.T) {
 	request.Header.Set("Content-Type", "application/zip")
 	request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
 	recorder := httptest.NewRecorder()
-	newAPI(db).ServeHTTP(recorder, request)
+	handler := newAPIWithRegistry(db, nil)
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusForbidden {
+		t.Fatal("restore requires a fresh password")
+	}
+	key := permitKey(token, "restore", "once")
+	handler.owner.archives.active = map[[32]byte]time.Time{key: time.Now().Add(time.Minute)}
+	request.AddCookie(&http.Cookie{Name: permitCookie, Value: "once"})
+	recorder = httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("tampered backup status=%d", recorder.Code)
 	}

@@ -109,7 +109,7 @@ func WriteRestoredSettings(ctx context.Context, tx *sql.Tx, settings map[string]
 			return err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions"); err != nil {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions; DELETE FROM settings WHERE key GLOB 'admin.session.*'"); err != nil {
 		return err
 	}
 	_, err := tx.ExecContext(ctx, "INSERT INTO settings(key,value) VALUES (?,?)", restoreKey, id)

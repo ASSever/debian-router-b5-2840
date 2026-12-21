@@ -30,6 +30,19 @@ export type ApiRequest = (
 
 const RETRYABLE_READ_STATUS = [502, 503, 504];
 
+// Dashboard polls must not keep an unattended session alive.
+let lastInteraction = Date.now();
+if (typeof window !== "undefined") {
+  for (const event of ["pointerdown", "keydown", "wheel", "touchstart"]) {
+    window.addEventListener(
+      event,
+      () => {
+        lastInteraction = Date.now();
+      },
+      { passive: true },
+    );
+  }
+}
 export const apiFetch: ApiRequest = async (path, options = {}) => {
   if (
     !path.startsWith("/") ||
@@ -53,8 +66,15 @@ export const apiFetch: ApiRequest = async (path, options = {}) => {
   const send = async () => {
     try {
       signal.throwIfAborted();
+      const headers = new Headers(init.headers);
+      if (
+        method === "GET" &&
+        (document.hidden || Date.now() - lastInteraction > 15000)
+      )
+        headers.set("X-Router-Passive", "1");
       const response = await fetch(path, {
         ...init,
+        headers,
         method,
         cache: "no-store",
         credentials: "same-origin",

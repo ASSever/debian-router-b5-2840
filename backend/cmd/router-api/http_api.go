@@ -27,6 +27,7 @@ import (
 const sessionCookieName = "__Host-router_session"
 
 type api struct {
+	archives              archivePermits
 	lanTLS                *lanCertificates
 	db                    *sql.DB
 	devices               *devices.Registry
@@ -156,7 +157,7 @@ func newAPIWithNetworkOperations(
 	mux.HandleFunc("GET /api/diagnostics/journal", a.journal)
 	mux.HandleFunc("POST /api/diagnostics/journal", a.journal)
 	mux.HandleFunc("GET /api/diagnostics/report", a.diagnosticReport(readAgentDiagnostics))
-	mux.HandleFunc("POST /api/backup", a.backupDownload())
+	mux.HandleFunc("POST /api/backup", a.auditConfigAction("download", "backup", a.backupDownload()))
 	mux.HandleFunc("POST "+restoreRoute, a.auditConfigAction("restore", "backup", a.restoreDownload))
 	mux.HandleFunc("GET /api/config/desired", a.administratorRead(a.readDesired))
 	mux.HandleFunc("PUT /api/config/desired", a.saveDesired)
@@ -240,10 +241,13 @@ func newAPIWithNetworkOperations(
 	}
 	mux.HandleFunc("GET /api/proxy/profile", a.proxyProfile)
 	mux.HandleFunc("PUT /api/proxy/profile", a.auditConfigAction("save", "proxy-profile", a.proxyProfile))
-	mux.HandleFunc("POST /api/auth/login", a.login)
+	mux.HandleFunc("POST /api/auth/login", a.auditConfigAction("login", "access", a.login))
 	mux.HandleFunc("GET /api/auth/session", a.sessionStatus)
+	mux.HandleFunc("GET /api/auth/sessions", a.sessions)
+	mux.HandleFunc("POST /api/auth/sessions", a.auditConfigAction("manage", "sessions", a.sessions))
+	mux.HandleFunc("POST /api/auth/archive-permit", a.auditConfigAction("reauth", "archive", a.archivePermit))
 	mux.HandleFunc("DELETE /api/auth/session", a.logout)
-	mux.HandleFunc("PUT /api/auth/password", a.changePassword)
+	mux.HandleFunc("PUT /api/auth/password", a.auditConfigAction("change", "password", a.changePassword))
 	ui := newUIHandler(uiDirectory)
 	mux.Handle("GET /{$}", ui)
 	for _, path := range []string{
@@ -555,8 +559,15 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer a.passwords.release()
+	if audit, ok := r.Context().Value(configAuditKey{}).(*auditedResponse); ok {
+		audit.authorized = true
+	}
 	token, mustChange, err := a.authenticateLogin(r.Context(), request.Password)
 	if err != nil {
+		if errors.Is(err, authsession.ErrConflict) {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "session_limit_or_policy"})
+			return
+		}
 		if errors.Is(err, admin.ErrInvalidCredentials) {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_credentials"})
 			return
@@ -648,6 +659,9 @@ func (a *api) changePassword(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 		return
 	}
+	if audit, ok := r.Context().Value(configAuditKey{}).(*auditedResponse); ok {
+		audit.authorized = true
+	}
 	var request struct {
 		CurrentPassword string `json:"current_password"`
 		NewPassword     string `json:"new_password"`
@@ -682,7 +696,7 @@ func (a *api) validSession(r *http.Request) (string, bool, error) {
 	if err != nil {
 		return "", false, nil
 	}
-	valid, err := authsession.Valid(r.Context(), a.db, cookie.Value, a.now())
+	valid, err := authsession.Check(r.Context(), a.db, cookie.Value, a.now(), r.Header.Get("X-Router-Passive") != "1")
 	if err != nil || !valid {
 		return "", false, err
 	}

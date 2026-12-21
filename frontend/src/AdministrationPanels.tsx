@@ -1,5 +1,6 @@
 import { useLocale } from "./locale";
-import { useState, type ReactNode } from "react";
+import { jsonBody } from "./api";
+import { useRef, useState, type ReactNode } from "react";
 import { useApi } from "./auth";
 import RestoreBackup from "./RestoreBackup";
 
@@ -57,6 +58,7 @@ function Download({
 }) {
   const { t } = useLocale();
   const api = useApi();
+  const password = useRef<HTMLInputElement>(null);
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState("");
 
@@ -64,6 +66,21 @@ function Download({
     setDownloading(true);
     setError("");
     try {
+      if (method === "POST" && password.current) {
+        const body = jsonBody({
+          action: "backup",
+          password: password.current.value,
+        });
+        password.current.value = "";
+        const grant = await api("/api/auth/archive-permit", {
+          method: "POST",
+          ...body,
+        });
+        if (!grant.ok) {
+          setError("Operation denied. Check the password and refresh.");
+          return;
+        }
+      }
       const response = await api(endpoint, {
         method,
         timeoutMs: method === "POST" ? 140_000 : 25_000,
@@ -88,6 +105,17 @@ function Download({
 
   return (
     <div>
+      {method === "POST" && (
+        <label>
+          {t("Administrator password")}
+          <input
+            ref={password}
+            type="password"
+            autoComplete="current-password"
+            disabled={downloading}
+          />
+        </label>
+      )}
       <button
         className="refresh-button"
         type="button"

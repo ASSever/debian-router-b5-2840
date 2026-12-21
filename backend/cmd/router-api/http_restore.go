@@ -75,6 +75,9 @@ func (a *api) restoreDownload(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnsupportedMediaType, map[string]string{"error": "zip_required"})
 		return
 	}
+	if !a.consumeArchivePermit(w, r, "restore") {
+		return
+	}
 	controller := http.NewResponseController(w)
 	now := time.Now()
 	_ = controller.SetReadDeadline(now.Add(45 * time.Second))
