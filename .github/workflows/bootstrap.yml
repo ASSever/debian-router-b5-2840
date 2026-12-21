@@ -6,11 +6,15 @@ jobs:
   smoke:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Check roadmap selection and registry
         run: python3 -m unittest discover -s tests -p test_roadmap.py
       - name: Check configuration ownership registry
         run: python3 -m unittest discover -s tests -p test_config_inventory.py
+      - name: Check release pins and downgrade rules
+        run: |
+          python3 -m unittest discover -s tests -p test_release.py
+          sh -n tests/release-origin.sh
       - name: Check entry point on an unsupported Linux distribution
         run: sh tests/bootstrap.sh
       - name: Fetch the Debian 13 test image

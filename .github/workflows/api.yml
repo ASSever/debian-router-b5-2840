@@ -6,8 +6,8 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -23,9 +23,10 @@ jobs:
           npm run lint
           npm run format:check
           npm run build
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
       - name: Check Go formatting
         working-directory: backend
         run: |
@@ -68,7 +69,7 @@ jobs:
           cd "dist/$VERSION"
           sha256sum -c "debian-router-b5-2840-$VERSION.tar.gz.sha256"
           tar -tzf "debian-router-b5-2840-$VERSION.tar.gz"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: debian-router-b5-2840-ci-${{ github.run_id }}-linux-amd64
           path: dist/${{ steps.version.outputs.value }}/*
@@ -82,7 +83,7 @@ jobs:
           tar -xzf dist/0.1.0/debian-router-b5-2840-0.1.0.tar.gz -C "$RUNNER_TEMP/browser-package"
           package="$RUNNER_TEMP/browser-package/debian-router-b5-2840-0.1.0"
           python3 tests/browser-e2e.py "$package/router-api" "$package/web" --verify-failure
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: browser-mock-failure

@@ -4,8 +4,99 @@ set -eu
 export LC_ALL=C
 
 usage() {
-    printf '%s\n' 'Usage: sh install.sh [--check | --fetch-version VERSION | --install-version VERSION | --uninstall | --help]' \
+    printf '%s\n' 'Usage: sh install.sh [--offline DIRECTORY] [--check | --fetch-version VERSION | --install-version VERSION | --uninstall | --help]' \
         'Install, verify or remove the Debian Router application.'
+}
+
+# Offline changes only where bytes come from. Trust and identity are fixed here.
+offline=
+if [ "${1-}" = --offline ]; then
+    [ "$#" -eq 4 ] && [ -d "$2" ] || { usage >&2; exit 2; }
+    case "$3" in --fetch-version|--install-version) ;; *) usage >&2; exit 2 ;; esac
+    offline=$(realpath -e -- "$2")
+    shift 2
+fi
+
+release_error() {
+    printf '%s\n' "$1" >&2
+    exit 5
+}
+
+# Bound network and local inputs before parsing. The directory is private.
+fetch_asset() (
+    name=$1
+    url=$2
+    limit=$3
+    target=$stage/$name
+    ulimit -f "$limit" || exit 1
+    if [ -n "$offline" ]; then
+        [ -f "$offline/$name" ] && [ ! -L "$offline/$name" ] || exit 1
+        cp -- "$offline/$name" "$target" || exit 1
+    else
+        timeout 240 /usr/lib/apt/apt-helper download-file "$url" "$target" || exit 1
+    fi
+    [ -s "$target" ]
+)
+
+verify_origin() {
+    roots=sigstore-public.jsonl
+    roots_sha=3c2cc7f357dc064ec527fdcd78da6e9245c21a381e1abaa0f2b62b186bcac1a1
+    cli=gh_2.108.0_linux_amd64
+    cli_sha=09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e
+    fetch_asset "$archive.bundle" "$release_url/$archive.bundle" 2048 || release_error 'Missing provenance bundle.'
+    fetch_asset "$archive.commit" "$release_url/$archive.commit" 2 || release_error 'Missing source commit.'
+    fetch_asset "$roots" "$release_url/$roots" 128 || release_error 'Missing Sigstore trust root.'
+    commit=$(cat "$stage/$archive.commit")
+    [ "$(wc -c < "$stage/$archive.commit")" = 41 ] &&
+        printf '%s\n' "$commit" | grep -Eq '^[0-9a-f]{40}$' &&
+        printf '%s\n' "$commit" | cmp -s - "$stage/$archive.commit" || release_error 'Invalid source commit.'
+    [ "$(sha256sum < "$stage/$roots" | cut -d' ' -f1)" = "$roots_sha" ] ||
+        release_error 'Untrusted Sigstore root.'
+    fetch_asset "$cli.tar.gz" "https://github.com/cli/cli/releases/download/v2.108.0/$cli.tar.gz" 131072 ||
+        release_error 'Missing provenance verifier.'
+    [ "$(sha256sum < "$stage/$cli.tar.gz" | cut -d' ' -f1)" = "$cli_sha" ] ||
+        release_error 'Untrusted provenance verifier.'
+    tar -xOzf "$stage/$cli.tar.gz" "$cli/bin/gh" > "$stage/gh"
+    chmod 0700 "$stage/gh"
+    repo=ASSever/debian-router-b5-2840
+    identity="https://github.com/$repo/.github/workflows/release.yml@refs/heads/main"
+    cp -- "$0" "$stage/install.sh"
+    for artifact in "$archive" install.sh; do
+        # The same single bundle must cover the package and this bootstrap.
+        result=$(env -i HOME="$stage" PATH=/usr/bin:/bin GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1 \
+            timeout 45 "$stage/gh" attestation verify "$stage/$artifact" \
+            --bundle "$stage/$archive.bundle" --custom-trusted-root "$stage/$roots" \
+            --repo "$repo" --source-ref refs/heads/main --source-digest "$commit" --signer-digest "$commit" \
+            --cert-identity "$identity" --cert-oidc-issuer https://token.actions.githubusercontent.com \
+            --predicate-type https://slsa.dev/provenance/v1 --deny-self-hosted-runners --format json \
+            --jq '.[0].verificationResult.signature.certificate | [.sourceRepositoryIdentifier,.sourceRepositoryOwnerIdentifier,.buildTrigger] | join(" ")' \
+            2>/dev/null) || release_error 'Release signature or origin rejected.'
+        [ "$result" = '1455815882 29997082 workflow_dispatch' ] || release_error 'Unexpected release identity.'
+    done
+    printf 'Verified signed release from %s at %s\n' "$repo" "$commit"
+}
+
+check_release_order() {
+    current=/opt/debian-router-b5-2840/current
+    [ -e "$current" ] || [ -L "$current" ] || return 0
+    installed=$(cat "$current/VERSION") || release_error 'Cannot determine installed version.'
+    [ "$installed" != "$package_version" ] || return 0
+    [ "$(wc -l < "$current/VERSION")" -le 1 ] || release_error 'Unsupported installed version.'
+    printf '%s\n' "$installed" | grep -Eq '^0\.1\.0-step[0-9]{2,3}-[0-9]{8}-[0-9]{4}-r[1-9][0-9]{0,8}$' ||
+        release_error 'Unsupported installed version.'
+    old_step=${installed#*-step}
+    new_step=${package_version#*-step}
+    [ "${package_version##*-r}" -gt "${installed##*-r}" ] && [ "${new_step%%-*}" -ge "${old_step%%-*}" ] ||
+        release_error 'Downgrade or reused release number rejected.'
+}
+
+vendor_asset() {
+    if [ -n "$offline" ]; then
+        [ -f "$offline/$1" ] && [ ! -L "$offline/$1" ] && cp -- "$offline/$1" "$3" &&
+            [ "SHA256:$(sha256sum < "$3" | cut -d' ' -f1)" = "$4" ]
+    else
+        /usr/lib/apt/apt-helper download-file "$2" "$3" "$4"
+    fi
 }
 
 case "$#:${1-}" in
@@ -139,7 +230,7 @@ if [ "$mode" != --check ]; then
         echo 'Run the installation as root: sudo sh ./install.sh' >&2
         exit 4
     fi
-    for tool in /usr/lib/apt/apt-helper sha256sum tar mktemp sort; do
+    for tool in /usr/lib/apt/apt-helper sha256sum tar mktemp sort cmp timeout; do
         if [ ! -x "$tool" ] && ! command -v "$tool" >/dev/null 2>&1; then
             printf 'Required tool is missing: %s\n' "$tool" >&2
             exit 4
@@ -153,7 +244,7 @@ if [ "$mode" != --check ]; then
     release_url=https://github.com/ASSever/debian-router-b5-2840/releases/$release_path
     archive=router-api-linux-amd64.tar.gz
     checksum=$archive.sha256
-    stage=$(mktemp -d)
+    stage=$(mktemp -d /tmp/debian-router.XXXXXXXXXX)
     cleanup() {
         rm -r -- "$stage"
         if [ -n "${roles_checker-}" ]; then
@@ -168,17 +259,10 @@ if [ "$mode" != --check ]; then
     }
     trap cleanup EXIT
     trap 'exit 1' HUP INT TERM
-    /usr/lib/apt/apt-helper download-file "$release_url/$checksum" "$stage/$checksum"
-    /usr/lib/apt/apt-helper download-file "$release_url/$archive" "$stage/$archive"
-    if ! grep -Eq "^[0-9a-f]{64}  $archive\$" "$stage/$checksum" ||
-        [ "$(wc -l < "$stage/$checksum")" -ne 1 ]; then
-        echo 'Invalid release checksum file.' >&2
-        exit 5
-    fi
-    (cd "$stage" && sha256sum -c "$checksum") || {
-        echo 'Release checksum mismatch.' >&2
-        exit 5
-    }
+    fetch_asset "$checksum" "$release_url/$checksum" 2 || release_error 'Missing release checksum.'
+    fetch_asset "$archive" "$release_url/$archive" 262144 || release_error 'Missing release package.'
+    (cd "$stage" && sha256sum "$archive") | cmp -s - "$stage/$checksum" || release_error 'Release checksum mismatch.'
+    verify_origin
     tar -tzf "$stage/$archive" >/dev/null || {
         echo 'Invalid release archive.' >&2
         exit 5
@@ -193,6 +277,9 @@ if [ "$mode" != --check ]; then
         echo 'Release version does not match the requested package.' >&2
         exit 5
     fi
+    printf '%s\n' "$package_version" | grep -Eq '^0\.1\.0-step[1-9][0-9]{2}-[0-9]{8}-[0-9]{4}-r[1-9][0-9]{0,8}$' ||
+        release_error 'Unsupported release version.'
+    check_release_order
     printf 'Verified release package: %s\n' "$package_version"
     if [ "$mode" = --fetch-version ]; then
         printf '%s\n' 'Package verification finished.'
@@ -447,6 +534,7 @@ if [ "$mode" != --check ]; then
     agent_current=$prefix/agent-current
     exec 9>/run/lock/debian-router-install.lock
     flock -x 9
+    check_release_order
     for pending in /var/lib/debian-router-agent/role-changes/*.json /var/lib/debian-router-agent/role-lan-hold \
         /var/lib/debian-router-agent/dhcp-release.json /var/lib/debian-router-agent/wan-pppoe/*; do
         if [ -e "$pending" ] || [ -L "$pending" ]; then
@@ -828,7 +916,7 @@ if [ "$mode" != --check ]; then
         if [ ! -x "$sing_box_bin" ]; then
             upstream_package=sing-box-$sing_box_version-linux-amd64
             upstream_url=https://github.com/SagerNet/sing-box/releases/download/v$sing_box_version
-            /usr/lib/apt/apt-helper download-file "$upstream_url/$upstream_package.tar.gz" \
+            vendor_asset "$upstream_package.tar.gz" "$upstream_url/$upstream_package.tar.gz" \
                 "$stage/sing-box.tar.gz" "SHA256:$sing_box_hash" || return 1
             tar -xOzf "$stage/sing-box.tar.gz" "$upstream_package/sing-box" > "$stage/sing-box" || return 1
             install -d -m 0755 "$vendor_dir" || return 1
@@ -951,10 +1039,10 @@ EOF
             flowseal_revision=cf018db758623ed1813b9d93a6d7f3bdf01cc2b4
             base=zapret-$zapret_version
             flowseal=zapret-discord-youtube-$flowseal_revision
-            /usr/lib/apt/apt-helper download-file \
+            vendor_asset dep75-nfqws.tar.gz \
                 "https://github.com/bol-van/zapret/releases/download/$zapret_version/$base.tar.gz" \
                 "$stage/nfqws.tar.gz" SHA256:25c74e6c5f48963fa244c2955e76694a07c39447245a0457e2efdc74b3317e68 || return 1
-            /usr/lib/apt/apt-helper download-file \
+            vendor_asset dep75-alt11.tar.gz \
                 "https://codeload.github.com/Flowseal/zapret-discord-youtube/tar.gz/$flowseal_revision" \
                 "$stage/alt11.tar.gz" SHA256:bbf6b3fbaa4bfd392db48631230a236bc70912b9836ca94024ce7fa2725eddc2 || return 1
             zapret_tmp=$(mktemp -d "$release_dir/.zapret.XXXXXXXX") || return 1
