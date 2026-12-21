@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"net/netip"
 	"os"
@@ -104,9 +105,7 @@ func (s *Scheduler) Listen(dir string) (func(), error) {
 				return
 			}
 			if rootPeer(c) {
-				if snapshot := s.report.Load(); snapshot != nil && c.SetWriteDeadline(time.Now().Add(time.Second)) == nil {
-					_ = json.NewEncoder(c).Encode(snapshot)
-				}
+				s.serve(c)
 			}
 			c.Close()
 		}
@@ -122,4 +121,34 @@ func rootPeer(c *net.UnixConn) bool {
 	var peer *unix.Ucred
 	err = raw.Control(func(fd uintptr) { peer, _ = unix.GetsockoptUcred(int(fd), unix.SOL_SOCKET, unix.SO_PEERCRED) })
 	return err == nil && peer != nil && peer.Uid == 0
+}
+
+func (s *Scheduler) serve(c *net.UnixConn) {
+	if c.SetDeadline(time.Now().Add(2*time.Second)) != nil {
+		return
+	}
+	var req struct{ Change *Change }
+	decoder := json.NewDecoder(io.LimitReader(c, 16384))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&req) != nil || decoder.Decode(new(any)) != io.EOF {
+		return
+	}
+	if req.Change != nil {
+		code := s.save(*req.Change)
+		_ = json.NewEncoder(c).Encode(struct {
+			Error  string
+			Config *Config
+		}{code, s.current.Load()})
+		return
+	}
+	if snapshot := s.report.Load(); snapshot != nil {
+		report := *snapshot
+		if cfg := s.current.Load(); cfg != nil && cfg.Revision() != report.Revision {
+			report.Config = *cfg
+			report.Revision = cfg.Revision()
+			report.Stale = true
+			report.Quality = map[string]Quality{}
+		}
+		_ = json.NewEncoder(c).Encode(report)
+	}
 }

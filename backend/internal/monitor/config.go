@@ -17,6 +17,7 @@ import (
 const DefaultConfigPath = "/etc/debian-router-b5-2840/monitor.json"
 
 type Config struct {
+	managed         bool
 	IntervalSeconds int      `json:"interval_seconds"`
 	TimeoutSeconds  int      `json:"timeout_seconds"`
 	DNSServer       string   `json:"dns_server"`

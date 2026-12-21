@@ -31,6 +31,7 @@ const (
 
 // Request is the only message accepted by the privileged agent.
 type Request struct {
+	MonitorChange        *monitor.Change                      `json:"monitor_change,omitempty"`
 	SQM                  *sqm.Change                          `json:"sqm,omitempty"`
 	VPN                  *vpn.Request                         `json:"vpn,omitempty"`
 	Zapret               *ZapretChange                        `json:"zapret,omitempty"`
@@ -64,6 +65,7 @@ type Request struct {
 
 // Response carries operation-specific data. BackupConfigs can contain private credentials.
 type Response struct {
+	MonitorConfig        *monitor.Config                        `json:"monitor_config,omitempty"`
 	Monitor              *monitor.Report                        `json:"monitor,omitempty"`
 	SQM                  *sqm.Status                            `json:"sqm,omitempty"`
 	VPN                  *vpn.Panel                             `json:"vpn,omitempty"`
@@ -450,6 +452,15 @@ func handleConnectionWithAllOperations(
 		writeResponse(connection, Response{Error: "invalid_request"})
 		return
 	}
+	if request.MonitorChange != nil || request.Operation == "monitor-save" {
+		change := request.MonitorChange
+		if request.Operation != "monitor-save" || change == nil || request != (Request{Operation: "monitor-save", MonitorChange: change}) || change.Validate() != nil {
+			writeResponse(connection, Response{Error: "invalid_monitor"})
+			return
+		}
+		writeResponse(connection, monitorRequest(change))
+		return
+	}
 	if request.Operation == "vpn-panel" || request.VPN != nil {
 		writeResponse(connection, handleVPN(request))
 		return
@@ -664,7 +675,7 @@ func handleConnectionWithAllOperations(
 			return
 		}
 		if request.Operation == "monitor-status" {
-			writeResponse(connection, monitorStatus())
+			writeResponse(connection, monitorRequest(nil))
 			return
 		}
 		if request.Operation == "service-status" {
