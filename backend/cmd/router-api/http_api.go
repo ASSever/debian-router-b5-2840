@@ -142,6 +142,9 @@ func newAPIWithNetworkOperations(
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", health)
+	mux.HandleFunc("GET /api/diagnostics/lab", a.measurement)
+	mux.HandleFunc("POST /api/diagnostics/lab", a.auditConfigAction("measure", "diagnostics", a.measurement))
+	mux.HandleFunc("POST /api/diagnostics/pcap", a.auditConfigAction("download", "diagnostics", a.captureFile))
 	mux.HandleFunc("GET /api/diagnostics/probe", a.interactive)
 	mux.HandleFunc("POST /api/diagnostics/probe", a.auditConfigAction("probe", "diagnostics", a.interactive))
 	mux.HandleFunc("GET /api/diagnostics/report", a.diagnosticReport(readAgentDiagnostics))

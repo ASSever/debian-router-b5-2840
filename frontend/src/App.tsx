@@ -1,3 +1,4 @@
+import MeasurementLab from "./MeasurementLab";
 import NetworkDiagnostics from "./NetworkDiagnostics";
 import ContainersPanel from "./ContainersPanel";
 import MQTTPanel from "./MQTTPanel";
@@ -470,7 +471,12 @@ function RouterApp() {
                     setInternetCheck({ sessionKey, result })
                   }
                 />
-                {path === "/diagnostics" && <NetworkDiagnostics />}
+                {path === "/diagnostics" && (
+                  <>
+                    <NetworkDiagnostics />
+                    <MeasurementLab />
+                  </>
+                )}
                 <FailureReport />
               </div>
               <div className="ui-page" hidden={path !== "/system"}>

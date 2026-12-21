@@ -1,5 +1,28 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Lab unavailable. Reload to check again.":
+    "Стенд недоступен. Обновите страницу для повторной проверки.",
+  "Capture expired.": "Файл удалён или срок скачивания истёк.",
+  "Capture downloaded. Delete the local copy after use.":
+    "Файл скачан. Удалите локальную копию после проверки.",
+  "Confirmation failed.": "Подтвердить операцию не удалось.",
+  "Measurement canceled.": "Измерение отменено.",
+  "Isolated measurements": "Изолированные измерения",
+  "Only isolated loopback (lo). This measures the local stack and adds CPU load. It does not measure internet speed.":
+    "Тест идёт на изолированном интерфейсе lo. Он показывает скорость локального стека и увеличивает нагрузку на процессор. Скорость интернета здесь не измеряется.",
+  "The optional lab is off. Start it locally and reload.":
+    "Стенд выключен. Запустите службу локально и обновите страницу.",
+  "Test address": "Тестовый адрес",
+  Direction: "Направление",
+  "Client to server": "От клиента к серверу",
+  "Server to client": "От сервера к клиенту",
+  "Eight synthetic packets, up to 920 bytes. Private download once within 30 seconds. Do not share the file.":
+    "Восемь синтетических пакетов, до 920 байт. Файл можно скачать один раз за 30 секунд. Не передавайте его другим.",
+  "One temporary server on port 5201. Target 2 Mbit/s for 2 seconds. Result is receiver throughput.":
+    "Временный сервер на порту 5201. Задан поток 2 Мбит/с на 2 секунды. Результат измеряется на приёмнике.",
+  "Confirm capture": "Подтвердить захват",
+  "Start test": "Запустить тест",
+  "Download PCAP": "Скачать PCAP",
   "Network checks": "Проверки сети",
   Operation: "Операция",
   "Path and destination": "Путь и адрес",

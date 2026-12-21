@@ -21,6 +21,12 @@ import (
 const listenAddress = "127.0.0.1:8081"
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "measurement-lab" {
+		if err := serveLab(); err != nil {
+			log.Fatal("isolated measurement lab unavailable")
+		}
+		return
+	}
 	if _, err := roles.Runtime(); err != nil {
 		log.Fatal(err)
 	}
