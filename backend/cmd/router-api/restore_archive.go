@@ -13,15 +13,19 @@ import (
 	"strings"
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/database"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/devices"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/privilegedagent"
 )
 
 const maxRestoreBytes = 32 << 20
 
 type restoreArchive struct {
-	settings     map[string]string
-	configs      []privilegedagent.BackupConfig
-	subscription []byte
+	format         snapshotFormat
+	entries        int
+	profiles       []devices.ArchivedProfile
+	expected, plan string
+	settings       map[string]string
+	configs        []privilegedagent.BackupConfig
 }
 
 func parseRestoreArchive(ctx context.Context, raw []byte, _ string) (restoreArchive, error) {
@@ -57,6 +61,8 @@ func parseRestoreArchive(ctx context.Context, raw []byte, _ string) (restoreArch
 	if json.Unmarshal(members["format.json"], &format) != nil || (format.Version != 1 && format.Version != 2) || format.CreatedAt.IsZero() {
 		return result, errors.New("unsupported backup format")
 	}
+	result.format = format
+	result.entries = len(archive.File)
 	var configSize int
 	var captured []privilegedagent.BackupConfig
 	for _, file := range archive.File {
@@ -77,7 +83,6 @@ func parseRestoreArchive(ctx context.Context, raw []byte, _ string) (restoreArch
 			if len(data) > privilegedagent.MaxBackupConfigBytes || json.Unmarshal(data, &state) != nil || state == nil {
 				return result, errors.New("invalid proxy subscription")
 			}
-			result.subscription = data
 			continue
 		}
 		configSize += len(data)
@@ -93,6 +98,9 @@ func parseRestoreArchive(ctx context.Context, raw []byte, _ string) (restoreArch
 	result.settings, err = database.ReadRestoreSettings(ctx, data, format.Version)
 	if err == nil && format.Version == 2 && !reflect.DeepEqual(format, describeSnapshot(format.CreatedAt, result.settings, captured)) {
 		return result, errors.New("inconsistent configuration revision")
+	}
+	if err == nil && format.Version == 2 {
+		result.profiles, err = devices.ReadProfiles(result.settings["snapshot.devices"])
 	}
 	return result, err
 }

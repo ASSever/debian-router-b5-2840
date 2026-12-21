@@ -123,6 +123,16 @@ func WriteRestoredSettings(ctx context.Context, tx *sql.Tx, settings map[string]
 	return err
 }
 
+// CommitSelectiveRestore never replaces account settings, drafts or credentials.
+// Session revocation and the commit decision are part of the same transaction.
+func CommitSelectiveRestore(ctx context.Context, tx *sql.Tx, id string) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions; DELETE FROM settings WHERE key GLOB 'admin.session.*'"); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO settings(key,value) VALUES (?,?)", restoreKey, id)
+	return err
+}
+
 // RestoreWasCommitted uses SQLite as the durable commit decision for recovery.
 func RestoreWasCommitted(ctx context.Context, db *sql.DB, id string) (bool, error) {
 	var value string

@@ -30,8 +30,10 @@ const restoreJournalFile = restoreState + "/restore-journal.json"
 const restoreWireLimit = 2 * MaxBackupConfigBytes
 
 type RestoreRequest struct {
-	ID      string         `json:"id"`
-	Configs []BackupConfig `json:"configs,omitempty"`
+	Expected string         `json:"expected,omitempty"`
+	Plan     string         `json:"plan,omitempty"`
+	ID       string         `json:"id"`
+	Configs  []BackupConfig `json:"configs,omitempty"`
 }
 
 type restoreMutation struct {
@@ -41,6 +43,7 @@ type restoreMutation struct {
 }
 
 type restoreJournal struct {
+	Boot    string
 	ID      string
 	Files   []restoreMutation
 	Created []string
@@ -103,6 +106,11 @@ func RestoreWorker(operation string, input io.Reader, output io.Writer) error {
 	}
 	var changed bool
 	err = manager.WithStableBackupConfig(func() error {
+		if operation == "restore-apply" {
+			if err := authorizeRestore(request); err != nil {
+				return err
+			}
+		}
 		var operationErr error
 		changed, operationErr = restoreConfigOperation("/", operation, request)
 		return operationErr
@@ -148,9 +156,19 @@ func restoreConfigOperation(directory, operation string, request RestoreRequest)
 			if err != nil {
 				return false, err
 			}
+			if journal.Boot != "" {
+				boot = journal.Boot
+			}
 			if err := WriteRestoreFile(filepath.Join(directory, network.RestoreNetworkHold),
 				RestoreFile{Exists: true, Mode: 0600, Data: []byte(boot)}); err != nil {
 				return false, err
+			}
+		}
+		for _, file := range journal.Files {
+			if file.Name == RestoreMonitor {
+				if err := WriteRestoreFile(filepath.Join(directory, monitor.RestoreHold), RestoreFile{}); err != nil {
+					return false, err
+				}
 			}
 		}
 		return journal.Network, WriteRestoreFile(path, RestoreFile{})
@@ -208,7 +226,12 @@ func applyConfigRestore(directory, journalPath string, request RestoreRequest) (
 			return false, err
 		}
 		after := RestoreFile{Exists: true, Data: data, Mode: 0600}
-		if strings.HasPrefix(name, "etc/systemd/network/") {
+		// The manual monitor schema contains no credentials. The DynamicUser
+		// monitor reads this file directly at startup. Never widen a private file.
+		if name == RestoreMonitor && before.Exists && before.Mode&0004 == 0 {
+			return false, errPolicy
+		}
+		if name == RestoreMonitor || strings.HasPrefix(name, "etc/systemd/network/") {
 			after.Mode = 0644
 		}
 		if strings.HasPrefix(name, "etc/systemd/network/") ||
@@ -227,6 +250,12 @@ func applyConfigRestore(directory, journalPath string, request RestoreRequest) (
 			generations = append(generations, *generation)
 		}
 	}
+	if journal.Network {
+		journal.Boot, err = network.CurrentRestoreBoot()
+		if err != nil {
+			return false, err
+		}
+	}
 	if err := SaveRestoreJSON(journalPath, journal); err != nil {
 		return false, err
 	}
@@ -239,8 +268,23 @@ func applyConfigRestore(directory, journalPath string, request RestoreRequest) (
 		if err := ensureRestoreParent(root, filepath.Dir(file.Name)); err != nil {
 			return false, err
 		}
+		if file.Name == RestoreMonitor {
+			parent, e := root.Lstat(filepath.Dir(file.Name))
+			if e != nil || parent.Mode().Perm()&0001 == 0 {
+				return false, errPolicy
+			}
+			if err := WriteRestoreFile(filepath.Join(directory, monitor.RestoreHold), RestoreFile{Exists: true, Mode: 0600, Data: []byte(request.ID)}); err != nil {
+				return false, err
+			}
+		}
 		if err := WriteRestoreFile(filepath.Join(directory, file.Name), file.After); err != nil {
 			return false, err
+		}
+	}
+	for _, file := range journal.Files {
+		got, e := CaptureRestoreFile(root, file.Name)
+		if e != nil || !got.Exists || !bytes.Equal(got.Data, file.After.Data) {
+			return false, errors.New("restore readback failed")
 		}
 	}
 	return journal.Network, nil
@@ -370,6 +414,9 @@ func validateJSONConfig(data []byte) error {
 }
 
 func validateConfigRestore(name string, data []byte) error {
+	if name == RestoreMonitor {
+		return monitor.ValidateBackup(data)
+	}
 	if filepath.Ext(name) == ".json" {
 		if err := validateJSONConfig(data); err != nil {
 			return err

@@ -3,6 +3,22 @@ import { jsonBody } from "./api";
 import { useApi } from "./auth";
 import { useId, useRef, useState, type FormEvent } from "react";
 
+const components = {
+  devices: "Device names, notes and offline thresholds",
+  monitor: "Monitor configuration",
+  network: "LAN DHCP address pool",
+} as const;
+type Component = keyof typeof components;
+type Preview = {
+  plan: string;
+  created: string;
+  version: number;
+  bytes: number;
+  entries: number;
+  schema: number;
+  differences: { component: Component; changes: number; available: boolean }[];
+};
+
 export default function RestoreBackup({
   onRestored,
 }: {
@@ -10,6 +26,12 @@ export default function RestoreBackup({
 }) {
   const { t } = useLocale();
   const api = useApi();
+  const [preview, setPreview] = useState<Preview>();
+  const [selection, setSelection] = useState<Component[]>([]);
+  const reset = () => {
+    setPreview(undefined);
+    setSelection([]);
+  };
   const [encrypted, setEncrypted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -51,13 +73,27 @@ export default function RestoreBackup({
         setError("Operation denied. Check the password and refresh.");
         return;
       }
-      const response = await api("/api/backup/restore", {
-        method: "POST",
-        ...(encrypted
-          ? { body: payload }
-          : { headers: { "Content-Type": "application/zip" }, body: archive }),
-        timeoutMs: 150_000,
-      });
+      const headers = new Headers();
+      if (!encrypted) headers.set("Content-Type", "application/zip");
+      if (preview) {
+        headers.set("X-Restore-Plan", preview.plan);
+        headers.set("X-Restore-Components", selection.join(","));
+        headers.set("X-Restore-Confirm", "apply");
+      }
+      const response = await api(
+        preview ? "/api/backup/restore" : "/api/backup/preview",
+        {
+          method: "POST",
+          headers,
+          body: encrypted ? payload : archive,
+          timeoutMs: 150000,
+        },
+      );
+      if (preview) reset();
+      if (response.ok && !preview) {
+        setPreview((await response.json()) as Preview);
+        return;
+      }
       if (response.status === 400) {
         setError(
           encrypted
@@ -65,7 +101,7 @@ export default function RestoreBackup({
             : "This backup failed ZIP, checksum, or SQLite validation.",
         );
       } else if (response.status === 409) {
-        setError("Another change is in progress. Wait for it to finish.");
+        setError("Preview expired or configuration changed. Preview again.");
       } else if (response.status === 401 || response.status === 403) {
         setError("Sign in as administrator before restoring a backup.");
       } else if (!response.ok) {
@@ -114,6 +150,7 @@ export default function RestoreBackup({
         aria-labelledby={titleId}
         onClose={() => {
           setError("");
+          reset();
           setEncrypted(false);
           dialog.current?.querySelector("form")?.reset();
           opener.current?.focus();
@@ -147,11 +184,14 @@ export default function RestoreBackup({
               type="file"
               name="archive"
               accept=".zip,.age,application/zip"
-              onChange={(e) =>
+              disabled={busy}
+              onChange={(e) => {
+                reset();
+                setError("");
                 setEncrypted(
                   !!e.target.files?.[0]?.name.toLowerCase().endsWith(".age"),
-                )
-              }
+                );
+              }}
               required
             />
           </label>
@@ -163,13 +203,76 @@ export default function RestoreBackup({
               </>
             )}
           </label>
-          <label>
-            <input type="checkbox" required />
-            {t("Replace settings and sign out all sessions")}
-          </label>
+          {preview && (
+            <section data-restore-preview>
+              <h3>{t("Verified manifest")}</h3>
+              <p>
+                {new Date(preview.created).toLocaleString()} · ZIP v
+                {preview.version} · SQLite v{preview.schema} · {preview.entries}{" "}
+                {t("entries")} · {(preview.bytes / 1024).toFixed(1)} KiB
+              </p>
+              <p>
+                {t(
+                  "Only selected differences will be applied. Credentials, keys and certificates stay local.",
+                )}
+              </p>
+              {preview.differences.map(({ component, changes, available }) => (
+                <label key={component}>
+                  <input
+                    type="checkbox"
+                    name={component}
+                    disabled={busy || !available}
+                    checked={selection.includes(component)}
+                    onChange={(e) =>
+                      setSelection(
+                        e.target.checked
+                          ? [...selection, component]
+                          : selection.filter((x) => x !== component),
+                      )
+                    }
+                  />
+                  {t(components[component])} · {changes} {t("differences")}{" "}
+                  {!available && changes > 0 && t("Blocked by restore policy")}
+                </label>
+              ))}
+              {selection.includes("network") && (
+                <p role="alert">
+                  {t(
+                    "Authorize this plan at the local console before applying. Reboot under supervision.",
+                  )}{" "}
+                  <code style={{ overflowWrap: "anywhere" }}>
+                    {preview.plan}
+                  </code>
+                </p>
+              )}
+              <p>{t("Re-enter the passwords within five minutes.")}</p>
+              <label>
+                <input type="checkbox" required disabled={busy} />
+                {t("Apply selection and sign out all sessions")}
+              </label>
+              <button
+                type="button"
+                className="refresh-button"
+                disabled={busy}
+                onClick={reset}
+              >
+                {t("Discard preview")}
+              </button>
+            </section>
+          )}
           <div className="dashboard-actions">
-            <button className="danger-button" type="submit" disabled={busy}>
-              {t(busy ? "Restoring…" : "Restore backup")}
+            <button
+              className={preview ? "danger-button" : "refresh-button"}
+              type="submit"
+              disabled={busy || (!!preview && !selection.length)}
+            >
+              {t(
+                busy
+                  ? "Please wait…"
+                  : preview
+                    ? "Restore backup"
+                    : "Preview changes",
+              )}
             </button>
             <button
               className="refresh-button"
