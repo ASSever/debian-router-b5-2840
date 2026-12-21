@@ -1,5 +1,36 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Service journal": "Журнал служб",
+  "Current boot, newest first. Up to 150 events. Only time, priority and a general reason are shown. Follow refreshes the latest page every five seconds, up to 60 times.":
+    "До 150 событий с момента загрузки, начиная с последних. Показаны время, приоритет и общая причина. Автообновление запрашивает первую страницу каждые пять секунд, до 60 раз.",
+  "Service or process failed": "Сбой службы или процесса",
+  "Authentication or permission error": "Ошибка авторизации или прав доступа",
+  "TLS or certificate error": "Ошибка TLS или сертификата",
+  "Other event": "Прочее событие",
+  "Journal unavailable. Reload to try again.":
+    "Журнал недоступен. Обновите страницу для повторной попытки.",
+  "Journal changed. Read the newest events again.":
+    "Журнал изменился. Откройте свежие записи заново.",
+  "Wait two seconds before reading again.":
+    "Подождите две секунды перед повторным запросом.",
+  "Errors and above": "Ошибки и более важные",
+  "Warnings and above": "Предупреждения и более важные",
+  "Info and above": "Информационные и более важные",
+  "Events per page": "Записей на странице",
+  "Stop following": "Остановить обновление",
+  "Read latest": "Последние записи",
+  "Follow journal": "Включить автообновление",
+  "Save this page": "Скачать страницу",
+  "Following journal": "Журнал обновляется",
+  "Current configuration revision": "Текущая ревизия конфигурации",
+  "Partial report. Some events or context are missing.":
+    "Неполный отчёт. Часть событий или сведений недоступна.",
+  "Recent revision changes for comparison":
+    "Недавние изменения ревизии для сравнения",
+  "15 minutes": "15 минут",
+  "1 hour": "1 час",
+  Service: "Служба",
+  Timeout: "Тайм-аут",
   "Lab unavailable. Reload to check again.":
     "Стенд недоступен. Обновите страницу для повторной проверки.",
   "Capture expired.": "Файл удалён или срок скачивания истёк.",

@@ -67,7 +67,7 @@ func TestLargestDiagnosticJournalFitsAgentResponse(t *testing.T) {
 	if err != nil || len(events) != journalEventLimit {
 		t.Fatalf("parsed %d events, error=%v", len(events), err)
 	}
-	snapshot := DiagnosticSnapshot{parseUnitStates("", diagnosticUnits), "available", events}
+	snapshot := DiagnosticSnapshot{Services: parseUnitStates("", diagnosticUnits), JournalStatus: "available", Events: events, Partial: true}
 	wire, err := json.Marshal(Response{Diagnostic: &snapshot})
 	if err != nil || len(wire)+1 >= maxResponseBytes {
 		t.Fatalf("response size=%d error=%v", len(wire), err)

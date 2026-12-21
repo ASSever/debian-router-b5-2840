@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"os/exec"
 	"slices"
 	"strconv"
@@ -19,6 +20,7 @@ var diagnosticUnits = append(slices.Clone(dashboardUnits),
 )
 
 type DiagnosticSnapshot struct {
+	Partial       bool              `json:"partial"`
 	Services      []ServiceState    `json:"services"`
 	JournalStatus string            `json:"journal_status"`
 	Events        []DiagnosticEvent `json:"events"`
@@ -33,6 +35,7 @@ type DiagnosticEvent struct {
 
 func readDiagnostics(ctx context.Context) DiagnosticSnapshot {
 	snapshot := DiagnosticSnapshot{
+		Partial:       true,
 		Services:      readUnitStates(ctx, diagnosticUnits),
 		JournalStatus: "unavailable",
 		Events:        []DiagnosticEvent{},
@@ -43,7 +46,7 @@ func readDiagnostics(ctx context.Context) DiagnosticSnapshot {
 	for _, unit := range diagnosticUnits {
 		args = append(args, "--unit="+unit)
 	}
-	output, err := exec.CommandContext(ctx, "/usr/bin/journalctl", args...).Output()
+	output, err := journalOutput(ctx, args)
 	if err != nil {
 		return snapshot
 	}
@@ -51,14 +54,50 @@ func readDiagnostics(ctx context.Context) DiagnosticSnapshot {
 	if err == nil {
 		snapshot.JournalStatus = "available"
 		snapshot.Events = events
+		snapshot.Partial = len(events) >= journalEventLimit || len(events) != bytes.Count(output, []byte{'\n'})
+		for _, s := range snapshot.Services {
+			if s.State == "unavailable" {
+				snapshot.Partial = true
+			}
+		}
 	}
 	return snapshot
 }
 
 func diagnosticEvents(output []byte) ([]DiagnosticEvent, error) {
+	return parseEvents(output, 4, journalEventLimit, "")
+}
+
+// Stop journalctl on overflow. Neither stderr nor the unfiltered records are
+// returned over the local agent socket.
+func journalOutput(ctx context.Context, args []string) ([]byte, error) {
+	const size = 2 << 20
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	c := exec.CommandContext(ctx, "/usr/bin/journalctl", args...)
+	pipe, err := c.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err = c.Start(); err != nil {
+		return nil, err
+	}
+	b, err := io.ReadAll(io.LimitReader(pipe, size+1))
+	if err != nil || len(b) > size {
+		cancel()
+		_ = c.Wait()
+		return nil, io.ErrUnexpectedEOF
+	}
+	if err = c.Wait(); err != nil {
+		return nil, err
+	}
+	return b, nil
+}
+
+func parseEvents(output []byte, maxPriority, limit int, want string) ([]DiagnosticEvent, error) {
 	events := make([]DiagnosticEvent, 0)
 	scanner := bufio.NewScanner(bytes.NewReader(output))
-	for scanner.Scan() && len(events) < journalEventLimit {
+	for scanner.Scan() && len(events) < limit {
 		var entry struct {
 			At          string          `json:"__REALTIME_TIMESTAMP"`
 			ProcessID   string          `json:"_PID"`
@@ -74,13 +113,13 @@ func diagnosticEvents(output []byte) ([]DiagnosticEvent, error) {
 		if entry.ProcessID == "1" {
 			unit = entry.ManagerUnit
 		}
-		if !slices.Contains(diagnosticUnits, unit) {
+		if (want != "" && unit != want) || !slices.Contains(diagnosticUnits, unit) {
 			continue
 		}
 		priority, priorityErr := strconv.Atoi(entry.Priority)
 		at, atErr := strconv.ParseInt(entry.At, 10, 64)
 		timestamp := time.UnixMicro(at).UTC()
-		if priorityErr != nil || priority < 0 || priority > 4 || atErr != nil || at <= 0 || timestamp.Year() > 9999 {
+		if priorityErr != nil || priority < 0 || priority > maxPriority || atErr != nil || at <= 0 || timestamp.Year() > 9999 {
 			continue
 		}
 		var message string

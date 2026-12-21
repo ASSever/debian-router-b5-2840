@@ -1,3 +1,4 @@
+import ServiceJournal from "./ServiceJournal";
 import MeasurementLab from "./MeasurementLab";
 import NetworkDiagnostics from "./NetworkDiagnostics";
 import ContainersPanel from "./ContainersPanel";
@@ -475,6 +476,7 @@ function RouterApp() {
                   <>
                     <NetworkDiagnostics />
                     <MeasurementLab />
+                    <ServiceJournal />
                   </>
                 )}
                 <FailureReport />
