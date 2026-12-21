@@ -34,6 +34,9 @@ def next_step(markdown, *, defer_rs232=False, defer_backup_wan=False):
             last_verified = step
         elif defer_rs232 and step == RS232_STEP and status == "b5-pending":
             deferred_rs232 = True
+        elif (defer_rs232 and step == "127" and status == "planned"
+              and title.startswith("RS232:") and "Постоянно отложен владельцем." in criterion):
+            pass
         elif defer_backup_wan and step == "95" and status == "b5-pending":
             deferred_wan = True
         elif upcoming is None:
@@ -55,7 +58,7 @@ def main():
     parser.add_argument(
         "--defer-rs232",
         action="store_true",
-        help="With owner approval, defer the physical check for step 42 while it is b5-pending.",
+        help="With owner approval, defer pending step 42 and explicitly deferred RS232 step 127.",
     )
     parser.add_argument(
         "--defer-backup-wan", action="store_true",
@@ -77,6 +80,9 @@ def main():
     print(f"Last verified on B5: {last_verified or 'none'}")
     if args.defer_rs232:
         print("Deferred: 42 [b5-pending] RS232 (physical acceptance still required)")
+        if any(line.startswith("| 127 | planned | RS232:") and "Постоянно отложен владельцем." in line
+               for line in markdown.splitlines()):
+            print("Deferred: 127 [planned] RS232 (owner exception, not verified)")
     if args.defer_backup_wan:
         print("Deferred: 95 [b5-pending] Backup WAN (physical acceptance still required)")
     if upcoming is None:

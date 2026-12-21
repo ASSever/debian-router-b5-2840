@@ -13,4 +13,6 @@ Use `docs/roadmap.md` as the source of step statuses. Update the row to `b5-pend
 
 Use [the detailed plan](../../../docs/roadmap-v1.md) for the sequence, instructions, and acceptance criteria of steps 51–148. If the owner explicitly approves continuing independent work while physical RS232 acceptance is pending, run `python -X utf8 .agents/skills/roadmap-step/scripts/next_step.py --defer-rs232`. This selection reports step 42 as deferred and leaves its recorded status intact. Follow the scope of the owner's approval for the selected step.
 
+The same `--defer-rs232` option skips planned step 127 only with its separate permanent owner exception recorded in the roadmap. It remains unverified.
+
 For independent work while the owner-approved step 95 hardware exception applies, add `--defer-backup-wan` alongside `--defer-rs232`. Omit the WAN flag when resuming hardware acceptance. Neither option changes recorded status.

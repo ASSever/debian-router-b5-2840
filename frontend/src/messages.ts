@@ -1,5 +1,38 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Network checks": "Проверки сети",
+  Operation: "Операция",
+  "Path and destination": "Путь и адрес",
+  "Run check": "Запустить проверку",
+  "Route lookup": "Поиск маршрута",
+  "TCP connection": "Подключение TCP",
+  "Connection tracking": "Таблица соединений",
+  Packets: "Пакеты",
+  "One check at a time. Only approved endpoints are available. Maximum duration is eight seconds.":
+    "Одновременно выполняется одна проверка по разрешённому адресу. Максимальное время — восемь секунд.",
+  "No matching endpoint in the server allowlist.":
+    "В списке разрешённых целей нет подходящего адреса.",
+  "Another check is running or the rate limit was reached.":
+    "Проверка уже выполняется или сработало ограничение частоты.",
+  "Check the selected target and reload.":
+    "Проверьте выбранный адрес и обновите страницу.",
+  "Results are shown for the current selection only.":
+    "Здесь появится результат выбранной проверки.",
+  Canceled: "Отменено",
+  "Diagnostic unavailable": "Проверка недоступна",
+  "Running…": "Выполняется…",
+  "Unable to load allowed targets.":
+    "Не удалось получить список разрешённых целей.",
+  icmp_failed: "Нет ответов ICMP",
+  dns_failed: "Ошибка DNS",
+  transport_failed: "Нет соединения",
+  timeout: "Истекло время ожидания",
+  incomplete: "Маршрут не подтверждён",
+  partial: "Часть ответов потеряна",
+  local: "На роутере",
+  ok: "Успешно",
+  "wan-vlan": "WAN VLAN",
+  management: "Управление",
   Containers: "Контейнеры",
   "Read only. Installation and management require a separate administrator session.":
     "Только просмотр. Для установки и управления нужен отдельный сеанс администратора.",

@@ -1,3 +1,4 @@
+import NetworkDiagnostics from "./NetworkDiagnostics";
 import ContainersPanel from "./ContainersPanel";
 import MQTTPanel from "./MQTTPanel";
 import DDNSPanel from "./DDNSPanel";
@@ -469,6 +470,7 @@ function RouterApp() {
                     setInternetCheck({ sessionKey, result })
                   }
                 />
+                {path === "/diagnostics" && <NetworkDiagnostics />}
                 <FailureReport />
               </div>
               <div className="ui-page" hidden={path !== "/system"}>
