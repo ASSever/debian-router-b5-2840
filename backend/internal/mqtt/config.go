@@ -47,6 +47,10 @@ func LoadConfig(path string) (Config, error) {
 		decoder.Decode(&config) != nil || decoder.Decode(new(any)) != io.EOF {
 		return Config{}, errors.New("invalid MQTT config JSON")
 	}
+	return validateConfig(config)
+}
+
+func validateConfig(config Config) (Config, error) {
 	broker, err := url.Parse(config.Broker)
 	if err != nil || (broker.Scheme != "mqtt" && broker.Scheme != "mqtts") ||
 		broker.User != nil || broker.Path != "" || broker.RawQuery != "" || broker.ForceQuery || broker.Fragment != "" {

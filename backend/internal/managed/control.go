@@ -100,7 +100,7 @@ func Serve[T any](ctx context.Context, run string, handle func(*T) any) error {
 			return err
 		}
 		var change *T
-		if rootPeer(c) && c.SetDeadline(time.Now().Add(5*time.Second)) == nil && decode(c, &change) == nil {
+		if rootPeer(c) && c.SetDeadline(time.Now().Add(8*time.Second)) == nil && decode(c, &change) == nil {
 			_ = json.NewEncoder(c).Encode(handle(change))
 		}
 		c.Close()
@@ -115,7 +115,7 @@ func Exchange(ctx context.Context, run string, change, result any) error {
 		return err
 	}
 	defer c.Close()
-	if err = c.SetDeadline(time.Now().Add(6 * time.Second)); err != nil {
+	if err = c.SetDeadline(time.Now().Add(9 * time.Second)); err != nil {
 		return err
 	}
 	if err = json.NewEncoder(c).Encode(change); err != nil {

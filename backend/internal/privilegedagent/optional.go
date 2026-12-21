@@ -11,10 +11,11 @@ import (
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/ddns"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/managed"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/mqtt"
 )
 
 // optionalOperation only starts a stock service after an explicit configuration write.
-func optionalOperation(name, manual string, write bool, exchange func(context.Context, string) string) (code string) {
+func optionalOperation(name, manual string, write, test bool, exchange func(context.Context, string) string) (code string) {
 	if write {
 		defer func() { log.Printf("optional_settings service=%s accepted=%t code=%s", name, code == "", code) }()
 	}
@@ -64,16 +65,16 @@ func optionalOperation(name, manual string, write bool, exchange func(context.Co
 	}
 	if write {
 		defer func() {
-			if code != "" {
+			if code != "" || test {
 				if inactive && ctl("stop") != nil {
 					code = "restore_failed"
 				}
-				if disabled && ctl("disable") != nil {
+				if disabled && !test && ctl("disable") != nil {
 					code = "restore_failed"
 				}
 			}
 		}()
-		if disabled && ctl("enable") != nil {
+		if disabled && !test && ctl("enable") != nil {
 			return "service_unavailable"
 		}
 		if inactive && ctl("start") != nil {
@@ -94,7 +95,7 @@ func ddnsPanel(c *ddns.Change) Response {
 		return Response{Error: "invalid_settings"}
 	}
 	p := ddns.Empty()
-	code := optionalOperation("ddns", ddns.DefaultConfigPath, c != nil, func(ctx context.Context, run string) string {
+	code := optionalOperation("ddns", ddns.DefaultConfigPath, c != nil, false, func(ctx context.Context, run string) string {
 		if managed.Exchange(ctx, run, c, &p) != nil {
 			return "service_unavailable"
 		}
@@ -111,4 +112,28 @@ func ddnsPanel(c *ddns.Change) Response {
 		return Response{Error: code}
 	}
 	return Response{DDNS: &p}
+}
+
+func mqttPanel(c *mqtt.Change) Response {
+	if c != nil && !c.Valid() {
+		return Response{Error: "invalid_settings"}
+	}
+	p := mqtt.Empty()
+	code := optionalOperation("mqtt", mqtt.DefaultConfigPath, c != nil, c != nil && c.Test, func(ctx context.Context, run string) string {
+		if managed.Exchange(ctx, run, c, &p) != nil {
+			return "service_unavailable"
+		}
+		return p.Error
+	})
+	if c == nil && code == "manual_config" {
+		p.Manual = true
+		code = ""
+	}
+	if c == nil && code == "not_started" {
+		code = ""
+	}
+	if code != "" {
+		return Response{Error: code}
+	}
+	return Response{MQTT: &p}
 }

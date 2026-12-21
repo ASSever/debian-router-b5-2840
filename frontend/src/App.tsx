@@ -1,3 +1,4 @@
+import MQTTPanel from "./MQTTPanel";
 import DDNSPanel from "./DDNSPanel";
 import { useLocale } from "./locale";
 import LocaleProvider from "./LocaleProvider";
@@ -217,6 +218,7 @@ const pages = [
   { path: "/monitoring", title: "Monitoring" },
   { path: "/services", title: "Services" },
   { path: "/ddns", title: "DDNS" },
+  { path: "/mqtt", title: "MQTT" },
   { path: "/diagnostics", title: "Diagnostics" },
   { path: "/system", title: "System" },
 ].map((page) => ({ ...page, caseSensitive: true }));
@@ -437,6 +439,11 @@ function RouterApp() {
               {path === "/ddns" && (
                 <div className="ui-page">
                   <DDNSPanel />
+                </div>
+              )}
+              {path === "/mqtt" && (
+                <div className="ui-page">
+                  <MQTTPanel />
                 </div>
               )}
               {path === "/vpn" && (

@@ -3,6 +3,8 @@ import { ApiError, requireOK, jsonBody } from "./api";
 import { useApi } from "./auth";
 
 const errors: Record<string, string> = {
+  mqtt_test_failed:
+    "Connection failed. Check the broker, certificate and account.",
   settings_changed: "Settings changed. Reopen the editor.",
   service_busy: "Service operation in progress.",
   service_auth_failed: "Check the administrator password.",
@@ -45,7 +47,11 @@ export function useSettings<T extends { revision: string }>(url: string) {
       window.clearTimeout(timer);
     };
   }, [api, busy, url]);
-  async function apply(change: unknown, password: FormDataEntryValue | null) {
+  async function apply(
+    change: unknown,
+    password: FormDataEntryValue | null,
+    test = false,
+  ) {
     if (busy || stale) return false;
     setBusy(true);
     setMessage("");
@@ -60,7 +66,9 @@ export function useSettings<T extends { revision: string }>(url: string) {
       const next: T = await r.json();
       if (!next.revision) throw new Error();
       setData(next);
-      setMessage("Settings saved.");
+      setMessage(
+        test ? "Connection verified. No settings saved." : "Settings saved.",
+      );
       return true;
     } catch (e) {
       setMessage(

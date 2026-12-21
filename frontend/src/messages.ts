@@ -1,5 +1,33 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Connection failed. Check the broker, certificate and account.":
+    "Не удалось подключиться. Проверьте брокер, сертификат и учётную запись.",
+  "Connection verified. No settings saved.":
+    "Подключение проверено. Настройки не сохранены.",
+  "No broker configured": "Брокер не настроен",
+  "Last publication": "Последняя публикация",
+  "Broker settings": "Настройки брокера",
+  "Broker URI": "Адрес брокера",
+  "Client ID": "Идентификатор клиента",
+  "Topic prefix": "Префикс тем",
+  "Broker username": "Логин брокера",
+  "Broker password": "Пароль брокера",
+  "Trusted CA certificate (PEM, optional)":
+    "Доверенный корневой сертификат (PEM, необязательно)",
+  "Use TLS on port 8883 or 8884. A new broker or CA requires fresh credentials.":
+    "Используйте TLS на порту 8883 или 8884. При смене брокера или сертификата заново укажите логин и пароль.",
+  "Allow unencrypted MQTT to a private IP on port 1883. Anyone monitoring this link can read the password.":
+    "Разрешить MQTT без шифрования на частный IP, порт 1883. При перехвате трафика будет виден пароль.",
+  "Keep the client ID stable to preserve the same five entities.":
+    "Сохраните идентификатор клиента, чтобы сохранить те же пять сущностей.",
+  "Publish router status": "Публиковать состояние роутера",
+  "The connection test uses a temporary client ID and publishes nothing. Re-enter passwords before saving.":
+    "Проверка использует временный идентификатор без публикаций. Перед сохранением снова введите пароли.",
+  "Test connection": "Проверить подключение",
+  connection_failed: "Ошибка подключения",
+  publish_failed: "Ошибка публикации",
+  discovery_failed: "Ошибка отправки Discovery",
+  online: "В сети",
   "Settings changed. Reopen the editor.":
     "Настройки изменились. Откройте редактор заново.",
   "Check the settings and try again.":

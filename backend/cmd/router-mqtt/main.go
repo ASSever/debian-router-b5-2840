@@ -22,6 +22,16 @@ func main() {
 		log.Print("Usage: router-mqtt [-config path] [check-config]")
 		os.Exit(2)
 	}
+	if *configPath == mqtt.DefaultConfigPath && flag.NArg() == 0 && os.Getenv("RUNTIME_DIRECTORY") != "" {
+		if _, err := os.Stat(*configPath); os.IsNotExist(err) {
+			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+			if err := mqtt.Serve(ctx, os.Getenv("STATE_DIRECTORY"), os.Getenv("RUNTIME_DIRECTORY")); err != nil {
+				log.Fatal("MQTT profile storage unavailable")
+			}
+			return
+		}
+	}
 	config, err := mqtt.LoadConfig(*configPath)
 	if err == nil && flag.NArg() == 1 {
 		return
