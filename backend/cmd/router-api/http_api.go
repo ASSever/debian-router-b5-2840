@@ -27,6 +27,7 @@ import (
 const sessionCookieName = "__Host-router_session"
 
 type api struct {
+	lanTLS                *lanCertificates
 	db                    *sql.DB
 	devices               *devices.Registry
 	plans                 *configplan.Planner
@@ -143,6 +144,9 @@ func newAPIWithNetworkOperations(
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", health)
 	mux.HandleFunc("GET /api/system", a.systemPanel)
+	mux.HandleFunc("GET /api/lan-tls", a.lanCertificate)
+	mux.HandleFunc("GET /api/lan-tls/certificate", a.lanCertificate)
+	mux.HandleFunc("POST /api/lan-tls", a.auditConfigAction("rotate", "lan-tls", a.lanCertificate))
 	mux.HandleFunc("POST /api/system", a.auditConfigAction("system-change", "system", a.systemPanel))
 	mux.HandleFunc("GET /api/diagnostics/lab", a.measurement)
 	mux.HandleFunc("POST /api/diagnostics/lab", a.auditConfigAction("measure", "diagnostics", a.measurement))

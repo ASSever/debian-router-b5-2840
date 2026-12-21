@@ -1,5 +1,30 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "For confirmation only, enter the SHA-256 verified independently via SSH.":
+    "Только для подтверждения введите SHA-256, независимо сверенный через SSH.",
+  "LAN certificate": "Сертификат локальной сети",
+  "LAN certificate unavailable.":
+    "Не удалось получить сведения о сертификате LAN.",
+  "Change not confirmed. Refresh via the trusted address or SSH tunnel.":
+    "Изменение не подтверждено. Обновите данные по доверенному адресу или через SSH-туннель.",
+  "Compare SHA-256 with the console before trusting the public certificate. Never enter a password after a browser warning.":
+    "Перед добавлением сертификата в доверенные сверьте SHA-256 с консолью. При предупреждении браузера не вводите пароль.",
+  "Valid until": "Действует до",
+  "Download public certificate": "Скачать публичный сертификат",
+  "Certificate validation failed. Check the active fingerprint.":
+    "Ошибка проверки сертификата. Сверьте действующий отпечаток.",
+  "Staged certificate": "Подготовленный сертификат",
+  "Open a new trusted LAN connection and confirm before automatic rollback at":
+    "Подтвердите замену через новое доверенное подключение по LAN. Автовозврат в",
+  "Changing the certificate can interrupt access. Keep the SSH tunnel open.":
+    "При замене сертификата возможна потеря доступа. Оставьте SSH-туннель открытым.",
+  "Certificate operation": "Операция с сертификатом",
+  "Cancel trial": "Отменить пробную замену",
+  "Confirm new certificate": "Подтвердить новый сертификат",
+  "Try staged certificate": "Проверить подготовленный сертификат",
+  "Try original certificate": "Проверить исходный сертификат",
+  "Expired certificate": "Срок действия сертификата истёк",
+  "Loading…": "Загрузка…",
   "System status": "Состояние системы",
   "Host name": "Имя устройства",
   "Time zone": "Часовой пояс",
