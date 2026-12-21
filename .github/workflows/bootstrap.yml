@@ -16,6 +16,7 @@ jobs:
           python3 -m unittest discover -s tests -p test_release.py
           python3 -m unittest discover -s tests -p test_web_update.py
           python3 -m unittest discover -s tests -p test_debian_report.py
+          python3 -m unittest discover -s tests -p test_access_matrix.py
           sh -n tests/release-origin.sh
       - name: Check entry point on an unsupported Linux distribution
         run: sh tests/bootstrap.sh
