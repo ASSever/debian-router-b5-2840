@@ -21,6 +21,24 @@ class ReleaseTests(unittest.TestCase):
             for action in re.findall(r"uses: (\S+)", workflow.read_text()):
                 self.assertRegex(action, r"^actions/[\w-]+@[0-9a-f]{40}$")
 
+    def test_redirected_download(self):
+        # A tiny metadata limit must not terminate the transport when stdout
+        # points to an existing installer log larger than that limit.
+        source = Path("install.sh").read_text()
+        start = source.index("fetch_asset()")
+        fetch = source[start:source.index("verify_origin()", start)]
+        with tempfile.TemporaryDirectory() as work:
+            helper = Path(work, "helper")
+            helper.write_text('#!/bin/sh\necho message\necho log >&2\necho ok > "$3"\n')
+            helper.chmod(0o700)
+            log = Path(work, "installer.log")
+            log.write_bytes(b"x" * 8192)
+            script = fetch.replace("/usr/lib/apt/apt-helper", str(helper))
+            script += 'stage=$PWD; offline=; fetch_asset metadata url 2 >>installer.log 2>&1\n'
+            subprocess.run(["sh", "-ec", script], cwd=work, check=True)
+            self.assertEqual((Path(work) / "metadata").read_text(), "ok\n")
+            self.assertEqual(log.stat().st_size, 8192)
+
     def test_order(self):
         source = Path("install.sh").read_text()
         start = source.index("check_release_order()")

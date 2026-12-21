@@ -33,7 +33,9 @@ fetch_asset() (
         [ -f "$offline/$name" ] && [ ! -L "$offline/$name" ] || exit 1
         cp -- "$offline/$name" "$target" || exit 1
     else
-        timeout 240 /usr/lib/apt/apt-helper download-file "$url" "$target" || exit 1
+        # The file limit also applies to an inherited regular log. Keep the
+        # transport quiet and report the stable asset-specific error above it.
+        timeout 240 /usr/lib/apt/apt-helper download-file "$url" "$target" >/dev/null 2>&1 || exit 1
     fi
     [ -s "$target" ]
 )
