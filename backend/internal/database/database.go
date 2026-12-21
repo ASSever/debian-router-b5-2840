@@ -49,12 +49,16 @@ func migrate(ctx context.Context, db *sql.DB) error {
 	)`); err != nil {
 		return fmt.Errorf("create migration table: %w", err)
 	}
-	var current int
-	if err := tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(version), 0) FROM schema_migrations").Scan(&current); err != nil {
+	var current, count, first int
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0), COUNT(*),
+		COALESCE(MIN(version), 1) FROM schema_migrations`).Scan(&current, &count, &first); err != nil {
 		return fmt.Errorf("read schema version: %w", err)
 	}
 	if current > schemaVersion {
 		return fmt.Errorf("database schema version %d is newer than supported version %d", current, schemaVersion)
+	}
+	if first != 1 || current != count {
+		return fmt.Errorf("incomplete database migration history")
 	}
 	if current < 1 {
 		if _, err := tx.ExecContext(ctx, `CREATE TABLE settings (

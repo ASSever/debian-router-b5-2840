@@ -15,6 +15,10 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn(b'--bundle "$stage/$archive.bundle.json"', installer)
         workflow = Path(".github/workflows/release.yml").read_text()
         self.assertIn('--bundle "$archive.bundle.json"', workflow)
+        worker = Path("scripts/upgrade_guard.py").read_bytes()
+        self.assertIn(hashlib.sha256(worker).hexdigest().encode(), installer)
+        self.assertIn(b'for artifact in "$archive" install.sh upgrade_guard.py', installer)
+        self.assertIn("upgrade_guard.py", workflow)
         roots = Path("scripts/sigstore-public.jsonl").read_bytes()
         self.assertIn(hashlib.sha256(roots).hexdigest().encode(), installer)
         for workflow in Path(".github/workflows").glob("*.yml"):
