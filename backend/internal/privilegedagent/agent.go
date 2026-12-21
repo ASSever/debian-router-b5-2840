@@ -168,9 +168,15 @@ func Serve(ctx context.Context, socketPath string, allowedGID uint32) error {
 	if err := manager.RecoverRoleLANHold(ctx); err != nil {
 		return fmt.Errorf("recover LAN isolation: %w", err)
 	}
-	if !roleRecovery && !networkinventory.RestoredNetworkHeld() {
-		if err := manager.RecoverLAN(ctx); err != nil {
-			log.Printf("restore LAN services: %v", err)
+	if !roleRecovery {
+		if _, err := os.Lstat("/" + restoreJournalFile); err == nil {
+			// The API needs the agent socket to finish an interrupted restore.
+			// Resolve its journal before starting services from a network profile.
+			go resumeLANAfterRestore(ctx, manager)
+		} else if !networkinventory.RestoredNetworkHeld() {
+			if err := manager.RecoverLAN(ctx); err != nil {
+				log.Printf("restore LAN services: %v", err)
+			}
 		}
 	}
 	if err := proxyProfiles.Recover(ctx); err != nil {
@@ -188,6 +194,27 @@ func Serve(ctx context.Context, socketPath string, allowedGID uint32) error {
 		<-trafficDone
 	}()
 	return serveWithAllOperations(ctx, socketPath, allowedGID, networkinventory.ReadDHCPStatus, manager, pppoe)
+}
+
+func resumeLANAfterRestore(ctx context.Context, manager *networkinventory.StaticWANManager) {
+	ticker := time.NewTicker(500 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+		if _, err := os.Lstat("/" + restoreJournalFile); !errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if !networkinventory.RestoredNetworkHeld() {
+			if err := manager.RecoverLAN(ctx); err != nil {
+				log.Printf("resume LAN after restore: %v", err)
+			}
+		}
+		return
+	}
 }
 
 func serveWithDHCPReader(

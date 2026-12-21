@@ -1,5 +1,26 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Device names, notes and offline thresholds":
+    "Имена, комментарии и пороги отключения устройств",
+  "Monitor configuration": "Конфигурация мониторинга",
+  "LAN DHCP address pool": "Пул адресов DHCP в LAN",
+  "Preview expired or configuration changed. Preview again.":
+    "Срок просмотра истёк или настройки изменились. Повторите просмотр.",
+  "Verified manifest": "Манифест проверен",
+  entries: "записей",
+  "Only selected differences will be applied. Credentials, keys and certificates stay local.":
+    "Применятся только выбранные отличия. Действующие пароли, ключи и сертификаты останутся на устройстве.",
+  differences: "отличий",
+  "Blocked by restore policy": "Заблокировано политикой восстановления",
+  "Authorize this plan at the local console before applying. Reboot under supervision.":
+    "Перед применением разрешите план через локальную консоль. Для перезагрузки нужен контроль на месте.",
+  "Re-enter the passwords within five minutes.":
+    "Повторно введите пароли в течение пяти минут.",
+  "Apply selection and sign out all sessions":
+    "Применить выбранное и завершить все сеансы",
+  "Discard preview": "Отменить просмотр",
+  "Please wait…": "Подождите…",
+  "Preview changes": "Предпросмотр изменений",
   "Use 14 or more characters, up to 512 bytes.": "От 14 символов до 512 байт.",
   "Keep this passphrase separately. It cannot be recovered.":
     "Храните этот пароль отдельно. Восстановить его невозможно.",

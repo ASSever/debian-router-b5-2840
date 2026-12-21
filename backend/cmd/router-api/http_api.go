@@ -28,6 +28,7 @@ const sessionCookieName = "__Host-router_session"
 
 type api struct {
 	archives              archivePermits
+	previews              map[string]previewTicket
 	scheduler             scheduler
 	lanTLS                *lanCertificates
 	db                    *sql.DB
@@ -162,6 +163,7 @@ func newAPIWithNetworkOperations(
 	mux.HandleFunc("PUT "+scheduleRoute, a.auditConfigAction("schedule", "backup", a.schedulePanel))
 	mux.HandleFunc("POST "+encryptedRoute, a.auditConfigAction("encrypted", "backup", a.backupDownload()))
 	mux.HandleFunc("POST /api/backup", a.auditConfigAction("download", "backup", a.backupDownload()))
+	mux.HandleFunc("POST "+previewRoute, a.auditConfigAction("preview", "backup", a.restoreDownload))
 	mux.HandleFunc("POST "+restoreRoute, a.auditConfigAction("restore", "backup", a.restoreDownload))
 	mux.HandleFunc("GET /api/config/desired", a.administratorRead(a.readDesired))
 	mux.HandleFunc("PUT /api/config/desired", a.saveDesired)

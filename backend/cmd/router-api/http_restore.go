@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/database"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/devices"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/privilegedagent"
 )
 
@@ -36,17 +37,15 @@ func guardRestoreWithLock(handler http.Handler, writes *sync.RWMutex) http.Handl
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodGet || r.Method == http.MethodHead:
-		case r.Method == http.MethodPost && (r.URL.Path == restoreRoute || r.URL.Path == encryptedRoute || r.URL.Path == "/api/backup"):
+		case r.Method == http.MethodPost && (r.URL.Path == previewRoute || r.URL.Path == restoreRoute || r.URL.Path == encryptedRoute || r.URL.Path == "/api/backup"):
 			if !writes.TryLock() {
 				writeJSON(w, http.StatusConflict, map[string]string{"error": "restore_busy"})
 				return
 			}
 			defer writes.Unlock()
-			if r.URL.Path != restoreRoute {
-				if _, err := os.Lstat(filepath.Join(proxyStateDirectory(), restoreJournalName)); !errors.Is(err, os.ErrNotExist) {
-					writeJSON(w, http.StatusConflict, map[string]string{"error": "restore_recovery_pending"})
-					return
-				}
+			if _, err := os.Lstat(filepath.Join(proxyStateDirectory(), restoreJournalName)); !errors.Is(err, os.ErrNotExist) {
+				writeJSON(w, http.StatusConflict, map[string]string{"error": "restore_recovery_pending"})
+				return
 			}
 		default:
 			if !writes.TryRLock() {
@@ -60,7 +59,7 @@ func guardRestoreWithLock(handler http.Handler, writes *sync.RWMutex) http.Handl
 			}
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			unlock, err := stateBarrier(r.URL.Path == encryptedRoute || r.URL.Path == "/api/backup" || r.URL.Path == restoreRoute)
+			unlock, err := stateBarrier(r.URL.Path == previewRoute || r.URL.Path == encryptedRoute || r.URL.Path == "/api/backup" || r.URL.Path == restoreRoute)
 			if err != nil {
 				writeJSON(w, http.StatusConflict, map[string]string{"error": "snapshot_busy"})
 				return
@@ -72,6 +71,7 @@ func guardRestoreWithLock(handler http.Handler, writes *sync.RWMutex) http.Handl
 }
 
 func (a *api) restoreDownload(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	if !a.authorizeAdministrator(w, r) {
 		return
 	}
@@ -102,6 +102,10 @@ func (a *api) restoreDownload(w http.ResponseWriter, r *http.Request) {
 	cancel()
 	if err != nil || r.Context().Err() != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_restore_archive"})
+		return
+	}
+	archive, apply := a.selectRestore(w, r, archive, raw)
+	if !apply {
 		return
 	}
 	// Once the durable journal exists, recovery must outlive the browser.
@@ -170,43 +174,28 @@ func applyRestore(ctx context.Context, db *sql.DB, stateDir string, archive rest
 		return false, false, err
 	}
 	journal := apiRestoreJournal{ID: hex.EncodeToString(id[:])}
-	if archive.subscription != nil {
-		root, err := os.OpenRoot(stateDir)
-		if err != nil {
-			return false, false, err
-		}
-		old, err := privilegedagent.CaptureRestoreFile(root, restoreSubscription)
-		_ = root.Close()
-		if err != nil {
-			return false, false, err
-		}
-		journal.Subscription = &old
-	}
 	if err := privilegedagent.SaveRestoreJSON(filepath.Join(stateDir, restoreJournalName), journal); err != nil {
 		return false, false, err
 	}
-	network, err := writeRestore(ctx, db, stateDir, archive, journal.ID)
+	network, err := writeRestore(ctx, db, archive, journal.ID)
 	committed, recoveryErr := recoverRestore(ctx, db, stateDir)
 	return network, committed, errors.Join(err, recoveryErr)
 }
 
-func writeRestore(ctx context.Context, db *sql.DB, stateDir string, archive restoreArchive, id string) (bool, error) {
-	network, err := agentRestore(ctx, "restore-apply", privilegedagent.RestoreRequest{ID: id, Configs: archive.configs})
+func writeRestore(ctx context.Context, db *sql.DB, archive restoreArchive, id string) (bool, error) {
+	network, err := agentRestore(ctx, "restore-apply", privilegedagent.RestoreRequest{ID: id, Configs: archive.configs, Expected: archive.expected, Plan: archive.plan})
 	if err != nil {
 		return false, err
-	}
-	if archive.subscription != nil {
-		state := privilegedagent.RestoreFile{Exists: true, Data: archive.subscription, Mode: 0600}
-		if err := privilegedagent.WriteRestoreFile(filepath.Join(stateDir, restoreSubscription), state); err != nil {
-			return false, err
-		}
 	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err
 	}
 	defer tx.Rollback()
-	if err := database.WriteRestoredSettings(ctx, tx, archive.settings, id); err != nil {
+	if err := devices.MergeProfiles(ctx, tx, archive.profiles); err != nil {
+		return false, err
+	}
+	if err := database.CommitSelectiveRestore(ctx, tx, id); err != nil {
 		return false, err
 	}
 	return network, tx.Commit()

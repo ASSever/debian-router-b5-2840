@@ -15,6 +15,7 @@ import (
 )
 
 const DefaultConfigPath = "/etc/debian-router-b5-2840/monitor.json"
+const RestoreHold = DefaultConfigPath + ".restore-pending"
 
 type Config struct {
 	managed         bool
@@ -39,6 +40,12 @@ var targetName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$`)
 var dnsLabel = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$`)
 
 func LoadConfig(path string) (Config, error) {
+	// Restart=on-failure retries after the agent resolves the durable decision.
+	if path == DefaultConfigPath {
+		if _, err := os.Lstat(RestoreHold); !errors.Is(err, os.ErrNotExist) {
+			return Config{}, errors.New("monitor restore pending")
+		}
+	}
 	cfg := Config{IntervalSeconds: 60, TimeoutSeconds: 5}
 	err := readConfig(path, &cfg)
 	if errors.Is(err, os.ErrNotExist) && path == DefaultConfigPath {
@@ -69,6 +76,18 @@ func readConfig(path string, cfg *Config) error {
 	if len(body) > maxSize {
 		return errors.New("monitor configuration exceeds 64 KiB")
 	}
+	return decodeMonitor(body, cfg)
+}
+
+// ValidateBackup checks the same strict schema as the service without staging a file.
+func ValidateBackup(data []byte) error {
+	cfg := Config{IntervalSeconds: 60, TimeoutSeconds: 5}
+	if len(data) > 64<<10 || decodeMonitor(data, &cfg) != nil {
+		return errors.New("invalid monitor snapshot")
+	}
+	return cfg.validate()
+}
+func decodeMonitor(body []byte, cfg *Config) error {
 	decoder := json.NewDecoder(bytes.NewReader(body))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(cfg); err != nil {
