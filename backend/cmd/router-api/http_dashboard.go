@@ -40,6 +40,8 @@ func withDashboard(handler http.Handler, db *sql.DB, store *metrics.Store, versi
 	mux := http.NewServeMux()
 	mux.Handle("GET /api/ddns", securityHeaders(requireHTTPS(http.HandlerFunc(a.ddnsPanel))))
 	mux.Handle("PUT /api/ddns", securityHeaders(requireHTTPS(http.HandlerFunc(a.ddnsPanel))))
+	mux.Handle("GET /api/mqtt", securityHeaders(requireHTTPS(http.HandlerFunc(a.mqttPanel))))
+	mux.Handle("PUT /api/mqtt", securityHeaders(requireHTTPS(http.HandlerFunc(a.mqttPanel))))
 	mux.Handle("GET /api/services", securityHeaders(requireHTTPS(http.HandlerFunc(a.serviceRegistry))))
 	mux.Handle("POST /api/services", securityHeaders(requireHTTPS(http.HandlerFunc(a.changeService))))
 	mux.Handle("PUT /api/monitor", securityHeaders(requireHTTPS(http.HandlerFunc(a.changeMonitor))))

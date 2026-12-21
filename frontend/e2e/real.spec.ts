@@ -64,6 +64,7 @@ async function checkLocalizedLayout(page: Page) {
     "/monitoring",
     "/services",
     "/ddns",
+    "/mqtt",
     "/diagnostics",
     "/system",
   ];
@@ -229,6 +230,7 @@ test("known pages reload and mobile navigation works by keyboard and browser his
     ["/monitoring", "Monitoring"],
     ["/services", "Services"],
     ["/ddns", "DDNS"],
+    ["/mqtt", "MQTT"],
     ["/diagnostics", "Diagnostics"],
     ["/system", "System"],
   ]) {

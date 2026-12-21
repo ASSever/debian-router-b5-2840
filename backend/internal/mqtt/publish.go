@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"net/url"
 	"strings"
 	"time"
 
@@ -50,9 +51,13 @@ func sampleStatus() routerStatus {
 // Run connects and samples in the same loop. A new session publishes a fresh
 // sample before marking the router online, so outages never replay old data.
 func Run(ctx context.Context, config Config, credentials Credentials) {
+	run(ctx, config, credentials, nil, func(string) {})
+}
+
+func run(ctx context.Context, config Config, credentials Credentials, tlsConfig *tls.Config, report func(string)) {
 	delay := 2 * time.Second
 	for ctx.Err() == nil {
-		published := runSession(ctx, config, credentials)
+		published := runSession(ctx, config, credentials, tlsConfig, report)
 		if ctx.Err() != nil {
 			return
 		}
@@ -70,19 +75,28 @@ func Run(ctx context.Context, config Config, credentials Credentials) {
 	}
 }
 
-func runSession(ctx context.Context, config Config, credentials Credentials) bool {
+func options(config Config, credentials Credentials, tlsConfig *tls.Config) *paho.ClientOptions {
+	if tlsConfig == nil {
+		u, _ := url.Parse(config.Broker)
+		tlsConfig = &tls.Config{MinVersion: tls.VersionTLS12, ServerName: u.Hostname()}
+	}
+	broker := strings.Replace(config.Broker, "mqtt://", "tcp://", 1)
+	broker = strings.Replace(broker, "mqtts://", "ssl://", 1)
+	return paho.NewClientOptions().AddBroker(broker).
+		SetClientID(config.ClientID).SetProtocolVersion(4).SetCleanSession(true).
+		SetUsername(credentials.username).SetPassword(credentials.password).
+		SetTLSConfig(tlsConfig).
+		SetConnectTimeout(operationTimeout).SetWriteTimeout(operationTimeout).
+		SetKeepAlive(15 * time.Second).SetPingTimeout(operationTimeout).
+		SetAutoReconnect(false).SetConnectRetry(false)
+}
+
+func runSession(ctx context.Context, config Config, credentials Credentials, tlsConfig *tls.Config, report func(string)) bool {
 	availability := config.TopicPrefix + "/availability"
 	statusTopic := config.TopicPrefix + "/status"
 	lost := make(chan struct{}, 1)
-	broker := strings.Replace(config.Broker, "mqtt://", "tcp://", 1)
-	broker = strings.Replace(broker, "mqtts://", "ssl://", 1)
-	opts := paho.NewClientOptions().AddBroker(broker).
-		SetClientID(config.ClientID).SetProtocolVersion(4).SetCleanSession(true).
-		SetUsername(credentials.username).SetPassword(credentials.password).
-		SetTLSConfig(&tls.Config{MinVersion: tls.VersionTLS12}).
-		SetConnectTimeout(operationTimeout).SetWriteTimeout(operationTimeout).
-		SetKeepAlive(15*time.Second).SetPingTimeout(operationTimeout).
-		SetAutoReconnect(false).SetConnectRetry(false).
+	report("connecting")
+	opts := options(config, credentials, tlsConfig).
 		SetWill(availability, "offline", 1, true).
 		SetConnectionLostHandler(func(paho.Client, error) {
 			select {
@@ -90,10 +104,14 @@ func runSession(ctx context.Context, config Config, credentials Credentials) boo
 			default:
 			}
 		})
+	if tlsConfig != nil {
+		opts.SetCustomOpenConnectionFn(open(ctx))
+	}
 	client := paho.NewClient(opts)
 	if err := await(ctx, client.Connect()); err != nil {
 		client.Disconnect(0)
 		if ctx.Err() == nil {
+			report("connection_failed")
 			log.Print("MQTT connection failed. Retrying.")
 		}
 		return false
@@ -109,6 +127,7 @@ func runSession(ctx context.Context, config Config, credentials Credentials) boo
 	for _, message := range discoveryMessages(config) {
 		payload, err := json.Marshal(message.payload)
 		if err != nil || await(ctx, client.Publish(message.topic, 1, true, payload)) != nil {
+			report("discovery_failed")
 			log.Print("MQTT discovery publish failed. Retrying.")
 			return false
 		}
@@ -118,9 +137,11 @@ func runSession(ctx context.Context, config Config, credentials Credentials) boo
 		return err == nil && await(ctx, client.Publish(statusTopic, 1, true, payload)) == nil
 	}
 	if !publish() || await(ctx, client.Publish(availability, 1, true, "online")) != nil {
+		report("publish_failed")
 		log.Print("MQTT initial status publish failed. Retrying.")
 		return false
 	}
+	report("online")
 	log.Print("MQTT connected and published current status.")
 	ticker := time.NewTicker(time.Duration(config.IntervalSeconds) * time.Second)
 	defer ticker.Stop()
@@ -129,13 +150,16 @@ func runSession(ctx context.Context, config Config, credentials Credentials) boo
 		case <-ctx.Done():
 			return true
 		case <-lost:
+			report("disconnected")
 			log.Print("MQTT connection lost. Retrying.")
 			return true
 		case <-ticker.C:
 			if !publish() {
+				report("publish_failed")
 				log.Print("MQTT status publish failed. Retrying.")
 				return true
 			}
+			report("online")
 		}
 	}
 }

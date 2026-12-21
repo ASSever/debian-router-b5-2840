@@ -235,7 +235,7 @@ func newAPIWithNetworkOperations(
 	mux.Handle("GET /{$}", ui)
 	for _, path := range []string{
 		"/internet", "/lan", "/devices", "/firewall", "/routing", "/proxy", "/vpn",
-		"/monitoring", "/services", "/ddns", "/diagnostics", "/system",
+		"/monitoring", "/services", "/ddns", "/mqtt", "/diagnostics", "/system",
 	} {
 		mux.Handle("GET "+path, ui)
 		mux.Handle("GET "+path+"/{$}", ui)

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/ddns"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/mqtt"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/sqm"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/vpn"
 	"io"
@@ -32,6 +33,7 @@ const (
 
 // Request is the only message accepted by the privileged agent.
 type Request struct {
+	MQTTChange           *mqtt.Change                         `json:"mqtt_change,omitempty"`
 	DDNSChange           *ddns.Change                         `json:"ddns_change,omitempty"`
 	ServiceChange        *ServiceChange                       `json:"service_change,omitempty"`
 	MonitorChange        *monitor.Change                      `json:"monitor_change,omitempty"`
@@ -68,6 +70,7 @@ type Request struct {
 
 // Response carries operation-specific data. BackupConfigs can contain private credentials.
 type Response struct {
+	MQTT                 *mqtt.Panel                            `json:"mqtt,omitempty"`
 	DDNS                 *ddns.Panel                            `json:"ddns,omitempty"`
 	Registry             *[]RegistryEntry                       `json:"registry,omitempty"`
 	ServiceResult        *RegistryEntry                         `json:"service_result,omitempty"`
@@ -464,6 +467,14 @@ func handleConnectionWithAllOperations(
 			return
 		}
 		writeResponse(connection, ddnsPanel(request.DDNSChange))
+		return
+	}
+	if request.MQTTChange != nil || request.Operation == "mqtt-panel" {
+		if request != (Request{Operation: "mqtt-panel", MQTTChange: request.MQTTChange}) {
+			writeResponse(connection, Response{Error: "invalid_settings"})
+			return
+		}
+		writeResponse(connection, mqttPanel(request.MQTTChange))
 		return
 	}
 	if request.ServiceChange != nil || request.Operation == "service-change" || request.Operation == "service-registry" {
