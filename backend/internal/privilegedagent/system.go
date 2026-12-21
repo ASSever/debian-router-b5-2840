@@ -12,7 +12,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -20,22 +19,23 @@ import (
 )
 
 type SystemInfo struct {
-	AgentVersion string    `json:"agent_version"`
-	APIVersion   string    `json:"api_version,omitempty"`
-	Debian       string    `json:"debian"`
-	Kernel       string    `json:"kernel"`
-	BootID       string    `json:"boot_id"`
-	Uptime       int64     `json:"uptime_seconds"`
-	Clock        time.Time `json:"clock"`
-	Hostname     string    `json:"hostname"`
-	Zone         string    `json:"zone"`
-	NTP          bool      `json:"ntp"`
-	Synced       bool      `json:"synchronized"`
-	Updates      *int      `json:"updates"`
-	Revision     string    `json:"revision"`
-	Pending      bool      `json:"pending"`
-	Rebooting    bool      `json:"rebooting"`
-	Allowed      string    `json:"allowed"`
+	AgentVersion string            `json:"agent_version"`
+	APIVersion   string            `json:"api_version,omitempty"`
+	Debian       string            `json:"debian"`
+	Kernel       string            `json:"kernel"`
+	BootID       string            `json:"boot_id"`
+	Uptime       int64             `json:"uptime_seconds"`
+	Clock        time.Time         `json:"clock"`
+	Hostname     string            `json:"hostname"`
+	Zone         string            `json:"zone"`
+	NTP          bool              `json:"ntp"`
+	Synced       bool              `json:"synchronized"`
+	Maintenance  DebianMaintenance `json:"maintenance"`
+	Updates      *int              `json:"updates"`
+	Revision     string            `json:"revision"`
+	Pending      bool              `json:"pending"`
+	Rebooting    bool              `json:"rebooting"`
+	Allowed      string            `json:"allowed"`
 }
 type SystemChange struct {
 	Action   string `json:"action"`
@@ -77,36 +77,6 @@ func (c SystemChange) Valid() bool {
 const permitFile = "/run/debian-router-agent/system-allow"
 
 var restarting atomic.Bool
-var updateCache struct {
-	sync.Mutex
-	until time.Time
-	count *int
-}
-
-// Query the local APT index only. Missing data is distinct from zero upgrades.
-func localUpdates(ctx context.Context) *int {
-	updateCache.Lock()
-	defer updateCache.Unlock()
-	if time.Now().Before(updateCache.until) {
-		return updateCache.count
-	}
-	updateCache.until = time.Now().Add(5 * time.Minute)
-	updateCache.count = nil
-	indexes, _ := filepath.Glob("/var/lib/apt/lists/*_Packages*")
-	if len(indexes) == 0 {
-		return nil
-	}
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "/usr/bin/apt", "list", "--upgradable")
-	cmd.Env = []string{"LC_ALL=C", "PATH=/usr/bin:/bin"}
-	b, err := cmd.Output()
-	if err == nil {
-		count := strings.Count(string(b), "[upgradable from:")
-		updateCache.count = &count
-	}
-	return updateCache.count
-}
 
 func systemText(path string) string {
 	data, err := os.ReadFile(path)
@@ -219,7 +189,8 @@ func systemRequest(m *network.StaticWANManager, c *SystemChange) Response {
 		if s == nil {
 			return Response{Error: "unavailable"}
 		}
-		s.Updates = localUpdates(ctx)
+		s.Maintenance = localMaintenance(ctx)
+		s.Updates = s.Maintenance.Updates
 		return Response{System: s}
 	}
 	if !c.Valid() {

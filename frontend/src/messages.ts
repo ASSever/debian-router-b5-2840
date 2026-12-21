@@ -161,6 +161,18 @@ export const russian: Readonly<Record<string, string>> = {
     "Результат неизвестен. Обновите данные перед повтором.",
   Agent: "Агент",
   Kernel: "Ядро",
+  "Debian maintenance": "Обслуживание Debian",
+  "Security updates available": "Доступно обновлений безопасности",
+  "Installed at latest indexed security version":
+    "Установлена последняя версия из индекса безопасности",
+  "Security index age (hours)": "Возраст индекса безопасности (ч)",
+  "APT or dpkg lock held": "APT или dpkg удерживает блокировку",
+  "Incomplete package state": "Есть незавершённые операции с пакетами",
+  "Under 256 MiB free on /, /var or /boot":
+    "На /, /var или /boot свободно меньше 256 МиБ",
+  "Reboot requested by packages": "Пакеты запросили перезагрузку",
+  "Local indexes only. Check Debian updates in a terminal. Updating the router app does not upgrade Debian.":
+    "Только локальные индексы. Проверяйте обновления Debian в терминале. Обновление приложения не обновляет Debian.",
   "Updates in local APT index": "Обновления по локальным данным APT",
   "Router time": "Время маршрутизатора",
   "Clock synchronized": "Время синхронизировано",
