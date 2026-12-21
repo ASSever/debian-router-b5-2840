@@ -1,5 +1,39 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "System status": "Состояние системы",
+  "Host name": "Имя устройства",
+  "Time zone": "Часовой пояс",
+  Reboot: "Перезагрузить",
+  "Reconnected after reboot.": "Соединение восстановлено после перезагрузки.",
+  "Reboot was canceled or failed.": "Перезагрузка отменена или не удалась.",
+  "Unable to read system status.": "Не удалось получить состояние системы.",
+  "Could not confirm a new boot. Check the console.":
+    "Не удалось подтвердить новую загрузку. Проверьте консоль.",
+  "Restore failed. Check the console.":
+    "Восстановление не удалось. Проверьте консоль.",
+  "Previous setting restored.": "Восстановлено предыдущее значение.",
+  "System busy or state changed. Reload before retrying.":
+    "Система занята или состояние изменилось. Обновите данные.",
+  "Invalid system setting.": "Недопустимый параметр системы.",
+  "Request denied or unavailable. Check authorization and refresh.":
+    "Запрос отклонён или недоступен. Проверьте разрешение и обновите данные.",
+  "Waiting for the router to restart…": "Ожидание перезагрузки маршрутизатора…",
+  "Setting verified.": "Новое значение подтверждено.",
+  "Outcome unknown. Refresh before retrying.":
+    "Результат неизвестен. Обновите данные перед повтором.",
+  Agent: "Агент",
+  Kernel: "Ядро",
+  "Updates in local APT index": "Обновления по локальным данным APT",
+  "Router time": "Время маршрутизатора",
+  "Clock synchronized": "Время синхронизировано",
+  "Clock not synchronized": "Время не синхронизировано",
+  "Pending operation. System changes and reboot are blocked.":
+    "Есть незавершённая операция. Изменения системы и перезагрузка заблокированы.",
+  "Read only. Each change requires a local one-time permit and the administrator password.":
+    "Только просмотр. Для каждого изменения нужны локальное разовое разрешение и пароль администратора.",
+  "All connections including SSH will drop. Check console access before rebooting.":
+    "Все соединения, включая SSH, прервутся. Перед перезагрузкой проверьте доступ к консоли.",
+  "I confirm this operation": "Подтверждаю операцию",
   "Service journal": "Журнал служб",
   "Current boot, newest first. Up to 150 events. Only time, priority and a general reason are shown. Follow refreshes the latest page every five seconds, up to 60 times.":
     "До 150 событий с момента загрузки, начиная с последних. Показаны время, приоритет и общая причина. Автообновление запрашивает первую страницу каждые пять секунд, до 60 раз.",

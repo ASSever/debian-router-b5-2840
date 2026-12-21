@@ -1,3 +1,4 @@
+import SystemOverview from "./SystemOverview";
 import ServiceJournal from "./ServiceJournal";
 import MeasurementLab from "./MeasurementLab";
 import NetworkDiagnostics from "./NetworkDiagnostics";
@@ -482,6 +483,7 @@ function RouterApp() {
                 <FailureReport />
               </div>
               <div className="ui-page" hidden={path !== "/system"}>
+                {path === "/system" && <SystemOverview />}
                 <SystemPanel
                   onRestored={(message) => {
                     setRestoreStatus(message);
