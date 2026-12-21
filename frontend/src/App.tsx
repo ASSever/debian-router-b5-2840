@@ -1,3 +1,4 @@
+import LanCertificate from "./LanCertificate";
 import SystemOverview from "./SystemOverview";
 import ServiceJournal from "./ServiceJournal";
 import MeasurementLab from "./MeasurementLab";
@@ -483,7 +484,12 @@ function RouterApp() {
                 <FailureReport />
               </div>
               <div className="ui-page" hidden={path !== "/system"}>
-                {path === "/system" && <SystemOverview />}
+                {path === "/system" && (
+                  <>
+                    <SystemOverview />
+                    <LanCertificate />
+                  </>
+                )}
                 <SystemPanel
                   onRestored={(message) => {
                     setRestoreStatus(message);

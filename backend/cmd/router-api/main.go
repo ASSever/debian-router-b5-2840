@@ -112,8 +112,11 @@ func main() {
 	server := newHTTPServer(listenAddress, withDashboard(handler, db, history, version))
 
 	if os.Getenv("ROUTER_LAN_HTTPS") == "yes" {
-		if err := serveLAN(stop, dataDir, server.Handler); err != nil {
-			log.Printf("LAN HTTPS unavailable: %v", err)
+		handler.owner.lanTLS, err = openLANCertificates(dataDir)
+		if err != nil {
+			log.Print("LAN HTTPS unavailable")
+		} else {
+			serveLAN(stop, handler.owner.lanTLS, server.Handler)
 		}
 	}
 	go func() {
