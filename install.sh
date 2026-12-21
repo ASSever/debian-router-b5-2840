@@ -1,4 +1,5 @@
 #!/bin/sh
+# Update notes:  Application updates from signed releases, staged verification, confirmation and recovery status.
 # This entry point must also work when downloaded as a single file.
 set -eu
 export LC_ALL=C

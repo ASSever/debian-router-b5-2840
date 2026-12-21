@@ -1,5 +1,6 @@
 import AccountSessions from "./AccountSessions";
 import LanCertificate from "./LanCertificate";
+import ApplicationUpdate from "./ApplicationUpdate";
 import SystemOverview from "./SystemOverview";
 import ServiceJournal from "./ServiceJournal";
 import MeasurementLab from "./MeasurementLab";
@@ -488,6 +489,7 @@ function RouterApp() {
                 {path === "/system" && (
                   <>
                     <SystemOverview />
+                    <ApplicationUpdate />
                     <LanCertificate />
                     <AccountSessions />
                   </>

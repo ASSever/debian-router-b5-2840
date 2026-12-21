@@ -1,5 +1,49 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Application updates": "Обновления приложения",
+  "Installation is manual. Checking downloads a signed release from GitHub.":
+    "Установка только вручную. При проверке загружается подписанный выпуск с GitHub.",
+  "No update check yet.": "Проверка ещё не выполнялась.",
+  "Checking GitHub Releases…": "Проверяем выпуски GitHub…",
+  "Downloading release files…": "Загружаем файлы выпуска…",
+  "Checking signatures and compatibility…":
+    "Проверяем подписи и совместимость…",
+  "This release is up to date.": "Установлена актуальная версия.",
+  "Signature and compatibility checks passed.":
+    "Подпись и совместимость проверены.",
+  "Installing. The panel will reconnect automatically.":
+    "Идёт установка. Панель подключится автоматически.",
+  "Installation verified. Reload the page for the new interface.":
+    "Установка проверена. Перезагрузите страницу для обновления интерфейса.",
+  "Recovery pending. Check the console before continuing.":
+    "Восстановление не завершено. Проверьте консоль перед продолжением.",
+  "Update interrupted. Confirm the running version before retrying.":
+    "Обновление прервано. Проверьте работающую версию перед повтором.",
+  "Staged release expired. Check again.":
+    "Истёк срок проверки выпуска. Запустите проверку снова.",
+  "Installation failed. Verify the running version.":
+    "Ошибка установки. Проверьте работающую версию.",
+  "Release source unavailable or invalid.":
+    "Источник выпусков недоступен или вернул некорректный ответ.",
+  "Could not download the complete release.":
+    "Не удалось загрузить все файлы выпуска.",
+  "Release authenticity or compatibility check failed.":
+    "Подлинность или совместимость выпуска не подтверждена.",
+  "Please wait before retrying.": "Подождите перед повторной попыткой.",
+  "Authentication failed.": "Ошибка аутентификации.",
+  "Update state changed. Review it again.":
+    "Состояние изменилось. Повторно проверьте данные.",
+  "Panel unavailable. Reconnecting…":
+    "Панель недоступна. Восстанавливаем соединение…",
+  "Unknown status": "Неизвестное состояние",
+  "Running release": "Установленный выпуск",
+  "Release on GitHub": "Выпуск на GitHub",
+  "Last change": "Последнее изменение",
+  "Signed release details": "Сведения о подписанном выпуске",
+  "Check for updates": "Проверить обновления",
+  "Install verified release": "Установить проверенный выпуск",
+  "Save a backup and verify SSH access first. The panel will stop briefly. Database migrations may prevent downgrades.":
+    "Сохраните резервную копию и проверьте доступ по SSH. Панель ненадолго отключится. После миграции базы данных установка старой версии может быть невозможна.",
   "Device names, notes and offline thresholds":
     "Имена, комментарии и пороги отключения устройств",
   "Monitor configuration": "Конфигурация мониторинга",

@@ -17,7 +17,7 @@ import (
 func (a *api) configAuditEvent(r *http.Request, action, object string) database.AuditEvent {
 	cookie, _ := r.Cookie(sessionCookieName)
 	session := ""
-	if cookie != nil && object != "sessions" && object != "password" && object != "archive" && object != "access" && object != "backup" {
+	if cookie != nil && object != "sessions" && object != "password" && object != "archive" && object != "access" && object != "backup" && object != "update" {
 		digest := sha256.Sum256([]byte("router-config-audit/v1\x00" + cookie.Value))
 		session = hex.EncodeToString(digest[:16])
 	}
