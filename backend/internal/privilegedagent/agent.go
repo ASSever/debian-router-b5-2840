@@ -31,6 +31,7 @@ const (
 
 // Request is the only message accepted by the privileged agent.
 type Request struct {
+	ServiceChange        *ServiceChange                       `json:"service_change,omitempty"`
 	MonitorChange        *monitor.Change                      `json:"monitor_change,omitempty"`
 	SQM                  *sqm.Change                          `json:"sqm,omitempty"`
 	VPN                  *vpn.Request                         `json:"vpn,omitempty"`
@@ -65,6 +66,8 @@ type Request struct {
 
 // Response carries operation-specific data. BackupConfigs can contain private credentials.
 type Response struct {
+	Registry             *[]RegistryEntry                       `json:"registry,omitempty"`
+	ServiceResult        *RegistryEntry                         `json:"service_result,omitempty"`
 	MonitorConfig        *monitor.Config                        `json:"monitor_config,omitempty"`
 	Monitor              *monitor.Report                        `json:"monitor,omitempty"`
 	SQM                  *sqm.Status                            `json:"sqm,omitempty"`
@@ -450,6 +453,19 @@ func handleConnectionWithAllOperations(
 	request, err := decodeRequest(connection)
 	if err != nil {
 		writeResponse(connection, Response{Error: "invalid_request"})
+		return
+	}
+	if request.ServiceChange != nil || request.Operation == "service-change" || request.Operation == "service-registry" {
+		if request == (Request{Operation: "service-registry"}) {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			entries := registry(ctx)
+			writeResponse(connection, Response{Registry: &entries})
+		} else if request.ServiceChange != nil && request == (Request{Operation: "service-change", ServiceChange: request.ServiceChange}) {
+			writeResponse(connection, changeService(*request.ServiceChange))
+		} else {
+			writeResponse(connection, Response{Error: "invalid_service_request"})
+		}
 		return
 	}
 	if request.MonitorChange != nil || request.Operation == "monitor-save" {

@@ -25,6 +25,8 @@ sudo sh ./debian-router-install.sh
 
 [Счётчики трафика](docs/traffic.md) показывают текущие байты и пакеты по интерфейсам и IP-адресам клиентов LAN.
 
+[Реестр служб](docs/service-registry.md) показывает текущее состояние и доступные операции.
+
 [Dashboard](docs/dashboard.md) показывает сохранённые скорости трафика, состояния служб и ресурсы B5. Служба `debian-router-metrics` продолжает сбор при остановке API.
 
 Администратор может скачать [отчёт о сбое](docs/diagnostics.md) в Dashboard.

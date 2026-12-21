@@ -1,3 +1,4 @@
+import ServicePanel from "./ServicePanel";
 import MonitorPanel from "./MonitorPanel";
 import { useLocale } from "./locale";
 import { useEffect, useState } from "react";
@@ -180,6 +181,7 @@ function DashboardContent({
         />
       )}
       {view === "monitoring" && <MonitorPanel />}
+      {view === "services" && <ServicePanel />}
       {unavailable && (
         <p role="alert">{t("Dashboard data is unavailable. Retrying…")}</p>
       )}
@@ -380,7 +382,7 @@ function Measurements({
       </p>
       {view === "services" ? (
         <>
-          <h3>{t("Services")}</h3>
+          <h3>{t("Last sampled service status")}</h3>
           <ul className="dashboard-services">
             {system.services.map((service) => (
               <li key={service.unit}>
