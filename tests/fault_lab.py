@@ -116,6 +116,8 @@ def exhausted():
     finally:
         start = time.monotonic()
         sp.run(["systemctl", "restart", "debian-router-agent"], check=True, timeout=50)
+    # The API also restarts through Requires= and can finish binding later.
+    ready(lambda: health() is None, 10)
     smoke()
     assert edge() == before
     rto("operator restart after exhaustion", start, 60)
