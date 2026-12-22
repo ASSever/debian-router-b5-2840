@@ -317,6 +317,8 @@ func (m *StaticWANManager) syncVLANDNS(ctx context.Context, config *LANConfig) e
 	}
 	_, err = m.run(ctx, "/usr/bin/systemd-run", "--system", "--quiet", "--collect", "--unit="+lanVLANDNSUnit,
 		"--property=Type=forking", "--property=PIDFile=/run/debian-router-lan-vlans/dnsmasq.pid",
+		"--property=Restart=on-failure", "--property=RestartSec=2s",
+		"--property=StartLimitIntervalSec=60s", "--property=StartLimitBurst=4",
 		"--property=RuntimeDirectory=debian-router-lan-vlans", "--property=StateDirectory=debian-router-lan-vlans",
 		"--property=ProtectSystem=strict", "--property=ProtectHome=yes", "--property=PrivateTmp=yes",
 		"--property=ExecStartPre=/usr/bin/install -d -o nobody -g nogroup -m 0700 /var/lib/debian-router-lan-vlans/leases",

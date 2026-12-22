@@ -127,13 +127,17 @@ def check():
             resolver.wait(4)
             assert change("probe")["probe"] == "failed"
             traffic(INSIDE)
+            dns_start = time.monotonic()
             resolver = spawn(stack, t.WAN, sys.executable, __file__, "dns")
             time.sleep(.4)
             assert change("probe")["probe"] == "ok"
+            print("DNS reconnect seconds", round(time.monotonic() - dns_start, 3))
+            assert time.monotonic() - dns_start < 60
             ns(t.WAN, "ip", "link", "set", "lab108", "down")
             assert change("probe")["probe"] == "failed"
             change("fallback", reject=True)
             assert t.packet(t.CLIENT, TARGETS[0], "udp", 9108) == "blocked"
+            vpn_start = time.monotonic()
             ns(t.WAN, "ip", "link", "set", "lab108", "up")
             ns(t.WAN, "ip", "addr", "replace", "fd77::1/64", "dev", "lab108", "nodad")
             change("disable")
@@ -141,6 +145,8 @@ def check():
             change("enable")
             assert change("probe")["probe"] == "ok"
             traffic(INSIDE)
+            print("VPN reconnect seconds", round(time.monotonic() - vpn_start, 3))
+            assert time.monotonic() - vpn_start < 60
             print("PASS 108 resolver outage, peer outage, explicit reconnect")
             ns(t.WAN,"nft","-f","-",data="""create table inet leak108
 add chain inet leak108 count_in { type filter hook prerouting priority -200; policy accept; }

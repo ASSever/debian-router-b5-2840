@@ -612,6 +612,8 @@ func (m *StaticWANManager) syncLAN(ctx context.Context, config *LANConfig, recon
 	}
 	_, err = m.run(ctx, "/usr/bin/systemd-run", "--system", "--quiet", "--collect", "--unit="+lanDNSUnit,
 		"--property=Type=forking", "--property=PIDFile=/run/debian-router-lan/dnsmasq.pid",
+		"--property=Restart=on-failure", "--property=RestartSec=2s",
+		"--property=StartLimitIntervalSec=60s", "--property=StartLimitBurst=4",
 		"--property=RuntimeDirectory=debian-router-lan", "--property=StateDirectory=debian-router-lan",
 		"--property=ProtectSystem=strict",
 		"--property=ProtectHome=yes", "--property=PrivateTmp=yes",
