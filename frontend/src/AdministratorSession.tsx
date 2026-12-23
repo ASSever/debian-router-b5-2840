@@ -114,6 +114,13 @@ export default function AdministratorSession({
           className="dashboard-login"
           onSubmit={(event) => void submit(event)}
         >
+          {access === "must-change" && (
+            <p id="first-password-help">
+              {t(
+                "Enter the temporary password again and choose a different password (12–1024 bytes). Then sign in with the new password.",
+              )}
+            </p>
+          )}
           <label>
             {changing
               ? t("Current administrator password")
@@ -123,6 +130,9 @@ export default function AdministratorSession({
               name="password"
               type="password"
               autoComplete="current-password"
+              aria-describedby={
+                access === "must-change" ? "first-password-help" : undefined
+              }
             />
           </label>
           {changing && (

@@ -259,6 +259,11 @@ function RouterApp() {
   }>();
   const heading = useRef<HTMLHeadingElement>(null);
   const previousPath = useRef(path);
+  const pageTitle = t(currentPage?.title ?? "Page not found");
+  useEffect(() => {
+    document.title = `${pageTitle} — Debian Router`;
+  }, [pageTitle]);
+
   useEffect(() => {
     if (previousPath.current !== path) heading.current?.focus();
     previousPath.current = path;
@@ -313,6 +318,13 @@ function RouterApp() {
 
   return (
     <div className="page-shell">
+      <button
+        type="button"
+        className="skip-navigation"
+        onClick={() => heading.current?.focus()}
+      >
+        {t("Skip to page content")}
+      </button>
       <header className="topbar">
         <Link className="brand" to="/" aria-label={t("Debian Router home")}>
           <span className="brand-mark" aria-hidden="true">
@@ -343,7 +355,7 @@ function RouterApp() {
       <PageNavigation key={location.key} />
       <main className="main-content">
         <h1 ref={heading} tabIndex={-1}>
-          {t(currentPage?.title ?? "Page not found")}
+          {pageTitle}
         </h1>
         <AdministratorSession
           onSignedIn={() => void navigate("/", { replace: true })}

@@ -1,5 +1,8 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Skip to page content": "Перейти к содержимому страницы",
+  "Enter the temporary password again and choose a different password (12–1024 bytes). Then sign in with the new password.":
+    "Повторно введите временный пароль и задайте другой пароль длиной от 12 до 1024 байт. Затем войдите с новым паролем.",
   "Application updates": "Обновления приложения",
   "Installation is manual. Checking downloads a signed release from GitHub.":
     "Установка только вручную. При проверке загружается подписанный выпуск с GitHub.",

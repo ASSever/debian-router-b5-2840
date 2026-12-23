@@ -876,6 +876,24 @@ h2 {
 }
 
 /* Page navigation uses native links and a disclosure button on narrow screens. */
+.skip-navigation {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 10;
+  max-width: calc(100% - 1.5rem);
+  padding: 0.75rem;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--color-blue);
+  color: var(--color-on-accent);
+  transform: translateY(calc(-100% - 1rem));
+}
+
+.skip-navigation:focus {
+  transform: none;
+}
+
 .navigation-shell {
   width: min(100% - 2rem, 72rem);
   margin: 0.75rem auto;

@@ -23,4 +23,4 @@ Example:
 }
 ```
 
-The Network Setup panel shows the live inventory and lets the operator confirm WAN and LAN roles only when both selections name different interfaces. This confirmation stays in browser memory. It does not save or apply a network configuration. Separate WAN panels show DHCP status and manage a temporary Static IPv4 profile on `enp1s0`; persistent port-role storage, LAN, DHCP server, DNS, and firewall configuration remain later roadmap work.
+The Internet page shows detected interfaces and their current roles. Selecting two distinct ports in the inventory does not persist a change. Use [port reassignment](network-roles.md) for a temporary switch, then verify both links before confirming. WAN settings use the assigned WAN interface. See [LAN and DHCP](network-lan.md), [DNS](network-dns.md) and [firewall](network-firewall.md) for separate changes.
