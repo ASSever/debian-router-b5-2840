@@ -39,6 +39,27 @@ class WebUpdateTests(unittest.TestCase):
         self.assertEqual(u.enqueue("install", "0" * 32)["error"], "update_conflict")
         self.assertFalse(u.STATE.exists())
 
+    def test_stable_channel_and_candidate_order(self):
+        for base in (self.old, "1.0.0-rc.1", "1.0.0-rc.10"):
+            self.assertTrue(self.u.newer(base, "1.0.0"))
+            for rejected in ("1.0.0-rc.2", "1.0.0-rc.0", "1.00.0", "1.0.0\n"):
+                self.assertFalse(self.u.newer(base, rejected))
+        self.assertFalse(self.u.newer("1.0.0", self.new))
+        self.assertFalse(self.u.newer("1.0.1", "1.0.0"))
+        self.assertTrue(self.u.newer("1.0.2", "1.0.10"))
+
+    @patch("shutil.disk_usage")
+    def test_latest_never_downloads_a_candidate(self, usage):
+        usage.return_value.free = 2 * 1024**3
+        for prerelease in (True, False):
+            manifest = self.u.BASE / "release.json"
+            manifest.write_text(self.u.json.dumps(dict(tag_name="v1.0.0-rc.1",
+                                                       prerelease=prerelease, draft=False)))
+            with patch.object(self.u, "download", return_value=manifest) as fetch:
+                with self.assertRaises(ValueError):
+                    self.u.check(dict(base=self.old))
+                fetch.assert_called_once()
+
     def test_submission_deduplicates_before_launch(self):
         u = self.u
         with patch.object(u, "run") as launch:

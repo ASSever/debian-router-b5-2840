@@ -19,7 +19,7 @@ import (
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/privilegedagent"
 )
 
-var packageVersionPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(-step[0-9]{2,3}-[0-9]{8}-[0-9]{4}-r[0-9]+)?$`)
+var packageVersionPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(-step[0-9]{2,3}-[0-9]{8}-[0-9]{4}-r[0-9]+|-rc\.[1-9][0-9]{0,8})?$`)
 
 func readPackageVersion(executable string) string {
 	file, err := os.Open(filepath.Join(filepath.Dir(executable), "VERSION"))

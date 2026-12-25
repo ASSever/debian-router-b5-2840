@@ -2,6 +2,7 @@
 import hashlib
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -53,6 +54,14 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual((Path(work) / "metadata").read_text(), "ok\n")
             self.assertEqual(log.stat().st_size, 8192)
 
+    def test_candidate_workflow(self):
+        source = Path(".github/workflows/release.yml").read_text()
+        self.assertIn('--prerelease --latest=false', source)
+        self.assertIn('test "$REVIEWED" = "$GITHUB_SHA"', source)
+        self.assertIn("release/sbom.tsv", source)
+        self.assertIn("release/rc-147.md", source)
+        self.assertNotIn(" --latest\n", source)
+
     def test_order(self):
         source = Path("install.sh").read_text()
         start = source.index("check_release_order()")
@@ -72,3 +81,19 @@ class ReleaseTests(unittest.TestCase):
                     result = subprocess.run(["sh", "-ec", script], cwd=work, check=False)
                     denied = run > 147 or (run == 147 and current != candidate)
                     self.assertEqual(result.returncode, 5 if denied else expected)
+
+    @unittest.skipUnless(shutil.which("dpkg"), "Debian version ordering")
+    def test_release_candidates(self):
+        source = Path("install.sh").read_text()
+        policy = source[source.index("check_release_order()"):source.index("vendor_asset()")]
+        policy = policy.replace("/opt/debian-router-b5-2840/current", '"$PWD"')
+        with tempfile.TemporaryDirectory() as work:
+            versions = ["0.1.0-step146-20261225-1846-r162", "1.0.0-rc.1",
+                        "1.0.0-rc.2", "1.0.0-rc.10", "1.0.0", "1.0.1", "1.0.10"]
+            for i, current in enumerate(versions):
+                Path(work, "VERSION").write_text(current + "\n")
+                for j, candidate in enumerate(versions):
+                    script = 'release_error() { exit 5; }\n' + policy + (
+                        f'package_version={candidate}\ncheck_release_order\n')
+                    result = subprocess.run(["sh", "-ec", script], cwd=work, check=False)
+                    self.assertEqual(result.returncode, 5 if i > j else 0, (current, candidate))

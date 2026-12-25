@@ -26,7 +26,8 @@ ORIGIN = "https://github.com/" + REPO
 ARCHIVE = "router-api-linux-amd64.tar.gz"
 ROOTS = "sigstore-public.jsonl"
 CLI = "gh_2.108.0_linux_amd64"
-VERSION = re.compile(r"0\.1\.0-step([1-9][0-9]{2})-[0-9]{8}-[0-9]{4}-r([1-9][0-9]{0,8})")
+LEGACY = re.compile(r"0\.1\.0-step([1-9][0-9]{2})-[0-9]{8}-[0-9]{4}-r([1-9][0-9]{0,8})")
+RELEASE = re.compile(r"([1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})(?:-rc\.([1-9][0-9]{0,8}))?")
 BUSY = ("checking", "downloading", "verifying", "activating")
 PINS = {
     ROOTS: "3c2cc7f357dc064ec527fdcd78da6e9245c21a381e1abaa0f2b62b186bcac1a1",
@@ -55,13 +56,25 @@ def run(*args, timeout=30):
 
 def current():
     version = (PREFIX / "current/VERSION").read_text().strip()
-    require(VERSION.fullmatch(version) and (PREFIX / "agent-current/VERSION").read_text().strip() == version)
+    require((LEGACY.fullmatch(version) or RELEASE.fullmatch(version)) and (PREFIX / "agent-current/VERSION").read_text().strip() == version)
     return version
 
 
 def newer(old, new):
-    before, after = VERSION.fullmatch(old), VERSION.fullmatch(new)
-    return bool(before and after and int(after[1]) >= int(before[1]) and int(after[2]) > int(before[2]))
+    before, after = LEGACY.fullmatch(old), LEGACY.fullmatch(new)
+    if after:
+        return bool(before and int(after[1]) >= int(before[1]) and int(after[2]) > int(before[2]))
+    candidate = RELEASE.fullmatch(new)
+    if not candidate or candidate[4]:  # The web channel never installs an RC.
+        return False
+    if before:
+        return True
+    previous = RELEASE.fullmatch(old)
+    if not previous:
+        return False
+    target = tuple(map(int, candidate.groups()[:3]))
+    base = tuple(map(int, previous.groups()[:3]))
+    return target > base or (target == base and previous[4] is not None)
 
 
 def save(state, phase, **fields):
@@ -197,7 +210,11 @@ def check(state):
     tag = meta["tag_name"]
     require(meta["draft"] is False and meta["prerelease"] is False and tag.startswith("v"))
     version = tag[1:]
-    require(VERSION.fullmatch(version))
+    release = RELEASE.fullmatch(version)
+    require(LEGACY.fullmatch(version) or (release and not release[4]))
+    if RELEASE.fullmatch(state["base"]) and LEGACY.fullmatch(version):
+        save(state, "current", available=state["base"])
+        return
     if version == state["base"]:
         save(state, "current", available=version)
         return

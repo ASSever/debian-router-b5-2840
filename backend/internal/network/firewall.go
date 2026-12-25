@@ -838,7 +838,9 @@ func (m *StaticWANManager) MaintainFirewall(ctx context.Context) {
 					if err != nil {
 						return err
 					}
-					if !routing.IPv6Auto {
+					// A networkd reload can remove the agent's policy rules.
+					// Reconcile both families during static IPv6 confirmation too.
+					if !routing.IPv6Auto && routing.IPv6 == nil {
 						// Leaving auto can restart DHCPv4 as well. Refresh only
 						// the IPv4 path until the user confirms the new profile.
 						route, err := m.preferredWAN(task)

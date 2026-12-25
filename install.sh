@@ -1,5 +1,5 @@
 #!/bin/sh
-# Update notes:  Application updates from signed releases, staged verification, confirmation and recovery status.
+# Update notes:  Release candidates require an explicit version. Stable updates retain origin checks and recovery.
 # This entry point must also work when downloaded as a single file.
 set -eu
 export LC_ALL=C
@@ -87,14 +87,27 @@ check_release_order() {
     current=/opt/debian-router-b5-2840/current
     [ -e "$current" ] || [ -L "$current" ] || return 0
     installed=$(cat "$current/VERSION") || release_error 'Cannot determine installed version.'
-    [ "$installed" != "$package_version" ] || return 0
     [ "$(wc -l < "$current/VERSION")" -le 1 ] || release_error 'Unsupported installed version.'
-    printf '%s\n' "$installed" | grep -Eq '^0\.1\.0-step[0-9]{2,3}-[0-9]{8}-[0-9]{4}-r[1-9][0-9]{0,8}$' ||
-        release_error 'Unsupported installed version.'
-    old_step=${installed#*-step}
-    new_step=${package_version#*-step}
-    [ "${package_version##*-r}" -gt "${installed##*-r}" ] && [ "${new_step%%-*}" -ge "${old_step%%-*}" ] ||
-        release_error 'Downgrade or reused release number rejected.'
+    case "$installed" in
+        0.1.0-step*)
+            printf '%s\n' "$installed" | grep -Eq '^0\.1\.0-step[0-9]{2,3}-[0-9]{8}-[0-9]{4}-r[1-9][0-9]{0,8}$' ||
+                release_error 'Unsupported installed version.'
+            [ "$installed" != "$package_version" ] || return 0
+            case "$package_version" in 0.1.0-step*) ;; *) return 0 ;; esac
+            old_step=${installed#*-step}
+            new_step=${package_version#*-step}
+            [ "${package_version##*-r}" -gt "${installed##*-r}" ] && [ "${new_step%%-*}" -ge "${old_step%%-*}" ] ||
+                release_error 'Downgrade or reused release number rejected.'
+            ;;
+        *)
+            printf '%s\n' "$installed" | grep -Eq '^[1-9][0-9]{0,8}\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})(-rc\.[1-9][0-9]{0,8})?$' ||
+                release_error 'Unsupported installed version.'
+            case "$package_version" in 0.1.0-step*) release_error 'Downgrade rejected.' ;; esac
+            # Debian sorts ~ before the end of a version and compares numeric components.
+            dpkg --compare-versions "$(printf '%s' "$package_version" | sed 's/-rc\./~rc./')" ge \
+                "$(printf '%s' "$installed" | sed 's/-rc\./~rc./')" || release_error 'Downgrade rejected.'
+            ;;
+    esac
 }
 
 vendor_asset() {
@@ -114,7 +127,9 @@ case "$#:${1-}" in
 esac
 
 mode=${1---install}
+version_pattern='^(0\.1\.0-step[1-9][0-9]{2}-[0-9]{8}-[0-9]{4}-r[1-9][0-9]{0,8}|[1-9][0-9]{0,8}\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})(-rc\.[1-9][0-9]{0,8})?)$'
 if [ "$mode" = --fetch-version ] || [ "$mode" = --install-version ]; then
+    case "$2" in *[!0-9a-z.-]*) usage >&2; exit 2 ;; esac
     release_version=$2
 else
     release_version=latest
@@ -122,7 +137,7 @@ fi
 if [ "$mode" != --check ] && [ "$mode" != --uninstall ]; then
     if [ "$release_version" != latest ] && \
         ! printf '%s\n' "$release_version" | grep -Eq \
-            '^[0-9]+\.[0-9]+\.[0-9]+-step[0-9]{2,3}-[0-9]{8}-[0-9]{4}-r[0-9]+$'; then
+            "$version_pattern"; then
         echo 'Invalid release version.' >&2
         exit 2
     fi
@@ -288,13 +303,15 @@ if [ "$mode" != --check ]; then
         exit 5
     }
     if ! printf '%s\n' "$package_version" | grep -Eq \
-        '^[0-9]+\.[0-9]+\.[0-9]+-step[0-9]{2,3}-[0-9]{8}-[0-9]{4}-r[0-9]+$' ||
+        "$version_pattern" ||
         { [ "$release_version" != latest ] && [ "$package_version" != "$release_version" ]; }; then
         echo 'Release version does not match the requested package.' >&2
         exit 5
     fi
-    printf '%s\n' "$package_version" | grep -Eq '^0\.1\.0-step[1-9][0-9]{2}-[0-9]{8}-[0-9]{4}-r[1-9][0-9]{0,8}$' ||
-        release_error 'Unsupported release version.'
+    case "$release_version:$package_version" in
+        latest:*-rc.*) release_error 'Release candidates require an explicit version.' ;;
+    esac
+    case "$package_version" in *[!0-9a-z.-]*) release_error 'Unsupported release version.' ;; esac
     check_release_order
     printf 'Verified release package: %s\n' "$package_version"
     if [ "$mode" = --fetch-version ]; then
