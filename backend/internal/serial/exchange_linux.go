@@ -1,4 +1,4 @@
-package main
+package serial
 
 import (
 	"context"
@@ -8,7 +8,17 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func exchange(ctx context.Context, path string, speed uint32, tx, rx []byte) (result error) {
+// Exchange is shared by the standalone CLI and the constrained panel probe.
+func Exchange(ctx context.Context, path string, speed uint32, tx, rx []byte) error {
+	return exchange(ctx, path, speed, tx, rx, nil)
+}
+
+var errRestore = errors.New("terminal settings not restored")
+
+func exchange(ctx context.Context, path string, speed uint32, tx, rx []byte, reserved func(int) error) (result error) {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	fd, err := unix.Open(path, unix.O_RDWR|unix.O_NOCTTY|unix.O_NONBLOCK|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
 	if err != nil {
 		return fmt.Errorf("open %s: %w", path, err)
@@ -21,6 +31,11 @@ func exchange(ctx context.Context, path string, speed uint32, tx, rx []byte) (re
 		return fmt.Errorf("reserve %s: %w", path, err)
 	}
 	defer unix.IoctlSetInt(fd, unix.TIOCNXCL, 0)
+	if reserved != nil {
+		if err := reserved(fd); err != nil {
+			return err
+		}
+	}
 	original, err := unix.IoctlGetTermios(fd, unix.TCGETS)
 	if err != nil {
 		return fmt.Errorf("read port settings: %w", err)
@@ -40,7 +55,9 @@ func exchange(ctx context.Context, path string, speed uint32, tx, rx []byte) (re
 			}
 		}
 		if err := unix.IoctlSetTermios(fd, unix.TCSETS, original); err != nil {
-			result = errors.Join(result, fmt.Errorf("restore port settings: %w", err))
+			result = errors.Join(result, errRestore, err)
+		} else if restored, readErr := unix.IoctlGetTermios(fd, unix.TCGETS); readErr != nil || *restored != *original {
+			result = errors.Join(result, errRestore, readErr)
 		}
 	}()
 	if err := unix.IoctlSetInt(fd, unix.TCFLSH, unix.TCIOFLUSH); err != nil {
@@ -76,6 +93,9 @@ func transfer(ctx context.Context, fd int, event int16, data []byte, io func(int
 		}
 		if poll[0].Revents&event == 0 {
 			continue
+		}
+		if err := ctx.Err(); err != nil {
+			return err
 		}
 		count, err := io(fd, data[offset:])
 		if err == unix.EINTR || err == unix.EAGAIN {

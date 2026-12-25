@@ -1,5 +1,28 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Serial ports (RS232)": "Последовательные порты (RS232)",
+  "Inventory only": "Только просмотр",
+  "Busy or reserved": "Занят или зарезервирован",
+  "Available for loopback": "Доступен для проверки петли",
+  "No hardware UARTs detected.": "Аппаратные UART не обнаружены.",
+  "Unable to read serial ports.": "Не удалось получить список портов.",
+  "External loopback": "Внешняя петля",
+  "Verify the connector and RS232 mode first. Opening a port may change control lines. One fixed 4-byte frame, 9600 8N1, no flow control, one second.":
+    "Сначала проверьте разъём и режим RS232. При открытии порта могут переключиться линии управления. Один фиксированный кадр из 4 байт, 9600 8N1, без управления потоком, одна секунда.",
+  "Select a UART": "Выберите UART",
+  "I verified the selected port has only a safe external loopback attached.":
+    "Я проверил, что к выбранному порту подключена только безопасная внешняя петля.",
+  "Test loopback": "Проверить петлю",
+  "Checking loopback…": "Проверка петли…",
+  "All four bytes matched.": "Все четыре байта совпали.",
+  "No complete reply within one second.": "За секунду полный ответ не получен.",
+  "Reply did not match.": "Ответ не совпал.",
+  "Port unavailable or check rate exceeded. Refresh the list and try later.":
+    "Порт недоступен или проверки слишком частые. Обновите список и повторите позже.",
+  "Check cancelled. The frame may already have been sent.":
+    "Проверка отменена. Кадр мог быть уже отправлен.",
+  "Serial check unavailable. Verify the port before trying again.":
+    "Проверка недоступна. Перед повтором проверьте порт.",
   "Skip to page content": "Перейти к содержимому страницы",
   "Enter the temporary password again and choose a different password (12–1024 bytes). Then sign in with the new password.":
     "Повторно введите временный пароль и задайте другой пароль длиной от 12 до 1024 байт. Затем войдите с новым паролем.",

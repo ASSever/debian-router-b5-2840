@@ -33,6 +33,7 @@ const (
 
 // Request is the only message accepted by the privileged agent.
 type Request struct {
+	Serial               *SerialProbe                         `json:"serial,omitempty"`
 	Update               *UpdateChange                        `json:"update,omitempty"`
 	SystemChange         *SystemChange                        `json:"system_change,omitempty"`
 	Journal              *JournalQuery                        `json:"journal,omitempty"`
@@ -73,6 +74,7 @@ type Request struct {
 
 // Response carries operation-specific data. BackupConfigs can contain private credentials.
 type Response struct {
+	Serial               *SerialReport                          `json:"serial,omitempty"`
 	Update               *UpdateStatus                          `json:"update,omitempty"`
 	System               *SystemInfo                            `json:"system,omitempty"`
 	Journal              *JournalPage                           `json:"journal,omitempty"`
@@ -370,6 +372,10 @@ func sendRequest(ctx context.Context, socketPath string, request Request) (Respo
 		return empty, fmt.Errorf("connect to privileged agent: %w", err)
 	}
 	defer connection.Close()
+	if request.Serial != nil {
+		stop := context.AfterFunc(ctx, func() { connection.Close() })
+		defer stop()
+	}
 	if err := connection.SetDeadline(time.Now().Add(connectionTimeout)); err != nil {
 		return empty, fmt.Errorf("set privileged agent deadline: %w", err)
 	}
@@ -493,6 +499,10 @@ func handleConnectionWithAllOperations(
 	request, err := decodeRequest(connection)
 	if err != nil {
 		writeResponse(connection, Response{Error: "invalid_request"})
+		return
+	}
+	if request.Serial != nil || request.Operation == "serial-list" || request.Operation == "serial-loopback" {
+		writeResponse(connection, serialRequest(unixConnection, request))
 		return
 	}
 	if request.Update != nil || request.Operation == "update-status" || request.Operation == "update-request" {
@@ -1123,6 +1133,8 @@ func decodeRequest(reader io.Reader) (Request, error) {
 	}
 	limit := maxRequestBytes
 	switch request.Operation {
+	case "serial-list", "serial-loopback":
+		limit = 256
 	case "restore-apply":
 		limit = restoreWireLimit
 	case "lan-dns-save":
