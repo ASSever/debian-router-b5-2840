@@ -20,6 +20,9 @@ expect_exit() {
 }
 expect_exit 2 sh install.sh --invalid
 expect_exit 2 sh install.sh --fetch-version 0.1.0-step1000-20261219-1200-r109
+for invalid in 1.0.0-rc.0 1.0.0-rc.01 1.00.0 1.0.0-rc 1.0.0+test v1.0.0 1.0.0/; do
+    expect_exit 2 sh install.sh --fetch-version "$invalid"
+done
 expect_exit 2 sh install.sh --check extra
 expect_exit 2 sh install.sh --uninstall extra
 expect_exit 2 sh install.sh --fetch-version ../invalid

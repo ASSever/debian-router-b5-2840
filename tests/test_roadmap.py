@@ -1,5 +1,4 @@
 import re
-import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -41,62 +40,11 @@ class NextStepTests(unittest.TestCase):
             with self.subTest(case=case), self.assertRaises(ValueError):
                 next_step("\n".join(candidate))
 
-    def test_defer_rs232_preserves_earlier_pending_work(self):
-        rows = roadmap_rows(51)
-        rows[41] = rows[41].replace("verified", "b5-pending")
-        rows[50] = rows[50].replace("verified", "planned")
-        markdown = "\n".join(rows)
-        self.assertEqual(next_step(markdown)[1][:2], ("42", "b5-pending"))
-        self.assertEqual(next_step(markdown, defer_rs232=True)[1][:2], ("51", "planned"))
-        rows[40] = rows[40].replace("verified", "planned")
-        self.assertEqual(next_step("\n".join(rows), defer_rs232=True)[1][0], "41")
-
-    def test_step_127_needs_its_own_exception(self):
-        rows = roadmap_rows(128)
-        rows[41] = rows[41].replace("verified", "b5-pending")
-        rows[126] = "| 127 | planned | RS232: test | Acceptance |"
-        rows[127] = rows[127].replace("verified", "planned")
-        def select():
-            return next_step("\n".join(rows), defer_rs232=True)[1][0]
-
-        self.assertEqual(select(), "127")
-        rows[126] = rows[126].replace("Acceptance", "Постоянно отложен владельцем.")
-        self.assertEqual(select(), "128")
-        rows[126] = rows[126].replace("planned", "b5-pending")
-        self.assertEqual(select(), "127")
-
-    def test_deferral_requires_pending_rs232(self):
-        with self.assertRaisesRegex(ValueError, "requires step 42 to be b5-pending"):
-            next_step("\n".join(roadmap_rows(50)), defer_rs232=True)
-
-    def test_cli_reports_deferral_even_when_no_other_steps_remain(self):
-        rows = roadmap_rows(50)
-        rows[41] = rows[41].replace("verified", "b5-pending")
-        result = subprocess.run(
-            [sys.executable, "-X", "utf8", str(SCRIPTS / "next_step.py"), "-", "--defer-rs232"],
-            input="\n".join(rows),
-            encoding="utf-8",
-            capture_output=True,
-            check=True,
-        )
-        self.assertIn("Deferred: 42 [b5-pending]", result.stdout)
-        self.assertIn("No other unfinished roadmap steps.", result.stdout)
-
-    def test_backup_wan_requires_explicit_pending_exception(self):
-        rows = roadmap_rows(96)
-        for i in (41, 94):
-            rows[i] = rows[i].replace("verified", "b5-pending")
-        rows[95] = rows[95].replace("verified", "planned")
-        def select(wan=True):
-            return next_step("\n".join(rows), defer_rs232=True, defer_backup_wan=wan)[1][0]
-
-        self.assertEqual(select(False), "95")
-        self.assertEqual(select(), "96")
-        rows[93] = rows[93].replace("verified", "b5-pending")
-        self.assertEqual(select(), "94")
-        rows[94] = rows[94].replace("b5-pending", "planned")
-        with self.assertRaisesRegex(ValueError, "requires step 95"):
-            select()
+    def test_any_unfinished_step_blocks_release(self):
+        for number in (42, 95, 127, 146, 147, 148):
+            rows = roadmap_rows(148)
+            rows[number-1] = rows[number-1].replace("verified", "b5-pending")
+            self.assertEqual(next_step("\n".join(rows))[1][:2], (str(number), "b5-pending"))
 
     def test_public_registry_matches_the_detailed_plan(self):
         detailed = (ROOT / "docs" / "roadmap-v1.md").read_text(encoding="utf-8")
