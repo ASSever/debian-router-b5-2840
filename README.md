@@ -12,18 +12,11 @@
 
 **[TARGET B5-2840]** Используйте пустой закрытый каталог и доверенную копию этих команд. Перед первым запуском сверьте хеш установщика с проверенной ревизией проекта по независимому каналу. При ошибке любой команды остановитесь. Нужны системные корневые сертификаты и доступ к GitHub.
 
-```sh
-/usr/lib/apt/apt-helper download-file https://github.com/ASSever/debian-router-b5-2840/releases/latest/download/install.sh ./debian-router-install.sh SHA256:7c1a76bc66fd6d6e602f7f35efe8d31e5f89d575587545d4754ecf84d0d685ec
-printf '%s  %s\n' 7c1a76bc66fd6d6e602f7f35efe8d31e5f89d575587545d4754ecf84d0d685ec ./debian-router-install.sh | sha256sum -c - && sudo sh ./debian-router-install.sh
-```
-
-### Кандидат 1.0.0-rc.1 для отдельного стенда
-
-После публикации кандидата используйте **вместо** команд выше эти две команды в новом каталоге. Укажите версию явно. Канал latest остаётся на предыдущем выпуске. Старый установщик и веб-панель r162 не распознают новый формат. Для обновления r162 сначала проверьте снимок и независимый возврат, затем используйте новый установщик из тега кандидата.
+Для стабильной версии используйте тег [v1.0.0](https://github.com/ASSever/debian-router-b5-2840/releases/tag/v1.0.0) после публикации. См. [поддержку и порядок возврата](docs/release-148.md). Для отдельного тестового стенда предусмотрен [RC.2](docs/rc-148.md).
 
 ```sh
-/usr/lib/apt/apt-helper download-file https://github.com/ASSever/debian-router-b5-2840/releases/download/v1.0.0-rc.1/install.sh ./debian-router-install.sh SHA256:ce1a523c96ef1fa68ee9fe9ed205b8f6228093777bfa19759dad93a5f225c27e
-printf '%s  %s\n' ce1a523c96ef1fa68ee9fe9ed205b8f6228093777bfa19759dad93a5f225c27e ./debian-router-install.sh | sha256sum -c - && sudo sh ./debian-router-install.sh --install-version 1.0.0-rc.1
+/usr/lib/apt/apt-helper download-file https://github.com/ASSever/debian-router-b5-2840/releases/download/v1.0.0/install.sh ./debian-router-install.sh SHA256:ce1a523c96ef1fa68ee9fe9ed205b8f6228093777bfa19759dad93a5f225c27e
+printf '%s  %s\n' ce1a523c96ef1fa68ee9fe9ed205b8f6228093777bfa19759dad93a5f225c27e ./debian-router-install.sh | sha256sum -c - && sudo sh ./debian-router-install.sh --install-version 1.0.0
 ```
 
 Для входа под root уберите только `sudo`. Установщик сверяет подписанное происхождение архива и собственных байтов. Для B5 используйте [точный выпуск и независимый откат](docs/update.md). Начиная с шага 13, установщик также включает службу `debian-router-agent` с ограниченным Unix socket API. Запускайте установку в интерактивном терминале: при первом запуске она покажет случайный пароль для `admin` **один раз**. Сохраните его в менеджере паролей. Установщик передаёт вывод напрямую терминалу, не записывает пароль в файл, журнал, аргументы процесса или переменные окружения. В SQLite хранится только хеш Argon2id и признак обязательной смены пароля. Повтор установки пароль не показывает. Если терминала нет и администратора ещё нет, установка остановится до переключения работающей версии.

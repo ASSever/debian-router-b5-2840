@@ -1,5 +1,7 @@
 """Static trust anchors and offline installer policy, without a network or root."""
 import hashlib
+import io
+import tarfile
 from pathlib import Path
 import re
 import shutil
@@ -59,8 +61,38 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn('--prerelease --latest=false', source)
         self.assertIn('test "$REVIEWED" = "$GITHUB_SHA"', source)
         self.assertIn("release/sbom.tsv", source)
-        self.assertIn("release/rc-147.md", source)
-        self.assertNotIn(" --latest\n", source)
+        self.assertIn("release/notes.md", source)
+        self.assertIn('if [ "$VERSION" = 1.0.0 ]; then flags=(--latest); fi', source)
+        self.assertIn('[[ "$ACCEPTED" =~ ^[0-9a-f]{64}$ ]]', source)
+        self.assertIn('scripts/compare_release.py', source)
+        self.assertIn('git/ref/tags/v$previous', source)
+
+    def test_package_comparison(self):
+        from scripts.compare_release import compare
+
+        def build(version, data=b"site", mode=0o644, extra=None):
+            buf = io.BytesIO()
+            with tarfile.open(fileobj=buf, mode="w:gz") as archive:
+                files = [("VERSION", (version + "\n").encode()), ("web/index.html", data)]
+                if extra:
+                    files.append((extra, b""))
+                for name, body in files:
+                    entry = tarfile.TarInfo(f"debian-router-b5-2840-{version}/{name}")
+                    entry.size, entry.mode = len(body), mode
+                    archive.addfile(entry, io.BytesIO(body))
+            return buf.getvalue()
+
+        with tempfile.TemporaryDirectory() as work:
+            old, new = Path(work, "rc"), Path(work, "stable")
+            old.write_bytes(build("1.0.0-rc.2"))
+            args = old, "1.0.0-rc.2", new, "1.0.0"
+            new.write_bytes(build("1.0.0"))
+            compare(*args)
+            for change in (dict(data=b"other"), dict(mode=0o755), dict(extra="VERSION"),
+                           dict(extra="../escape"), dict(extra="new")):
+                new.write_bytes(build("1.0.0", **change))
+                with self.assertRaises(ValueError):
+                    compare(*args)
 
     def test_order(self):
         source = Path("install.sh").read_text()
