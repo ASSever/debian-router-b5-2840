@@ -104,17 +104,44 @@ func CheckWANResolver(ctx context.Context, device, server string) bool {
 func probeWANResolver(ctx context.Context, device, server string) bool {
 	target := net.JoinHostPort(server, "53")
 	dialer := wanDialer(device)
-	resolver := net.Resolver{
-		PreferGo: true,
-		Dial: func(ctx context.Context, protocol, _ string) (net.Conn, error) {
-			return dialer.DialContext(ctx, protocol, target)
-		},
+	lookup := func(ctx context.Context, name, transport string) (bool, error) {
+		resolver := net.Resolver{
+			PreferGo: true,
+			Dial: func(ctx context.Context, protocol, _ string) (net.Conn, error) {
+				if transport != "" {
+					protocol = transport
+				}
+				return dialer.DialContext(ctx, protocol, target)
+			},
+		}
+		records, err := resolver.LookupNS(ctx, name)
+		return len(records) != 0, err
 	}
-	query, cancel := context.WithTimeout(ctx, 1300*time.Millisecond)
+	return verifyWANResolver(ctx, lookup)
+}
+
+func verifyWANResolver(ctx context.Context, lookup func(context.Context, string, string) (bool, error)) bool {
+	const name = "example.com."
+	// Keep the full normal query window and stay inside the worker's two seconds.
+	ctx, cancel := context.WithTimeout(ctx, 1900*time.Millisecond)
 	defer cancel()
-	// NS queries always use DNS, including on hosts with a local hosts entry.
-	records, err := resolver.LookupNS(query, "example.com.")
-	return err == nil && len(records) != 0
+	query, stop := context.WithTimeout(ctx, 1300*time.Millisecond)
+	ok, err := lookup(query, name, "")
+	stop()
+	if err == nil {
+		return ok
+	}
+	var timeout net.Error
+	if ctx.Err() != nil || !errors.As(err, &timeout) || !timeout.Timeout() {
+		return false
+	}
+	// A resolver can drop a particular UDP question. Require the original
+	// answer over TCP AND a positive UDP control on that same resolver and NIC.
+	if ok, err = lookup(ctx, name, "tcp4"); err != nil || !ok {
+		return false
+	}
+	ok, err = lookup(ctx, "example.org.", "udp4")
+	return err == nil && ok
 }
 
 const (
