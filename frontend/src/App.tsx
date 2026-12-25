@@ -4,6 +4,7 @@ import ApplicationUpdate from "./ApplicationUpdate";
 import SystemOverview from "./SystemOverview";
 import ServiceJournal from "./ServiceJournal";
 import MeasurementLab from "./MeasurementLab";
+import SerialDiagnostics from "./SerialDiagnostics";
 import NetworkDiagnostics from "./NetworkDiagnostics";
 import ContainersPanel from "./ContainersPanel";
 import MQTTPanel from "./MQTTPanel";
@@ -491,6 +492,7 @@ function RouterApp() {
                 {path === "/diagnostics" && (
                   <>
                     <NetworkDiagnostics />
+                    <SerialDiagnostics />
                     <MeasurementLab />
                     <ServiceJournal />
                   </>

@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/serial"
 	"golang.org/x/sys/unix"
 )
 
@@ -76,7 +77,7 @@ func runExchange(ctx context.Context, args []string) error {
 	ctx, cancel := context.WithTimeout(ctx, *timeout)
 	defer cancel()
 	got := make([]byte, len(want))
-	if err := exchange(ctx, *port, speed, tx, got); err != nil {
+	if err := serial.Exchange(ctx, *port, speed, tx, got); err != nil {
 		return err
 	}
 	if !bytes.Equal(got, want) {

@@ -14,6 +14,7 @@ GET	/api/diagnostics/journal	admin
 GET	/api/diagnostics/lab	admin
 GET	/api/diagnostics/probe	admin
 GET	/api/diagnostics/report	admin
+GET	/api/diagnostics/rs232	admin
 GET	/api/lan-tls	admin
 GET	/api/lan-tls/certificate	admin
 GET	/api/monitor	admin
@@ -62,6 +63,7 @@ POST	/api/diagnostics/journal	admin
 POST	/api/diagnostics/lab	admin
 POST	/api/diagnostics/pcap	admin
 POST	/api/diagnostics/probe	admin
+POST	/api/diagnostics/rs232	admin
 POST	/api/lan-tls	admin
 POST	/api/network/firewall	admin
 POST	/api/network/firewall/confirm	admin

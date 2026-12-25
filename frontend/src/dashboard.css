@@ -225,6 +225,15 @@
   margin: 16px 0;
   align-items: end;
 }
+.probe-panel label.serial-consent {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  margin-top: 12px;
+  cursor: pointer;
+}
+.probe-panel .serial-consent input {
+  width: 20px;
+}
 .probe-panel label {
   display: grid;
   gap: 6px;

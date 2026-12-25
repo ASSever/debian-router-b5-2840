@@ -1,4 +1,4 @@
-package main
+package serial
 
 import (
 	"bytes"
@@ -10,12 +10,13 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func TestExchangeWithTerminalPeer(t *testing.T) {
+func terminalPair(t *testing.T) (int, int, string, unix.Termios) {
+	t.Helper()
 	master, err := unix.Open("/dev/ptmx", unix.O_RDWR|unix.O_NOCTTY|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer unix.Close(master)
+	t.Cleanup(func() { unix.Close(master) })
 	if err := unix.IoctlSetPointerInt(master, unix.TIOCSPTLCK, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -28,11 +29,15 @@ func TestExchangeWithTerminalPeer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer unix.Close(slave)
+	t.Cleanup(func() { unix.Close(slave) })
 	original, err := unix.IoctlGetTermios(slave, unix.TCGETS)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return master, slave, path, *original
+}
+func TestExchangeWithTerminalPeer(t *testing.T) {
+	master, slave, path, original := terminalPair(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	request := []byte{0, 0x13, 0xa5, '\n'}
@@ -49,7 +54,7 @@ func TestExchangeWithTerminalPeer(t *testing.T) {
 		}
 	}()
 	got := make([]byte, len(reply))
-	exchangeErr := exchange(ctx, path, unix.B9600, request, got)
+	exchangeErr := Exchange(ctx, path, unix.B9600, request, got)
 	cancel()
 	if err := <-peer; err != nil {
 		t.Fatal(err)
@@ -58,7 +63,7 @@ func TestExchangeWithTerminalPeer(t *testing.T) {
 		t.Fatalf("exchange returned %x, %v", got, exchangeErr)
 	}
 	restored, err := unix.IoctlGetTermios(slave, unix.TCGETS)
-	if err != nil || *restored != *original {
+	if err != nil || *restored != original {
 		t.Fatalf("terminal settings not restored: %v, %v", restored, err)
 	}
 }
