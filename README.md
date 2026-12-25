@@ -12,7 +12,7 @@
 
 **[TARGET B5-2840]** Используйте пустой закрытый каталог и доверенную копию этих команд. Перед первым запуском сверьте хеш установщика с проверенной ревизией проекта по независимому каналу. При ошибке любой команды остановитесь. Нужны системные корневые сертификаты и доступ к GitHub.
 
-Для стабильной версии используйте тег [v1.0.0](https://github.com/ASSever/debian-router-b5-2840/releases/tag/v1.0.0) после публикации. См. [поддержку и порядок возврата](docs/release-148.md). Для отдельного тестового стенда предусмотрен [RC.2](docs/rc-148.md).
+Для стабильной версии используйте тег [v1.0.0](https://github.com/ASSever/debian-router-b5-2840/releases/tag/v1.0.0) и [результаты приёмки](docs/acceptance-148.md). См. [поддержку и порядок возврата](docs/release-148.md). Для отдельного тестового стенда предусмотрен [RC.2](docs/rc-148.md).
 
 ```sh
 /usr/lib/apt/apt-helper download-file https://github.com/ASSever/debian-router-b5-2840/releases/download/v1.0.0/install.sh ./debian-router-install.sh SHA256:ce1a523c96ef1fa68ee9fe9ed205b8f6228093777bfa19759dad93a5f225c27e
