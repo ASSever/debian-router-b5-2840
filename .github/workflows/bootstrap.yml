@@ -7,6 +7,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Compare frozen plans in the event tree with the trusted base
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: python3 -I tests/check_roadmap_git.py
       - name: Check roadmap selection and registry
         run: python3 -m unittest discover -s tests -p test_roadmap.py
       - name: Check configuration ownership registry

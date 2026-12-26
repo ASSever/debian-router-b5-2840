@@ -6,7 +6,8 @@
 - Keep development work on Windows separate from operations on the Debian mini PC. The main agent owns changes on the mini PC and records applied settings, installed packages, verification results, and unresolved items in `MINIPC_SETUP_LOG.txt`. Keep credentials out of the repository, logs, and delegated context.
 
 - Deliver working increments to the existing GitHub repository `ASSever/debian-router-b5-2840`. Check the public diff, publish without rewriting remote history and verify the remote revision. Keep the two-command Debian entry point documented and tested. Use `docs/roadmap.md` to select the next small increment.
-- Use the repository's `roadmap-step` skill when choosing or resuming a roadmap increment. Follow `docs/roadmap-v1.md` for the step sequence, instructions and acceptance criteria through v1.0.0. Record results in `docs/roadmap.md` and preserve the detailed plan.
+- Use `roadmap-step` to select the first unfinished step. For steps 01–50 use the journal. For 51–148 follow `docs/roadmap-v1.md` and for 149–220 follow `docs/roadmap-v2.md`, including the applicable G0–G8 and individual criteria. Never edit either plan or tick its checkboxes.
+- Record public actions, limitations, results and statuses only in `docs/roadmap.md`. Link supporting test reports from the journal. Keep private details in `MINIPC_SETUP_LOG.txt`. Use `planned` until merge and `b5-pending` from merge into main through release and physical acceptance. When resuming, check outstanding evidence first.
 - Accept every roadmap increment on the physical B5 before marking it `verified`. Use isolated VMs for preflight and record their evidence separately. Keep the step `b5-pending` until its physical acceptance is recorded.
 - Steps 42, 95 and 127 were accepted on B5. Preserve their evidence and scope. Run the selector without deferral flags.
 
