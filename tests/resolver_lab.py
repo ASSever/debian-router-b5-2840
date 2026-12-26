@@ -27,7 +27,7 @@ def guard():
     assert sp.check_output(["systemd-detect-virt"], text=True).strip() == "kvm"
 
 
-def serve(address, log):
+def serve(address, log, observe=None):
     secondary = address == SECONDARY
 
     class Handler(socketserver.BaseRequestHandler):
@@ -40,6 +40,8 @@ def serve(address, log):
                 data, sock = self.request
             query = dns.message.from_wire(data)
             name = query.question[0].name.to_text()
+            if observe:
+                observe("request", query, tcp)
             with log.open("a") as out:
                 print("tcp" if tcp else "udp", name, file=out)
                 if any(option.otype == 8 for option in query.options):
@@ -67,6 +69,8 @@ def serve(address, log):
                 self.request.sendall(len(wire).to_bytes(2) + wire)
             else:
                 sock.sendto(wire, self.client_address)
+            if observe:
+                observe("reply", result, tcp)
 
     servers = []
     for kind in (socketserver.UDPServer, socketserver.TCPServer):
