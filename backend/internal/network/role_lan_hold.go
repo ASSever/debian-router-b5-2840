@@ -108,6 +108,9 @@ func (m *StaticWANManager) ResumeRoleLAN(ctx context.Context) error {
 		if err := m.syncLAN(ctx, lan, false); err != nil {
 			return errors.Join(err, m.holdRoleLAN(ctx, name))
 		}
+		if err := m.managementGuard(ctx, "apply"); err != nil {
+			return errors.Join(err, m.holdRoleLAN(ctx, name), m.managementGuard(ctx, "apply"))
+		}
 		return removeRegularFile(m.roleLANHoldPath() + ".nft")
 	})
 }

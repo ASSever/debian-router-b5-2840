@@ -183,6 +183,9 @@ func (m *StaticWANManager) ApplyRoles(ctx context.Context, binding RoleBinding, 
 				return ErrRoleCables
 			}
 		}
+		if err := m.managementGuard(ctx, "verify-access"); err != nil {
+			return err
+		}
 		id, err := newStaticWANTransactionID()
 		if err != nil {
 			return err
@@ -201,10 +204,13 @@ func (m *StaticWANManager) ApplyRoles(ctx context.Context, binding RoleBinding, 
 		}
 		if err := m.scheduleRoleWorker(ctx, id, "rollback", roleTimerPrefix+id,
 			"--on-calendar="+deadline.Format("2006-01-02 15:04:05 UTC")); err != nil {
-			return errors.Join(err, j.set(m.statePath, rolledBack), removeRegularFile(path))
+			return errors.Join(err, m.finishRoleChange(ctx, j, rolledBack))
+		}
+		if err := m.managementGuard(ctx, "transition"); err != nil {
+			return errors.Join(err, m.finishRoleChange(ctx, j, rolledBack))
 		}
 		if err := m.scheduleRoleWorker(ctx, id, "apply", "debian-router-roles-apply-"+id, "--on-active=1s"); err != nil {
-			return errors.Join(err, j.set(m.statePath, rolledBack), removeRegularFile(path))
+			return errors.Join(err, m.finishRoleChange(ctx, j, rolledBack))
 		}
 		reply = StaticWANTransaction{ID: id, ExpiresAt: deadline}
 		return nil
@@ -266,8 +272,14 @@ func (m *StaticWANManager) transitionRoles(ctx context.Context, operation, id st
 	start := false
 	err := withFileLock(wanLockPath(m.statePath), func() error {
 		j, err := readTransactionJournal(m.statePath)
-		if err != nil || j == nil || j.ID != id || j.Kind != "roles" || j.terminal() {
+		if err != nil || j == nil || j.ID != id || j.Kind != "roles" {
 			return err
+		}
+		if j.terminal() {
+			if _, err := os.Lstat(m.roleChangePath(id)); errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			return m.finishRoleChange(ctx, j, j.Stage)
 		}
 		if operation == "apply" && j.Stage != prepared {
 			return nil
@@ -277,7 +289,10 @@ func (m *StaticWANManager) transitionRoles(ctx context.Context, operation, id st
 			return err
 		}
 		if operation == "rollback" && j.Stage == prepared {
-			return errors.Join(j.set(m.statePath, rolledBack), removeRegularFile(m.roleChangePath(id)))
+			return m.finishRoleChange(ctx, j, rolledBack)
+		}
+		if err := m.managementGuard(ctx, "transition"); err != nil {
+			return err
 		}
 		if operation == "apply" {
 			links, err := ReadHardwareInterfaces()
@@ -293,7 +308,7 @@ func (m *StaticWANManager) transitionRoles(ctx context.Context, operation, id st
 			for _, name := range []string{record.Plan.Current.WAN, record.Plan.Current.LAN} {
 				carrier := readCarrier(filepath.Join(sysfsInterfacesDirectory, name, "carrier"))
 				if carrier == nil || *carrier {
-					return errors.Join(j.set(m.statePath, rolledBack), removeRegularFile(m.roleChangePath(id)))
+					return m.finishRoleChange(ctx, j, rolledBack)
 				}
 			}
 			start = true
@@ -315,13 +330,21 @@ func (m *StaticWANManager) transitionRoles(ctx context.Context, operation, id st
 		if err != nil || j == nil || j.ID != id || j.Kind != "roles" {
 			return errors.Join(ErrStaticWANTransaction, err)
 		}
+		target, stage := record.Plan.Current, rollingBack
+		if operation == "apply" {
+			target, stage = record.Plan.Candidate, applying
+		}
+		actual, err := roles.Load(roles.InstalledSnapshot(m.executable))
+		if err != nil || actual != target || j.Stage != stage {
+			return errors.Join(err, ErrRoleReadback)
+		}
+		if err := m.managementGuard(ctx, "verify"); err != nil {
+			return err
+		}
 		if operation == "apply" {
 			return j.set(m.statePath, pending)
 		}
-		if err := j.set(m.statePath, rolledBack); err != nil {
-			return err
-		}
-		return removeRegularFile(m.roleChangePath(id))
+		return m.finishRoleChange(ctx, j, rolledBack)
 	})
 }
 
@@ -435,7 +458,7 @@ func (m *StaticWANManager) ConfirmRoles(ctx context.Context, id string) error {
 			return errors.Join(ErrStaticWANTransaction, err)
 		}
 		if j.Stage == confirmed {
-			return nil
+			return m.finishRoleChange(ctx, j, confirmed)
 		}
 		if j.Stage != pending || !m.now().Before(j.Deadline) {
 			return ErrStaticWANNotConfirmed
@@ -481,14 +504,17 @@ func (m *StaticWANManager) ConfirmRoles(ctx context.Context, id string) error {
 				return ErrRoleReadback
 			}
 		}
+		if err := m.managementGuard(ctx, "verify-access"); err != nil {
+			return err
+		}
 		if !m.now().Before(j.Deadline) {
 			return ErrStaticWANNotConfirmed
 		}
-		if err := j.set(m.statePath, confirmed); err != nil {
+		if err := m.finishRoleChange(ctx, j, confirmed); err != nil {
 			return err
 		}
 		_, err = m.run(ctx, "/usr/bin/systemctl", "stop", roleTimerPrefix+id+".timer")
-		return errors.Join(err, removeRegularFile(m.roleChangePath(id)))
+		return err
 	})
 }
 
@@ -509,8 +535,22 @@ func (m *StaticWANManager) RequestRoleRollback(ctx context.Context, id string) e
 // RecoverRoles schedules restoration when a reboot removed the transient timer.
 func (m *StaticWANManager) RecoverRoles(ctx context.Context) (bool, error) {
 	j, err := readTransactionJournal(m.statePath)
-	if err != nil || j == nil || j.Kind != "roles" || j.terminal() {
+	if err != nil || j == nil || j.Kind != "roles" {
 		return false, err
+	}
+	if j.terminal() {
+		// A crash can leave the union installed between the durable decision
+		// and the final readback. Do not start a second role transaction.
+		if _, err := os.Lstat(m.roleChangePath(j.ID)); errors.Is(err, fs.ErrNotExist) {
+			return false, nil
+		}
+		return false, withFileLock(wanLockPath(m.statePath), func() error {
+			current, err := readTransactionJournal(m.statePath)
+			if err != nil || current == nil || current.ID != j.ID || current.Stage != j.Stage {
+				return errors.Join(err, ErrRoleRevision)
+			}
+			return m.finishRoleChange(ctx, current, current.Stage)
+		})
 	}
 	record, err := m.readRoleChange(j.ID)
 	if err != nil {

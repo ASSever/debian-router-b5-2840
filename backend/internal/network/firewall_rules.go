@@ -333,6 +333,9 @@ func (m *StaticWANManager) FirewallRulesStatus(ctx context.Context) (FirewallRul
 func (m *StaticWANManager) ApplyFirewallRules(ctx context.Context, requested FirewallRules) (StaticWANTransaction, error) {
 	var transaction StaticWANTransaction
 	err := withFileLock(wanLockPath(m.statePath), func() error {
+		if err := requireStableNetwork(m.statePath); err != nil {
+			return err
+		}
 		lan, err := ManagedLAN(m.lanPath())
 		if err != nil {
 			return err
@@ -343,15 +346,6 @@ func (m *StaticWANManager) ApplyFirewallRules(ctx context.Context, requested Fir
 		}
 		if lan == nil || state == nil {
 			return ErrFirewallUnavailable
-		}
-		for _, path := range []string{m.statePath, filepath.Join(filepath.Dir(m.statePath), "wan-pppoe")} {
-			pending, err := (&StaticWANManager{statePath: path}).hasPendingTransaction()
-			if err != nil && !errors.Is(err, os.ErrNotExist) {
-				return err
-			}
-			if pending {
-				return ErrStaticWANPending
-			}
 		}
 		current, err := m.readFirewallRules()
 		if err != nil {

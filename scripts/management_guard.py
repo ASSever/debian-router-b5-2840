@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """Protect local management sockets independently of forwarding and NAT."""
 import fcntl
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -31,14 +32,14 @@ def roles():
     # The agent's installed "roles" command validates the file and all devices.
     for attempt in range(41):
         try:
-            names = json.loads(run(ROOT / "router-agent", "roles"))
+            names = json.loads(run(ROOT / "router-agent", "management-roles"))
             break
         except subprocess.CalledProcessError:
             if attempt == 40:
                 raise
             time.sleep(0.25)
-    if "br-router-lan" in names.values():
-        raise ValueError("reserved bridge name")
+    if "br-router-lan" in names.values() or type(names.get("restricted")) is not bool:
+        raise ValueError("invalid management roles")
     return names
 
 
@@ -65,9 +66,34 @@ def listener_ports(sockets):
     return ports
 
 
+def check_access(device, ports):
+    """Require a live SSH path off both Ethernet ports before changing roles."""
+    links = json.loads(run("/usr/sbin/ip", "-j", "address", "show", "dev", device))
+    addresses = {ipaddress.ip_address(a["local"]) for link in links
+                 for a in link.get("addr_info", []) if a.get("scope") != "host"}
+    for line in run("/usr/bin/ss", "-Htn", "state", "established").splitlines():
+        fields = line.split()
+        if len(fields) < 4:
+            continue
+        local, _, port = fields[2].rpartition(":")
+        if not port.isdecimal() or int(port) not in ports:
+            continue
+        local = ipaddress.ip_address(local.strip("[]").split("%")[0])
+        if local not in addresses:
+            continue
+        peer = fields[3].rsplit(":", 1)[0].strip("[]").split("%")[0]
+        routes = json.loads(run("/usr/sbin/ip", "-j", "route", "get",
+                                str(ipaddress.ip_address(peer)), "from", str(local)))
+        if len(routes) == 1 and routes[0].get("dev") == device:
+            return
+    raise RuntimeError("no independent management SSH path")
+
+
 def policy(names, ports):
     # A return here still lets the administrator's other base chains decide.
-    trusted = ["lo", names["management"], names["lan"], "br-router-lan"]
+    trusted = ["lo", names["management"]]
+    if not names["restricted"]:
+        trusted.extend([names["lan"], "br-router-lan"])
     lines = [f"table inet {TABLE} {{", MARKER, "chain input {",
              "type filter hook input priority -15; policy accept;"]
     lines.extend(f'iifname "{name}" return' for name in trusted)
@@ -99,22 +125,27 @@ def enforce(expected, verify_only):
 
 
 def main(action):
-    if action not in ("apply", "verify", "remove") or os.geteuid() != 0:
-        raise ValueError("expected root and apply, verify or remove")
+    if action not in ("apply", "verify", "verify-access", "transition", "remove") or os.geteuid() != 0:
+        raise ValueError("invalid guard invocation")
     lock = os.open("/run/lock/debian-router-management.lock",
                    os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     names = roles()
+    if action == "transition" and not names["restricted"]:
+        raise RuntimeError("no role transition")
     if action == "remove":
-        if (Path("/sys/class/net") / names["wan"] / "carrier").read_text().strip() != "0":
+        if names["restricted"] or (Path("/sys/class/net") / names["wan"] / "carrier").read_text().strip() != "0":
             raise RuntimeError("disconnect WAN before removal")
         if current():
             run(NFT, "delete", "table", "inet", TABLE)
         return
     ports = listener_ports(run("/usr/bin/ss", "-H", "-ltnp"))
+    ssh = set()
     if Path("/usr/sbin/sshd").exists():
-        ports.update(ssh_ports(run("/usr/sbin/sshd", "-G")))
-    enforce(policy(names, ports), action == "verify")
+        ssh = ssh_ports(run("/usr/sbin/sshd", "-G"))
+    enforce(policy(names, ports | ssh), action in ("verify", "verify-access"))
+    if action == "verify-access":
+        check_access(names["management"], ssh)
     print("Management guard verified at monotonic_ns", time.monotonic_ns())
 
 

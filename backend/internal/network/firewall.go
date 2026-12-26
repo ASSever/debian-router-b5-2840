@@ -564,21 +564,15 @@ func (m *StaticWANManager) syncFirewallRoute(ctx context.Context, state *firewal
 func (m *StaticWANManager) ApplyFirewall(ctx context.Context, zoneRevision *int) (StaticWANTransaction, error) {
 	var txn StaticWANTransaction
 	err := withFileLock(wanLockPath(m.statePath), func() error {
+		if err := requireStableNetwork(m.statePath); err != nil {
+			return err
+		}
 		lan, err := ManagedLAN(m.lanPath())
 		if err != nil {
 			return err
 		}
 		if lan == nil {
 			return ErrFirewallUnavailable
-		}
-		for _, path := range []string{m.statePath, filepath.Join(filepath.Dir(m.statePath), "wan-pppoe")} {
-			pending, err := (&StaticWANManager{statePath: path}).hasPendingTransaction()
-			if err != nil && !errors.Is(err, os.ErrNotExist) {
-				return err
-			}
-			if pending {
-				return ErrStaticWANPending
-			}
 		}
 		state, err := m.readFirewall()
 		if err != nil {
