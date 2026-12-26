@@ -14,7 +14,7 @@ func TestLANDNSValidationAndRendering(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rendered := string(appendLANDNS(nil, config))
+	rendered := string(appendLANDNS(nil, config, nil))
 	for _, want := range []string{"no-resolv\nstrict-order\n", "server=192.0.2.53\nserver=2001:db8::53\n", "host-record=nas.home.arpa,192.168.10.20\n"} {
 		if !strings.Contains(rendered, want) {
 			t.Errorf("missing %q in %q", want, rendered)
@@ -29,6 +29,29 @@ func TestLANDNSValidationAndRendering(t *testing.T) {
 		if _, err := normalizeLANDNS(invalid); err == nil {
 			t.Errorf("accepted %+v", invalid)
 		}
+	}
+}
+
+func TestSystemDNSRetryLeavesExplicitPoliciesAlone(t *testing.T) {
+	const retry = "fast-dns-retry=750,2000\n"
+	local := LANDNSConfig{RouterOnly: true, Records: []DNSRecord{{Name: "nas.home.arpa", Address: "192.0.2.2"}}}
+	if got := string(appendLANDNS(nil, local, nil)); got != retry+"host-record=nas.home.arpa,192.0.2.2\n" {
+		t.Fatalf("unexpected system DNS configuration %q", got)
+	}
+	for _, tail := range []string{"no-resolv\n", "no-resolv\nserver=192.0.2.53@ppp0\n"} {
+		want := wanForwarderMarker + tail
+		if got := string(appendLANDNS(nil, LANDNSConfig{}, []byte(want))); got != want {
+			t.Fatalf("changed WAN policy %q", got)
+		}
+	}
+	explicit := LANDNSConfig{Primary: "192.0.2.53"}
+	if got := string(appendLANDNS(nil, explicit, nil)); got != "no-resolv\nstrict-order\nfast-dns-retry=500,4000\nserver=192.0.2.53\n" {
+		t.Fatalf("changed explicit retry %q", got)
+	}
+	explicit.Resolver = &resolver.Profile{Transport: "udp", Fallback: "closed"}
+	got := string(appendLANDNS(nil, explicit, nil))
+	if strings.Contains(got, "fast-dns-retry") || !strings.Contains(got, "no-resolv\n") || !strings.HasSuffix(got, "server=127.0.0.1#15353\n") {
+		t.Fatalf("changed worker policy %q", got)
 	}
 }
 

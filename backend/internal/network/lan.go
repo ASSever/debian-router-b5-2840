@@ -603,10 +603,11 @@ func (m *StaticWANManager) syncLAN(ctx context.Context, config *LANConfig, recon
 	content := fmt.Appendf(nil, "interface=%s\nexcept-interface=lo\nbind-dynamic\nuser=nobody\ngroup=nogroup\nlocal=/%s/\nhost-record=%s,%s\n",
 		lanDevice(config), LANHostname, LANHostname, address)
 	content = appendLANDHCP(content, *config, lanDevice(config), address.String(), hosts)
-	content = appendLANDNS(content, dnsConfig)
+	var forwarders []byte
 	if input, err := m.clientDNSInput(ctx); err == nil {
-		content = append(content, m.clientForwarders(input, dnsConfig)...)
+		forwarders = m.clientForwarders(input, dnsConfig)
 	}
+	content = appendLANDNS(content, dnsConfig, forwarders)
 	if err := writeAtomicFile(dns, content, 0600); err != nil {
 		return err
 	}

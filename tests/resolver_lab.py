@@ -27,7 +27,7 @@ def guard():
     assert sp.check_output(["systemd-detect-virt"], text=True).strip() == "kvm"
 
 
-def serve(address, log, observe=None):
+def serve(address, log, observe=None, drop=None):
     secondary = address == SECONDARY
 
     class Handler(socketserver.BaseRequestHandler):
@@ -46,6 +46,8 @@ def serve(address, log, observe=None):
                 print("tcp" if tcp else "udp", name, file=out)
                 if any(option.otype == 8 for option in query.options):
                     print("client-metadata", file=out)
+            if drop and drop(name, tcp):
+                return
             if name.startswith("timeout.") and not secondary:
                 return
             result = dns.message.make_response(query)

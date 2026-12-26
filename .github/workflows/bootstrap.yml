@@ -50,4 +50,5 @@ jobs:
           'apt-get update &&
           apt-get install -y --no-install-recommends bind9-dnsutils dnsmasq-base iproute2 nftables procps python3 python3-dnspython udhcpc &&
           python3 -B -m unittest discover -s tests -p test_dns_path.py &&
+          python3 -B -m unittest discover -s tests -p test_dns_series.py &&
           python3 tests/network-lab.py'
