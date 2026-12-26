@@ -282,7 +282,7 @@ func (m *StaticWANManager) reloadLANDNS(ctx context.Context) error {
 	return err
 }
 
-func appendLANDNS(content []byte, config LANDNSConfig) []byte {
+func appendLANDNS(content []byte, config LANDNSConfig, forwarders []byte) []byte {
 	if config.Resolver != nil {
 		if config.Resolver.DNSSEC {
 			content = append(content, "dnssec\nconf-file=/usr/share/dnsmasq-base/trust-anchors.conf\n"...)
@@ -299,11 +299,16 @@ func appendLANDNS(content []byte, config LANDNSConfig) []byte {
 		if config.Backup != "" {
 			content = fmt.Appendf(content, "server=%s\n", config.Backup)
 		}
+	} else if len(forwarders) == 0 {
+		// Retry a lost datagram for single-shot clients using system DNS.
+		// dnsmasq 2.91 checks the cutoff in whole seconds. Allow a retry
+		// across a second boundary, then stop before the next one at 2250 ms.
+		content = append(content, "fast-dns-retry=750,2000\n"...)
 	}
 	for _, entry := range config.Records {
 		content = fmt.Appendf(content, "host-record=%s,%s\n", entry.Name, entry.Address)
 	}
-	return content
+	return append(content, forwarders...)
 }
 
 const wanForwarderMarker = "\n# router-wan-dhcp-upstream\n"

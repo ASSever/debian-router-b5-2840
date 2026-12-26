@@ -63,10 +63,14 @@ def authenticated():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("case", choices=["status", "dns", "dns-path", "ap", "sqm", "paths", "recovery", "zapret"])
+    parser.add_argument("case", choices=["status", "dns", "dns-path", "dns-recovery",
+                                        "ap", "sqm", "paths", "recovery", "zapret"])
+    parser.add_argument("--baseline", action="store_true", help="Expect the original system DNS timeout")
     parser.add_argument("--lease-dns", help="Server from DHCP option 6 of the isolated LAN client")
     args = parser.parse_args()
     case = args.case
+    if args.baseline and case != "dns-recovery":
+        parser.error("--baseline requires dns-recovery")
     if case == "dns-path":
         import dns_path_lab
         if args.lease_dns != dns_path_lab.SERVER:
@@ -123,6 +127,9 @@ def main():
             print("PASS GET", path)
     elif case == "dns-path":
         dns_path_lab.check(request, args.lease_dns)
+    elif case == "dns-recovery":
+        import dns_recovery_lab
+        dns_recovery_lab.check(request, args.baseline)
     elif case in ("paths", "recovery"):
         import paths_lab
         import recovery_lab
