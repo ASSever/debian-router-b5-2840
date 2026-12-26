@@ -59,13 +59,77 @@ class ReleaseTests(unittest.TestCase):
     def test_candidate_workflow(self):
         source = Path(".github/workflows/release.yml").read_text()
         self.assertIn('--prerelease --latest=false', source)
-        self.assertIn('test "$REVIEWED" = "$GITHUB_SHA"', source)
+        self.assertIn('python3 scripts/release_policy.py', source)
+        self.assertIn('head_sha=$GITHUB_SHA', source)
         self.assertIn("release/sbom.tsv", source)
         self.assertIn("release/notes.md", source)
-        self.assertIn('if [ "$VERSION" = 1.0.0 ]; then flags=(--latest); fi', source)
-        self.assertIn('[[ "$ACCEPTED" =~ ^[0-9a-f]{64}$ ]]', source)
+        self.assertIn('if [ -n "$PREVIOUS" ]; then flags=(--latest); fi', source)
+        self.assertIn('echo "$ACCEPTED  $archive" | sha256sum -c -', source)
         self.assertIn('scripts/compare_release.py', source)
         self.assertIn('git/ref/tags/v$previous', source)
+        self.assertLess(source.index('gh api --method POST'), source.index('gh release create'))
+        self.assertIn('--verify-tag --target "$GITHUB_SHA"', source)
+
+    def test_release_channel(self):
+        from scripts.release_policy import WORKFLOW, validate_request
+
+        head = "a" * 40
+        env = dict(GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_REF="refs/heads/main",
+                   GITHUB_WORKFLOW_REF=WORKFLOW, GITHUB_SHA=head, REVIEWED=head,
+                   CANDIDATE="1.1.0-rc.1", ACCEPTED="")
+        self.assertEqual(validate_request(env, head, 149, {"v1.0.0"}), "")
+        for change in (
+            dict(GITHUB_REF="refs/heads/other"), dict(GITHUB_EVENT_NAME="push"),
+            dict(GITHUB_WORKFLOW_REF=WORKFLOW.replace("release.yml", "other.yml")),
+            dict(REVIEWED="b" * 40), dict(GITHUB_SHA="b" * 40), dict(ACCEPTED="b" * 64),
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                validate_request(env | change, head, 149, set())
+        for version in ("1.0.0", "1.1.0", "1.1.0-rc.01", "1.1.0-rc.2", "1.1.0-rc.1\n", "latest"):
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                validate_request(env | dict(CANDIDATE=version), head, 149, set())
+        for reused in ("v1.1.0-rc.1", "v1.1.0-rc.9", "v1.1.0"):
+            with self.subTest(tag=reused), self.assertRaises(ValueError):
+                validate_request(env, head, 149, {reused})
+        tags = {"v1.1.0-rc.9", "v1.1.0-rc.2"}
+        self.assertEqual(validate_request(env | dict(CANDIDATE="1.1.0-rc.10"), head, 219, tags), "")
+        stable = env | dict(CANDIDATE="1.1.0", ACCEPTED="b" * 64)
+        self.assertEqual(validate_request(stable, head, 220, tags), "1.1.0-rc.9")
+        for invalid in ("", "b" * 63, "g" * 64):
+            with self.assertRaises(ValueError):
+                validate_request(stable | dict(ACCEPTED=invalid), head, 220, tags)
+
+    def test_final_promotion_requires_recorded_candidate_and_documentation_only_diff(self):
+        from scripts.release_policy import validate_promotion
+
+        source, digest = "a" * 40, "b" * 64
+        journal = f"| 219 | verified | RC | v1.1.0-rc.10 {source} {digest} |"
+        rows = [f"| {n:02d} | verified | Title | Result |" for n in range(1, 219)]
+        candidate = "\n".join(rows + ["| 219 | b5-pending | RC | Result |"])
+        args = journal, "1.1.0-rc.10", source, digest, candidate
+        validate_promotion(*args, ["docs/roadmap.md"])
+        with self.assertRaises(ValueError):
+            validate_promotion(*args, ["install.sh"])
+        with self.assertRaises(ValueError):
+            validate_promotion(*args, ["backend/go.mod"])
+        for evidence in (source, digest, "v1.1.0-rc.10"):
+            with self.assertRaises(ValueError):
+                validate_promotion(journal.replace(evidence, ""), *args[1:], [])
+
+    def test_release_instructions(self):
+        from scripts.release_policy import validate_notes
+
+        installer = Path("install.sh").read_bytes()
+        readme = Path("README.md").read_text()
+        notes = Path("docs/release-next.md").read_text()
+        title = re.fullmatch(r"# Debian Router (\S+) · Шаг (\d+)", notes.splitlines()[0])
+        self.assertIsNotNone(title)
+        version, step = title.groups()
+        validate_notes(version, step, notes, installer, readme)
+        with self.assertRaises(ValueError):
+            validate_notes(version, step, notes, installer + b"x", readme)
+        with self.assertRaises(ValueError):
+            validate_notes(version, step, notes.replace("--install-version", "--check"), installer, readme)
 
     def test_package_comparison(self):
         from scripts.compare_release import compare
@@ -121,7 +185,8 @@ class ReleaseTests(unittest.TestCase):
         policy = policy.replace("/opt/debian-router-b5-2840/current", '"$PWD"')
         with tempfile.TemporaryDirectory() as work:
             versions = ["0.1.0-step146-20261225-1846-r162", "1.0.0-rc.1",
-                        "1.0.0-rc.2", "1.0.0-rc.10", "1.0.0", "1.0.1", "1.0.10"]
+                        "1.0.0-rc.2", "1.0.0-rc.10", "1.0.0", "1.0.1", "1.0.10",
+                        "1.1.0-rc.1", "1.1.0-rc.9", "1.1.0-rc.10", "1.1.0"]
             for i, current in enumerate(versions):
                 Path(work, "VERSION").write_text(current + "\n")
                 for j, candidate in enumerate(versions):

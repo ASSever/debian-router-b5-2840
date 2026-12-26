@@ -47,6 +47,10 @@ class WebUpdateTests(unittest.TestCase):
         self.assertFalse(self.u.newer("1.0.0", self.new))
         self.assertFalse(self.u.newer("1.0.1", "1.0.0"))
         self.assertTrue(self.u.newer("1.0.2", "1.0.10"))
+        for base in ("1.0.0", "1.1.0-rc.1", "1.1.0-rc.9", "1.1.0-rc.10"):
+            self.assertFalse(self.u.newer(base, "1.1.0-rc.10"))
+            self.assertTrue(self.u.newer(base, "1.1.0"))
+        self.assertFalse(self.u.newer("1.1.0-rc.1", "1.0.0"))
 
     @patch("shutil.disk_usage")
     def test_latest_never_downloads_a_candidate(self, usage):
