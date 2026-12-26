@@ -14,7 +14,10 @@ class ReleaseTests(unittest.TestCase):
     def test_pins(self):
         installer = Path("install.sh").read_bytes()
         digest = hashlib.sha256(installer).hexdigest()
-        self.assertEqual(Path("README.md").read_text().count(digest), 2)
+        stable = "ce1a523c96ef1fa68ee9fe9ed205b8f6228093777bfa19759dad93a5f225c27e"
+        readme = Path("README.md").read_text()
+        self.assertEqual(readme.count(stable if "/download/v1.0.0/" in readme else digest), 2)
+        self.assertEqual(Path("docs/release-next.md").read_text().count(digest), 2)
         self.assertIn(b'--bundle "$stage/$archive.bundle.json"', installer)
         workflow = Path(".github/workflows/release.yml").read_text()
         self.assertIn('--bundle "$archive.bundle.json"', workflow)

@@ -77,6 +77,9 @@
 | file | `/etc/iproute2/rt_tables` | external | Debian или администратор | — |
 | unit | `debian-router-api.service` | managed | install.sh, приложение | — |
 | unit | `debian-router-agent.service` | managed | install.sh, привилегированный агент | — |
+| unit | `debian-router-management.service` | managed | upgrade_guard.py, проверка входа до WAN | — |
+| link | `/etc/systemd/system/systemd-networkd.service.requires/debian-router-management.service` | managed | upgrade_guard.py, обязательная зависимость networkd | — |
+| lock | `/run/lock/debian-router-management.lock` | managed | management_guard.py, сериализация проверки и записи | — |
 | unit | `debian-router-pppoe.service` | managed | install.sh, агент управляет экземпляром pppd | — |
 | unit | `debian-router-sqm.service` | managed | Временная служба SQM, IFB b5sqmu/b5sqmd, собственные перенаправления clsact с pref 41140 на WAN или основной LAN, классы клиентов на IFB с flower 41151–41158 | — |
 | unit | `debian-router-resolver.service` | managed | Временная служба явного профиля LAN DNS, DynamicUser, порт 15353 на loopback | — |
@@ -102,6 +105,7 @@
 | unit | `systemd-resolved.service` | external | Debian, системный resolver | — |
 | nft | `inet:debian_router_lan` | managed | Агент LAN, доступ к DHCP/DNS и management LAN | — |
 | nft | `inet:debian_router_edge` | managed | Агент firewall, WAN ACL и IPv4 NAT | — |
+| nft | `inet:debian_router_management` | managed | management_guard.py, базовый запрет управления с недоверенного входа | — |
 | nft | `inet:debian_router_vlan_guard` | managed | Агент LAN, временное ограждение на время транзакции VLAN | — |
 | nft | `inet:router_traffic` | managed | Агент counters, отдельные таблица и накопление | — |
 | file | `/var/lib/debian-router-agent/path-history.json` | conditional | Координатор временного сеанса, журнал последнего выбора, без авторизации на запуск | — |

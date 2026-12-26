@@ -26,6 +26,9 @@ LOCK = Path("/run/lock/debian-router-install.lock")
 PERMIT = Path("/run/debian-router-upgrading")
 BOOT = "debian-router-upgrade-boot.service"
 WATCH = "debian-router-upgrade-watch"
+MANAGEMENT = UNITS / "debian-router-management.service"
+NETWORK_GATE = UNITS / "systemd-networkd.service.requires" / MANAGEMENT.name
+PROTECTION = "management_guard.py"
 SERVICES = tuple("debian-router-" + name + ".service" for name in (
     "agent", "api", "monitor", "metrics", "sing-box", "zapret", "pppoe",
     "failover", "recovery", "ddns", "mqtt"))
@@ -120,6 +123,82 @@ def validate_release(directory):
         require(stat.S_ISREG(path.lstat().st_mode) and path.stat().st_uid == 0 and not path.stat().st_mode & 0o022)
 
 
+def management_unit(directory):
+    return f"""[Unit]
+Description=Protect local Debian Router management before WAN
+DefaultDependencies=no
+After=local-fs.target nftables.service {BOOT}
+Before=network-pre.target systemd-networkd.service debian-router-pppoe.service
+Wants=network-pre.target
+RequiresMountsFor={directory}
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I {directory}/{PROTECTION} apply
+TimeoutStartSec=45
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/run/lock
+""".encode()
+
+
+def protected_release():
+    require(not NETWORK_GATE.parent.is_symlink() and not MANAGEMENT.is_symlink())
+    if NETWORK_GATE.is_symlink():
+        require(NETWORK_GATE.readlink() == MANAGEMENT)
+    else:
+        require(not NETWORK_GATE.exists())
+    if not MANAGEMENT.exists():
+        require(not NETWORK_GATE.is_symlink())
+        return None
+    require(stat.S_ISREG(MANAGEMENT.lstat().st_mode))
+    start, = [line for line in MANAGEMENT.read_text().splitlines() if line.startswith("ExecStart=")]
+    directory = Path(start.split()[2]).parent
+    validate_release(directory)
+    require(MANAGEMENT.read_bytes() == management_unit(directory))
+    return directory
+
+
+def protection(directory, action):
+    guard = directory / PROTECTION
+    info = guard.lstat()
+    require(stat.S_ISREG(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022)
+    call("/usr/bin/python3", "-I", guard, action)
+
+
+def protect(directory, boot=False):
+    validate_release(directory)
+    protected_release()  # Never take over an administrator's file or dependency.
+    if not boot:
+        call(directory / "router-agent", "roles")
+    protection(directory, "apply")
+    NETWORK_GATE.parent.mkdir(mode=0o755, exist_ok=True)
+    write(MANAGEMENT, management_unit(directory), 0o644)
+    link(NETWORK_GATE, MANAGEMENT)
+    ctl("daemon-reload")
+    if not boot:
+        call("systemd-analyze", "verify", MANAGEMENT)
+        ctl("start", MANAGEMENT.name)
+    verify_protection(directory)
+
+
+def verify_protection(directory):
+    require(protected_release() == directory and NETWORK_GATE.is_symlink())
+    for relation in ("Requires", "After"):
+        require(MANAGEMENT.name in ctl("show", "-P", relation, "systemd-networkd.service").stdout.split())
+    protection(directory, "verify")
+
+
+def detach_protection():
+    directory = protected_release()
+    if directory:
+        protection(directory, "remove")  # Refuses while the uplink is connected.
+        NETWORK_GATE.unlink(missing_ok=True)
+        MANAGEMENT.unlink()
+        ctl("daemon-reload")
+
+
 def ready(directory):
     validate_release(directory)
     for name in LINKS:
@@ -128,6 +207,8 @@ def ready(directory):
         pid = int(ctl("show", "-P", "MainPID", unit).stdout)
         require(pid > 1 and Path(f"/proc/{pid}/exe").readlink() == directory / name)
     require(inspect(DB) == SCHEMA)
+    if (directory / PROTECTION).exists():
+        verify_protection(directory)
     response = call("setpriv", "--regid=debian-router-agent", "--clear-groups",
                     directory / "router-agent", "request", "system-info")
     require(json.loads(response.stdout)["system"]["agent_version"] == directory.name)
@@ -216,6 +297,9 @@ def begin(candidate):
     if old == candidate:
         ready(old)
         return
+    previous_guard = protected_release()
+    if (old / PROTECTION).exists():
+        verify_protection(old)
     arm_boot()
     work = ROOT / "preparing"
     if work.exists():
@@ -223,6 +307,8 @@ def begin(candidate):
     work.mkdir(0o700)
     require(Path("/etc/debian-router-sing-box.json").is_file())
     meta = {"old": str(old), "new": str(candidate), "units": {}, "hash": {}}
+    if previous_guard:
+        meta["protection"] = [str(previous_guard), digest(previous_guard / PROTECTION)]
     for unit in SERVICES:
         file = UNITS / unit
         enabled = WANTS / unit
@@ -267,6 +353,10 @@ def load_plan():
     data = json.loads((PENDING / "plan").read_bytes())
     old = Path(data["old"])
     validate_release(old)
+    if "protection" in data:
+        directory, expected = data["protection"]
+        validate_release(Path(directory))
+        require(digest(Path(directory) / PROTECTION) == expected)
     require(set(data["units"]) == set(SERVICES))
     for name in ("router-api", "router-agent"):
         require(digest(old / name) == data["hash"][name])
@@ -305,7 +395,7 @@ def finish(result):
     print("Upgrade result:", result)
 
 
-def restore_files(meta):
+def restore_files(meta, boot):
     old = Path(meta["old"])
     for unit, (present, enabled, _) in meta["units"].items():
         file = UNITS / unit
@@ -321,6 +411,11 @@ def restore_files(meta):
     sync_dir(WANTS)
     for name in LINKS:
         link(PREFIX / name, old)
+    if "protection" in meta:
+        protect(Path(meta["protection"][0]), boot)
+    # On a first upgrade from a version without a guard, retain the independent
+    # restriction until the operator explicitly detaches the WAN. Never expose
+    # the previous SSH listener during recovery or while rebooting.
     if (PENDING / "phase").read_text() != "prepared":
         saved = PENDING / "router.db"
         for suffix in ("-wal", "-shm", "-journal"):
@@ -337,7 +432,7 @@ def recover(boot):
         if not boot:
             ctl("stop", API, AGENT)
             require(not active(API) and not active(AGENT))
-        restore_files(meta)
+        restore_files(meta, boot)
         if stage != "prepared":
             phase("validating")
     write(PERMIT, b"restoring", 0o644)
@@ -384,6 +479,11 @@ def main():
         fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)
     if action == "begin":
         begin(Path(sys.argv[2]))
+    elif action == "protect":
+        protect(Path(sys.argv[2]))
+    elif action == "detach":
+        require(not PENDING.exists())
+        detach_protection()
     elif action == "activation":
         if PENDING.exists():
             require(inspect(DB) == SCHEMA)
