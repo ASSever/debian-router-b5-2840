@@ -44,5 +44,6 @@ jobs:
           docker run --rm --cap-add NET_ADMIN --cap-add SYS_ADMIN --security-opt apparmor=unconfined
           -v "$PWD:/project:ro" -w /project debian:13-slim sh -ec
           'apt-get update &&
-          apt-get install -y --no-install-recommends bind9-dnsutils dnsmasq-base iproute2 nftables procps python3 udhcpc &&
+          apt-get install -y --no-install-recommends bind9-dnsutils dnsmasq-base iproute2 nftables procps python3 python3-dnspython udhcpc &&
+          python3 -B -m unittest discover -s tests -p test_dns_path.py &&
           python3 tests/network-lab.py'
