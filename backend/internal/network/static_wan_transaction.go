@@ -616,6 +616,13 @@ func (m *StaticWANManager) hasPendingTransaction() (bool, error) {
 	if err != nil || journal != nil && !journal.terminal() {
 		return journal != nil, err
 	}
+	// A terminal role decision still owns the journal until the last guard
+	// readback succeeds. Otherwise another writer could erase its retry path.
+	if journal != nil && journal.Kind == "roles" {
+		if _, err := os.Lstat(m.roleChangePath(journal.ID)); !errors.Is(err, fs.ErrNotExist) {
+			return true, err
+		}
+	}
 	entries, err := os.ReadDir(m.statePath)
 	if err != nil {
 		return false, err

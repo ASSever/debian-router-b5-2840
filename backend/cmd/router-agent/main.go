@@ -99,7 +99,25 @@ func run(arguments []string) error {
 		defer cancel()
 		return network.Transparent(ctx, arguments[1:], os.Stdin, assignment)
 	}
-	if len(arguments) == 1 && arguments[0] == "roles" {
+	if len(arguments) == 1 && (arguments[0] == "roles" || arguments[0] == "management-roles") {
+		var output any = assignment
+		if arguments[0] == "management-roles" {
+			if os.Geteuid() != 0 {
+				return errors.New("management role check requires root")
+			}
+			manager, err := network.NewStaticWANManager()
+			if err != nil {
+				return err
+			}
+			state, err := manager.ManagementRoles(assignment)
+			if err != nil {
+				return err
+			}
+			if state.Restoring {
+				return json.NewEncoder(os.Stdout).Encode(state)
+			}
+			output = state
+		}
 		for _, role := range []string{"wan", "lan", "management"} {
 			device, err := assignment.Resolve(role)
 			if err != nil {
@@ -109,7 +127,7 @@ func run(arguments []string) error {
 				return fmt.Errorf("%w: %s (%s)", roles.ErrMissingRole, role, device)
 			}
 		}
-		return json.NewEncoder(os.Stdout).Encode(assignment)
+		return json.NewEncoder(os.Stdout).Encode(output)
 	}
 	if len(arguments) == 3 && arguments[0] == "role-worker" {
 		if os.Geteuid() != 0 {

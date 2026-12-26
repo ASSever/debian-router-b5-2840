@@ -8,10 +8,35 @@ from scripts import management_guard as guard
 from scripts import upgrade_guard as upgrade
 
 
-NAMES = {"wan": "uplink0", "lan": "home0", "management": "console0"}
+NAMES = {"wan": "uplink0", "lan": "home0", "management": "console0", "restricted": False}
 
 
 class ManagementGuardTests(unittest.TestCase):
+    def test_role_swap_denies_both_physical_ports_until_decision(self):
+        for lan, wan in (("uplink0", "home0"), ("home0", "uplink0")):
+            rules = guard.policy(dict(NAMES, lan=lan, wan=wan, restricted=True), {2022})
+            for name in (lan, wan, "br-router-lan", "ppp0", "router-wan-vlan", "backup0", "unknown0"):
+                self.assertNotIn(name, rules)
+            for name in ("lo", "console0"):
+                self.assertIn(f'iifname "{name}" return', rules)
+            self.assertIn("tcp dport 2022 drop", rules)
+            self.assertNotIn("udp", rules)
+            self.assertNotIn("forward", rules)
+            self.assertNotIn("\nct state established return", rules)
+
+    def test_alternate_ssh_path_must_have_management_address_and_return_route(self):
+        link = '[{"addr_info":[{"local":"192.0.2.2","scope":"global"}]}]'
+        session = '0 0 192.0.2.2:2022 192.0.2.3:12345'
+        route = '[{"dev":"console0"}]'
+        with patch.object(guard, "run", side_effect=[link, session, route]):
+            guard.check_access("console0", {2022})
+        for sockets, answer in (("", route), (session.replace(":2022", ":8443"), route),
+                                (session.replace(".2:2022", ".4:2022"), route),
+                                (session, '[{"dev":"home0"}]')):
+            with patch.object(guard, "run", side_effect=[link, sockets, answer]):
+                with self.assertRaises(RuntimeError):
+                    guard.check_access("console0", {2022})
+
     def test_only_trusted_ingress_and_responses_bypass_denial(self):
         policy = guard.policy(NAMES, {2222})
         self.assertIn("table inet debian_router_management", policy)

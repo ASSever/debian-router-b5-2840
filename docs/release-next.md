@@ -1,12 +1,12 @@
-# Debian Router 1.1.0-rc.2 · Шаг 150
+# Debian Router 1.1.0-rc.3 · Шаг 151
 
-В этом кандидате [защита входа](network-firewall.md) загружается до запуска WAN через systemd-networkd. Стабильный канал остаётся на 1.0.0. До подключения провайдера подготовьте Debian 13 amd64, рабочую консоль, независимое управление, проверенный пакет 1.1.0-rc.1 и совместимый снимок. Сверьте назначение портов, коммит и SHA-256. При любой ошибке остановитесь.
+При [обмене ролей](network-roles.md) управление закрывается на обоих Ethernet-портах до решения. Используйте отдельное SSH-подключение к интерфейсу управления. Перед применением отсоедините оба Ethernet-кабеля. Стабильный канал остаётся на 1.0.0. До подключения провайдера подготовьте Debian 13 amd64, рабочую консоль, независимое управление, проверенный пакет 1.1.0-rc.2 и совместимый снимок. Сверьте назначение портов, коммит и SHA-256. При любой ошибке остановитесь.
 
 Выполните по одной команде в пустом закрытом каталоге на целевой машине в согласованное окно.
 
 ```sh
-/usr/lib/apt/apt-helper download-file https://github.com/ASSever/debian-router-b5-2840/releases/download/v1.1.0-rc.2/install.sh ./debian-router-install.sh SHA256:7b2080617fc047b4bd86fee9aebd799bab6b1287a234ff6af47c94d71e101d35
-printf '%s  %s\n' 7b2080617fc047b4bd86fee9aebd799bab6b1287a234ff6af47c94d71e101d35 ./debian-router-install.sh | sha256sum -c - && sudo sh ./debian-router-install.sh --install-version 1.1.0-rc.2
+/usr/lib/apt/apt-helper download-file https://github.com/ASSever/debian-router-b5-2840/releases/download/v1.1.0-rc.3/install.sh ./debian-router-install.sh SHA256:7b2080617fc047b4bd86fee9aebd799bab6b1287a234ff6af47c94d71e101d35
+printf '%s  %s\n' 7b2080617fc047b4bd86fee9aebd799bab6b1287a234ff6af47c94d71e101d35 ./debian-router-install.sh | sha256sum -c - && sudo sh ./debian-router-install.sh --install-version 1.1.0-rc.3
 ```
 
 Проверьте правила, обе ссылки приложения, версию в панели, новый SSH и сохранность данных. Для возврата используйте [независимое восстановление](update.md) с подготовленным снимком. При возврате приложения на прежнюю версию оставьте ограничение входа до физической изоляции WAN. Обычная установка более старой версии блокируется.
