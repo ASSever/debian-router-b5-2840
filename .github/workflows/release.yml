@@ -3,11 +3,11 @@ on:
   workflow_dispatch:
     inputs:
       stage:
-        description: Exact version (1.0.0-rc.2 or 1.0.0)
+        description: Exact next 1.1.0-rc.N or final 1.1.0
         required: true
         type: string
       accepted_rc_sha256:
-        description: Required only for stable, SHA-256 of the accepted RC.2 archive
+        description: Required only for stable, SHA-256 of the accepted final RC archive
         type: string
         required: false
       commit:
@@ -16,14 +16,37 @@ on:
         required: true
 permissions:
   contents: read
+concurrency: release-channel
 jobs:
   build:
     if: github.ref == 'refs/heads/main' && github.repository == 'ASSever/debian-router-b5-2840'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     outputs:
       version: ${{ steps.version.outputs.value }}
+      step: ${{ steps.version.outputs.step }}
+      previous: ${{ steps.version.outputs.previous }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Verify reviewed step, release notes, tags and main checks
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ inputs.stage }}
+          ACCEPTED: ${{ inputs.accepted_rc_sha256 }}
+          REVIEWED: ${{ inputs.commit }}
+        run: |
+          python3 scripts/release_policy.py
+          for workflow in bootstrap.yml api.yml; do
+            runs="repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs"
+            test "$(gh api "$runs?event=push&branch=main&head_sha=$GITHUB_SHA" --jq '.workflow_runs[0].conclusion')" = success
+          done
+          python3 -m unittest discover -s tests -p test_roadmap.py
+          python3 -m unittest discover -s tests -p test_release.py
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
@@ -47,49 +70,29 @@ jobs:
       - name: Test
         working-directory: backend
         run: go test ./...
-      - name: Name the release
-        id: version
-        shell: bash
-        env:
-          CANDIDATE: ${{ inputs.stage }}
-          ACCEPTED: ${{ inputs.accepted_rc_sha256 }}
-          REVIEWED: ${{ inputs.commit }}
-        run: |
-          test "$REVIEWED" = "$GITHUB_SHA"
-          case "$CANDIDATE" in
-            1.0.0-rc.2) test -z "$ACCEPTED" ;;
-            1.0.0) [[ "$ACCEPTED" =~ ^[0-9a-f]{64}$ ]] || exit 1 ;;
-            *) exit 1 ;;
-          esac
-          grep -Fq "/releases/download/v$CANDIDATE/install.sh" README.md docs/rc-148.md
-          python3 -m unittest discover -s tests -p test_release.py
-          echo "value=$CANDIDATE" >> "$GITHUB_OUTPUT"
       - name: Build and verify the package
         env:
           VERSION: ${{ steps.version.outputs.value }}
         run: |
           sh scripts/package.sh "$VERSION"
+          python3 -c 'from scripts.compare_release import manifest; import sys; manifest(*sys.argv[1:])' \
+            "dist/$VERSION/debian-router-b5-2840-$VERSION.tar.gz" "$VERSION"
           cd "dist/$VERSION"
           sha256sum -c "debian-router-b5-2840-$VERSION.tar.gz.sha256"
           tar -tzf "debian-router-b5-2840-$VERSION.tar.gz"
       - name: Compare with the verified candidate
+        if: steps.version.outputs.previous != ''
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.value }}
           ACCEPTED: ${{ inputs.accepted_rc_sha256 }}
+          previous: ${{ steps.version.outputs.previous }}
+          source: ${{ steps.version.outputs.source }}
         run: |
-          previous=1.0.0-rc.1
-          source=0a4327df76fc6f438202315de6feb29fa58e2680
-          expected=6e82d73c41aecc67ae6dbc0d203a4719dada8156f798a0bc6d2b30841f10e116
-          if [ "$VERSION" = 1.0.0 ]; then
-            previous=1.0.0-rc.2
-            source="$GITHUB_SHA"
-            expected="$ACCEPTED"
-          fi
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$previous" --jq .object.sha)" = "$source"
           archive=router-api-linux-amd64.tar.gz
           gh release download "v$previous" -p "$archive" -p "$archive.bundle.json"
-          echo "$expected  $archive" | sha256sum -c -
+          echo "$ACCEPTED  $archive" | sha256sum -c -
           gh attestation verify "$archive" --bundle "$archive.bundle.json" --custom-trusted-root scripts/sigstore-public.jsonl \
             --repo "$GITHUB_REPOSITORY" --source-digest "$source" --signer-digest "$source" \
             --source-ref refs/heads/main --deny-self-hosted-runners --cert-identity "https://github.com/$GITHUB_WORKFLOW_REF"
@@ -100,11 +103,7 @@ jobs:
         run: |
           mkdir release
           python3 scripts/sbom.py > release/sbom.tsv
-          if [ "$VERSION" = 1.0.0 ]; then
-            cp docs/release-148.md release/notes.md
-          else
-            cp docs/rc-148.md release/notes.md
-          fi
+          cp docs/release-next.md release/notes.md
           sha256sum release/sbom.tsv release/notes.md | sed 's|  release/|  |' > release/metadata.sha256
           cp "dist/$VERSION/debian-router-b5-2840-$VERSION.tar.gz" release/router-api-linux-amd64.tar.gz
           (cd release && sha256sum router-api-linux-amd64.tar.gz > router-api-linux-amd64.tar.gz.sha256)
@@ -144,6 +143,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
           BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+          STEP: ${{ needs.build.outputs.step }}
+          PREVIOUS: ${{ needs.build.outputs.previous }}
         run: |
           cd release
           archive=router-api-linux-amd64.tar.gz
@@ -157,10 +158,13 @@ jobs:
           done
           sha256sum -c metadata.sha256
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
-          printf 'Source %s\nSHA-256 %s\n\n' "$GITHUB_SHA" "$(cut -d' ' -f1 "$archive.sha256")" > notes
+          printf 'Step %s\nSource %s\nSHA-256 %s\n\n' "$STEP" "$GITHUB_SHA" "$(cut -d' ' -f1 "$archive.sha256")" > notes
           cat notes.md >> notes
           flags=(--prerelease --latest=false)
-          if [ "$VERSION" = 1.0.0 ]; then flags=(--latest); fi
+          if [ -n "$PREVIOUS" ]; then flags=(--latest); fi
+          # A concurrent or pre-existing tag must fail creation, even at the same SHA.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/v$VERSION" -f sha="$GITHUB_SHA" --silent
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" --jq .object.sha)" = "$GITHUB_SHA"
           gh release create "v$VERSION" "$archive" "$archive.sha256" "$archive.commit" "$archive.bundle.json" install.sh upgrade_guard.py sigstore-public.jsonl \
-            -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Debian Router $VERSION" \
+            -R "$GITHUB_REPOSITORY" --verify-tag --target "$GITHUB_SHA" --title "Debian Router $VERSION · Шаг $STEP" \
             sbom.tsv notes.md metadata.sha256 --notes-file notes "${flags[@]}"
