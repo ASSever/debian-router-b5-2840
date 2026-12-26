@@ -64,7 +64,7 @@ verify_origin() {
     repo=ASSever/debian-router-b5-2840
     identity="https://github.com/$repo/.github/workflows/release.yml@refs/heads/main"
     cp -- "$0" "$stage/install.sh"
-    guard_sha=931dd12ba006374c6b6f3ed120f9eb2dba3596cd4802e7ddf123f03fcbe0e1be
+    guard_sha=0151b13709cbeb2667ab504e2f977116706a4a549bbec4d3ce07977799255a16
     fetch_asset upgrade_guard.py "$release_url/upgrade_guard.py" 512 || release_error 'Missing recovery worker.'
     [ "$(sha256sum < "$stage/upgrade_guard.py" | cut -d' ' -f1)" = "$guard_sha" ] ||
         release_error 'Untrusted recovery worker.'
@@ -241,6 +241,13 @@ uninstall_router() {
         if [ "$api_running" = yes ]; then systemctl start debian-router-api.service; fi
         exit 7
     fi
+    if [ -e "$units_dir/debian-router-management.service" ]; then
+        if ! /usr/bin/python3 -I "$upgrade_state/worker.py" detach; then
+            echo 'Disconnect the WAN and verify management protection before removal.' >&2
+            if [ "$api_running" = yes ]; then systemctl start debian-router-api.service; fi
+            exit 7
+        fi
+    fi
     if [ "$#" -gt 0 ]; then
         systemctl stop -- "$@"
         systemctl disable -- "$@"
@@ -354,6 +361,12 @@ if [ "$mode" != --check ]; then
     roles_listing=$(printf '%s\n' "$containers_listing" "$package/ROLES_SUPPORT" | sort)
     metrics_unit=debian-router-metrics.service
     metrics_listing=$(printf '%s\n' "$roles_listing" "$package/$metrics_unit" | sort)
+    protected_listing=$(printf '%s\n' "$metrics_listing" "$package/management_guard.py" | sort)
+    if [ "$actual_listing" != "$protected_listing" ]; then
+        echo 'Missing mandatory management protection. Use the installer matching the release.' >&2
+        exit 5
+    fi
+    actual_listing=$metrics_listing
     has_metrics=no
     if [ "$actual_listing" = "$metrics_listing" ]; then
         has_metrics=yes
@@ -561,6 +574,10 @@ if [ "$mode" != --check ]; then
         echo 'Invalid metrics unit.' >&2
         exit 6
     fi
+    if [ ! -f "$stage/$package/management_guard.py" ] || [ -L "$stage/$package/management_guard.py" ]; then
+        echo 'Invalid management protection.' >&2
+        exit 6
+    fi
     service=/etc/systemd/system/debian-router-api.service
     agent_service=/etc/systemd/system/debian-router-agent.service
     pppoe_service=/etc/systemd/system/debian-router-pppoe.service
@@ -627,6 +644,11 @@ if [ "$mode" != --check ]; then
             [ "$(cat "$release_dir/VERSION")" != "$package_version" ] ||
             ! cmp -s "$stage/$package/router-api" "$release_dir/router-api"; then
             echo 'Installed version differs from verified release.' >&2
+            exit 6
+        fi
+        if [ -L "$release_dir/management_guard.py" ] ||
+            ! cmp -s "$stage/$package/management_guard.py" "$release_dir/management_guard.py"; then
+            echo 'Installed management protection differs.' >&2
             exit 6
         fi
         if [ "$has_metrics" = yes ] && { [ -L "$release_dir/$metrics_unit" ] ||
@@ -811,6 +833,7 @@ if [ "$mode" != --check ]; then
         if [ "$has_containers" = yes ]; then
             install -m 0755 "$stage/$package/router-containers.sh" "$release_tmp/"
         fi
+        install -m 0644 "$stage/$package/management_guard.py" "$release_tmp/"
         if [ "$has_ui" = yes ]; then
             install -d -m 0755 "$release_tmp/web" "$release_tmp/web/assets"
             install -m 0644 "$stage/$package/web/index.html" "$release_tmp/web/index.html"
@@ -920,6 +943,8 @@ if [ "$mode" != --check ]; then
         echo 'A partial installation requires recovery.' >&2
         exit 7
     fi
+
+    guard protect "$release_dir"
 
     case "$package_version" in
         *-step0[0-9]-*) ;;
@@ -1341,7 +1366,8 @@ EOF
         cat > "$agent_unit_tmp" <<EOF
 [Unit]
 Description=Debian Router Privileged Agent
-After=local-fs.target systemd-networkd.service
+Requires=debian-router-management.service
+After=local-fs.target systemd-networkd.service debian-router-management.service
 
 [Service]
 Type=simple
@@ -1389,8 +1415,8 @@ EOF
         cat > "$pppoe_unit_tmp" <<'EOF'
 [Unit]
 Description=Debian Router WAN PPPoE
-After=network.target debian-router-agent.service
-Requires=debian-router-agent.service
+After=network.target debian-router-agent.service debian-router-management.service
+Requires=debian-router-agent.service debian-router-management.service
 ConditionPathExists=/var/lib/debian-router-agent/pppoe-active/options
 
 [Service]
