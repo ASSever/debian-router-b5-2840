@@ -57,6 +57,12 @@ func main() {
 	if _, err := roles.Runtime(); err != nil {
 		log.Fatal(err)
 	}
+	if len(os.Args) > 1 && os.Args[1] == "config-document" {
+		if err := portableCommand(os.Args[2:], os.Stdin, os.Stdout); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "desired-import-preview" {
 		if err := desiredImportPreview(os.Args[2:], os.Stdout); err != nil {
 			log.Fatal(err)

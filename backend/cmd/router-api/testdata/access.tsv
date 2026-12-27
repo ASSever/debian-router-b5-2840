@@ -7,6 +7,7 @@ GET	/api/backup/schedule	admin
 GET	/api/config/audit	admin
 GET	/api/config/audit/export	admin
 GET	/api/config/desired	admin
+GET	/api/config/draft-projection	admin
 GET	/api/containers	admin
 GET	/api/dashboard	admin
 GET	/api/dashboard/history	admin

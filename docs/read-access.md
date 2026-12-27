@@ -16,6 +16,7 @@
 | GET, HEAD | `/api/dashboard`, `/api/diagnostics/report` | Администратор после смены пароля |
 | GET, HEAD | `/api/network/interfaces`, `/api/network/dhcp`, `/api/network/wan/line`, `/api/network/wan/pppoe` | Администратор после смены пароля |
 | GET, HEAD | `/api/network/transaction` | Администратор после смены пароля |
+| GET, HEAD | `/api/config/draft-projection` | Администратор после смены пароля. Чтение без продления сеанса и без записи черновика |
 | GET, HEAD | `/api/config/audit`, `/api/config/audit/export` | Администратор после смены пароля |
 | POST | `/api/config/desired/rollback` | Администратор после смены пароля, требуется `If-Match` |
 | GET, HEAD | `/api/network/lan`, `/api/network/lan/dns`, `/api/network/lan/reservations` | Администратор после смены пароля |

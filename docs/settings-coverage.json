@@ -444,7 +444,7 @@
   },
   {
     "id": "draft",
-    "cli": ["router-api desired-import-preview"],
+    "cli": ["router-api desired-import-preview", "router-api config-document"],
     "owner": "desiredstate.Save",
     "desired": "settings.desired.config",
     "applied": "none until explicitly applied",
@@ -455,7 +455,7 @@
     "read": "desired API and current owner",
     "write": "desiredstate.Save",
     "undo": "restore prior none until explicitly applied via desiredstate.Save",
-    "migration": "step 166: draft conversion",
+    "migration": "portable.Project reads representable desired fields without saving or activating them",
     "excluded": "source revision",
     "positive": "compare none until explicitly applied to desired API and current owner",
     "negative": "exclude source revision",
