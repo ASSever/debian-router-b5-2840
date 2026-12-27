@@ -34,6 +34,7 @@ type restorePreview struct {
 	Entries     int          `json:"entries"`
 	Schema      int          `json:"schema"`
 	Differences []difference `json:"differences"`
+	Report      backupReport `json:"report"`
 }
 type restoreInputs struct {
 	Files    []agent.BackupConfig
@@ -169,7 +170,7 @@ func (a *api) selectRestore(w http.ResponseWriter, r *http.Request, archive rest
 		}
 		plan := rand.Text()
 		a.previews[plan] = ticket
-		writeJSON(w, 200, restorePreview{plan, archive.format.Version, archive.format.CreatedAt, len(raw), archive.entries, 2, diffs})
+		writeJSON(w, 200, restorePreview{plan, archive.format.Version, archive.format.CreatedAt, len(raw), archive.entries, 2, diffs, describeBackup(archive, len(raw), r.Header.Get("Content-Type") != "application/zip")})
 		return none, false
 	}
 	plan := r.Header.Get("X-Restore-Plan")

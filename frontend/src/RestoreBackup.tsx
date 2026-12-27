@@ -1,3 +1,4 @@
+import { BackupReport, type Report } from "./BackupReport";
 import { useLocale } from "./locale";
 import { jsonBody } from "./api";
 import { useApi } from "./auth";
@@ -16,6 +17,7 @@ type Preview = {
   bytes: number;
   entries: number;
   schema: number;
+  report?: Report;
   differences: { component: Component; changes: number; available: boolean }[];
 };
 
@@ -216,6 +218,7 @@ export default function RestoreBackup({
                   "Only selected differences will be applied. Credentials, keys and certificates stay local.",
                 )}
               </p>
+              {preview.report && <BackupReport report={preview.report} />}
               {preview.differences.map(({ component, changes, available }) => (
                 <label key={component}>
                   <input

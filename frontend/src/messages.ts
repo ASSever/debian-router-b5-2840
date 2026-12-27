@@ -113,13 +113,73 @@ export const russian: Readonly<Record<string, string>> = {
   "Backup schedule verified.": "Расписание сохранено и проверено.",
   "Schedule not confirmed. Check the recipient and refresh.":
     "Расписание не подтверждено. Проверьте ключ получателя и обновите данные.",
+  "Credentials require separate transfer.":
+    "Для учётных данных нужен отдельный перенос.",
+  "Review credentials in this older format.":
+    "Проверьте учётные данные в копии старого формата.",
+  "Manifest and checksums verified.": "Манифест и контрольные суммы проверены.",
+  "Integrity unknown.": "Целостность не подтверждена.",
+  "Decryption verified.": "Расшифровка проверена.",
+  "Decryption not confirmed.": "Расшифровка не подтверждена.",
+  "Activation has not been tested.": "Запуск конфигурации не проверен.",
+  "Dependencies to supply or confirm": "Нужно предоставить или подтвердить",
+  "Contents and exclusions": "Состав и исключения",
+  "Included classes": "Включено",
+  "Excluded classes": "Исключено",
+  "Rotation failed. Check the directory and receipts.":
+    "Не удалось удалить старые копии. Проверьте каталог и записи о проверке.",
+  "Protect a readable copy and reserve room for another.":
+    "Защитите читаемую копию и оставьте место для следующей.",
+  "Storage is full.": "Место закончилось.",
+  "Check storage and copy limits.":
+    "Проверьте лимиты места и количества копий.",
+  "Configuration busy.": "Конфигурация занята.",
+  "Encryption required.": "Необходимо шифрование.",
+  "Download interrupted.": "Скачивание прервано.",
+  "No record": "Нет записи",
+  "Some history could not be saved or read.":
+    "Не удалось сохранить или прочитать часть истории.",
+  "Protected copy unavailable. Rotation stopped.":
+    "Защищённая копия недоступна. Удаление старых копий остановлено.",
+  "Last completed restore": "Последнее завершённое восстановление",
+  "Manual downloads": "Ручное скачивание",
+  "Scheduled writes": "Запись по расписанию",
+  "Last success": "Последняя успешная попытка",
+  "Last failure": "Последняя неудачная попытка",
+  "View verification": "Результаты проверки",
+  "A manual success records delivery by the server. Check your saved file separately.":
+    "При ручном скачивании сервер отмечает успешную отправку. Проверьте сохранённый файл отдельно.",
+  "Protected from rotation": "Защищена от удаления",
+  "Write verified": "Запись проверена",
+  "Unverified file": "Файл не проверен",
+  "Recipient fingerprint": "Отпечаток ключа получателя",
+  "Recipient verified on": "Дата проверки ключом получателя",
+  "Showing the newest 64 copies and the protected copy.":
+    "Показаны 64 последние копии и защищённая копия.",
+  "Estimating backup…": "Оцениваем размер и состав копии…",
+  "Estimated contents for both backup methods":
+    "Ожидаемый состав ручной и плановой копий",
+  "Backup estimate unavailable.": "Не удалось оценить размер и состав.",
+  "Estimated encrypted size": "Оценка размера после шифрования",
+  "Free on router": "Свободно на маршрутизаторе",
+  "Manual copies go to this browser. Anyone with the passphrase can open the encrypted file.":
+    "Браузер получит ручную копию. Расшифровать её сможет любой, кто знает пароль копии.",
+  "Refresh estimate": "Обновить оценку",
+  "File check failed. Download cancelled.":
+    "Файл не прошёл проверку. Скачивание отменено.",
+  "Received bytes verified. Check that the file was saved.":
+    "Полученные данные проверены. Убедитесь, что файл сохранился.",
+  "Schedule changed. Refresh before enabling.":
+    "Расписание изменилось. Обновите данные перед включением.",
+  "Estimated size exceeds available space or quota.":
+    "Ожидаемый размер превышает объём свободного места или квоту.",
+  "Keep the private key offline. Confirm a readable copy with snapshot-protect before rotation. Reserve room for two copies.":
+    "Храните закрытый ключ отдельно. До удаления старых файлов подтвердите читаемую копию командой snapshot-protect. Оставьте место для двух копий.",
   "Automatic encrypted backups": "Автоматические зашифрованные копии",
   "Latest backup": "Последняя копия",
   "Automatic backup failed.": "Ошибка автоматического копирования.",
   "Enable local schedule": "Включить локальное расписание",
   "Public age recipient": "Открытый ключ получателя age",
-  "Keep the private key offline. Older automatic copies rotate after a successful write.":
-    "Храните закрытый ключ отдельно. Старые автоматические копии удаляются после успешной записи новой.",
   "Administrator sessions": "Сеансы администратора",
   "Session list unavailable.": "Не удалось получить список сеансов.",
   "Sessions changed. Refresh the list.":

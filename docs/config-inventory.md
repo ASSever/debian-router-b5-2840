@@ -55,6 +55,12 @@
 | file | `/etc/debian-router-b5-2840/mqtt.json` | conditional | Оператор настраивает MQTT, служба читает | — |
 | file | `/etc/debian-router-b5-2840/ddns.json` | conditional | Оператор настраивает DDNS, служба читает | — |
 | file | `/var/lib/debian-router-ddns/status.json` | managed | DDNS, наблюдаемое состояние | — |
+| file | `/var/lib/debian-router-b5-2840/archive-schedule.json` | managed | API, расписание и квота архива | — |
+| file | `/var/lib/debian-router-b5-2840/archive-records.json` | managed | API, итоги попыток без данных архива | — |
+| file | `/var/lib/debian-router-b5-2840/archive-protected.json` | managed | API, защита проверенной копии от ротации | — |
+| file | `/var/lib/debian-router-b5-2840/archive-restored.json` | managed | API, завершённое выборочное восстановление | — |
+| file | `/var/lib/debian-router-b5-2840/scheduled/<id>.age` | managed | API, зашифрованный архив | — |
+| file | `/var/lib/debian-router-b5-2840/scheduled/<id>.age.report` | managed | API, локальная проверка записанных байтов | — |
 | file | `/var/lib/debian-router-b5-2840/router.db` | managed | API, настройки/администратор/сеансы, SQLite | — |
 | file | `/var/lib/debian-router-b5-2840/metrics.db` | managed | Сборщик API, наблюдаемая SQLite история трафика | — |
 | file | `/var/lib/debian-router-b5-2840/tls` | conditional | API создаёт loopback пару, оператор может предоставить свою | — |

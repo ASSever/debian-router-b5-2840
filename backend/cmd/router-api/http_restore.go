@@ -180,7 +180,14 @@ func recoverRestore(ctx context.Context, db *sql.DB, stateDir string) (bool, err
 	if err := errors.Join(err, localErr); err != nil {
 		return committed, err
 	}
-	return committed, privilegedagent.WriteRestoreFile(path, privilegedagent.RestoreFile{})
+	if err = privilegedagent.WriteRestoreFile(path, privilegedagent.RestoreFile{}); err != nil {
+		return committed, err
+	}
+	// An accepted but unfinished transaction is not a successful restore.
+	if committed && storeRecord(stateDir, restoreTimeFile, restoreTime{time.Now().Unix()}) != nil {
+		log.Print("restoration finalized, local timestamp unavailable")
+	}
+	return committed, nil
 }
 
 func applyRestore(ctx context.Context, db *sql.DB, stateDir string, archive restoreArchive) (bool, bool, error) {

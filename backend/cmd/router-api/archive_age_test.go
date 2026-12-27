@@ -2,8 +2,11 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"crypto/rand"
 	"filippo.io/age"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/managed"
+	agent "github.com/ASSever/debian-router-b5-2840/backend/internal/privilegedagent"
 	"os"
 	"path/filepath"
 	"testing"
@@ -63,9 +66,34 @@ func TestScheduleRetention(t *testing.T) {
 			t.Fatal(err)
 		}
 		now = now.Add(time.Hour)
-		return saveScheduled(root, state, files, now, bytes.Repeat([]byte("x"), size))
+		return publishScheduled(root, state, files, now, bytes.Repeat([]byte("x"), size), backupReport{}, rand.Text())
 	}
-	if err := store(500); err != nil {
+	// Require a real recipient check before rotation may remove any copy.
+	db, _ := newAdministratorDB(t)
+	_, net := inputPair(t)
+	var buf bytes.Buffer
+	if err := captureSnapshot(t.Context(), db, &buf, now, true, func(context.Context) ([]agent.BackupConfig, error) { return snapshotFixture(net[:2:2]), nil }); err != nil {
+		t.Fatal(err)
+	}
+	report, err := verifiedBackup(t.Context(), buf.Bytes(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, files, err := inspectSchedule(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := publishScheduled(root, state, files, now, buf.Bytes(), report, rand.Text()); err != nil {
+		t.Fatal(err)
+	}
+	if store(500) != nil || store(500) == nil {
+		t.Fatal("unconfirmed rotation")
+	}
+	_, files, err = inspectSchedule(root)
+	if err != nil || len(files) != 2 {
+		t.Fatal("initial copies")
+	}
+	if err := verifyAndPin(t.Context(), root, filepath.Base(files[0].path), id.String()); err != nil {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(root, scheduleFolder)
@@ -78,14 +106,14 @@ func TestScheduleRetention(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	state, files, err := inspectSchedule(root)
-	if err != nil || state.Count != 1 || state.Bytes > 1<<20 {
+	state, files, err = inspectSchedule(root)
+	if err != nil || state.Count != 2 || state.Bytes > 1<<20 {
 		t.Fatal("quota")
 	}
 	if store(1<<20) == nil {
 		t.Fatal("oversize archive")
 	}
-	data, err := os.ReadFile(files[0].path)
+	data, err := os.ReadFile(files[1].path)
 	if err != nil {
 		t.Fatal("lost last copy")
 	}
