@@ -563,7 +563,7 @@
       "POST /api/backup/encrypted": "a.auditConfigAction(\"encrypted\", \"backup\", a.backupDownload())",
       "PUT /api/backup/schedule": "a.auditConfigAction(\"schedule\", \"backup\", a.schedulePanel)"
     },
-    "agent": ["backup-configs"],
+    "agent": ["backup-configs", "configuration-sources"],
     "file": ["/var/lib/debian-router-b5-2840/archive-schedule.json", "/var/lib/debian-router-b5-2840/archive-records.json", "/var/lib/debian-router-b5-2840/archive-protected.json", "/var/lib/debian-router-b5-2840/archive-restored.json", "/var/lib/debian-router-b5-2840/scheduled/<id>.age", "/var/lib/debian-router-b5-2840/scheduled/<id>.age.report"],
     "cli": ["snapshot-settings", "router-api snapshot", "router-api snapshot-age", "router-api snapshot-check", "router-api snapshot-protect"],
     "writer": ["router-api.api.schedulePanel", "router-api.createBackup", "router-api.publishLocal", "router-api.publishWithCheckpoints", "router-api.retireScheduled", "router-api.storeRecord", "router-api.snapshotBackupDB"],
@@ -665,7 +665,7 @@
     "file": ["/etc/debian-router-sing-box.json", "/var/lib/debian-router-agent/proxy-routing", "/var/lib/debian-router-agent/proxy-routing/<generation>/config.json", "/var/lib/debian-router-agent/proxy-routing/<generation>/profile.json", "/var/lib/debian-router-agent/proxy-routing/active", "/var/lib/debian-router-agent/proxy-routing/pending"],
     "unit": ["debian-router-sing-box.service"],
     "cli": ["transparent", "proxy-ready"],
-    "writer": ["network.Transparent", "network.tunPlan.coordinate", "network.tunPlan.serve", "proxy.ProfileManager.apply", "proxy.ProfileManager.clearPending", "proxy.ProfileManager.restore", "proxy.ProfileManager.switchActive", "proxy.lockFile", "proxy.writeProfileFile"],
+    "writer": ["network.Transparent", "network.tunPlan.coordinate", "network.tunPlan.serve", "proxy.ProfileManager.apply", "proxy.ProfileManager.clearPending", "proxy.ProfileManager.restore", "proxy.ProfileManager.switchActive", "proxy.lockFile", "proxy.withSnapshotRead", "proxy.writeProfileFile"],
     "editable": true
   },
   {

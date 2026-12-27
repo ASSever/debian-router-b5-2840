@@ -413,7 +413,7 @@ func sendRequest(ctx context.Context, socketPath string, request Request) (Respo
 	if request.Operation == "network-projection" {
 		responseLimit = 3 << 20
 	}
-	if request.Operation == "backup-configs" {
+	if request.Operation == "backup-configs" || request.Operation == "configuration-sources" {
 		responseLimit = 2 * MaxBackupConfigBytes
 	}
 	decoder := json.NewDecoder(io.LimitReader(connection, responseLimit))
@@ -505,13 +505,13 @@ func handleConnectionWithAllOperations(
 		writeResponse(connection, Response{Error: "invalid_request"})
 		return
 	}
-	if request.Operation == "network-projection" {
+	if request.Operation == "network-projection" || request.Operation == "configuration-sources" {
 		manager, ok := staticWAN.(*networkinventory.StaticWANManager)
-		if !ok || manager == nil || request != (Request{Operation: "network-projection"}) {
+		if !ok || manager == nil || request != (Request{Operation: request.Operation}) {
 			writeResponse(connection, Response{Error: "invalid_request"})
 			return
 		}
-		writeResponse(connection, networkProjection(manager))
+		writeResponse(connection, projectOwners(manager, request.Operation == "configuration-sources"))
 		return
 	}
 	if request.Serial != nil || request.Operation == "serial-list" || request.Operation == "serial-loopback" {

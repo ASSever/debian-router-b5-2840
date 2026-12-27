@@ -172,6 +172,7 @@ func newAPIWithNetworkOperations(
 	mux.HandleFunc("POST "+previewRoute, a.auditConfigAction("preview", "backup", a.restoreDownload))
 	mux.HandleFunc("POST "+restoreRoute, a.auditConfigAction("restore", "backup", a.restoreDownload))
 	mux.HandleFunc("GET /api/config/draft-projection", a.draftProjection)
+	mux.HandleFunc("GET /api/config/export", a.exportConfiguration)
 	mux.HandleFunc("GET /api/config/network-projection", a.networkProjection)
 	mux.HandleFunc("GET /api/config/desired", a.administratorRead(a.readDesired))
 	mux.HandleFunc("PUT /api/config/desired", a.saveDesired)

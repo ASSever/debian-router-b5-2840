@@ -44,7 +44,7 @@ func TestNetworkProjectionGuest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result := networkProjection(m)
+	result := projectOwners(m, false)
 	if mode == "pending" || mode == "hidden" {
 		code := "network_pending"
 		if mode == "hidden" {

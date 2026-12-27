@@ -49,10 +49,7 @@ func LoadConfig(path string) (Config, error) {
 	cfg := Config{IntervalSeconds: 60, TimeoutSeconds: 5}
 	err := readConfig(path, &cfg)
 	if errors.Is(err, os.ErrNotExist) && path == DefaultConfigPath {
-		cfg.Targets = []Target{
-			{Name: "internet", Path: "wan", Address: "github.com:443"},
-			{Name: "sing-box-listener", Path: "local", Address: "127.0.0.1:11080"},
-		}
+		return ConfiguredProbes(nil)
 	} else if err != nil {
 		return Config{}, err
 	}
@@ -81,11 +78,29 @@ func readConfig(path string, cfg *Config) error {
 
 // ValidateBackup checks the same strict schema as the service without staging a file.
 func ValidateBackup(data []byte) error {
-	cfg := Config{IntervalSeconds: 60, TimeoutSeconds: 5}
-	if len(data) > 64<<10 || decodeMonitor(data, &cfg) != nil {
-		return errors.New("invalid monitor snapshot")
+	if len(data) == 0 {
+		return errors.New("empty monitor snapshot")
 	}
-	return cfg.validate()
+	_, err := ConfiguredProbes(data)
+	return err
+}
+
+// ConfiguredProbes expands the same defaults as LoadConfig without opening
+// a file or resolving a name. nil denotes the absence of a custom file.
+func ConfiguredProbes(data []byte) (Config, error) {
+	cfg := Config{IntervalSeconds: 60, TimeoutSeconds: 5}
+	if data == nil {
+		cfg.Targets = []Target{
+			{Name: "internet", Path: "wan", Address: "github.com:443"},
+			{Name: "sing-box-listener", Path: "local", Address: "127.0.0.1:11080"},
+		}
+	} else if len(data) > 64<<10 || decodeMonitor(data, &cfg) != nil {
+		return Config{}, errors.New("invalid monitor snapshot")
+	}
+	if err := cfg.validate(); err != nil {
+		return Config{}, err
+	}
+	return cfg, nil
 }
 func decodeMonitor(body []byte, cfg *Config) error {
 	decoder := json.NewDecoder(bytes.NewReader(body))

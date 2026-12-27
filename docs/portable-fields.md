@@ -7,6 +7,140 @@
 | `format` | string | да | b5.configuration |
 | `schema` | integer | да | 1, версия контракта |
 | `sections` | object | да | только настройки, без состояния и ревизии |
+| `sections.services` | object | нет | параметры служб из подтверждённых источников |
+| `sections.services.system` | object | да | Имя устройства и часы |
+| `sections.services.system.hostname` | string | да | Имя узла, 1–64 байта |
+| `sections.services.system.timezone` | string | да | Идентификатор часового пояса |
+| `sections.services.system.ntp` | boolean | да | Автоматическая синхронизация |
+| `sections.services.panel` | object | да | Ограничения сеансов и источники TLS |
+| `sections.services.panel.idle_minutes` | integer | да | Простой от 1 минуты до общего предела |
+| `sections.services.panel.absolute_minutes` | integer | да | Общий предел от 1 до 720 минут |
+| `sections.services.panel.tls` | string | да | absent либо local, installed, external с суффиксом -reissue |
+| `sections.services.panel.tls_lan` | string | да | То же для LAN |
+| `sections.services.schedule` | object | да | Расписание защищённых копий |
+| `sections.services.schedule.enabled` | boolean | да | Активность планировщика |
+| `sections.services.schedule.recipient_ref` | string | да | Пусто или backup-recipient, подтвердить отдельно |
+| `sections.services.schedule.hours` | integer | да | Период 1–720 часов |
+| `sections.services.schedule.keep` | integer | да | Количество 1–64 |
+| `sections.services.schedule.mib` | integer | да | Лимит 1–4096 МиБ |
+| `sections.services.units` | array | да | Политика запуска по ID службы |
+| `sections.services.units[].id` | string | да | ID из реестра служб |
+| `sections.services.units[].mode` | string | да | Автозапуск systemd или missing |
+| `sections.services.dependencies` | array | да | Обращение с закрытыми зависимостями по ID |
+| `sections.services.dependencies[].id` | string | да | Класс, без имени секрета |
+| `sections.services.dependencies[].policy` | string | да | never, local-only, reissue, reenter, separate или confirm-recipient |
+| `sections.services.zapret` | object | да | Сохранённый профиль или встроенный |
+| `sections.services.zapret.profile` | string | да | builtin, alt11 или alt11-tcp |
+| `sections.services.zapret.exclude` | array | да | Исключения доменов по строкам |
+| `sections.services.transport` | object | да | Источники и политика прокси |
+| `sections.services.transport.base` | string | да | absent, direct или external |
+| `sections.services.transport.active` | string | да | absent, direct, external или derived |
+| `sections.services.transport.sources` | array | да | Источники по порядку владельца |
+| `sections.services.transport.sources[].id` | string | да | Локальная ссылка на источник |
+| `sections.services.transport.sources[].managed` | boolean | да | Управляемое обновление |
+| `sections.services.transport.sources[].internal` | boolean | да | Внутренний источник |
+| `sections.services.transport.sources[].interval_minutes` | integer | да | Период обновления в минутах, 0 без расписания |
+| `sections.services.transport.servers` | array | да | До 4096 ссылок по ID |
+| `sections.services.transport.servers[].id` | integer | да | Номер в каталоге, адрес и параметры передаются отдельно |
+| `sections.services.transport.servers[].protocol` | string | да | vless или hysteria2 |
+| `sections.services.transport.servers[].port` | integer | да | Порт 1–65535 |
+| `sections.services.transport.routing` | object | нет | Действующая политика |
+| `sections.services.transport.routing.default` | string | да | direct, block или ID группы |
+| `sections.services.transport.routing.groups` | array | да | До 8 групп |
+| `sections.services.transport.routing.groups[].id` | string | да | Ссылка внутри документа |
+| `sections.services.transport.routing.groups[].members` | array | да | 1–16 ID серверов по порядку |
+| `sections.services.transport.routing.groups[].selected` | integer | да | Выбранный ID из списка |
+| `sections.services.transport.routing.rules` | array | да | До 32 правил в порядке обработки |
+| `sections.services.transport.routing.rules[].source` | string | да | Сеть источника или пусто |
+| `sections.services.transport.routing.rules[].network` | string | да | Сеть назначения или пусто |
+| `sections.services.transport.routing.rules[].match` | string | да | Вид сопоставления |
+| `sections.services.transport.routing.rules[].domain` | string | да | Условие домена |
+| `sections.services.transport.routing.rules[].target` | string | да | direct, block или ID группы |
+| `sections.services.vpn` | object | да | Заданные профили WireGuard, включая остановленные |
+| `sections.services.vpn.server` | object | нет | Сервер и назначенные узлы |
+| `sections.services.vpn.server.account_ref` | string | да | wg-server, ключи отдельно |
+| `sections.services.vpn.server.address` | string | да | Префикс туннеля |
+| `sections.services.vpn.server.endpoint` | string | да | IP с портом |
+| `sections.services.vpn.server.peers` | array | да | Узлы в порядке владельца |
+| `sections.services.vpn.server.peers[].id` | string | да | Ссылка на локальную запись без имени и ключей |
+| `sections.services.vpn.server.peers[].allowed_ip` | string | да | Разрешённый префикс |
+| `sections.services.vpn.server.peers[].zone` | string | да | Зона назначения |
+| `sections.services.vpn.server.peers[].target` | string | да | IP назначения |
+| `sections.services.vpn.client` | object | нет | Исходящий профиль |
+| `sections.services.vpn.client.account_ref` | string | да | wg-client, ключи отдельно |
+| `sections.services.vpn.client.mode` | string | да | Режим выбора клиента |
+| `sections.services.vpn.client.mac` | string | да | MAC клиента |
+| `sections.services.vpn.client.ipv4` | string | да | Выбранный IPv4 или пусто |
+| `sections.services.vpn.client.ipv6` | string | да | Выбранный IPv6 или пусто |
+| `sections.services.vpn.client.tunnel4` | string | да | IPv4 в туннеле или пусто |
+| `sections.services.vpn.client.tunnel6` | string | да | IPv6 в туннеле или пусто |
+| `sections.services.vpn.client.endpoint` | string | да | IP с портом |
+| `sections.services.vpn.client.dns` | string | да | IP сервера или пусто |
+| `sections.services.vpn.client.keepalive` | integer | да | Период в секундах |
+| `sections.services.vpn.client.allowed_ips` | string | да | Разрешённые маршруты |
+| `sections.services.ddns` | array | да | Динамический DNS, в том числе выключенные профили |
+| `sections.services.ddns[].id` | string | да | manual либо профиль панели |
+| `sections.services.ddns[].enabled` | boolean | да | Для ручного профиля см. также автозапуск |
+| `sections.services.ddns[].provider` | string | да | manual, dyndns2 или dual |
+| `sections.services.ddns[].record` | string | да | Имя записи DNS |
+| `sections.services.ddns[].type` | string | да | A или AAAA |
+| `sections.services.ddns[].port_ref` | string | да | Логическая роль или external |
+| `sections.services.ddns[].account_ref` | string | да | Ссылка на конечную точку и учётную запись по ID |
+| `sections.services.ddns[].address_source` | string | да | interface или url-ref, адрес задаётся отдельно |
+| `sections.services.ddns[].allow_private` | boolean | да | Разрешение частных адресов |
+| `sections.services.ddns[].interval_seconds` | integer | да | Период 5–3600 секунд |
+| `sections.services.mqtt` | array | да | Настройки панели и ручной файл независимо |
+| `sections.services.mqtt[].id` | string | да | manual или panel |
+| `sections.services.mqtt[].enabled` | boolean | да | Для ручного профиля см. также автозапуск |
+| `sections.services.mqtt[].account_ref` | string | да | Ссылка на узел, имя клиента, топик и данные входа |
+| `sections.services.mqtt[].protocol` | string | да | mqtt или mqtts |
+| `sections.services.mqtt[].port` | integer | да | Порт 1–65535 |
+| `sections.services.mqtt[].ca_required` | boolean | да | Требуется отдельный корневой сертификат |
+| `sections.services.mqtt[].plain_lan` | boolean | да | Разрешение MQTT в локальной сети |
+| `sections.services.mqtt[].interval_seconds` | integer | да | Период 5–3600 секунд |
+| `sections.services.mqtt[].discovery` | boolean | да | Обнаружение Home Assistant |
+| `sections.services.monitoring` | array | да | Настройки панели, файла или встроенные проверки |
+| `sections.services.monitoring[].id` | string | да | manual, builtin или panel |
+| `sections.services.monitoring[].interval_seconds` | integer | да | Период 1–3600 секунд |
+| `sections.services.monitoring[].timeout_seconds` | integer | да | Тайм-аут 1–30 секунд |
+| `sections.services.monitoring[].dns_server` | string | да | IP с портом или пусто |
+| `sections.services.monitoring[].targets` | array | да | 1–16 целей в исходном порядке |
+| `sections.services.monitoring[].targets[].id` | string | да | Локальный идентификатор цели |
+| `sections.services.monitoring[].targets[].kind` | string | да | tcp, icmp, dns или https |
+| `sections.services.monitoring[].targets[].path` | string | да | Путь трафика по схеме наблюдения |
+| `sections.services.monitoring[].targets[].address` | string | да | Адрес цели, без URL |
+| `sections.services.monitoring[].targets[].tls_name` | string | да | Имя для HTTPS или пусто |
+| `sections.services.monitoring[].targets[].query` | string | да | Имя для DNS или пусто |
+| `sections.services.failover` | object | нет | Параметры резервирования |
+| `sections.services.failover.endpoint_ref` | string | да | failover, адрес проверки отдельно |
+| `sections.services.failover.ca_required` | boolean | да | Требуется CA |
+| `sections.services.failover.interval_seconds` | integer | да | Интервал проверки в секундах |
+| `sections.services.failover.lan_ref` | string | да | Роль LAN |
+| `sections.services.failover.wan_ref` | string | да | Роль WAN |
+| `sections.services.failover.lan_prefix` | string | да | Префикс LAN |
+| `sections.services.failover.lan_address` | string | да | Адрес LAN |
+| `sections.services.failover.target_ip` | string | да | Адрес назначения |
+| `sections.services.recovery` | object | нет | Проверка доступности группы |
+| `sections.services.recovery.endpoint_ref` | string | да | recovery, адрес проверки отдельно |
+| `sections.services.recovery.ca_required` | boolean | да | Требуется CA |
+| `sections.services.recovery.interval_seconds` | integer | да | Интервал проверки в секундах |
+| `sections.services.recovery.group_ref` | string | да | Ссылка на группу или external |
+| `sections.services.recovery.expected_status` | integer | да | Ожидаемый код HTTP |
+| `sections.services.wifi` | object | нет | Сохранённые в работе параметры точки |
+| `sections.services.wifi.identity_ref` | string | да | wifi, повторный ввод SSID и пароля |
+| `sections.services.wifi.channel` | integer | да | Канал 1–233 |
+| `sections.services.wifi.security` | string | да | wpa2 или wpa3 |
+| `sections.services.wifi.wired` | boolean | да | Проводное подключение |
+| `sections.services.sqm` | object | нет | Сохранённая в работе очередь |
+| `sections.services.sqm.clients` | array | нет | ограничения клиентов |
+| `sections.services.sqm.clients[].mac` | string | да | MAC клиента |
+| `sections.services.sqm.clients[].up_kbit` | integer | да | исходящий предел в кбит/с |
+| `sections.services.sqm.clients[].down_kbit` | integer | да | входящий предел в кбит/с |
+| `sections.services.sqm.clients[].priority` | string | да | приоритет |
+| `sections.services.sqm.mode` | string | да | cake или fq_codel |
+| `sections.services.sqm.up_kbit` | integer | да | 256–2500000 кбит/с |
+| `sections.services.sqm.down_kbit` | integer | да | 256–2500000 кбит/с |
+| `sections.services.sqm.overhead` | integer | да | 0–128 байт |
 | `sections.network` | object | нет | настройки сети, требуют профили WAN и LAN |
 | `sections.network.line` | object | нет | явные параметры канального уровня WAN |
 | `sections.network.line.vlan_id` | integer | да | 0 без VLAN, иначе 1–4094 |

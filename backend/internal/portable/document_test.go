@@ -25,7 +25,7 @@ func TestPortableReferenceAndExamples(t *testing.T) {
 	if err != nil || strings.ReplaceAll(string(raw), "\r\n", "\n") != Reference() {
 		t.Fatal("regenerate field reference", err)
 	}
-	for _, name := range []string{"portable-v1", "collections-v1"} {
+	for _, name := range []string{"portable-v1", "collections-v1", "full-v1"} {
 		body := fixture(t, name)
 		doc, err := Decode(body)
 		if err != nil {

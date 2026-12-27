@@ -116,8 +116,11 @@ def discover(root=ROOT):
     if '"ifup@" + r.Management + ".service"' in agent:
         units.add("ifup@<management>.service")
     cli = (root / "backend/cmd/router-agent/main.go").read_text(encoding="utf-8")
+    # Ignore only this HTTP header. A standalone file literal with the
+    # same name still requires an owner in the inventory.
+    file_literals = all_go.replace('`attachment; filename="router-configuration.json"`', '')
     filenames = set(re.findall(
-        r'"([\w.-]+\.(?:network|netdev|conf|nft|json|db|hosts))"', all_go
+        r'"([\w.-]+\.(?:network|netdev|conf|nft|json|db|hosts))"', file_literals
     ))
     # Members of an archive, virtual DB and response names never become managed files.
     filenames -= {"format.json", "snapshot.db", "router-audit.json", "router-failure-report.json"}

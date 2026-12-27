@@ -5,11 +5,14 @@ import (
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/network"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/resolver"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/sqm"
 )
 
 // These owner types contain only settings. Each wire field is pinned by
 // name; the reference test requires an explicit decision on owner changes.
 var ownerSpecs = map[reflect.Type]map[string]string{
+	reflect.TypeFor[sqm.Profile](): {"mode": "cake или fq_codel", "clients": "ограничения клиентов", "up_kbit": "256–2500000 кбит/с", "down_kbit": "256–2500000 кбит/с", "overhead": "0–128 байт"},
+	reflect.TypeFor[sqm.Client]():  {"mac": "MAC клиента", "priority": "приоритет", "up_kbit": "исходящий предел в кбит/с", "down_kbit": "входящий предел в кбит/с"},
 	reflect.TypeFor[network.WANProviderConfig](): {
 		"client_id": "mac, duid или duid-only", "hostname": "имя DHCP до 63 байт", "route_metric": "0–4294967295, 0 сохраняет исходную метрику", "dns_mode": "auto или manual", "dns": "1–3 IPv4 при manual, в порядке приоритета",
 	},
