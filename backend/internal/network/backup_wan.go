@@ -62,8 +62,13 @@ func (c RoutingConfig) validBackup() bool {
 	if _, err := hex.DecodeString(b.DeviceID[5:]); err != nil {
 		return false
 	}
-	p, err := netip.ParsePrefix(b.Address)
-	g, e := netip.ParseAddr(b.Gateway)
+	return ValidBackupAddress(b.Address, b.Gateway)
+}
+
+// ValidBackupAddress checks a portable address pair without selecting hardware.
+func ValidBackupAddress(address, gateway string) bool {
+	p, err := netip.ParsePrefix(address)
+	g, e := netip.ParseAddr(gateway)
 	return err == nil && e == nil && p.Addr().Is4() && p.Bits() >= 8 && p.Bits() <= 30 && usableLANAddress(p.Masked(), p.Addr()) && usableLANAddress(p.Masked(), g) && g != p.Addr()
 }
 
