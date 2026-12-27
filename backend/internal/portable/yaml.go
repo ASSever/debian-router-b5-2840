@@ -93,6 +93,10 @@ func readYAML(raw []byte) (*yaml.Node, *Issue) {
 type yamlProjection struct {
 	bytes.Buffer
 	marks []sourceMark
+	// Recovery is only for file diagnostics. A placeholder can never pass
+	// the schema, and preserves the exact location of the rejected scalar.
+	recoverScalars bool
+	invalid        map[int64]string
 }
 
 func (p *yamlProjection) mark(n *yaml.Node) {
@@ -163,24 +167,36 @@ func (p *yamlProjection) appendNode(n *yaml.Node, depth int) *Issue {
 		}
 		p.WriteByte(']')
 	case yaml.ScalarNode:
+		invalid := func(code string) *Issue {
+			if !p.recoverScalars {
+				return fail(code)
+			}
+			if p.invalid == nil {
+				p.invalid = make(map[int64]string)
+			}
+			p.invalid[int64(p.Len())] = code
+			p.WriteString("null")
+			p.mark(n)
+			return nil
+		}
 		switch n.ShortTag() {
 		case "!!str":
 			data, _ := json.Marshal(n.Value)
 			p.Write(data)
 		case "!!bool":
 			if n.Value != "true" && n.Value != "false" {
-				return fail("boolean_required")
+				return invalid("boolean_required")
 			}
 			p.WriteString(n.Value)
 		case "!!int":
 			if !decimalInteger.MatchString(n.Value) {
-				return fail("integer_required")
+				return invalid("integer_required")
 			}
 			p.WriteString(n.Value)
 		case "!!null":
-			return fail("null_not_allowed")
+			return invalid("null_not_allowed")
 		default:
-			return fail("unsupported_yaml_scalar")
+			return invalid("unsupported_yaml_scalar")
 		}
 	default:
 		return fail("yaml_extension")
@@ -189,7 +205,9 @@ func (p *yamlProjection) appendNode(n *yaml.Node, depth int) *Issue {
 	return nil
 }
 
-func yamlSource(raw []byte) (source, *Issue) {
+func yamlSource(raw []byte) (source, *Issue) { return projectYAML(raw, false) }
+
+func projectYAML(raw []byte, recoverScalars bool) (source, *Issue) {
 	if e := inputBound(raw); e != nil {
 		return source{}, e
 	}
@@ -200,14 +218,14 @@ func yamlSource(raw []byte) (source, *Issue) {
 	if e != nil {
 		return source{}, e
 	}
-	var p yamlProjection
+	p := yamlProjection{recoverScalars: recoverScalars}
 	if e := p.appendNode(root, 0); e != nil {
 		return source{}, e
 	}
 	if p.Len() > Limit {
 		return source{}, nodePosition(root).locate(issue("$", "document_too_large"))
 	}
-	return source{data: p.Bytes(), marks: p.marks}, nil
+	return source{data: p.Bytes(), marks: p.marks, invalid: p.invalid}, nil
 }
 
 func DecodeYAML(raw []byte) (Document, error) {

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -80,6 +81,15 @@ func TestConfigurationGuest(t *testing.T) {
 	}
 	if round, err := portable.Encode(parsed); err != nil || !bytes.Equal(first, round) {
 		t.Fatal("guest round trip")
+	}
+	if mode == "installed" {
+		before := validationChanges(t, db)
+		verifyGuestUpload(t, handler, token, "application/json", pair.JSON, true)
+		verifyGuestUpload(t, handler, token, "application/yaml", pair.YAML, true)
+		verifyGuestUpload(t, handler, token, "application/yaml", strings.Replace(pair.YAML, "schema: 1", "schema: 2", 1), false)
+		if before != validationChanges(t, db) {
+			t.Fatal("guest upload wrote to SQLite")
+		}
 	}
 	if !bytes.Equal(first, download("")) {
 		t.Fatal("unstable guest document")

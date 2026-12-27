@@ -80,24 +80,14 @@ func (d Document) validateNetwork() error {
 	if w == nil || l == nil {
 		return issue(path, "missing_profile")
 	}
-	if v := n.Line; v != nil && network.ValidateWANLine(network.WANLineConfig{VLANID: v.VLAN, Priority: v.Priority, MTU: v.MTU, MAC: v.MAC}) != nil {
-		return issue(path+".line", "invalid_line")
-	}
-	if n.Provider != nil && network.ValidateWANProvider(*n.Provider) != nil {
-		return issue(path+".dhcp_provider", "invalid_provider")
-	}
-	if v := n.PPP; v != nil {
-		valid := func(size int) bool { return size == 0 || size >= 1280 && size <= 1492 }
-		if w.Mode != "pppoe" || !valid(v.MTU) || !valid(v.MRU) {
-			return issue(path+".pppoe", "invalid_pppoe")
+	var first error
+	n.checkLinks(w, func(path, code string) {
+		if first == nil {
+			first = issue(path, code)
 		}
-	}
-	if b := n.Bridge; b != nil {
-		for _, ref := range b.Members {
-			if ref != "lan" && (len(ref) != 5 || !strings.HasPrefix(ref, "lan-") || ref[4] < '1' || ref[4] > '7') {
-				return issue(path+".bridge.members", "invalid_role")
-			}
-		}
+	})
+	if first != nil {
+		return first
 	}
 	if err := checkCollection(&n.Reservations, 128, path+".reservations", func(r Reservation) string { return r.ID }); err != nil {
 		return err
@@ -110,27 +100,67 @@ func (d Document) validateNetwork() error {
 	if edge.Zoned && !edge.Enabled {
 		return issue(path+".edge", "invalid_zones")
 	}
-	rules := network.FirewallRules{Devices: edge.Devices, Forwards: edge.Forwards, Allow: edge.Allow, Block: edge.Block}
-	if c := d.Sections.Rules; c != nil {
-		for _, r := range c.Items {
-			rules.Policy = append(rules.Policy, r.policy())
-		}
-	}
+	rules := edge.config(d.Sections.Rules)
 	lan := l.config()
 	lan.Bridge = n.Bridge
 	r := n.Routing
 	if b := r.Backup; b != nil && (b.Port != "backup" || !network.ValidBackupAddress(b.Address, b.Gateway) || r.IPv6 != nil || r.IPv6Auto || len(r.Paths) > 0 || len(r.Routes) > 0) {
 		return issue(path+".routing.backup_wan", "invalid_backup")
 	}
-	routes := network.RoutingConfig{Paths: r.Paths, IPv6ULA: r.IPv6ULA, IPv6Auto: r.IPv6Auto, Routes: r.Routes}
-	if v := r.IPv6; v != nil {
-		routes.IPv6 = &network.RoutedIPv6{WANAddress: v.WANAddress, WANGateway: v.WANGateway, LANPrefix: v.LANPrefix}
-	}
-	dns := network.LANDNSConfig{Resolver: n.DNS.Resolver, Primary: n.DNS.Primary, Backup: n.DNS.Backup, Records: n.DNS.Records, RouterOnly: n.DNS.RouterOnly}
+	routes := r.config()
+	dns := n.DNS.config()
 	if network.ValidateNetworkOptions(lan, dns, routes, rules, entries) != nil {
 		return issue(path, "invalid_network_settings")
 	}
 	return nil
+}
+
+func (n NetworkOptions) checkLinks(w *WAN, add func(string, string)) {
+	path := fieldPath("sections", "network")
+	if v := n.Line; v != nil && network.ValidateWANLine(network.WANLineConfig{VLANID: v.VLAN, Priority: v.Priority, MTU: v.MTU, MAC: v.MAC}) != nil {
+		add(path+".line", "invalid_line")
+	}
+	if n.Provider != nil && network.ValidateWANProvider(*n.Provider) != nil {
+		add(path+".dhcp_provider", "invalid_provider")
+	}
+	if v := n.PPP; v != nil {
+		valid := func(size int) bool { return size == 0 || size >= 1280 && size <= 1492 }
+		if w == nil || w.Mode != "pppoe" || !valid(v.MTU) || !valid(v.MRU) {
+			add(path+".pppoe", "invalid_pppoe")
+		}
+	}
+	if b := n.Bridge; b != nil {
+		for i, ref := range b.Members {
+			if ref != "lan" && (len(ref) != 5 || !strings.HasPrefix(ref, "lan-") || ref[4] < '1' || ref[4] > '7') {
+				add(fmt.Sprintf("%s.bridge.members[%d]", path, i), "invalid_role")
+			}
+		}
+	}
+
+}
+
+func (edge Edge) config(policy *Collection[Rule]) network.FirewallRules {
+	rules := network.FirewallRules{Devices: edge.Devices, Forwards: edge.Forwards, Allow: edge.Allow, Block: edge.Block}
+	if c := policy; c != nil {
+		for _, r := range c.Items {
+			rules.Policy = append(rules.Policy, r.policy())
+		}
+	}
+
+	return rules
+}
+
+func (r Routing) config() network.RoutingConfig {
+	routes := network.RoutingConfig{Paths: r.Paths, IPv6ULA: r.IPv6ULA, IPv6Auto: r.IPv6Auto, Routes: r.Routes}
+	if v := r.IPv6; v != nil {
+		routes.IPv6 = &network.RoutedIPv6{WANAddress: v.WANAddress, WANGateway: v.WANGateway, LANPrefix: v.LANPrefix}
+	}
+
+	return routes
+}
+
+func (d LocalDNS) config() network.LANDNSConfig {
+	return network.LANDNSConfig{Resolver: d.Resolver, Primary: d.Primary, Backup: d.Backup, Records: d.Records, RouterOnly: d.RouterOnly}
 }
 
 func (l *LAN) config() network.LANConfig {

@@ -56,6 +56,15 @@ func fieldPath(path, key string) string {
 	return path + "." + key
 }
 
+func listLimit(path string) int {
+	switch path {
+	case "sections.services.transport.servers", "sections.network.dns.resolver.filter.allow", "sections.network.dns.resolver.filter.block":
+		return maxItems
+	default:
+		return 2048
+	}
+}
+
 // The declared Go shape bounds recursion. jsontext rejects repeated keys,
 // invalid UTF-8 and unpaired surrogate escapes before ordinary unmarshalling.
 func shape(dec *jsontext.Decoder, t reflect.Type, path string) (failure *Issue) {
@@ -118,7 +127,7 @@ func shape(dec *jsontext.Decoder, t reflect.Type, path string) (failure *Issue) 
 		}
 		for index := 0; dec.PeekKind() != ']'; index++ {
 			start = dec.InputOffset()
-			if index >= 2048 && !(index < 4096 && (path == "sections.services.transport.servers" || path == "sections.network.dns.resolver.filter.allow" || path == "sections.network.dns.resolver.filter.block")) {
+			if index >= listLimit(path) {
 				return issue(path, "collection_limit")
 			}
 			if e := shape(dec, t.Elem(), fmt.Sprintf("%s[%d]", path, index)); e != nil {

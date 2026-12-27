@@ -1,0 +1,10 @@
+{
+  "format": "b5.configuration",
+  "schema": 1,
+  "sections": {
+    "wan": {
+      "mode": "dhcp",
+      "port_ref": false
+    }
+  }
+}
