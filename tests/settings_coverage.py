@@ -73,7 +73,8 @@ def writers(pkg, source):
     functions = re.compile(r'(?m)^func (?:\(([^()]*)\) )?(\w+).*?\{(?s:.*?)(?=^\})')
     writes = re.compile(
         r'\b(?:os\.(?:Rename|WriteFile|Remove(?:All)?|Symlink|Mkdir(?:All)?|Create(?:Temp)?|'
-        r'Chmod|Chown|Link|Truncate|OpenFile)|managed\.Save|writeAtomicFile|writeJSONFile|'
+        r'Chmod|Chown|Link|Truncate|OpenFile)|\w+\.root\.(?:Rename|Remove|OpenFile)|'
+        r'managed\.Save|writeAtomicFile|writeJSONFile|'
         r'removeRegularFile|WriteRestoreFile|\w+\.(?:Exec|ExecContext))\('
     )
     for match in functions.finditer(source):
@@ -121,7 +122,8 @@ def discover(root=ROOT):
     # Members of an archive, virtual DB and response names never become managed files.
     filenames -= {"format.json", "snapshot.db", "router-audit.json", "router-failure-report.json"}
     return dict(filenames=filenames, http=registered, agent=commands(agent), table=tables, columns=columns, unit=units, file=files,
-                cli=set(re.findall(r'arguments\[0\] [!=]= "([^"]+)"', cli)),
+                cli=(set(re.findall(r'arguments\[0\] [!=]= "([^"]+)"', cli))
+                     | {"router-api " + name for name in re.findall(r'os\.Args\[1\] == "([\w-]+)"', api)}),
                 writer={name for pkg, src in code for name in writers(pkg, src)}, types=fields)
 
 

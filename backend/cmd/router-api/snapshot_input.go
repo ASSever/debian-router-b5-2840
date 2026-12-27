@@ -127,9 +127,9 @@ func previewInput(source string, version int, files map[string][]byte) inputPrev
 		Presence: profilePresence{
 			WAN:          has("etc/systemd/network/10-wan.network"),
 			LAN:          has("etc/systemd/network/20-lan.network"),
-			PPPoE:        has("var/lib/debian-router-agent/pppoe-active/options"),
-			Subscription: has(desiredstate.ProxySource),
-			Proxy:        has("var/lib/debian-router-agent/proxy-routing/active/config.json"),
+			PPPoE:        has("var/lib/debian-router-agent/pppoe-active/options") || has("reference/pppoe.json"),
+			Subscription: has(desiredstate.ProxySource) || has("reference/subscription.json"),
+			Proxy:        has("var/lib/debian-router-agent/proxy-routing/active/config.json") || has("reference/proxy.json"),
 		}}
 	if version == 1 || version == 2 {
 		// Old writers omitted even untagged WAN overrides. Absence of

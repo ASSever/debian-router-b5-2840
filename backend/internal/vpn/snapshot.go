@@ -17,13 +17,24 @@ func SnapshotConfiguration() ([]byte, error) {
 }
 
 func profileReference(s state, c clientState) ([]byte, error) {
-	var remote string
+	var remote, local, server string
+	if s.Server != nil {
+		if s.Key == "" {
+			return nil, invalid
+		}
+		k, err := privateKey(s.Key)
+		if err != nil {
+			return nil, invalid
+		}
+		server = k.PublicKey().String()
+	}
 	if c.Config != "" {
 		_, keys, err := parseClient(c.Config, c.Profile.Selected)
 		if err != nil {
 			return nil, err
 		}
 		remote = keys.remote.String()
+		local = keys.local.PublicKey().String()
 	}
 	return json.Marshal(struct {
 		Server         *Server       `json:"server,omitempty"`
@@ -32,5 +43,7 @@ func profileReference(s state, c clientState) ([]byte, error) {
 		ServerRevision string        `json:"server_revision"`
 		ClientRevision string        `json:"client_revision"`
 		RemotePublic   string        `json:"remote_public,omitempty"`
-	}{s.Server, s.Peers, c.Profile, s.Revision, c.Revision, remote})
+		ClientPublic   string        `json:"client_public,omitempty"`
+		ServerPublic   string        `json:"server_public,omitempty"`
+	}{s.Server, s.Peers, c.Profile, s.Revision, c.Revision, remote, local, server})
 }

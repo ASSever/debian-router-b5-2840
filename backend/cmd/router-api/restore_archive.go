@@ -74,7 +74,7 @@ func validateMembers(ctx context.Context, members map[string][]byte) (restoreArc
 		return result, err
 	}
 	var format snapshotFormat
-	if !validFormatObject(members["format.json"]) || json.Unmarshal(members["format.json"], &format) != nil || (format.Version < 1 || format.Version > 4) || format.CreatedAt.IsZero() {
+	if !validFormatObject(members["format.json"]) || json.Unmarshal(members["format.json"], &format) != nil || (format.Version < 1 || format.Version > 5) || format.CreatedAt.IsZero() {
 		return restoreArchive{}, errUnsupportedFormat
 	}
 	if format.Version < 3 && len(members) > 64 {
@@ -109,7 +109,7 @@ func validateMembers(ctx context.Context, members map[string][]byte) (restoreArc
 		result.resources[logical] = data
 		captured = append(captured, privilegedagent.BackupConfig{Name: relative, Data: data})
 		if privilegedagent.IsSnapshotReference(relative) {
-			if format.Version < 2 || !json.Valid(data) || format.Version < 4 && privilegedagent.IsServiceReference(relative) {
+			if format.Version < 2 || !json.Valid(data) || format.Version < 4 && privilegedagent.IsServiceReference(relative) || format.Version < 5 && privilegedagent.IsTransferReference(relative) {
 				return restoreArchive{}, errors.New("invalid reference")
 			}
 			continue
@@ -145,6 +145,9 @@ func validateMembers(ctx context.Context, members map[string][]byte) (restoreArc
 	if err == nil && format.Version >= 2 {
 		expected := describeSnapshot(format.CreatedAt, result.settings, captured)
 		expected.Version = format.Version
+		if format.Version == 5 {
+			expected.excludePrivate()
+		}
 		if format.Version >= 4 {
 			if err := expected.inventory(result.settings, len(data), captured); err != nil {
 				return restoreArchive{}, err

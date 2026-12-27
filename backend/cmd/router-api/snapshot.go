@@ -112,7 +112,23 @@ func captureSnapshot(ctx context.Context, db *sql.DB, out io.Writer, now time.Ti
 	if total > maxRestoreBytes || len(configs) > maxSnapshotEntries-3 {
 		return errors.New("snapshot too large")
 	}
+	configs, err = publicFiles(configs)
+	if err != nil {
+		return err
+	}
+	if err = privilegedagent.ValidateNetworkBackup(configs); err != nil {
+		return err
+	}
 	format := describeSnapshot(now, settings, configs)
+	total = int64(image.Len() + 32768)
+	for _, c := range configs {
+		total += int64(len(c.Data))
+	}
+	if total > maxRestoreBytes || len(configs) > maxSnapshotEntries-3 {
+		return errInvalidArchive
+	}
+	format.Version = 5
+	format.excludePrivate()
 	if err := format.inventory(settings, image.Len(), configs); err != nil {
 		return err
 	}

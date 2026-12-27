@@ -40,6 +40,14 @@ func LoadConfig(path string) (Config, error) {
 	if err != nil {
 		return Config{}, errors.New("cannot read DDNS config")
 	}
+	return ParseConfig(data)
+}
+
+// ParseConfig validates an offline copy without access to the live service.
+func ParseConfig(data []byte) (Config, error) {
+	if len(data) > 8192 {
+		return Config{}, errors.New("oversize configuration")
+	}
 	config := Config{IntervalSeconds: 300}
 	data = bytes.TrimSpace(data)
 	decoder := json.NewDecoder(bytes.NewReader(data))
