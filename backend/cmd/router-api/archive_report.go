@@ -3,9 +3,11 @@ package main
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -102,13 +104,20 @@ func (a *api) estimateBackup(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "invalid_estimate"})
 		return
 	}
-	if !a.writes.TryLock() {
+	// Estimates may wait on the agent. They must never block logout or
+	// monopolize the single connection used for administrator sessions.
+	if !a.estimating.TryLock() {
 		writeJSON(w, 409, map[string]string{"error": "snapshot_busy"})
 		return
 	}
-	defer a.writes.Unlock()
+	defer a.estimating.Unlock()
+	if !a.writes.TryRLock() {
+		writeJSON(w, 409, map[string]string{"error": "snapshot_busy"})
+		return
+	}
+	defer a.writes.RUnlock()
 	root := proxyStateDirectory()
-	release, err := stateBarrier(true)
+	release, err := stateBarrier(false)
 	if err != nil {
 		writeJSON(w, 409, map[string]string{"error": "snapshot_busy"})
 		return
@@ -123,7 +132,20 @@ func (a *api) estimateBackup(w http.ResponseWriter, r *http.Request) {
 	var b bytes.Buffer
 	defer func() { clear(b.Bytes()) }()
 	guarded := false
-	err = captureSnapshot(ctx, a.db, &b, a.now(), true, func(ctx context.Context) ([]agent.BackupConfig, error) {
+	path, err := filepath.Abs(filepath.Join(root, "router.db"))
+	if err != nil {
+		writeJSON(w, 503, map[string]string{"error": "estimate_unavailable"})
+		return
+	}
+	source := url.URL{Scheme: "file", Path: path, RawQuery: "mode=ro"}
+	reader, err := sql.Open("sqlite", source.String())
+	if err != nil {
+		writeJSON(w, 503, map[string]string{"error": "estimate_unavailable"})
+		return
+	}
+	defer reader.Close()
+	reader.SetMaxOpenConns(1)
+	err = captureSnapshot(ctx, reader, &b, a.now(), true, func(ctx context.Context) ([]agent.BackupConfig, error) {
 		files, err := loadBackupConfigs(ctx)
 		if err == nil {
 			guarded = requiresEncryption(files)
@@ -150,6 +172,9 @@ func (a *api) estimateBackup(w http.ResponseWriter, r *http.Request) {
 	}
 	// Reserve space for age framing and an extra chunk, before any rotation.
 	bound := int64(b.Len() + 4096 + 16*(1+b.Len()/65536))
+	if !a.authorizeAdministrator(w, r) {
+		return
+	}
 	writeJSON(w, 200, backupEstimate{describeBackup(parsed, b.Len(), false), bound, backupAvailable(folder), guarded, schedule.Revision})
 }
 

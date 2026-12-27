@@ -30,6 +30,7 @@ type api struct {
 	archives              archivePermits
 	previews              map[string]previewTicket
 	scheduler             scheduler
+	estimating            sync.Mutex
 	lanTLS                *lanCertificates
 	db                    *sql.DB
 	devices               *devices.Registry

@@ -4,8 +4,14 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"errors"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/admin"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/authsession"
 	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,6 +22,64 @@ import (
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/database"
 	agent "github.com/ASSever/debian-router-b5-2840/backend/internal/privilegedagent"
 )
+
+func TestSnapshotEstimateAllowsLogout(t *testing.T) {
+	db, initial := newAdministratorDB(t)
+	ctx := t.Context()
+	var root string
+	if err := db.QueryRow("select file from pragma_database_list where name='main'").Scan(&root); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("STATE_DIRECTORY", filepath.Dir(root))
+	if admin.ChangePassword(ctx, db, initial, rand.Text()) != nil {
+		t.Fatal("password")
+	}
+	token, err := authsession.Create(ctx, db, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	socket := filepath.Join(t.TempDir(), "slow.sock")
+	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: socket, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	t.Setenv("ROUTER_AGENT_SOCKET", socket)
+	handler := newAPIWithRegistry(db, nil)
+	send := func(method, path string) int {
+		req := httptest.NewRequest(method, "https://localhost"+path, nil)
+		req.TLS = &tls.ConnectionState{}
+		req.Header.Set("Origin", "https://localhost")
+		req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+		out := httptest.NewRecorder()
+		handler.ServeHTTP(out, req)
+		return out.Code
+	}
+	done := make(chan int, 1)
+	go func() { done <- send("GET", "/api/backup/estimate") }()
+	_ = l.SetDeadline(time.Now().Add(4 * time.Second))
+	c, err := l.Accept()
+	if err != nil {
+		t.Fatal("estimate did not reach agent")
+	}
+	quit := make(chan int, 1)
+	go func() { quit <- send("DELETE", "/api/auth/session") }()
+	select {
+	case status := <-quit:
+		if status != 204 {
+			t.Errorf("logout blocked by estimate, HTTP %d", status)
+		}
+	case <-time.After(2 * time.Second):
+		t.Error("logout blocked on SQLite")
+	}
+	c.Close()
+	if <-done == 200 {
+		t.Fatal("published incomplete report")
+	}
+	if valid, err := authsession.Valid(ctx, db, token, time.Now()); err != nil || valid {
+		t.Fatal("session still active")
+	}
+}
 
 func TestSnapshotScheduleFinalization(t *testing.T) {
 	db, _ := newAdministratorDB(t)

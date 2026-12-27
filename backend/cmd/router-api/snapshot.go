@@ -52,9 +52,9 @@ func describeSnapshot(now time.Time, settings map[string]string, configs []privi
 	return f
 }
 
-// The API already holds its exclusive write barrier. Use a single connection
-// across both data_version reads. A commit from any other process invalidates
-// the capture, including one made while the agent was reading the files.
+// Publication uses an exclusive barrier. Read-only estimates share it
+// with ordinary mutations. Use one connection across all data_version
+// reads so a concurrent commit invalidates either type of capture.
 func captureSnapshot(ctx context.Context, db *sql.DB, out io.Writer, now time.Time, encrypted bool, load func(context.Context) ([]privilegedagent.BackupConfig, error)) error {
 	conn, err := db.Conn(ctx)
 	if err != nil {
