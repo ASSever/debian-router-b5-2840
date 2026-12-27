@@ -1,6 +1,8 @@
 import { knownMessage, useLocale } from "./locale";
 import type { ApiRequest } from "./api";
 import { useApi } from "./auth";
+import { useFormTransaction } from "./networkTransaction";
+import FormCountdown from "./FormCountdown";
 import { Fragment, useEffect, useState } from "react";
 import FirewallRulesPanel, {
   type FirewallTransaction,
@@ -30,6 +32,7 @@ async function request<T>(
   const response = await api(endpoint + path, {
     method: post ? "POST" : "GET",
     timeoutMs: 20_000,
+    retryRead: !post,
     ...(body && {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -58,19 +61,25 @@ export default function FirewallPanel({
 }: {
   routing?: boolean;
 }) {
-  const { t, measure } = useLocale();
+  const { t } = useLocale();
   const api = useApi();
   const [status, setStatus] = useState<Status>();
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const [seconds, setSeconds] = useState(0);
+  const [recheck, setRecheck] = useState(0);
   const pending = status?.pending;
+  const clock = useFormTransaction("firewall", pending?.transaction_id);
 
   useEffect(() => {
+    if (clock.changing) return;
     let active = true;
     void request<Status>(api)
       .then((value) => {
-        if (active) setStatus(value);
+        if (!active) return;
+        setMessage((previous) =>
+          previous === "Firewall status is unavailable." ? "" : previous,
+        );
+        setStatus(value);
       })
       .catch(() => {
         if (active) setMessage("Firewall status is unavailable.");
@@ -78,48 +87,20 @@ export default function FirewallPanel({
     return () => {
       active = false;
     };
-  }, [api]);
-
-  useEffect(() => {
-    if (!pending) return;
-    let active = true;
-    const interval = window.setInterval(() => {
-      const remaining = Math.max(
-        0,
-        Math.ceil((Date.parse(pending.expires_at) - Date.now()) / 1000),
-      );
-      setSeconds(remaining);
-      if (!remaining) {
-        window.clearInterval(interval);
-        void request<Status>(api)
-          .then((value) => {
-            if (active) setStatus(value);
-          })
-          .catch(() => {
-            if (active)
-              setMessage("Refresh firewall status to check rollback.");
-          });
-      }
-    }, 1000);
-    return () => {
-      active = false;
-      window.clearInterval(interval);
-    };
-  }, [api, pending]);
+  }, [api, clock.revision, clock.changing, recheck]);
 
   function showPending(value: FirewallTransaction) {
-    setSeconds(
-      Math.max(
-        0,
-        Math.ceil((Date.parse(value.expires_at) - Date.now()) / 1000),
-      ),
-    );
     setStatus((previous) => ({ ...previous, enabled: true, pending: value }));
   }
 
   async function update(
     action: "apply" | "migrate" | "confirm" | "rollback" | "refresh",
   ) {
+    if (
+      (action === "confirm" || action === "rollback") &&
+      (!pending || !clock.allow(action))
+    )
+      return;
     setBusy(true);
     setMessage("");
     try {
@@ -140,11 +121,12 @@ export default function FirewallPanel({
             transaction_id: pending.transaction_id,
           });
         }
-        setStatus(await request<Status>(api));
+        setRecheck((old) => old + 1);
       }
     } catch (error) {
       setMessage(knownMessage(error, "Could not update firewall settings."));
     } finally {
+      clock.refresh();
       setBusy(false);
     }
   }
@@ -189,21 +171,21 @@ export default function FirewallPanel({
         )}
         {pending ? (
           <div className="pending-banner">
-            <p role="status">
-              {t(
-                "Verify traffic and management access over Wi-Fi before confirming.",
-              )}{" "}
-              <span role="timer">
-                {t("Automatic rollback in {seconds}.", {
-                  seconds: measure(seconds, "s"),
-                })}
-              </span>
-            </p>
+            {clock.canConfirm && (
+              <p role="status">
+                {t("Verify traffic and management access before confirming.")}
+              </p>
+            )}
+            <FormCountdown
+              seconds={clock.seconds}
+              canRollback={clock.canRollback}
+              retry={() => void update("refresh")}
+            />
             <div className="static-wan-actions">
               <button
                 type="button"
                 className="primary-button"
-                disabled={busy || !seconds}
+                disabled={busy || !clock.canConfirm}
                 onClick={() => void update("confirm")}
               >
                 {t("Confirm firewall")}
@@ -211,7 +193,7 @@ export default function FirewallPanel({
               <button
                 type="button"
                 className="danger-button"
-                disabled={busy}
+                disabled={busy || !clock.canRollback}
                 onClick={() => void update("rollback")}
               >
                 {t("Restore previous firewall")}

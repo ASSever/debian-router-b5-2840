@@ -1,6 +1,8 @@
 import { useLocale, type Message } from "./locale";
 import type { ApiRequest } from "./api";
 import { useApi } from "./auth";
+import { useFormTransaction } from "./networkTransaction";
+import FormCountdown from "./FormCountdown";
 import { useEffect, useState, type FormEvent } from "react";
 import LANVLANFields from "./LANVLANFields";
 import { newVLANPlan, type VLANPlan } from "./lanVLANPlan";
@@ -65,7 +67,7 @@ type Status = {
   endpoint?: Endpoint;
   ready: boolean;
   vlan_ready?: boolean;
-  transition?: { stage: string };
+  transition?: { id: string; stage: string };
   bridges?: {
     name: string;
     members: string[];
@@ -125,6 +127,7 @@ async function request<T>(
 ): Promise<T> {
   const response = await api(endpoint + suffix, {
     timeoutMs: 22_000,
+    retryRead: !body,
     ...(body && {
       method: "POST",
       body: JSON.stringify(body),
@@ -142,7 +145,7 @@ async function request<T>(
 }
 
 export default function LANPanel() {
-  const { t, measure, message: localize } = useLocale();
+  const { t, message: localize } = useLocale();
   const api = useApi();
   const [status, setStatus] = useState<Status | null>(null);
   const [form, setForm] = useState<Draft>({
@@ -153,7 +156,11 @@ export default function LANPanel() {
   });
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<Transaction | null>(null);
-  const [seconds, setSeconds] = useState(0);
+  const clock = useFormTransaction("lan", pending?.transaction_id);
+  const decision =
+    clock.decision?.id === status?.transition?.id
+      ? clock.decision?.stage
+      : null;
   const [message, setMessage] = useState<Message>("");
   const [suggestion, setSuggestion] = useState<Settings>();
   const [preview, setPreview] = useState<Preview>();
@@ -161,26 +168,19 @@ export default function LANPanel() {
   const [recheck, setRecheck] = useState(0);
 
   useEffect(() => {
+    if (clock.changing) return;
     let active = true;
     const timer = window.setTimeout(
       () => {
         void request<Status>(api)
           .then((value) => {
             if (!active) return;
+            setMessage((previous) =>
+              previous === "LAN status is unavailable." ? "" : previous,
+            );
             setStatus(value);
             setForm(draftFrom(value.config));
             setPending(value.pending ?? null);
-            if (value.pending) {
-              setPending(value.pending);
-              setSeconds(
-                Math.max(
-                  0,
-                  Math.ceil(
-                    (Date.parse(value.pending.expires_at) - Date.now()) / 1000,
-                  ),
-                ),
-              );
-            }
           })
           .catch(() => {
             if (active) setMessage("LAN status is unavailable.");
@@ -192,29 +192,18 @@ export default function LANPanel() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [api, recheck]);
+  }, [api, recheck, clock.revision, clock.changing]);
 
-  useEffect(() => {
-    if (!pending) return;
-    const interval = window.setInterval(() => {
-      const remaining = Math.max(
-        0,
-        Math.ceil((Date.parse(pending.expires_at) - Date.now()) / 1000),
-      );
-      setSeconds(remaining);
-      if (remaining === 0) {
-        setPending(null);
-        setStatus(null);
-        setRecheck((old) => old + 1);
-        setMessage(
-          "Confirmation time expired. Reconnect to the previous LAN to check the restored settings.",
-        );
-      }
-    }, 1000);
-    return () => window.clearInterval(interval);
-  }, [pending]);
+  function recheckStatus() {
+    clock.refresh();
+    setRecheck((old) => old + 1);
+  }
 
   async function update(action: "preview" | "apply" | "confirm" | "rollback") {
+    if (action === "confirm" || action === "rollback") {
+      if (!pending || !clock.allow(action)) return;
+      if (action === "confirm" && window.location.port !== "8443") return;
+    }
     setBusy(true);
     setMessage("");
     setSuggestion(undefined);
@@ -252,25 +241,12 @@ export default function LANPanel() {
           }),
         });
         setPreview(undefined);
-        setSeconds(
-          Math.max(
-            0,
-            Math.ceil((Date.parse(result.expires_at) - Date.now()) / 1000),
-          ),
-        );
         setPending(result);
       } else if (pending) {
         await request(api, "/" + action, {
           transaction_id: pending.transaction_id,
         });
-        setPending(null);
-        setStatus(null);
-        setRecheck((old) => old + 1);
-        setMessage(
-          action === "confirm"
-            ? "LAN settings saved."
-            : "Previous LAN settings restored.",
-        );
+        recheckStatus();
       }
     } catch (error) {
       if (action === "apply") setPreview(undefined);
@@ -289,8 +265,7 @@ export default function LANPanel() {
             ? error.message
             : "The LAN request could not be completed.",
       );
-      if (action === "apply" && !(error instanceof LANError))
-        setRecheck((old) => old + 1);
+      if (action !== "preview") recheckStatus();
     } finally {
       setBusy(false);
     }
@@ -335,15 +310,15 @@ export default function LANPanel() {
           ))}
         </ul>
       )}
-      {status?.transition?.stage === "rolled-back" && !pending && (
+      {decision === "rolled-back" && !pending && (
         <p role="status">
           {t("The router restored the previous LAN settings.")}
         </p>
       )}
-      {status?.transition?.stage === "confirmed" && !pending && !message && (
+      {decision === "confirmed" && !pending && !message && (
         <p role="status">{t("The router confirmed the LAN profile.")}</p>
       )}
-      {status?.transition?.stage === "failed" && !pending && (
+      {decision === "failed" && !pending && (
         <p role="alert">
           {t(
             "The router could not complete LAN recovery. Check through the management connection.",
@@ -644,27 +619,30 @@ export default function LANPanel() {
       )}
       {pending ? (
         <div className="pending-banner">
-          <p role="status">
-            {t(
-              dhcp.enabled
-                ? "Renew the LAN client's DHCP lease, then open"
-                : "Reconnect the LAN client using a static address or another DHCP server, then open",
-            )}{" "}
-            <a href={openLAN}>{openLAN}</a>
-            {" " + t("at") + " "}
-            {form.gateway}/{form.mask}.
-          </p>
-          <p>
-            {t(
-              "Sign in again after reconnecting. If the page stays unreachable, wait for rollback and reconnect to the previous LAN, or use the management tunnel to restore it.",
-            )}
-          </p>
-          <p role="timer">
-            {t(
-              "Confirm from the new LAN before automatic rollback in {seconds}.",
-              { seconds: measure(seconds, "s") },
-            )}
-          </p>
+          {clock.canConfirm && (
+            <>
+              <p role="status">
+                {t(
+                  dhcp.enabled
+                    ? "Renew the LAN client's DHCP lease, then open"
+                    : "Reconnect the LAN client using a static address or another DHCP server, then open",
+                )}{" "}
+                <a href={openLAN}>{openLAN}</a>
+                {" " + t("at") + " "}
+                {form.gateway}/{form.mask}.
+              </p>
+              <p>
+                {t(
+                  "Sign in again after reconnecting. If the page stays unreachable, wait for rollback and reconnect to the previous LAN, or use the management tunnel to restore it.",
+                )}
+              </p>
+            </>
+          )}
+          <FormCountdown
+            seconds={clock.seconds}
+            canRollback={clock.canRollback}
+            retry={recheckStatus}
+          />
         </div>
       ) : (
         <p className="static-wan-note">
@@ -679,7 +657,9 @@ export default function LANPanel() {
             <button
               className="primary-button"
               type="button"
-              disabled={busy || window.location.port !== "8443"}
+              disabled={
+                busy || !clock.canConfirm || window.location.port !== "8443"
+              }
               onClick={() => void update("confirm")}
             >
               {t("Confirm LAN settings")}
@@ -687,7 +667,7 @@ export default function LANPanel() {
             <button
               className="danger-button"
               type="button"
-              disabled={busy}
+              disabled={busy || !clock.canRollback}
               onClick={() => void update("rollback")}
             >
               {t("Restore previous LAN")}
@@ -744,15 +724,7 @@ export default function LANPanel() {
         )}
       </div>
       {message && (
-        <p
-          className="static-wan-feedback"
-          role={
-            message === "LAN settings saved." ||
-            message === "Previous LAN settings restored."
-              ? "status"
-              : "alert"
-          }
-        >
+        <p className="static-wan-feedback" role="alert">
           {localize(message)}
         </p>
       )}

@@ -1972,10 +1972,11 @@ export const russian: Readonly<Record<string, string>> = {
     "Использовать DNS маршрутизатора для перенаправляемых запросов TCP и UDP на порт 53",
   "Use unique WAN ports per protocol, valid LAN host addresses and IPv4 address lists with up to 32 entries each.":
     "Укажите уникальные порты WAN для каждого протокола и допустимые адреса узлов LAN. В каждом списке IPv4 может быть до 32 адресов.",
-  "Verify traffic and management access over Wi-Fi before confirming.":
-    "Перед подтверждением проверьте трафик и доступ к управлению по Wi-Fi.",
-  "Verify traffic and management access over Wi-Fi before confirming. Automatic rollback in {seconds}.":
-    "Перед подтверждением проверьте трафик и доступ к управлению по Wi-Fi. Автоматический откат через {seconds}.",
+  "Verify traffic and management access before confirming.":
+    "Перед подтверждением проверьте трафик и доступ к управлению.",
+  Retry: "Повторить",
+  "Waiting for matching network status.":
+    "Ожидаем совпадения данных формы и сетевого журнала.",
   "VLAN egress priority (PCP)": "Приоритет исходящих кадров VLAN (PCP)",
   "VLAN ID": "ID VLAN",
   waiting: "ожидание",
