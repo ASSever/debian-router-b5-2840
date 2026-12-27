@@ -58,7 +58,14 @@ func (a *api) backupDownload() http.HandlerFunc {
 			return
 		}
 		err := captureSnapshot(ctx, a.db, &body, a.now(), encrypted, loadBackupConfigs)
+		defer func() { clear(body.Bytes()) }()
+		var report *backupReport
+		problem := "unavailable"
+		defer func() { a.recordAttempt(false, report, problem) }()
 		finishDownloadCapture(r.Context())
+		if err != nil {
+			problem = backupProblem(err)
+		}
 		if errors.Is(err, errBackupNeedsEncryption) {
 			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "encrypted_backup_required"})
 			return
@@ -72,23 +79,42 @@ func (a *api) backupDownload() http.HandlerFunc {
 			return
 		}
 		data := body.Bytes()
-		defer clear(body.Bytes())
 		if encrypted {
 			data, err = sealPassword(data, input.Passphrase)
 			if err != nil {
 				writeJSON(w, 503, map[string]string{"error": "backup_unavailable"})
 				return
 			}
+			plain, e := openArchive(data, input.Passphrase)
+			if e != nil || !bytes.Equal(plain, body.Bytes()) {
+				clear(plain)
+				writeJSON(w, 503, map[string]string{"error": "backup_unavailable"})
+				return
+			}
+			clear(plain)
 			w.Header().Set("Content-Type", "application/octet-stream")
 			w.Header().Set("Content-Disposition", `attachment; filename="router-backup.zip.age"`)
 		} else {
 			w.Header().Set("Content-Type", "application/zip")
 			w.Header().Set("Content-Disposition", `attachment; filename="router-backup.zip"`)
 		}
+		verified, err := verifiedBackup(ctx, body.Bytes(), encrypted)
+		if err != nil {
+			w.Header().Del("Content-Disposition")
+			writeJSON(w, 503, map[string]string{"error": "backup_unavailable"})
+			return
+		}
+		report = &verified
+		w.Header().Set("X-Backup-SHA256", fingerprint(data))
+		w.Header().Set("X-Backup-Format", strconv.Itoa(verified.Version))
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(90 * time.Second))
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
-		_, _ = w.Write(data)
+		if n, err := w.Write(data); err == nil && n == len(data) {
+			problem = ""
+		} else {
+			problem = "write"
+		}
 	}
 }
 

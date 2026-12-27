@@ -550,7 +550,7 @@
     "read": "scheduler and archive checks",
     "write": "router-api.scheduler",
     "undo": "restore prior schedule revision via router-api.scheduler",
-    "migration": "step 165: scheduler checks",
+    "migration": "retain schedule and old archives, local verification records excluded from transfer",
     "excluded": "recipient private key",
     "positive": "compare schedule revision to scheduler and archive checks",
     "negative": "exclude recipient private key",
@@ -564,9 +564,9 @@
       "PUT /api/backup/schedule": "a.auditConfigAction(\"schedule\", \"backup\", a.schedulePanel)"
     },
     "agent": ["backup-configs"],
-    "file": ["/var/lib/debian-router-b5-2840/archive-schedule.json"],
-    "cli": ["snapshot-settings", "router-api snapshot", "router-api snapshot-age", "router-api snapshot-check"],
-    "writer": ["router-api.api.schedulePanel", "router-api.createBackup", "router-api.publishLocal", "router-api.saveScheduled", "router-api.snapshotBackupDB"],
+    "file": ["/var/lib/debian-router-b5-2840/archive-schedule.json", "/var/lib/debian-router-b5-2840/archive-records.json", "/var/lib/debian-router-b5-2840/archive-protected.json", "/var/lib/debian-router-b5-2840/archive-restored.json", "/var/lib/debian-router-b5-2840/scheduled/<id>.age", "/var/lib/debian-router-b5-2840/scheduled/<id>.age.report"],
+    "cli": ["snapshot-settings", "router-api snapshot", "router-api snapshot-age", "router-api snapshot-check", "router-api snapshot-protect"],
+    "writer": ["router-api.api.schedulePanel", "router-api.createBackup", "router-api.publishLocal", "router-api.publishWithCheckpoints", "router-api.retireScheduled", "router-api.storeRecord", "router-api.snapshotBackupDB"],
     "editable": true
   },
   {

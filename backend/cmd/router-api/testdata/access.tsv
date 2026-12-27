@@ -2,6 +2,7 @@ DELETE	/api/auth/session	logout
 DELETE	/api/network/lan/reservations	admin
 GET	/api/auth/session	session
 GET	/api/auth/sessions	admin
+GET	/api/backup/estimate	admin
 GET	/api/backup/schedule	admin
 GET	/api/config/audit	admin
 GET	/api/config/audit/export	admin

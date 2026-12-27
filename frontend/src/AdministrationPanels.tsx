@@ -1,7 +1,8 @@
 import { useUnsaved } from "./drafts";
 import { useLocale } from "./locale";
 import { jsonBody } from "./api";
-import { useRef, useState, type ReactNode } from "react";
+import { BackupReport, type Estimate } from "./BackupReport";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useApi } from "./auth";
 import BackupSchedule from "./BackupSchedule";
 import RestoreBackup from "./RestoreBackup";
@@ -24,15 +25,79 @@ export function SystemPanel({
   onRestored: (messages: string[]) => void;
 }) {
   const { t } = useLocale();
+  const api = useApi();
+  const [estimate, setEstimate] = useState<Estimate | null>();
+  const [generation, setGeneration] = useState(0);
+  const refresh = () => {
+    setEstimate(undefined);
+    setGeneration((n) => n + 1);
+  };
+  useEffect(() => {
+    const controller = new AbortController();
+    void api("/api/backup/estimate", {
+      signal: controller.signal,
+      timeoutMs: 35000,
+    })
+      .then(async (res) => {
+        if (!res.ok) throw Error();
+        const data = (await res.json()) as Estimate;
+        if (
+          !data.report?.version ||
+          !data.encrypted_bytes ||
+          !data.schedule_revision
+        )
+          throw Error();
+        if (!controller.signal.aborted) setEstimate(data);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setEstimate(null);
+      });
+    return () => controller.abort();
+  }, [api, generation]);
   return (
     <section className="status-card management-card">
       <h2>{t("System backup")}</h2>
+      <p role="status">
+        {t(
+          estimate === undefined
+            ? "Estimating backup…"
+            : estimate
+              ? "Estimated contents for both backup methods"
+              : "Backup estimate unavailable.",
+        )}
+      </p>
+      {estimate && (
+        <>
+          <BackupReport report={estimate.report} estimate />
+          <p>
+            {t("Estimated encrypted size")} ≤ {estimate.encrypted_bytes} B ·{" "}
+            {t("Free on router")}{" "}
+            {estimate.free === null ? t("Unknown") : estimate.free + " B"}
+          </p>
+          <p>
+            {t(
+              "Manual copies go to this browser. Anyone with the passphrase can open the encrypted file.",
+            )}
+          </p>
+          {estimate.encryption_required && <p>{t("Encryption required.")}</p>}
+        </>
+      )}
+      <button
+        type="button"
+        className="refresh-button"
+        disabled={estimate === undefined}
+        onClick={refresh}
+      >
+        {t("Refresh estimate")}
+      </button>
       <div className="dashboard-actions">
         <Download
           label={t("Download backup")}
           filename="router-backup.zip"
           endpoint="/api/backup"
           method="POST"
+          ready={!!estimate}
+          onSent={refresh}
           errorMessage="The backup could not be downloaded. Try again after pending changes are resolved."
         >
           {t(
@@ -41,7 +106,11 @@ export function SystemPanel({
         </Download>
       </div>
       <RestoreBackup onRestored={onRestored} />
-      <BackupSchedule />
+      <BackupSchedule
+        estimate={estimate}
+        refreshEstimate={refresh}
+        generation={generation}
+      />
     </section>
   );
 }
@@ -52,6 +121,8 @@ function Download({
   endpoint,
   method = "GET",
   errorMessage,
+  ready = true,
+  onSent,
   children,
 }: {
   label: string;
@@ -60,6 +131,8 @@ function Download({
   method?: "GET" | "POST";
   errorMessage: string;
   children?: ReactNode;
+  ready?: boolean;
+  onSent?: () => void;
 }) {
   const { t } = useLocale();
   const api = useApi();
@@ -73,7 +146,9 @@ function Download({
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState("");
 
+  const [verified, setVerified] = useState(false);
   const download = async () => {
+    setVerified(false);
     const key = passphrase.current?.value ?? "";
     if (passphrase.current) passphrase.current.value = "";
     setHasPassphrase(false);
@@ -125,16 +200,32 @@ function Download({
         return;
       }
       if (!response.ok) throw new Error("Download unavailable");
-      const url = URL.createObjectURL(await response.blob());
+      const file = await response.blob();
+      if (method === "POST") {
+        const digest = await crypto.subtle.digest(
+          "SHA-256",
+          await file.arrayBuffer(),
+        );
+        const hex = Array.from(new Uint8Array(digest), (n) =>
+          n.toString(16).padStart(2, "0"),
+        ).join("");
+        if (!file.size || hex !== response.headers.get("X-Backup-SHA256")) {
+          setError("File check failed. Download cancelled.");
+          return;
+        }
+      }
+      const url = URL.createObjectURL(file);
       const link = document.createElement("a");
       link.href = url;
       link.download = encrypt ? filename + ".age" : filename;
       link.click();
+      if (method === "POST") setVerified(true);
       window.setTimeout(URL.revokeObjectURL, 1000, url);
     } catch {
       setError(errorMessage);
     } finally {
       setDownloading(false);
+      onSent?.();
     }
   };
 
@@ -191,11 +282,16 @@ function Download({
       <button
         className="refresh-button"
         type="button"
-        disabled={downloading}
+        disabled={downloading || !ready}
         onClick={() => void download()}
       >
         {downloading ? t("Preparing download…") : label}
       </button>
+      {verified && (
+        <p role="status">
+          {t("Received bytes verified. Check that the file was saved.")}
+        </p>
+      )}
       {legacy && <p role="alert">{children}</p>}
       {error && <p role="alert">{t(error)}</p>}
     </div>

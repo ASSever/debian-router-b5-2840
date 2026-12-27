@@ -36,6 +36,12 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "snapshot-protect" {
+		if len(os.Args) != 4 || os.Args[3] != "--confirm" || protectScheduled(os.Args[2]) != nil {
+			log.Fatal("cannot confirm recipient and protect scheduled backup")
+		}
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "snapshot-check" {
 		if checkEncryptedSnapshot(os.Stdin) != nil {
 			log.Fatal("archive verification failed")

@@ -182,6 +182,9 @@ func saveLocalSnapshot(state string, encrypted bool) error {
 		clear(plain)
 		suffix += ".age"
 	}
+	if _, err = verifiedBackup(ctx, body.Bytes(), encrypted); err != nil {
+		return err
+	}
 	return publishLocal(state, "snapshots", "snapshot-"+rand.Text()+suffix, data)
 }
 
@@ -191,7 +194,7 @@ func publishLocal(state, folder, name string, data []byte) error {
 		return err
 	}
 	info, err := os.Lstat(dir)
-	if err != nil || !info.IsDir() || info.Mode().Perm() != 0700 {
+	if err != nil || !ownedArchiveDir(info) {
 		return errors.New("unsafe snapshot directory")
 	}
 	f, err := os.CreateTemp(dir, ".partial-")
@@ -202,6 +205,10 @@ func publishLocal(state, folder, name string, data []byte) error {
 	_, err = f.Write(data)
 	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
 		return err
+	}
+	saved, err := os.ReadFile(f.Name())
+	if err != nil || !bytes.Equal(saved, data) {
+		return errInvalidArchive
 	}
 	if err = os.Link(f.Name(), filepath.Join(dir, name)); err != nil {
 		return err

@@ -21,7 +21,9 @@
 | GET, HEAD | `/api/network/lan`, `/api/network/lan/dns`, `/api/network/lan/reservations` | Администратор после смены пароля |
 | GET, HEAD | `/api/network/firewall`, `/api/network/firewall/rules`, `/api/network/routing`, `/api/network/traffic` | Администратор после смены пароля |
 | GET, HEAD | `/api/proxy/subscription`, `/api/proxy/profile` | Администратор после смены пароля |
-| POST | `/api/backup`, `/api/backup/restore` | Администратор после смены пароля |
+| GET, HEAD | `/api/backup/estimate`, `/api/backup/schedule` | Администратор после смены пароля. Чтение без продления сеанса |
+| PUT | `/api/backup/schedule` | Администратор с повторной проверкой пароля, Origin, подтверждением и текущей ревизией |
+| POST | `/api/backup`, `/api/backup/encrypted`, `/api/backup/preview`, `/api/backup/restore` | Администратор после смены пароля с разовым разрешением на действие и проверкой Origin |
 | POST | `/api/network/wan/static`, `/api/network/wan/static/confirm`, `/api/network/wan/static/rollback`, `/api/network/wan/diagnostic` | Администратор после смены пароля |
 | POST | `/api/network/wan/line`, `/api/network/wan/line/confirm`, `/api/network/wan/line/rollback` | Администратор после смены пароля |
 | POST | `/api/network/wan/pppoe`, `/api/network/wan/pppoe/confirm`, `/api/network/wan/pppoe/rollback`, `/api/network/wan/pppoe/reconnect` | Администратор после смены пароля |

@@ -1,3 +1,4 @@
+import { BackupHistory, type Estimate, type Evidence } from "./BackupReport";
 import DraftForm from "./DraftForm";
 import { useState, useEffect, type FormEvent } from "react";
 import { useLocale } from "./locale";
@@ -12,7 +13,7 @@ type Config = {
   keep: number;
   mib: number;
 };
-type Status = {
+type Status = Evidence & {
   config: Config;
   count: number;
   bytes: number;
@@ -26,13 +27,22 @@ const limits = [
   ["mib", "Storage limit (MiB)", 4096],
 ] as const;
 
-export default function BackupSchedule() {
+export default function BackupSchedule({
+  estimate,
+  refreshEstimate,
+  generation,
+}: {
+  estimate?: Estimate | null;
+  refreshEstimate: () => void;
+  generation: number;
+}) {
   const api = useApi(),
     { t } = useLocale();
   const [status, setStatus] = useState<Status>();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
-  const [revision, setRevision] = useState(0);
+  const [enabled, setEnabled] = useState<boolean>();
+  const [limit, setLimit] = useState<number>();
   useEffect(() => {
     const controller = new AbortController();
     void api(endpoint, { signal: controller.signal })
@@ -41,15 +51,21 @@ export default function BackupSchedule() {
         const data = (await res.json()) as Status;
         if (!data.config?.revision) throw Error();
         if (!controller.signal.aborted) {
-          setStatus(data);
-          setNote("");
+          setStatus((previous) =>
+            previous && previous.config.revision !== data.config.revision
+              ? previous
+              : data,
+          );
         }
       })
       .catch(() => {
         if (!controller.signal.aborted) setNote("Backup schedule unavailable.");
       });
     return () => controller.abort();
-  }, [api, revision]);
+  }, [api, generation]);
+  const current =
+    estimate && status && estimate.schedule_revision === status.config.revision;
+  const needsEstimate = enabled ?? status?.config.enabled;
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!status || busy) return;
@@ -79,6 +95,9 @@ export default function BackupSchedule() {
       const data = (await res.json()) as Status;
       if (!data.config?.revision) throw Error();
       setStatus(data);
+      setEnabled(undefined);
+      setLimit(undefined);
+      refreshEstimate();
       setNote("Backup schedule verified.");
     } catch {
       setNote("Schedule not confirmed. Check the recipient and refresh.");
@@ -95,7 +114,10 @@ export default function BackupSchedule() {
         disabled={busy}
         onClick={() => {
           setStatus(undefined);
-          setRevision((n) => n + 1);
+          setEnabled(undefined);
+          setLimit(undefined);
+          setNote("");
+          refreshEstimate();
         }}
       >
         {t("Refresh")}
@@ -112,6 +134,27 @@ export default function BackupSchedule() {
               {new Date(status.latest * 1000).toLocaleString()}
             </p>
           )}
+          {status.history && <BackupHistory status={status} />}
+          {estimate && !current && (
+            <p role="alert">
+              {t("Schedule changed. Refresh before enabling.")}
+            </p>
+          )}
+          {current && (
+            <p>
+              {t("Estimated encrypted size")} ≤ {estimate.encrypted_bytes} B ·{" "}
+              {t("Storage limit (MiB)")} {limit ?? status.config.mib}
+            </p>
+          )}
+          {current &&
+            (estimate.encrypted_bytes >
+              (limit ?? status.config.mib) * 1048576 ||
+              (estimate.free !== null &&
+                estimate.encrypted_bytes > estimate.free)) && (
+              <p role="alert">
+                {t("Estimated size exceeds available space or quota.")}
+              </p>
+            )}
           {status.failed && <p role="alert">{t("Automatic backup failed.")}</p>}
           <DraftForm
             key={status.config.revision}
@@ -122,6 +165,7 @@ export default function BackupSchedule() {
               <input
                 name="enabled"
                 type="checkbox"
+                onChange={(event) => setEnabled(event.target.checked)}
                 defaultChecked={status.config.enabled}
               />
               {t("Enable local schedule")}
@@ -140,7 +184,7 @@ export default function BackupSchedule() {
             </label>
             <p>
               {t(
-                "Keep the private key offline. Older automatic copies rotate after a successful write.",
+                "Keep the private key offline. Confirm a readable copy with snapshot-protect before rotation. Reserve room for two copies.",
               )}
             </p>
             {limits.map(([key, label, max]) => (
@@ -149,6 +193,11 @@ export default function BackupSchedule() {
                 <input
                   name={key}
                   type="number"
+                  onChange={
+                    key === "mib"
+                      ? (event) => setLimit(event.target.valueAsNumber || 0)
+                      : undefined
+                  }
                   defaultValue={status.config[key]}
                   min={1}
                   max={max}
@@ -169,7 +218,11 @@ export default function BackupSchedule() {
               <input type="checkbox" name="confirm" required />
               {t("I confirm this operation")}
             </label>
-            <button type="submit" className="refresh-button" disabled={busy}>
+            <button
+              type="submit"
+              className="refresh-button"
+              disabled={busy || (!!needsEstimate && !current)}
+            >
               {t("Save schedule")}
             </button>
           </DraftForm>
