@@ -2,6 +2,7 @@
 package roles
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -98,6 +99,14 @@ func Load(path string) (Resolver, error) {
 	}
 	defer file.Close()
 	return decode(file)
+}
+
+// ParseSnapshot validates the role mapping without consulting the destination.
+func ParseSnapshot(data []byte) (Resolver, error) {
+	if len(data) > 1024 {
+		return Resolver{}, ErrMissingRole
+	}
+	return decode(bytes.NewReader(data))
 }
 
 func decode(source io.Reader) (Resolver, error) {

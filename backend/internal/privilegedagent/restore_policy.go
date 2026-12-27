@@ -2,6 +2,7 @@ package privilegedagent
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -112,6 +113,11 @@ func authorizeRestore(request RestoreRequest) error {
 			}
 			pool = true
 			live := networkFiles(current)
+			ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+			defer cancel()
+			if network.CheckSelectedProfiles(ctx, live) != nil {
+				return errPolicy
+			}
 			live[RestoreLAN] = f.Data
 			var proposed []BackupConfig
 			for name, data := range live {

@@ -250,7 +250,7 @@ func TestSnapshotInputRejections(t *testing.T) {
 	}
 }
 
-func TestSnapshotInputV2AndDistinctPaths(t *testing.T) {
+func TestSnapshotInputV3AndDistinctPaths(t *testing.T) {
 	db, _ := newAdministratorDB(t)
 	ctx := t.Context()
 	configs := []agent.BackupConfig{{Name: "etc/debian-router-b5-2840/monitor.json", Data: []byte(`{"type":"manual"}`)}, {Name: "reference/monitor.json", Data: []byte(`{"type":"reference"}`)}}
@@ -263,7 +263,7 @@ func TestSnapshotInputV2AndDistinctPaths(t *testing.T) {
 		t.Fatal("same basename lost a resource", err)
 	}
 	p, err := inspectInput(ctx, unpackInput(t, raw.Bytes()))
-	if err != nil || p.Version != 2 || p.Presence.WAN || p.Presence.Subscription || len(p.Conflicts) != 2 {
+	if err != nil || p.Version != 3 || p.Presence.WAN || p.Presence.Subscription || len(p.Conflicts) != 2 {
 		t.Fatal("missing profiles not reported", err)
 	}
 }

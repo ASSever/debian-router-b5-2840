@@ -99,9 +99,16 @@ func (m *StaticWANManager) reservationPath() string {
 
 func (m *StaticWANManager) readReservations() ([]byte, []DHCPReservation, error) {
 	data, _, _, err := readStaticWANFile(m.reservationPath())
+	if err != nil {
+		return data, nil, err
+	}
+	return parseReservationFile(data)
+}
+
+func parseReservationFile(data []byte) ([]byte, []DHCPReservation, error) {
 	entries := []DHCPReservation{}
-	if err != nil || len(data) == 0 {
-		return data, entries, err
+	if len(data) == 0 {
+		return data, entries, nil
 	}
 	for _, line := range strings.Split(strings.TrimSuffix(string(data), "\n"), "\n") {
 		mac, address, ok := strings.Cut(line, ",")

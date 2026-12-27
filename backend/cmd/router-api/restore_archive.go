@@ -20,6 +20,7 @@ import (
 )
 
 const maxRestoreBytes = 32 << 20
+const maxSnapshotEntries = 96
 
 var errUnsupportedFormat = errors.New("unsupported backup format")
 
@@ -39,7 +40,7 @@ func parseRestoreArchive(ctx context.Context, raw []byte, _ string) (restoreArch
 		return restoreArchive{}, errors.New("oversized backup ZIP")
 	}
 	archive, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
-	if err != nil || len(archive.File) > 64 {
+	if err != nil || len(archive.File) > maxSnapshotEntries {
 		return restoreArchive{}, errors.New("invalid backup ZIP")
 	}
 	members := make(map[string][]byte, len(archive.File))
@@ -73,7 +74,10 @@ func validateMembers(ctx context.Context, members map[string][]byte) (restoreArc
 		return result, err
 	}
 	var format snapshotFormat
-	if !validFormatObject(members["format.json"]) || json.Unmarshal(members["format.json"], &format) != nil || (format.Version != 1 && format.Version != 2) || format.CreatedAt.IsZero() {
+	if !validFormatObject(members["format.json"]) || json.Unmarshal(members["format.json"], &format) != nil || (format.Version < 1 || format.Version > 3) || format.CreatedAt.IsZero() {
+		return restoreArchive{}, errUnsupportedFormat
+	}
+	if format.Version < 3 && len(members) > 64 {
 		return restoreArchive{}, errUnsupportedFormat
 	}
 	result.format = format
@@ -105,7 +109,7 @@ func validateMembers(ctx context.Context, members map[string][]byte) (restoreArc
 		result.resources[logical] = data
 		captured = append(captured, privilegedagent.BackupConfig{Name: relative, Data: data})
 		if privilegedagent.IsSnapshotReference(relative) {
-			if format.Version != 2 || !json.Valid(data) {
+			if format.Version < 2 || !json.Valid(data) {
 				return restoreArchive{}, errors.New("invalid reference")
 			}
 			continue
@@ -116,6 +120,9 @@ func validateMembers(ctx context.Context, members map[string][]byte) (restoreArc
 				return restoreArchive{}, errors.New("invalid proxy subscription")
 			}
 			continue
+		}
+		if format.Version < 3 && !privilegedagent.IsBackupConfig(relative) {
+			return restoreArchive{}, errUnsupportedFormat
 		}
 		configSize += len(data)
 		if configSize > privilegedagent.MaxBackupConfigBytes {
@@ -128,11 +135,19 @@ func validateMembers(ctx context.Context, members map[string][]byte) (restoreArc
 		return restoreArchive{}, errors.New("missing SQLite snapshot")
 	}
 	var err error
-	result.settings, err = database.ReadRestoreSettings(ctx, data, format.Version)
-	if err == nil && format.Version == 2 && !reflect.DeepEqual(format, describeSnapshot(format.CreatedAt, result.settings, captured)) {
-		return restoreArchive{}, errors.New("inconsistent configuration revision")
+	if format.Version >= 3 {
+		if err := privilegedagent.ValidateNetworkBackup(captured); err != nil {
+			return restoreArchive{}, err
+		}
 	}
-	if err == nil && format.Version == 2 {
+	// The cleaner and SQLite image did not change with the network envelope.
+	result.settings, err = database.ReadRestoreSettings(ctx, data, min(format.Version, 2))
+	if err == nil && format.Version >= 2 {
+		expected := describeSnapshot(format.CreatedAt, result.settings, captured)
+		expected.Version = format.Version
+		if !reflect.DeepEqual(format, expected) {
+			return restoreArchive{}, errors.New("inconsistent configuration revision")
+		}
 		result.profiles, err = devices.ReadProfiles(result.settings["snapshot.devices"])
 	}
 	if err != nil {
@@ -178,7 +193,7 @@ func allowedRestoreMember(name string) bool {
 		return true
 	}
 	relative, ok := strings.CutPrefix(name, "configs/")
-	return ok && (privilegedagent.IsBackupConfig(relative) || privilegedagent.IsSnapshotReference(relative))
+	return ok && (privilegedagent.IsBackupConfig(relative) || privilegedagent.IsNetworkBackup(relative) || privilegedagent.IsSnapshotReference(relative))
 }
 
 func verifyRestoreManifest(members map[string][]byte) error {

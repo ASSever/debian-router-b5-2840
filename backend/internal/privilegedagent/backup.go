@@ -7,6 +7,9 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
+
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/network"
 )
 
 const MaxBackupConfigBytes = 8 << 20
@@ -74,6 +77,10 @@ func readBackupConfigs(rootPath string) ([]BackupConfig, error) {
 		return nil, err
 	}
 	defer root.Close()
+	before, err := scanNetwork(root)
+	if err != nil {
+		return nil, err
+	}
 	files := make([]BackupConfig, 0, len(backupPaths))
 	remaining := int64(MaxBackupConfigBytes)
 	add := func(path, name string, optional bool) error {
@@ -89,6 +96,10 @@ func readBackupConfigs(rootPath string) ([]BackupConfig, error) {
 		return nil
 	}
 	for _, name := range backupPaths {
+		// Keep the narrow historical restore list unchanged.
+		if strings.HasPrefix(name, network.ProfileDirectory) {
+			continue
+		}
 		if err := add(name, name, true); err != nil {
 			return nil, err
 		}
@@ -116,6 +127,18 @@ func readBackupConfigs(rootPath string) ([]BackupConfig, error) {
 			return nil, errors.New("active backup profile changed")
 		}
 	}
+	for _, name := range before.names() {
+		data := before[name].data
+		remaining -= int64(len(data))
+		if remaining < 0 {
+			return nil, errNetworkChanged
+		}
+		files = append(files, BackupConfig{Name: name, Data: data})
+	}
+	after, err := scanNetwork(root)
+	if err != nil || !before.same(after) {
+		return nil, errNetworkChanged
+	}
 	return files, nil
 }
 
@@ -140,7 +163,7 @@ func ReadBackupFile(root *os.Root, name string, limit int64) ([]byte, error) {
 	if !info.Mode().IsRegular() || info.Size() > limit {
 		return nil, errors.New("unsafe or oversized backup file")
 	}
-	file, err := root.Open(name)
+	file, err := openRegular(root, name)
 	if err != nil {
 		return nil, err
 	}
@@ -153,5 +176,12 @@ func ReadBackupFile(root *os.Root, name string, limit int64) ([]byte, error) {
 	if err == nil && int64(len(data)) > limit {
 		return nil, errors.New("backup file exceeded size limit")
 	}
-	return data, err
+	if err != nil {
+		return nil, err
+	}
+	final, err := root.Lstat(name)
+	if err != nil || !sameBackupFile(info, final) || int64(len(data)) != info.Size() {
+		return nil, errNetworkChanged
+	}
+	return data, nil
 }
