@@ -3,6 +3,7 @@ package portable
 import (
 	"cmp"
 	"encoding/json"
+	"fmt"
 	"net/netip"
 	"regexp"
 	"slices"
@@ -46,77 +47,113 @@ var domainName = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}$")
 var aliasID = regexp.MustCompile("^[a-z]+-[0-9]{1,5}$")
 
 func (s Services) validate(catalog bool) error {
-	bad := func(key string) error { return issue("sections.services."+key, "invalid_settings") }
-	if !hostName.MatchString(s.System.Hostname) || len(s.System.Timezone) > 128 || !tzName.MatchString(s.System.Timezone) {
-		return bad("system")
+	var first error
+	s.checkServices(catalog, func(key string) {
+		if first == nil {
+			first = issue("sections.services."+key, "invalid_settings")
+		}
+	})
+	return first
+}
+
+// Report independent service profiles in source order. The existing
+// single-error API still returns the first failure.
+func (s Services) checkServices(catalog bool, bad func(string)) {
+	if !hostName.MatchString(s.System.Hostname) {
+		bad("system.hostname")
+	}
+	if len(s.System.Timezone) > 128 || !tzName.MatchString(s.System.Timezone) {
+		bad("system.timezone")
 	}
 	const cert = "absent local-reissue installed-reissue external-reissue"
-	if p := s.Panel; p.Idle < 1 || p.Idle > p.Absolute || p.Absolute > 720 || !member(p.TLS, cert) || !member(p.LAN, cert) {
-		return bad("panel")
+	p := s.Panel
+	if p.Idle < 1 || p.Absolute > 0 && p.Idle > p.Absolute {
+		bad("panel.idle_minutes")
 	}
-	if b := s.Schedule; b.Hours < 1 || b.Hours > 720 || b.Keep < 1 || b.Keep > 64 || b.MiB < 1 || b.MiB > 4096 || b.Recipient != "backup-recipient" && (b.Enabled || b.Recipient != "") {
-		return bad("schedule")
+	if p.Absolute < 1 || p.Absolute > 720 {
+		bad("panel.absolute_minutes")
+	}
+	if !member(p.TLS, cert) {
+		bad("panel.tls")
+	}
+	if !member(p.LAN, cert) {
+		bad("panel.tls_lan")
+	}
+	b := s.Schedule
+	if b.Hours < 1 || b.Hours > 720 {
+		bad("schedule.hours")
+	}
+	if b.Keep < 1 || b.Keep > 64 {
+		bad("schedule.keep")
+	}
+	if b.MiB < 1 || b.MiB > 4096 {
+		bad("schedule.mib")
+	}
+	if b.Recipient != "backup-recipient" && (b.Enabled || b.Recipient != "") {
+		bad("schedule.recipient_ref")
 	}
 	ids := map[string]bool{}
-	for _, u := range s.Units {
+	for i, u := range s.Units {
 		if !unique(ids, u.ID) || !member(u.ID, "api agent ddns failover lan-dns management metrics monitor mqtt network pppoe proxy recovery ssh zapret") || !member(u.Mode, "enabled enabled-runtime disabled static masked masked-runtime indirect generated transient alias linked linked-runtime missing") {
-			return bad("units")
+			bad(fmt.Sprintf("units[%d]", i))
 		}
 	}
 	if len(ids) == 0 {
-		return bad("units")
+		bad("units")
 	}
 	if !s.dependenciesValid(catalog) {
-		return bad("dependencies")
+		bad("dependencies")
 	}
 	if !member(s.Zapret.Profile, "builtin alt11 alt11-tcp") || s.Zapret.Profile == "builtin" && len(s.Zapret.Exclude) > 0 {
-		return bad("zapret")
+		bad("zapret")
 	}
 	hosts := map[string]bool{}
-	for _, h := range s.Zapret.Exclude {
+	for i, h := range s.Zapret.Exclude {
 		if !domainName.MatchString(strings.TrimPrefix(h, "^")) || !unique(hosts, h) {
-			return bad("zapret.exclude")
+			bad(fmt.Sprintf("zapret.exclude[%d]", i))
 		}
 	}
 	if w := s.WiFi; w != nil && (w.Identity != "wifi" || w.Channel < 1 || w.Channel > 233 || !member(w.Security, "wpa2 wpa3")) {
-		return bad("wifi")
+		bad("wifi")
 	}
 	if s.SQM != nil && !s.SQM.Valid() {
-		return bad("sqm")
+		bad("sqm")
 	}
 	if !s.Transport.valid(catalog, s.Recovery) {
-		return bad("transport")
+		bad("transport")
 	}
 	if !s.VPN.valid() {
-		return bad("vpn")
-	}
-	if !s.validDDNS() {
-		return bad("ddns")
+		bad("vpn")
 	}
 	ids = map[string]bool{}
-	for _, m := range s.MQTT {
-		if !member(m.ID, "manual panel") || !unique(ids, m.ID) || m.Account != "mqtt-"+m.ID || !member(m.Protocol, "mqtt mqtts") || m.Port == 0 || m.Interval < 5 || m.Interval > 3600 {
-			return bad("mqtt")
+	for i, d := range s.DDNS {
+		if !unique(ids, d.ID) || !d.valid() {
+			bad(fmt.Sprintf("ddns[%d]", i))
 		}
 	}
 	ids = map[string]bool{}
-	for _, m := range s.Monitoring {
+	for i, m := range s.MQTT {
+		if !member(m.ID, "manual panel") || !unique(ids, m.ID) || m.Account != "mqtt-"+m.ID || !member(m.Protocol, "mqtt mqtts") || m.Port == 0 || m.Interval < 5 || m.Interval > 3600 {
+			bad(fmt.Sprintf("mqtt[%d]", i))
+		}
+	}
+	ids = map[string]bool{}
+	for i, m := range s.Monitoring {
 		if !member(m.ID, "manual panel builtin") || !unique(ids, m.ID) || !m.valid() {
-			return bad("monitoring")
+			bad(fmt.Sprintf("monitoring[%d]", i))
 		}
 	}
 	if len(ids) == 0 || ids["builtin"] && len(ids) != 1 {
-		return bad("monitoring")
+		bad("monitoring")
 	}
 	if p := s.Failover; p != nil {
 		prefix, e := netip.ParsePrefix(p.Prefix)
 		addr, _ := netip.ParseAddr(p.Address)
 		target, _ := netip.ParseAddr(p.Target)
 		if e != nil || p.Endpoint != "failover" || p.Interval < 1 || p.Interval > 60 || p.LAN != "lan" || p.WAN != "wan" || !addr.Is4() || !target.Is4() || !prefix.Contains(addr) || prefix.Contains(target) || prefix != prefix.Masked() || prefix.Bits() < 8 {
-			return bad("failover")
+			bad("failover")
 		}
 	}
-	return nil
 }
 
 func (s Services) dependenciesValid(catalog bool) bool {
@@ -167,21 +204,18 @@ func (s Services) dependenciesValid(catalog bool) bool {
 	return len(want) == 0
 }
 
-func (s Services) validDDNS() bool {
-	ids := map[string]bool{}
-	for _, d := range s.DDNS {
-		if !unique(ids, d.ID) || d.Account != "ddns-"+d.ID || !member(d.Type, "A AAAA") || !member(d.Address, "interface url-ref") || !member(d.Port, "wan lan management wan-vlan pppoe external") || !domainName.MatchString(d.Record) || !strings.Contains(d.Record, ".") || d.Interval < 5 || d.Interval > 3600 {
+func (d DDNSProfile) valid() bool {
+	if d.Account != "ddns-"+d.ID || !member(d.Type, "A AAAA") || !member(d.Address, "interface url-ref") || !member(d.Port, "wan lan management wan-vlan pppoe external") || !domainName.MatchString(d.Record) || !strings.Contains(d.Record, ".") || d.Interval < 5 || d.Interval > 3600 {
+		return false
+	}
+	if d.ID == "manual" {
+		if d.Provider != "manual" {
 			return false
 		}
-		if d.ID == "manual" {
-			if d.Provider != "manual" {
-				return false
-			}
-			continue
-		}
-		if !aliasID.MatchString(d.ID) || !strings.HasPrefix(d.ID, "profile-") || !member(d.Provider, "dyndns2 dual") || d.Interval < 60 || d.Provider == "dyndns2" && (d.Type != "A" || d.Interval < 300) {
-			return false
-		}
+		return true
+	}
+	if !aliasID.MatchString(d.ID) || !strings.HasPrefix(d.ID, "profile-") || !member(d.Provider, "dyndns2 dual") || d.Interval < 60 || d.Provider == "dyndns2" && (d.Type != "A" || d.Interval < 300) {
+		return false
 	}
 	return true
 }

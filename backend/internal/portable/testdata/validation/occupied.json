@@ -1,0 +1,53 @@
+{
+  "format": "b5.configuration",
+  "schema": 1,
+  "sections": {
+    "wan": {
+      "port_ref": "wan",
+      "mode": "dhcp"
+    },
+    "lan": {
+      "port_ref": "lan",
+      "uplink_ref": "wan",
+      "address": "192.0.2.1/24",
+      "pool_start": "192.0.2.20",
+      "pool_end": "192.0.2.60",
+      "dhcp": {
+        "enabled": true,
+        "lease_seconds": 43200
+      }
+    },
+    "network": {
+      "reservations": {
+        "mode": "merge",
+        "items": [
+          {
+            "id": "new",
+            "mac": "02:00:00:00:00:99",
+            "address": "192.0.2.1"
+          }
+        ]
+      },
+      "dns": {
+        "primary": "",
+        "backup": "",
+        "router_only": false,
+        "records": []
+      },
+      "edge": {
+        "enabled": false,
+        "zoned": false,
+        "devices": [],
+        "forwards": [],
+        "allow": [],
+        "block": []
+      },
+      "routing": {
+        "paths": [],
+        "ipv6_ula": false,
+        "ipv6_auto": false,
+        "routes": []
+      }
+    }
+  }
+}

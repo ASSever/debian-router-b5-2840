@@ -26,8 +26,9 @@ type sourceMark struct {
 	position
 }
 type source struct {
-	data  []byte
-	marks []sourceMark
+	data    []byte
+	marks   []sourceMark
+	invalid map[int64]string
 }
 
 func (p position) locate(e *Issue) *Issue {
@@ -78,7 +79,9 @@ func tokenStart(raw []byte, offset int64) int64 {
 
 // Bound collections even for unknown fields. jsontext checks decoded
 // member names for duplicates before any conversion to a Go map.
-func (s source) checkSyntax() *Issue {
+func (s source) checkSyntax() *Issue { return s.checkStructure(true) }
+
+func (s source) checkStructure(checkNumbers bool) *Issue {
 	dec := jsontext.NewDecoder(bytes.NewReader(s.data))
 	for {
 		depth := dec.StackDepth()
@@ -106,6 +109,9 @@ func (s source) checkSyntax() *Issue {
 				return s.failure("depth_limit", start)
 			}
 		case '0':
+			if !checkNumbers {
+				break
+			}
 			if strings.ContainsAny(tok.String(), ".eE+") {
 				return s.failure("integer_required", start)
 			}
