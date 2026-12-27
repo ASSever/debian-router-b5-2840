@@ -1,9 +1,11 @@
+import PanelReadNotice from "./PanelReadNotice";
+import { usePanelRead } from "./usePanelRead";
 import { knownMessage, useLocale } from "./locale";
 import type { ApiRequest } from "./api";
 import { useApi } from "./auth";
 import { useFormTransaction } from "./networkTransaction";
 import FormCountdown from "./FormCountdown";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useCallback, useState } from "react";
 import FirewallRulesPanel, {
   type FirewallTransaction,
 } from "./FirewallRulesPanel";
@@ -25,14 +27,12 @@ type Status = {
 
 async function request<T>(
   api: ApiRequest,
-  path = "",
-  post = false,
+  path: string,
   body?: object,
 ): Promise<T> {
   const response = await api(endpoint + path, {
-    method: post ? "POST" : "GET",
+    method: "POST",
     timeoutMs: 20_000,
-    retryRead: !post,
     ...(body && {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -66,36 +66,26 @@ export default function FirewallPanel({
   const [status, setStatus] = useState<Status>();
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const [recheck, setRecheck] = useState(0);
   const pending = status?.pending;
   const clock = useFormTransaction("firewall", pending?.transaction_id);
 
-  useEffect(() => {
-    if (clock.changing) return;
-    let active = true;
-    void request<Status>(api)
-      .then((value) => {
-        if (!active) return;
-        setMessage((previous) =>
-          previous === "Firewall status is unavailable." ? "" : previous,
-        );
-        setStatus(value);
-      })
-      .catch(() => {
-        if (active) setMessage("Firewall status is unavailable.");
-      });
-    return () => {
-      active = false;
-    };
-  }, [api, clock.revision, clock.changing, recheck]);
+  const receive = useCallback((value: Status) => {
+    if (typeof value?.enabled !== "boolean")
+      throw new Error("Invalid firewall status");
+    setStatus(value);
+  }, []);
+  const read = usePanelRead(endpoint, receive, {
+    revision: clock.revision,
+    paused: clock.changing,
+  });
+  const blocked = busy || read.loading || !!read.error;
 
   function showPending(value: FirewallTransaction) {
     setStatus((previous) => ({ ...previous, enabled: true, pending: value }));
   }
 
-  async function update(
-    action: "apply" | "migrate" | "confirm" | "rollback" | "refresh",
-  ) {
+  async function update(action: "apply" | "migrate" | "confirm" | "rollback") {
+    if ((action === "apply" || action === "migrate") && blocked) return;
     if (
       (action === "confirm" || action === "rollback") &&
       (!pending || !clock.allow(action))
@@ -109,19 +99,18 @@ export default function FirewallPanel({
           await request<FirewallTransaction>(
             api,
             action === "migrate" ? "/zones" : "",
-            true,
             action === "migrate"
               ? { zone_revision: status?.zone_revision }
               : undefined,
           ),
         );
       } else {
-        if (action !== "refresh" && pending) {
-          await request(api, "/" + action, true, {
+        if (pending) {
+          await request(api, "/" + action, {
             transaction_id: pending.transaction_id,
           });
         }
-        setRecheck((old) => old + 1);
+        read.refresh();
       }
     } catch (error) {
       setMessage(knownMessage(error, "Could not update firewall settings."));
@@ -138,6 +127,14 @@ export default function FirewallPanel({
         routing && !pending ? t("Routing settings") : t("Firewall and NAT")
       }
     >
+      <PanelReadNotice
+        read={read}
+        loading="Loading firewall status…"
+        failure="Firewall status is unavailable."
+        refresh="Refresh firewall status"
+        stale={!!status}
+        busy={busy}
+      />
       <div hidden={routing && !pending}>
         <h3>{t("Firewall and NAT")}</h3>
         {status?.wan && <p>WAN {status.wan}</p>}
@@ -179,7 +176,10 @@ export default function FirewallPanel({
             <FormCountdown
               seconds={clock.seconds}
               canRollback={clock.canRollback}
-              retry={() => void update("refresh")}
+              retry={() => {
+                read.refresh();
+                clock.refresh();
+              }}
             />
             <div className="static-wan-actions">
               <button
@@ -207,7 +207,7 @@ export default function FirewallPanel({
                 <button
                   type="button"
                   className="primary-button"
-                  disabled={busy || !status.wan}
+                  disabled={blocked || !status.wan}
                   onClick={() => void update("migrate")}
                 >
                   {t("Apply firewall zones temporarily")}
@@ -219,31 +219,24 @@ export default function FirewallPanel({
               <button
                 type="button"
                 className="primary-button"
-                disabled={busy || !status?.wan}
+                disabled={blocked || !status?.wan}
                 onClick={() => void update("apply")}
               >
                 {t("Apply firewall and NAT temporarily")}
               </button>
             )}
-            <button
-              type="button"
-              className="refresh-button"
-              disabled={busy}
-              onClick={() => void update("refresh")}
-            >
-              {t("Refresh firewall status")}
-            </button>
           </div>
         )}
       </div>
       {routing && status && !status.enabled && (
         <RoutingPanel diagnosticsOnly readOnly onPending={showPending} />
       )}
-      {routing && !status?.enabled && !message && (
+      {routing && status && !status.enabled && !read.error && !message && (
         <p>{t("Enable Firewall and NAT before editing routing.")}</p>
       )}
       {message && (
         <p className="static-wan-feedback" role="alert">
+          <span aria-hidden="true">⚠ </span>
           {t(message)}
         </p>
       )}
@@ -251,13 +244,13 @@ export default function FirewallPanel({
         <Fragment key={pending?.transaction_id ?? "confirmed"}>
           <div hidden={routing}>
             <FirewallRulesPanel
-              readOnly={busy || Boolean(pending)}
+              readOnly={blocked || Boolean(pending)}
               onPending={showPending}
             />
           </div>
           <div hidden={!routing}>
             <RoutingPanel
-              readOnly={busy || Boolean(pending)}
+              readOnly={blocked || Boolean(pending)}
               onPending={showPending}
             />
           </div>

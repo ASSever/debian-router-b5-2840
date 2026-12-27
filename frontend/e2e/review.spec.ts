@@ -96,3 +96,93 @@ test.describe("small touch screen", () => {
     ).toBeLessThanOrEqual(320);
   });
 });
+
+test("routing exposes its firewall dependency and restores focus after a read", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/api/auth/session", (route) =>
+    route.fulfill({
+      json: { authenticated: true, must_change_password: false },
+    }),
+  );
+  await page.route("**/api/network/transaction", (route) =>
+    route.fulfill({
+      json: {
+        server_time: new Date().toISOString(),
+        transaction: null,
+        can_confirm: false,
+      },
+    }),
+  );
+  let response = 503;
+  const requests: string[] = [];
+  await page.route("**/api/network/firewall", (route) => {
+    requests.push(route.request().method() + " firewall");
+    return route.fulfill({
+      status: response,
+      json: response === 200 ? { enabled: false } : { error: "unavailable" },
+      headers: { "Retry-After": "1" },
+    });
+  });
+  await page.route("**/api/network/routing", (route) => {
+    requests.push(route.request().method() + " routing");
+    return route.fulfill({
+      json: {
+        config: { routes: [], ipv6: null },
+        observed_routes: [],
+        ipv6_active: false,
+      },
+    });
+  });
+  await page.goto("/routing");
+  const area = page.getByRole("region", {
+    name: "Routing settings",
+    exact: true,
+  });
+  const issue = area.getByRole("alert");
+  await expect(issue).toContainText("Firewall status is unavailable.");
+  await expect(issue).toHaveCSS("color", "rgb(255, 175, 183)");
+  await expect(issue).toHaveCSS("background-color", "rgb(70, 40, 49)");
+  await expect(issue.locator("[aria-hidden=true]")).toHaveText("⚠");
+  expect(await issue.ariaSnapshot()).toContain("alert");
+  const retry = area.getByRole("button", { name: "Refresh firewall status" });
+  await expect(retry).toBeVisible();
+  const before = requests.length;
+  response = 429;
+  await retry.focus();
+  await page.keyboard.press("Enter");
+  await expect(issue).toContainText("Too many requests");
+  await expect(retry).toBeDisabled();
+  await expect(retry).toBeEnabled();
+  expect(requests.length).toBe(before + 1);
+  response = 200;
+  await retry.focus();
+  await page.keyboard.press("Enter");
+  const empty = area
+    .getByRole("status")
+    .filter({ hasText: "No routes in the kernel table." });
+  await expect(empty).toBeVisible();
+  await expect(empty).not.toHaveCSS("color", "rgb(255, 175, 183)");
+  await expect(retry).toBeFocused();
+  await expect(issue).toHaveCount(0);
+  expect(requests.slice(before)).toEqual([
+    "GET firewall",
+    "GET firewall",
+    "GET routing",
+  ]);
+  await page.getByLabel("Language").selectOption("ru");
+  await expect(page.getByText("В таблице ядра нет маршрутов.")).toBeVisible();
+  response = 403;
+  const action = page.getByRole("button", {
+    name: "Обновить состояние экрана",
+  });
+  await action.click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Нет прав для просмотра" }),
+  ).toBeVisible();
+  await expect(action).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Выйти", exact: true }),
+  ).toBeVisible();
+});

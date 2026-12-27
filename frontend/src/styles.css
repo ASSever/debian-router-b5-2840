@@ -602,8 +602,21 @@ h1 {
   line-height: 1.5;
 }
 
+.static-wan-feedback[role="alert"],
 .static-wan-feedback--error {
   color: var(--color-red);
+}
+
+.panel-read {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  margin-block: var(--space-2);
+}
+
+.panel-read .refresh-button[aria-disabled="true"] {
+  cursor: wait;
+  opacity: 0.7;
 }
 
 .port-card .refresh-button:disabled {

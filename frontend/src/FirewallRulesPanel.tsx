@@ -1,3 +1,5 @@
+import PanelReadNotice from "./PanelReadNotice";
+import { usePanelRead } from "./usePanelRead";
 import {
   FirewallPolicyEditor,
   type PolicyRule,
@@ -11,7 +13,7 @@ import {
 } from "./DeviceInternetEditor";
 import type { ApiRequest } from "./api";
 import { useApi } from "./auth";
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useCallback, useRef, useId, useState, type FormEvent } from "react";
 
 const endpoint = "/api/network/firewall/rules";
 const maxEntries = 32;
@@ -58,17 +60,12 @@ type Status = {
   ipv6_routed?: boolean;
 };
 
-async function request<T>(
-  api: ApiRequest,
-  settings?: RuleSettings,
-): Promise<T> {
+async function request<T>(api: ApiRequest, settings: RuleSettings): Promise<T> {
   const response = await api(endpoint, {
     timeoutMs: 20_000,
-    ...(settings && {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(settings),
-    }),
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(settings),
   });
   const data = await response.json();
   if (response.ok) return data;
@@ -121,7 +118,8 @@ export default function FirewallRulesPanel({
   const { t } = useLocale();
   const api = useApi();
   const [draft, setDraft] = useState<Draft>();
-  const [counters, setCounters] = useState<Counters | null>(null);
+  const revision = useRef<string | undefined>(undefined);
+  const [conflict, setConflict] = useState(false);
   const [status, setStatus] = useState<Status>();
   const [policyEdited, setPolicyEdited] = useState(false);
   const [devicesEdited, setDevicesEdited] = useState(false);
@@ -129,47 +127,38 @@ export default function FirewallRulesPanel({
   const [busy, setBusy] = useState(false);
   const sourceListId = useId();
 
-  useEffect(() => {
-    let active = true;
-    void request<Status>(api)
-      .then((status) => {
-        const { rules, counters } = status;
-        if (!active) return;
-        setDraft({
-          devices: rules.devices ?? [],
-          forwards: rules.forwards.map((forward, id) => ({
-            ...forward,
-            id,
-            sourceText: (forward.sources ?? []).join("\n"),
-          })),
-          allow: rules.allow.join("\n"),
-          block: rules.block.join("\n"),
-          policy: (rules.policy ?? []).map((rule) => ({
-            ...rule,
-            source_cidr: rule.source_cidr ?? "",
-            destination_cidr: rule.destination_cidr ?? "",
-            source_mac: rule.source_mac ?? "",
-            comment: rule.comment ?? "",
-            first_port: rule.first_port ?? 0,
-            last_port: rule.last_port ?? 0,
-          })),
-        });
-        setStatus(status);
-        setPolicyEdited(false);
-        setDevicesEdited(false);
-        setCounters(counters);
-      })
-      .catch(() => {
-        if (active) {
-          setDraft(undefined);
-          setCounters(null);
-          setMessage("Could not load firewall rules.");
-        }
+  const receive = useCallback((status: Status, initial: boolean) => {
+    const { rules } = status;
+    if (initial) {
+      setDraft({
+        devices: rules.devices ?? [],
+        forwards: rules.forwards.map((forward, id) => ({
+          ...forward,
+          id,
+          sourceText: (forward.sources ?? []).join("\n"),
+        })),
+        allow: rules.allow.join("\n"),
+        block: rules.block.join("\n"),
+        policy: (rules.policy ?? []).map((rule) => ({
+          ...rule,
+          source_cidr: rule.source_cidr ?? "",
+          destination_cidr: rule.destination_cidr ?? "",
+          source_mac: rule.source_mac ?? "",
+          comment: rule.comment ?? "",
+          first_port: rule.first_port ?? 0,
+          last_port: rule.last_port ?? 0,
+        })),
       });
-    return () => {
-      active = false;
-    };
-  }, [api]);
+      revision.current = rules.revision;
+    }
+    const changed = revision.current !== rules.revision;
+    setConflict(changed);
+    if (!changed) setStatus(status);
+  }, []);
+  const read = usePanelRead(endpoint, receive);
+  const outdated = !!read.error || conflict;
+  const counters = outdated ? null : (status?.counters ?? null);
+  const operationDisabled = busy || readOnly || read.loading || outdated;
 
   function editForward(
     id: number,
@@ -184,33 +173,9 @@ export default function FirewallRulesPanel({
       });
   }
 
-  async function refreshCounters() {
-    setBusy(true);
-    setMessage("");
-    try {
-      const current = await request<Status>(api);
-      if (current.rules.revision !== status?.rules.revision) {
-        setCounters(null);
-        if (status) setStatus({ ...status, device_states: undefined });
-        setMessage(
-          "Firewall rules changed. Reload the page before applying again.",
-        );
-      } else {
-        setCounters(current.counters);
-        setStatus(current);
-      }
-    } catch {
-      setCounters(null);
-      if (status) setStatus({ ...status, device_states: undefined });
-      setMessage("Could not refresh rule counters.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!draft) return;
+    if (!draft || operationDisabled) return;
     setBusy(true);
     setMessage("");
     try {
@@ -244,7 +209,6 @@ export default function FirewallRulesPanel({
     }
   }
 
-  const operationDisabled = busy || readOnly;
   return (
     <section aria-label={t("Port forwarding and source lists")}>
       <h4>{t("Port forwarding")}</h4>
@@ -263,8 +227,23 @@ export default function FirewallRulesPanel({
           "WAN reachability requires an external test. Ranges map in order from the LAN port. Up to 128 protocol and port pairs, including disabled rules.",
         )}
       </p>
-      {!draft && !message && (
-        <p role="status">{t("Loading firewall rules…")}</p>
+      <PanelReadNotice
+        read={read}
+        loading="Loading firewall rules…"
+        failure={
+          draft
+            ? "Could not refresh rule counters."
+            : "Could not load firewall rules."
+        }
+        refresh={draft ? "Refresh counters" : "Reload firewall rules"}
+        stale={!!draft}
+        busy={busy}
+      />
+      {conflict && (
+        <p role="alert">
+          <span aria-hidden="true">⚠ </span>
+          {t("Firewall rules changed. Reload the page before applying again.")}
+        </p>
       )}
       {draft && (
         <form onSubmit={(event) => void apply(event)}>
@@ -461,7 +440,7 @@ export default function FirewallRulesPanel({
           {status?.policy_editable && (
             <DeviceInternetEditor
               rules={draft.devices}
-              states={status.device_states}
+              states={outdated ? undefined : status.device_states}
               edited={devicesEdited}
               zones={status.policy_zones ?? ["lan"]}
               disabled={operationDisabled}
@@ -526,19 +505,12 @@ export default function FirewallRulesPanel({
             >
               {t("Apply firewall rules temporarily")}
             </button>
-            <button
-              type="button"
-              className="refresh-button"
-              disabled={busy}
-              onClick={() => void refreshCounters()}
-            >
-              {t("Refresh counters")}
-            </button>
           </div>
         </form>
       )}
       {message && (
         <p className="static-wan-feedback" role="alert">
+          <span aria-hidden="true">⚠ </span>
           {t(message)}
         </p>
       )}
