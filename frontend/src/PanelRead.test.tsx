@@ -251,7 +251,6 @@ it("recovers only the missing rule set and keeps typed text on a counter refresh
   expect(fetchRules.mock.calls.map(([url]) => url)).toEqual([
     firewall,
     firewall + "/rules",
-    routing,
     firewall + "/rules",
     firewall + "/rules",
   ]);

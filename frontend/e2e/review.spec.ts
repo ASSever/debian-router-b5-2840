@@ -479,3 +479,183 @@ test.describe("repeat navigation on a touch screen", () => {
     expect(state.writes).toBe(0);
   });
 });
+
+test("production overview keeps one polling cycle across navigation, language and visibility", async ({
+  page,
+}) => {
+  const paths: string[] = [];
+  const dashboard = "/api/dashboard";
+  const wan = "/api/network/wan/profile";
+  await page.clock.install();
+  await page.route("**/api/auth/session", (route) =>
+    route.fulfill({
+      json: { authenticated: true, must_change_password: false },
+    }),
+  );
+  await page.route("**/api/dashboard", (route) =>
+    route.fulfill({ json: { points: [], version: "fixture" } }),
+  );
+  await page.route("**/api/network/wan/profile", (route) =>
+    route.fulfill({ status: 503, json: {} }),
+  );
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith("/api/")) paths.push(path);
+  });
+  const samples = () => paths.filter((path) => path === dashboard).length;
+  await page.goto("/");
+  await expect(
+    page.getByText("Waiting for the first saved measurement."),
+  ).toBeVisible();
+  for (let i = 1; i <= 3; i++) {
+    await page.clock.fastForward(30000);
+    await expect.poll(samples).toBe(i + 1);
+    await expect
+      .poll(() => paths.filter((path) => path === wan).length)
+      .toBe(i + 1);
+  }
+  expect(
+    paths.filter(
+      (path) =>
+        ![
+          dashboard,
+          wan,
+          "/api/auth/session",
+          "/api/network/transaction",
+        ].includes(path),
+    ),
+  ).toEqual([]);
+  await page.getByRole("link", { name: "LAN", exact: true }).click();
+  await expect(page.locator("h1")).toHaveText("LAN");
+  await page.clock.fastForward(30000);
+  expect(samples()).toBe(4);
+  await page.getByRole("link", { name: "Overview", exact: true }).click();
+  await expect(
+    page.getByText("Waiting for the first saved measurement."),
+  ).toBeVisible();
+  await page.getByLabel("Language").selectOption("ru");
+  await page.getByLabel("Язык").selectOption("en");
+  expect(samples()).toBe(5);
+  async function visibility(hidden: boolean) {
+    await page.evaluate((hidden) => {
+      Object.defineProperty(document, "hidden", {
+        value: hidden,
+        configurable: true,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+  }
+  await visibility(true);
+  await page.clock.fastForward(65000);
+  expect(samples()).toBe(5);
+  await visibility(false);
+  await page.clock.fastForward(30000);
+  await expect.poll(samples).toBe(6);
+  expect(paths.filter((path) => path === wan)).toHaveLength(6);
+});
+
+test("late registry reads are aborted and a submitted write survives departure", async ({
+  page,
+}) => {
+  const { name, link, state } = await deviceFixture(page);
+  state.fail = false;
+  await page.evaluate(() => {
+    const network = window.fetch;
+    window.fetch = (input, init) => {
+      if (String(input).endsWith("/api/network/lan/devices")) {
+        const method = init?.method ?? "GET";
+        init?.signal?.addEventListener(
+          "abort",
+          () => (document.body.dataset[method.toLowerCase()] = "aborted"),
+        );
+      }
+      return network(input, init);
+    };
+  });
+  let release!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const device = "**/api/network/lan/devices";
+  await page.route(device, async (route) => {
+    await waiting;
+    await route.fallback();
+  });
+  const read = page.waitForRequest(
+    (r) => r.url().endsWith("/devices") && r.method() === "GET",
+  );
+  await page.getByRole("button", { name: "Refresh devices" }).click();
+  await read;
+  await name.fill("New printer");
+  const writing = page.waitForRequest((r) => r.method() === "PATCH");
+  await page
+    .getByRole("button", { name: "Save device profile", exact: true })
+    .click();
+  await writing;
+  await link.click();
+  await page
+    .getByRole("dialog")
+    .getByText("Discard changes and continue")
+    .click();
+  await expect(page.locator("h1")).toHaveText("Internet");
+  await expect(page.locator("body")).toHaveAttribute("data-get", "aborted");
+  const sent = page.waitForResponse(
+    (r) => r.request().method() === "PATCH" && r.ok(),
+  );
+  release();
+  await sent;
+  expect(await page.locator("body").getAttribute("data-patch")).toBeNull();
+  expect(state.writes).toBe(1);
+  await expect(page.getByLabel("Device name", { exact: true })).toHaveCount(0);
+  await page.getByRole("link", { name: "Devices", exact: true }).click();
+  await expect(page.getByRole("button", { name: "New printer" })).toBeVisible();
+  expect(state.writes).toBe(1);
+});
+
+test("ten fast transitions keep the same rollback timer despite delayed reads", async ({
+  page,
+}) => {
+  const { state } = await deviceFixture(page);
+  const banner = page.locator("section.pending-banner").getByRole("timer");
+  await expect(banner).toBeVisible();
+  await banner.evaluate((timer) => timer.setAttribute("data-original", "yes"));
+  let release!: () => void;
+  const blocked = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const paths = ["/api/network/firewall", "/api/network/lan/devices"];
+  let completed = 0;
+  for (const path of paths) {
+    await page.route("**" + path, async (route) => {
+      await blocked;
+      await route.fallback();
+      completed++;
+    });
+  }
+  try {
+    for (let i = 0; i < 10; i++) {
+      const name = i % 2 === 0 ? "Firewall" : "Devices";
+      const read = page.waitForRequest(
+        (r) => r.method() === "GET" && r.url().endsWith(paths[i % 2]),
+      );
+      await page.getByRole("link", { name, exact: true }).click();
+      await read;
+      await expect(page.locator("h1")).toHaveText(name);
+      await expect(banner).toHaveAttribute("data-original", "yes");
+      await expect(banner).toBeVisible();
+      await expect(page.getByRole("button", { name: "Printer" })).toHaveCount(
+        0,
+      );
+    }
+    await page.getByRole("link", { name: "Overview", exact: true }).click();
+    await expect(page.locator("h1")).toHaveText("Overview");
+  } finally {
+    release();
+  }
+  await expect.poll(() => completed).toBeGreaterThanOrEqual(10);
+  await expect(
+    page.getByRole("region", { name: "Device registry" }),
+  ).toHaveCount(0);
+  await expect(banner).toHaveAttribute("data-original", "yes");
+  expect(state.writes).toBe(0);
+});

@@ -1,5 +1,5 @@
 import DraftForm from "./DraftForm";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useApi } from "./auth";
 import { jsonBody, requireOK } from "./api";
 import { useLocale } from "./locale";
@@ -48,10 +48,8 @@ export default function SystemOverview() {
   const [busy, setBusy] = useState(false);
   const [generation, refresh] = useState(0);
   const [boot, setBoot] = useState("");
-  const job = useRef<AbortController | null>(null);
   useEffect(() => {
     const c = new AbortController();
-    job.current = c;
     async function check() {
       const deadline = Date.now() + 180000;
       do {
@@ -80,7 +78,15 @@ export default function SystemOverview() {
             return;
           }
         }
-        await new Promise((resolve) => setTimeout(resolve, 3000));
+        await new Promise<void>((resolve) => {
+          function finish() {
+            clearTimeout(timer);
+            c.signal.removeEventListener("abort", finish);
+            resolve();
+          }
+          const timer = setTimeout(finish, 3000);
+          c.signal.addEventListener("abort", finish, { once: true });
+        });
       } while (!c.signal.aborted && Date.now() < deadline);
       if (!c.signal.aborted) {
         setBoot("");
@@ -90,15 +96,11 @@ export default function SystemOverview() {
     void check();
     return () => {
       c.abort();
-      job.current?.abort();
-      job.current = null;
     };
   }, [api, generation, boot]);
   async function apply(form: HTMLFormElement) {
     if (!data || busy || boot) return;
     const action = data.allowed;
-    const c = new AbortController();
-    job.current = c;
     const fields = new FormData(form);
     const body = jsonBody({
       action,
@@ -113,11 +115,9 @@ export default function SystemOverview() {
     try {
       const r = await api(endpoint, {
         method: "POST",
-        signal: c.signal,
         timeoutMs: 20000,
         ...body,
       });
-      if (c.signal.aborted) return;
       if (!r.ok) {
         const err = await r.json();
         setNotice(
@@ -142,13 +142,10 @@ export default function SystemOverview() {
         setNotice("Setting verified.");
       }
     } catch {
-      if (!c.signal.aborted)
-        setNotice("Outcome unknown. Refresh before retrying.");
+      setNotice("Outcome unknown. Refresh before retrying.");
     } finally {
-      if (!c.signal.aborted) {
-        setBusy(false);
-        refresh((x) => x + 1);
-      }
+      setBusy(false);
+      refresh((x) => x + 1);
     }
   }
   return (

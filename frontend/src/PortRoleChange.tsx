@@ -1,3 +1,4 @@
+import { visibleInterval } from "./visibleInterval";
 import { useEffect, useState } from "react";
 import { jsonBody } from "./api";
 import { useApi } from "./auth";
@@ -114,10 +115,10 @@ export default function PortRoleChange({
       }
     }
     void read();
-    const timer = window.setInterval(() => void read(), 5_000);
+    const stop = visibleInterval(() => void read(), 5_000);
     return () => {
       current = false;
-      window.clearInterval(timer);
+      stop();
     };
   }, [api, active, onAvailable]);
 

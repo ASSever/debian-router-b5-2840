@@ -1,3 +1,4 @@
+import { visibleInterval } from "./visibleInterval";
 import {
   useCallback,
   useEffect,
@@ -103,11 +104,11 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     void refresh();
     window.addEventListener("focus", recheck);
     document.addEventListener("visibilitychange", recheck);
-    const timer = window.setInterval(recheck, 15_000);
+    const stop = visibleInterval(recheck, 15_000);
     return () => {
       window.removeEventListener("focus", recheck);
       document.removeEventListener("visibilitychange", recheck);
-      window.clearInterval(timer);
+      stop();
       channel.current?.close();
       channel.current = null;
       probe.current?.abort();

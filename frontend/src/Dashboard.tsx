@@ -1,3 +1,4 @@
+import { visibleInterval } from "./visibleInterval";
 import ServicePanel from "./ServicePanel";
 import MonitorPanel from "./MonitorPanel";
 import { useLocale } from "./locale";
@@ -157,12 +158,12 @@ function DashboardContent({
       pending = false;
     };
     void refresh();
-    const timer = window.setInterval(() => {
+    const stop = visibleInterval(() => {
       if (!document.hidden) void refresh();
     }, refreshInterval);
     return () => {
       scope.abort();
-      window.clearInterval(timer);
+      stop();
     };
   }, [api, overview]);
 
