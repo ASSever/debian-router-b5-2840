@@ -466,6 +466,7 @@
       "desiredstate.LAN": ["settings", "uplink_ref"]
     },
     "http": {
+      "POST /api/config/compare": "a.compareConfiguration",
       "POST /api/config/desired/rollback": "a.rollbackDesired",
       "POST /api/config/plan": "a.previewConfigPlan",
       "POST /api/config/validate": "a.validateConfiguration",

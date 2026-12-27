@@ -86,6 +86,7 @@ func TestConfigurationGuest(t *testing.T) {
 		before := validationChanges(t, db)
 		verifyGuestUpload(t, handler, token, "application/json", pair.JSON, true)
 		verifyGuestUpload(t, handler, token, "application/yaml", pair.YAML, true)
+		verifyGuestPreview(t, handler, token, pair.JSON, pair.YAML)
 		verifyGuestUpload(t, handler, token, "application/yaml", strings.Replace(pair.YAML, "schema: 1", "schema: 2", 1), false)
 		if before != validationChanges(t, db) {
 			t.Fatal("guest upload wrote to SQLite")

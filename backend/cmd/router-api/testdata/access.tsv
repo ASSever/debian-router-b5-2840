@@ -61,6 +61,7 @@ POST	/api/backup	admin
 POST	/api/backup/encrypted	admin
 POST	/api/backup/preview	admin
 POST	/api/backup/restore	admin
+POST	/api/config/compare	admin
 POST	/api/config/desired/rollback	admin
 POST	/api/config/plan	admin
 POST	/api/config/validate	admin

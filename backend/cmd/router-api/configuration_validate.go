@@ -6,8 +6,10 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"regexp"
 	"strings"
 
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/configplan"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/portable"
 )
 
@@ -33,7 +35,19 @@ func (a *api) validateConfiguration(w http.ResponseWriter, r *http.Request) {
 	a.serveValidation(w, r, readConfigurationSources)
 }
 
+func (a *api) compareConfiguration(w http.ResponseWriter, r *http.Request) {
+	a.serveInspection(w, r, readConfigurationSources, true)
+}
+
 func (a *api) serveValidation(w http.ResponseWriter, r *http.Request, read readSources) {
+	a.serveInspection(w, r, read, false)
+}
+
+type comparisonRequest struct{ session, receipt string }
+
+var previewTag = regexp.MustCompile(`^"p1\.[0-9]{1,19}\.[0-9a-f]{64}"$`)
+
+func (a *api) serveInspection(w http.ResponseWriter, r *http.Request, read readSources, compare bool) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	r.Header.Set("X-Router-Passive", "1")
@@ -58,16 +72,31 @@ func (a *api) serveValidation(w http.ResponseWriter, r *http.Request, read readS
 		fail(413, "document_too_large")
 		return
 	}
-	status, payload := a.reviewFile(r.Context(), r.Body, format, read)
+	var match *comparisonRequest
+	if compare {
+		cookie, _ := r.Cookie(sessionCookieName) // administrator checked above
+		match = &comparisonRequest{session: cookie.Value}
+		if values := r.Header.Values("If-Match"); len(values) != 0 {
+			if len(values) != 1 || !previewTag.MatchString(values[0]) {
+				fail(400, "invalid_preview_tag")
+				return
+			}
+			match.receipt = strings.Trim(values[0], "\"")
+		}
+	}
+	status, payload := a.reviewFile(r.Context(), r.Body, format, read, match)
 	if !a.authorizeAdministrator(w, r) {
 		return
+	}
+	if plan, ok := payload.(configplan.FilePreview); ok {
+		w.Header().Set("ETag", `"`+plan.Receipt+`"`)
 	}
 	writeJSON(w, status, payload)
 }
 
 // Bound uploads and exports together. Release the slot before a slow
 // response write. Acquisition of the target never sees the file contents.
-func (a *api) reviewFile(ctx context.Context, body io.Reader, format string, read readSources) (int, any) {
+func (a *api) reviewFile(ctx context.Context, body io.Reader, format string, read readSources, match *comparisonRequest) (int, any) {
 	failure := func(status int, code string) (int, any) { return status, map[string]string{"error": code} }
 	select {
 	case exportSlot <- struct{}{}:
@@ -94,9 +123,22 @@ func (a *api) reviewFile(ctx context.Context, body io.Reader, format string, rea
 	if err != nil {
 		return failure(503, "configuration_unavailable")
 	}
-	_, result := candidate.ValidateAgainst(target)
+	doc, result := candidate.ValidateAgainst(target.document)
 	if !result.Valid {
 		return 422, result
 	}
-	return 200, result
+	if match == nil {
+		return 200, result
+	}
+	preview, err := a.plans.PreviewFile(target.document, doc, target.generation, match.session, match.receipt, a.now())
+	if errors.Is(err, configplan.ErrStale) {
+		return http.StatusPreconditionFailed, struct {
+			Error   string                 `json:"error"`
+			Preview configplan.FilePreview `json:"preview"`
+		}{"preview_stale", preview}
+	}
+	if err != nil {
+		return failure(503, "configuration_unavailable")
+	}
+	return 200, preview
 }

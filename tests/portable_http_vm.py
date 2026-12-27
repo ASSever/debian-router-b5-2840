@@ -55,7 +55,45 @@ def session(directory):
     return request
 
 
-def validation(request, previous):
+def comparison(request, pair, unavailable):
+    path = "/api/config/compare"
+    data = pair["json"].encode()
+    if unavailable:
+        request("POST", path, data, expected=(404, 405))
+        return
+    headers, body = request("POST", path, data)
+    plan = json.loads(body)
+    tag = headers["ETag"]
+    assert tag == '"' + plan["receipt"] + '"' and headers["Cache-Control"] == "no-store"
+    assert plan["mode"] == "preview" and plan["rows"] == [] and plan["deletions"] == 0
+    condition = {"If-Match": tag}
+    _, retry = request("POST", path, pair["yaml"].encode(), "application/yaml", condition)
+    assert retry == body
+    doc = json.loads(data)
+    reordered = json.dumps(doc, sort_keys=True).encode()
+    _, retry = request("POST", path, reordered, headers=condition)
+    assert retry == body
+    system = doc["sections"]["services"]["system"]
+    old = system["hostname"]
+    system["hostname"] = "file-preview-lab" if old != "file-preview-lab" else "other-lab"
+    changed = json.dumps(doc).encode()
+    _, rejected = request("POST", path, changed, headers=condition, expected=(412,))
+    replacement = json.loads(rejected)
+    assert replacement["error"] == "preview_stale"
+    new = replacement["preview"]
+    assert new["receipt"] != plan["receipt"] and new["deletions"] == 0
+    row, = new["rows"]
+    assert row["number"] == 1 and row["owner"] == "system" and row["action"] == "change"
+    assert row["path"] == "sections.services.system.hostname"
+    assert row["before"] == old and row["after"] == system["hostname"]
+    _, retry = request("POST", path, changed, headers={"If-Match": '"' + new["receipt"] + '"'})
+    assert json.loads(retry) == new
+    request("POST", path, data, headers={"If-Match": "*"}, expected=(400,))
+    request("POST", path, b'PK', media="application/zip", expected=(415,))
+    print("PASS identical JSON, YAML and sorted keys, exact receipt, one name change, rejected stale tag")
+
+
+def validation(request, previous, without_comparison):
     head, body = request("GET", "/api/config/export?format=pair", headers={"X-Router-Export": "1"})
     assert head["Cache-Control"] == "no-store"
     pair = json.loads(body)
@@ -70,6 +108,7 @@ def validation(request, previous):
         assert headers["Cache-Control"] == "no-store"
         assert json.loads(result) == {"valid": True, "issues": [], "truncated": False}
     if not previous:
+        comparison(request, pair, without_comparison)
         example = Path(__file__).resolve().parents[1] / "backend/internal/portable/testdata/validation/three.yaml"
         _, result = request("POST", VALIDATE, example.read_bytes(), "application/yaml", expected=(422,))
         errors = [(i["code"], i["line"], i["column"]) for i in json.loads(result)["issues"]]
@@ -84,6 +123,7 @@ def main():
     parser.add_argument("version")
     parser.add_argument("--state-dir", required=True, type=Path)
     parser.add_argument("--previous", action="store_true", help="verify rollback to the JSON/YAML export-only API")
+    parser.add_argument("--without-comparison", action="store_true", help="verify rollback to validation alone")
     args = parser.parse_args()
     assert (CURRENT / "VERSION").read_text().strip() == args.version
     request = session(args.state_dir)
@@ -91,7 +131,7 @@ def main():
         meta, before = request("GET", DRAFT)
         etag = meta["ETag"]
         assert etag
-        validation(request, args.previous)
+        validation(request, args.previous, args.without_comparison)
         request("PUT", DRAFT + "?dry_run=1", b'{"version":1,"wan":{"mode":"dhcp"}}', headers={"If-Match": etag})
         meta, after = request("GET", DRAFT)
         assert etag == meta["ETag"] and before == after

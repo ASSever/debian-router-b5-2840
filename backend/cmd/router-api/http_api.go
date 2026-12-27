@@ -180,6 +180,7 @@ func newAPIWithNetworkOperations(
 	mux.HandleFunc("GET /api/config/audit", a.administratorRead(a.listConfigAudit))
 	mux.HandleFunc("GET /api/config/audit/export", a.administratorRead(a.exportConfigAudit))
 	mux.HandleFunc("POST /api/config/plan", a.previewConfigPlan)
+	mux.HandleFunc("POST /api/config/compare", a.compareConfiguration)
 	mux.HandleFunc("POST /api/config/validate", a.validateConfiguration)
 	mux.HandleFunc("GET /api/network/interfaces", a.administratorRead(a.networkInterfaces))
 	mux.HandleFunc("GET /api/network/dhcp", a.administratorRead(a.networkDHCPStatus))

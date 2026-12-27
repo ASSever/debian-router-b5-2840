@@ -49,9 +49,15 @@ func readConfigurationSources(ctx context.Context) (configurationSources, error)
 	return configurationSources{confirmed, files}, nil
 }
 
+type profileVersion struct {
+	Zone     string
+	MAC      string
+	Revision int64
+}
+
 type panelSource struct {
 	profiles     []devices.ArchivedProfile
-	revisions    []int64
+	revisions    []profileVersion
 	policy       authsession.Policy
 	policyRecord string
 }
@@ -72,7 +78,7 @@ func readPanelSource(ctx context.Context, db *sql.DB) (panelSource, error) {
 		return s, errInvalidArchive
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT zone,mac,name,comment,offline_after_minutes,revision FROM device_profiles
- WHERE name<>'' OR comment<>'' OR offline_after_minutes<>15 ORDER BY zone,mac LIMIT 2049`)
+ WHERE revision<>0 OR name<>'' OR comment<>'' OR offline_after_minutes<>15 ORDER BY zone,mac LIMIT 2049`)
 	if err != nil {
 		return s, err
 	}
@@ -84,8 +90,10 @@ func readPanelSource(ctx context.Context, db *sql.DB) (panelSource, error) {
 		if err := rows.Scan(&p.Zone, &p.MAC, &p.Name, &p.Comment, &p.OfflineAfterMinutes, &revision); err != nil {
 			return s, err
 		}
-		s.profiles = append(s.profiles, p)
-		s.revisions = append(s.revisions, revision)
+		if p.Name != "" || p.Comment != "" || p.OfflineAfterMinutes != 15 {
+			s.profiles = append(s.profiles, p)
+		}
+		s.revisions = append(s.revisions, profileVersion{p.Zone, p.MAC, revision})
 	}
 	return s, rows.Err()
 }
@@ -145,8 +153,13 @@ func editableConfiguration(src configurationSources, panel panelSource) (portabl
 
 var exportSlot = make(chan struct{}, 1)
 
-func collectConfiguration(ctx context.Context, db *sql.DB, read readSources) (portable.Document, error) {
-	var empty portable.Document
+type configurationBase struct {
+	document   portable.Document
+	generation [32]byte
+}
+
+func collectConfiguration(ctx context.Context, db *sql.DB, read readSources) (configurationBase, error) {
+	var empty configurationBase
 	release, err := stateBarrier(false)
 	if err != nil {
 		return empty, err
@@ -176,7 +189,27 @@ func collectConfiguration(ctx context.Context, db *sql.DB, read readSources) (po
 	if !reflect.DeepEqual(before, after) || !reflect.DeepEqual(first, last) {
 		return empty, errSnapshotBusy
 	}
-	return editableConfiguration(before, first)
+	doc, err := editableConfiguration(before, first)
+	if err != nil {
+		return empty, err
+	}
+	// A content generation covers even changes that project to the same
+	// editable document. Never publish this digest or log its private inputs.
+	hash := sha256.New()
+	enc := json.NewEncoder(hash)
+	for _, v := range []any{before.network, first.policyRecord, first.profiles, first.revisions} {
+		if err := enc.Encode(v); err != nil {
+			return empty, err
+		}
+	}
+	for _, file := range before.files {
+		if err := enc.Encode(file.Name); err != nil {
+			return empty, err
+		}
+		digest := sha256.Sum256(file.Data)
+		hash.Write(digest[:])
+	}
+	return configurationBase{doc, [32]byte(hash.Sum(nil))}, nil
 }
 
 var errConfigurationSize = errors.New("configuration cannot be serialized")
@@ -191,10 +224,11 @@ func prepareConfiguration(ctx context.Context, db *sql.DB, read readSources, for
 		return nil, errSnapshotBusy
 	}
 
-	doc, err := collectConfiguration(ctx, db, read)
+	base, err := collectConfiguration(ctx, db, read)
 	if err != nil {
 		return nil, err
 	}
+	doc := base.document
 	data, err := portable.Encode(doc)
 	if err == nil && (format == "format=yaml" || format == "format=pair") {
 		var y []byte
