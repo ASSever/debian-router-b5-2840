@@ -24,11 +24,13 @@ type ReservationChange struct {
 	PreviousMAC     string           `json:"previous_mac,omitempty"`
 	PreviousAddress string           `json:"previous_address,omitempty"`
 	Reservation     *DHCPReservation `json:"reservation,omitempty"`
+	ExpectedZone    string           `json:"expected_zone,omitempty"`
 	Zone            string           `json:"zone,omitempty"`
 	ObservedAddress string           `json:"observed_address,omitempty"`
 }
 
 type DHCPReservations struct {
+	Zone    string            `json:"zone"`
 	Managed bool              `json:"managed"`
 	Entries []DHCPReservation `json:"entries"`
 }
@@ -48,7 +50,11 @@ func ValidateReservationChange(change ReservationChange) error {
 	if change.PreviousMAC != "" && normalizeReservationMAC(change.PreviousMAC) == "" ||
 		change.PreviousAddress != "" && (change.PreviousMAC == "" || !reservationIPv4(change.PreviousAddress)) ||
 		change.ObservedAddress != "" && (change.Zone == "" || change.Reservation == nil || !reservationIPv4(change.ObservedAddress)) ||
-		len(change.Zone) > 15 {
+		len(change.Zone) > 15 || len(change.ExpectedZone) > 15 {
+		return ErrReservationInvalid
+	}
+	if change.ExpectedZone != "" && (change.Zone != "" && change.Zone != change.ExpectedZone ||
+		change.PreviousMAC != "" && change.PreviousAddress == "") {
 		return ErrReservationInvalid
 	}
 	if change.Zone != "" {
@@ -115,6 +121,7 @@ func (m *StaticWANManager) ListDHCPReservations() (DHCPReservations, error) {
 		if err != nil {
 			return err
 		}
+		result.Zone = roles.Active().LAN
 		result.Managed = config != nil
 		_, result.Entries, err = m.readReservations()
 		return err
@@ -179,7 +186,12 @@ func (m *StaticWANManager) ChangeDHCPReservation(ctx context.Context, change Res
 		if config == nil {
 			return ErrReservationsUnavailable
 		}
-		if change.Zone != "" && change.Zone != roles.Active().LAN {
+		// The list belongs to the physical role even when a bridge serves LAN.
+		zone := roles.Active().LAN
+		if change.ExpectedZone != "" && change.ExpectedZone != zone {
+			return ErrReservationChanged
+		}
+		if change.Zone != "" && change.Zone != zone {
 			return ErrReservationUnconfirmed
 		}
 		if _, err := m.run(ctx, "/usr/bin/systemctl", "--system", "is-active", lanDNSUnit); err != nil {

@@ -1110,6 +1110,18 @@ export const russian: Readonly<Record<string, string>> = {
     "Удаление активного сегмента LAN пока недоступно.",
   "Device DHCP reservation": "Резервация DHCP для устройства",
   "Loading DHCP reservations…": "Загрузка резерваций DHCP…",
+  "The router accepted the change, but the list could not be verified. Refresh reservations before editing.":
+    "Роутер принял изменение, но проверить список не удалось. Обновите резервации перед правкой.",
+  "The displayed reservations may be out of date.":
+    "Показанные резервации могут быть устаревшими.",
+  "The list may have changed. Refresh reservations before editing.":
+    "Список мог измениться. Обновите резервации перед правкой.",
+  "The result is unknown. Refresh reservations before trying again.":
+    "Результат неизвестен. Обновите резервации перед новой попыткой.",
+  "This draft is out of date. Cancel it and reopen the current reservation.":
+    "Черновик устарел. Отмените правку и заново откройте текущую резервацию.",
+  "This device is outside the active LAN zone.":
+    "Это устройство не относится к действующей зоне LAN.",
   "Confirmed client IPv4 address": "Подтверждённый IPv4 клиента",
   "Select an IPv4 address": "Выберите IPv4-адрес",
   "A confirmed IPv4 address is required to add or edit a reservation.":
