@@ -27,7 +27,7 @@ func TestSnapshotConcurrentCommit(t *testing.T) {
 	}
 	defer other.Close()
 	dir := t.TempDir()
-	err = captureSnapshot(ctx, db, io.Discard, time.Now(), func(context.Context) ([]privilegedagent.BackupConfig, error) {
+	err = captureSnapshot(ctx, db, io.Discard, time.Now(), false, func(context.Context) ([]privilegedagent.BackupConfig, error) {
 		_, err := other.Exec("INSERT INTO settings VALUES ('interleaved','true')")
 		return nil, err
 	})
@@ -42,8 +42,8 @@ func TestSnapshotRevisionAndSecretPolicy(t *testing.T) {
 	db, _ := newAdministratorDB(t)
 	ctx := t.Context()
 	dir := t.TempDir()
-	cfg := privilegedagent.BackupConfig{Name: "reference/system.json", Data: []byte("{}")}
-	if err := createBackup(ctx, db, dir, time.Now(), []privilegedagent.BackupConfig{cfg}); err != nil {
+	cfg := privilegedagent.BackupConfig{Name: "reference/monitor.json", Data: []byte(`{"interval_seconds":91,"timeout_seconds":3,"targets":[{"name":"lab-9","kind":"tcp","path":"local","address":"127.0.0.1:8081"}]}`)}
+	if err := createBackup(ctx, db, dir, time.Now(), snapshotFixture([]privilegedagent.BackupConfig{cfg})); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, backupFilename))

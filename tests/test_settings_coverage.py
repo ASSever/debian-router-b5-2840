@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 import json
+import re
 from pathlib import Path
 import sqlite3
 import tempfile
@@ -39,6 +40,12 @@ class SettingsCoverageTest(unittest.TestCase):
                     if coverage.SENSITIVE.search(field["id"].split(".")[-1]):
                         self.assertEqual(field["privacy"], "restricted")
                         self.assertFalse(field["editable"])
+
+    def test_snapshot_adapters_cover_each_group_once(self):
+        path = Path(__file__).resolve().parents[1] / "backend/cmd/router-api/snapshot_coverage.go"
+        adapters = path.read_text("utf-8").split("var snapshotAdapters =", 1)[1].split("\n}", 1)[0]
+        ids = re.findall(r'^\s*\{"([^"]+)",', adapters, re.MULTILINE)
+        self.assertCountEqual(ids, [row["id"] for row in self.rows])
 
     def test_unknown_registrations_fail_closed(self):
         actual = deepcopy(self.sources)

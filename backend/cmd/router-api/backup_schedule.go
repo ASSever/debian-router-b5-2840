@@ -210,7 +210,7 @@ func (a *api) checkSchedule(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	var buf bytes.Buffer
-	err = captureSnapshot(ctx, a.db, &buf, now, loadBackupConfigs)
+	err = captureSnapshot(ctx, a.db, &buf, now, true, loadBackupConfigs)
 	if err == nil {
 		err = saveScheduled(root, state, files, now, buf.Bytes())
 	}

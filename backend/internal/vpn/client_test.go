@@ -25,6 +25,13 @@ PersistentKeepalive = 25`, a, b.PublicKey())
 	if e != nil {
 		t.Fatal(e)
 	}
+	ref, err := profileReference(state{}, clientState{Profile: p, Config: body, Revision: "disabled"})
+	if err != nil || strings.Contains(string(ref), a.String()) || !strings.Contains(string(ref), b.PublicKey().String()) || !strings.Contains(string(ref), "disabled") {
+		t.Fatal("disabled VPN reference", err)
+	}
+	if _, err = profileReference(state{}, clientState{Profile: p, Config: "broken"}); err == nil {
+		t.Fatal("missing client key")
+	}
 	data, _ := json.Marshal(ClientStatus{Profile: &p})
 	if strings.Contains(string(data), a.String()) || strings.Contains(string(data), b.PublicKey().String()) {
 		t.Fatal("keys in status")

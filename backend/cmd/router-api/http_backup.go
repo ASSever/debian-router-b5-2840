@@ -57,7 +57,12 @@ func (a *api) backupDownload() http.HandlerFunc {
 			writeJSON(w, 400, map[string]string{"error": "invalid_passphrase"})
 			return
 		}
-		err := captureSnapshot(ctx, a.db, &body, a.now(), loadBackupConfigs)
+		err := captureSnapshot(ctx, a.db, &body, a.now(), encrypted, loadBackupConfigs)
+		finishDownloadCapture(r.Context())
+		if errors.Is(err, errBackupNeedsEncryption) {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "encrypted_backup_required"})
+			return
+		}
 		if errors.Is(err, errSnapshotBusy) {
 			writeJSON(w, http.StatusConflict, map[string]string{"error": "snapshot_busy"})
 			return
@@ -100,15 +105,20 @@ func loadBackupConfigs(ctx context.Context) ([]privilegedagent.BackupConfig, err
 		return nil, err
 	}
 	defer root.Close()
+	refs, err := apiReferences(root, proxyStateDirectory())
+	if err != nil {
+		return nil, err
+	}
+	files := append(*response.BackupConfigs, refs...)
 	const subscription = "proxy-subscription.json"
 	data, err := privilegedagent.ReadBackupFile(root, subscription, privilegedagent.MaxBackupConfigBytes)
 	if errors.Is(err, os.ErrNotExist) {
-		return *response.BackupConfigs, nil
+		return files, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return append(*response.BackupConfigs, privilegedagent.BackupConfig{
+	return append(files, privilegedagent.BackupConfig{
 		Name: "api/" + subscription, Data: data,
 	}), nil
 }
@@ -181,7 +191,7 @@ func snapshotBackupDB(ctx context.Context, db *sql.Conn, dst *bytes.Buffer) erro
 
 func createBackup(ctx context.Context, db *sql.DB, dir string, now time.Time, configs []privilegedagent.BackupConfig) error {
 	var body bytes.Buffer
-	if err := captureSnapshot(ctx, db, &body, now, func(context.Context) ([]privilegedagent.BackupConfig, error) { return configs, nil }); err != nil {
+	if err := captureSnapshot(ctx, db, &body, now, false, func(context.Context) ([]privilegedagent.BackupConfig, error) { return configs, nil }); err != nil {
 		return err
 	}
 	return os.WriteFile(filepath.Join(dir, backupFilename), body.Bytes(), 0600)

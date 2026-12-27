@@ -1890,6 +1890,8 @@ export const russian: Readonly<Record<string, string>> = {
     "Не удалось выполнить запрос аутентификации. Повторите попытку.",
   "This ZIP is unencrypted and may contain credentials. Keep it private.":
     "ZIP не зашифрован и может содержать учётные данные. Храните его в закрытом месте.",
+  "These settings require encryption. Clear the legacy ZIP checkbox and enter a backup passphrase.":
+    "Для этих настроек требуется шифрование. Снимите флажок ZIP без шифрования и задайте пароль копии.",
   "Configuration busy or changed. Retry with a new authorization.":
     "Конфигурация занята или изменилась. Подтвердите пароль и повторите попытку.",
   "The backup could not be downloaded. Try again after pending changes are resolved.":

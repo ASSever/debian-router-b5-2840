@@ -26,9 +26,9 @@ func TestRestoreFromBackupKeepsLocalAdministrator(t *testing.T) {
 	}
 	dir := t.TempDir()
 	files := []privilegedagent.BackupConfig{{
-		Name: "etc/debian-router-b5-2840/monitor.json", Data: []byte("{}"),
+		Name: "etc/debian-router-b5-2840/monitor.json", Data: []byte(`{"interval_seconds":91,"timeout_seconds":3,"targets":[{"name":"lab-9","kind":"tcp","path":"local","address":"127.0.0.1:8081"}]}`),
 	}}
-	if err := createBackup(ctx, db, dir, time.Now(), files); err != nil {
+	if err := createBackup(ctx, db, dir, time.Now(), snapshotFixture(files)); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, backupFilename))

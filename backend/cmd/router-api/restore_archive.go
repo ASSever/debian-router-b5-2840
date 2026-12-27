@@ -74,7 +74,7 @@ func validateMembers(ctx context.Context, members map[string][]byte) (restoreArc
 		return result, err
 	}
 	var format snapshotFormat
-	if !validFormatObject(members["format.json"]) || json.Unmarshal(members["format.json"], &format) != nil || (format.Version < 1 || format.Version > 3) || format.CreatedAt.IsZero() {
+	if !validFormatObject(members["format.json"]) || json.Unmarshal(members["format.json"], &format) != nil || (format.Version < 1 || format.Version > 4) || format.CreatedAt.IsZero() {
 		return restoreArchive{}, errUnsupportedFormat
 	}
 	if format.Version < 3 && len(members) > 64 {
@@ -109,7 +109,7 @@ func validateMembers(ctx context.Context, members map[string][]byte) (restoreArc
 		result.resources[logical] = data
 		captured = append(captured, privilegedagent.BackupConfig{Name: relative, Data: data})
 		if privilegedagent.IsSnapshotReference(relative) {
-			if format.Version < 2 || !json.Valid(data) {
+			if format.Version < 2 || !json.Valid(data) || format.Version < 4 && privilegedagent.IsServiceReference(relative) {
 				return restoreArchive{}, errors.New("invalid reference")
 			}
 			continue
@@ -145,6 +145,17 @@ func validateMembers(ctx context.Context, members map[string][]byte) (restoreArc
 	if err == nil && format.Version >= 2 {
 		expected := describeSnapshot(format.CreatedAt, result.settings, captured)
 		expected.Version = format.Version
+		if format.Version >= 4 {
+			if err := expected.inventory(result.settings, len(data), captured); err != nil {
+				return restoreArchive{}, err
+			}
+			// A single canonical representation also rejects duplicate or
+			// unknown keys inside the nested inventory and generation data.
+			encoded, err := json.Marshal(expected)
+			if err != nil || !bytes.Equal(encoded, members["format.json"]) {
+				return restoreArchive{}, errInvalidArchive
+			}
+		}
 		if !reflect.DeepEqual(format, expected) {
 			return restoreArchive{}, errors.New("inconsistent configuration revision")
 		}
@@ -156,8 +167,8 @@ func validateMembers(ctx context.Context, members map[string][]byte) (restoreArc
 	return result, nil
 }
 
-// The envelope is flat except for arrays of names. Reject duplicate keys and
-// case-folded aliases before decoding into a Go struct.
+// Reject duplicate top-level keys and case-folded aliases before decoding.
+// V4 also requires a byte-exact canonical inventory, including nested fields.
 func validFormatObject(data []byte) bool {
 	if len(data) > 32768 {
 		return false
@@ -175,7 +186,7 @@ func validFormatObject(data []byte) bool {
 			return false
 		}
 		switch key {
-		case "version", "created_at", "source_schema", "archive_schema", "revision", "included", "excluded":
+		case "version", "created_at", "source_schema", "archive_schema", "revision", "included", "excluded", "coverage", "agent_generation", "api_generation":
 		default:
 			return false
 		}
@@ -184,6 +195,10 @@ func validFormatObject(data []byte) bool {
 		if decoder.Decode(&item) != nil {
 			return false
 		}
+	}
+	var header struct{ Version int }
+	if json.Unmarshal(data, &header) != nil || header.Version < 4 && (seen["coverage"] || seen["agent_generation"] || seen["api_generation"]) {
+		return false
 	}
 	return seen["version"] && seen["created_at"]
 }
