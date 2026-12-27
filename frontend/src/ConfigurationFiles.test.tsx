@@ -74,7 +74,8 @@ it("clears the previous comparison and ignores a late body after replacement or 
   expect(request.mock.calls[0][1].signal?.aborted).toBe(true);
   click();
   const done = await screen.findByText("No differences found.");
-  expect(done.closest(".settings-result")).toHaveFocus();
+  // Rendering the status and focusing the result are separate React phases.
+  await waitFor(() => expect(done.closest(".settings-result")).toHaveFocus());
   await act(async () => release({ mode: "obsolete" }));
   expect(done).toBeVisible();
   const [path, opts] = request.mock.calls[1];
