@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -30,9 +31,9 @@ func TestConfigurationGuest(t *testing.T) {
 		t.Fatal(err)
 	}
 	handler := newAPIWithRegistry(db, nil)
-	download := func() []byte {
+	download := func(query string) []byte {
 		for attempt := 0; attempt < 5; attempt++ {
-			r := httptest.NewRequest("GET", "https://router.test/api/config/export", nil)
+			r := httptest.NewRequest("GET", "https://router.test/api/config/export"+query, nil)
 			r.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
 			r.Header.Set("X-Router-Export", "1")
 			w := httptest.NewRecorder()
@@ -64,19 +65,30 @@ func TestConfigurationGuest(t *testing.T) {
 		t.Fatal("configuration unavailable")
 		return nil
 	}
-	first := download()
+	first := download("")
 	doc, err := portable.Decode(first)
 	if err != nil || doc.Sections.Services == nil || len(doc.Sections.Services.Units) < 14 || doc.Sections.Network == nil || doc.Sections.Devices == nil || len(doc.Sections.Devices.Items) != 0 {
 		t.Fatal("incomplete guest document", err)
 	}
-	if !bytes.Equal(first, download()) {
+	var pair struct{ JSON, YAML string }
+	if json.Unmarshal(download("?format=pair"), &pair) != nil || pair.JSON != string(first) || pair.YAML != string(download("?format=yaml")) {
+		t.Fatal("inconsistent guest pair")
+	}
+	parsed, err := portable.DecodeYAML([]byte(pair.YAML))
+	if err != nil {
+		t.Fatal("guest YAML", err)
+	}
+	if round, err := portable.Encode(parsed); err != nil || !bytes.Equal(first, round) {
+		t.Fatal("guest round trip")
+	}
+	if !bytes.Equal(first, download("")) {
 		t.Fatal("unstable guest document")
 	}
 	if _, err := db.Exec(`INSERT INTO settings (key,value) VALUES ('admin.session_policy','{"idle":10,"absolute":720}')`); err != nil {
 		t.Fatal(err)
 	}
 	want := bytes.Replace(first, []byte(`"idle_minutes": 720`), []byte(`"idle_minutes": 10`), 1)
-	if bytes.Equal(first, want) || !bytes.Equal(want, download()) {
+	if bytes.Equal(first, want) || !bytes.Equal(want, download("")) {
 		t.Fatal("guest policy isolation")
 	}
 }

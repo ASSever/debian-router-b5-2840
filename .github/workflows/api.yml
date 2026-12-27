@@ -39,6 +39,10 @@ jobs:
       - name: Test
         working-directory: backend
         run: go test ./...
+      - name: Check portable file IDs across Go and JavaScript
+        run: |
+          (cd backend && go build -o "$RUNNER_TEMP/portable-api" ./cmd/router-api)
+          node tests/portable_ids.mjs "$RUNNER_TEMP/portable-api"
       - name: Vet Go packages
         working-directory: backend
         run: go vet ./...

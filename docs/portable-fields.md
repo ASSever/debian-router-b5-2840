@@ -41,7 +41,7 @@
 | `sections.services.transport.sources[].internal` | boolean | да | Внутренний источник |
 | `sections.services.transport.sources[].interval_minutes` | integer | да | Период обновления в минутах, 0 без расписания |
 | `sections.services.transport.servers` | array | да | До 4096 ссылок по ID |
-| `sections.services.transport.servers[].id` | integer | да | Номер в каталоге, адрес и параметры передаются отдельно |
+| `sections.services.transport.servers[].id` | integer | да | ID каталога 1–9007199254740991, адрес и параметры передаются отдельно |
 | `sections.services.transport.servers[].protocol` | string | да | vless или hysteria2 |
 | `sections.services.transport.servers[].port` | integer | да | Порт 1–65535 |
 | `sections.services.transport.routing` | object | нет | Действующая политика |
