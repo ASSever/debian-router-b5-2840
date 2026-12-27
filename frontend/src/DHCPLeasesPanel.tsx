@@ -1,3 +1,4 @@
+import { visibleInterval } from "./visibleInterval";
 import { useEffect, useState } from "react";
 import { useApi } from "./auth";
 import { useLocale } from "./locale";
@@ -80,11 +81,11 @@ export default function DHCPLeasesPanel() {
     if (!snapshot) return;
     const observed = Date.parse(snapshot.observed_at);
     const started = performance.now();
-    const timer = window.setInterval(
+    const stop = visibleInterval(
       () => setServerTime(observed + performance.now() - started),
       1000,
     );
-    return () => window.clearInterval(timer);
+    return () => stop();
   }, [snapshot]);
 
   const term = search.trim().toLowerCase();

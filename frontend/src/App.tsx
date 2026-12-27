@@ -1,3 +1,5 @@
+import { visibleInterval } from "./visibleInterval";
+import RouteRequests from "./RouteRequests";
 import DraftGuard, { DraftSection } from "./DraftGuard";
 import AccountSessions from "./AccountSessions";
 import LanCertificate from "./LanCertificate";
@@ -198,11 +200,12 @@ function formatTime(value: Date, language: string): string {
   }).format(value);
 }
 
-async function requestHealth(): Promise<
-  Exclude<HealthState, { status: "checking" }>
-> {
+async function requestHealth(
+  signal: AbortSignal,
+): Promise<Exclude<HealthState, { status: "checking" }>> {
   try {
     const response = await apiFetch("/healthz", {
+      signal,
       method: "GET",
       headers: { Accept: "application/json" },
       timeoutMs: REQUEST_TIMEOUT_MS,
@@ -278,35 +281,31 @@ function RouterApp() {
     checkedAt: null,
   });
   const [isChecking, setIsChecking] = useState(true);
-  const checkHealth = useCallback(async () => {
-    setIsChecking(true);
-
-    try {
-      setHealth(await requestHealth());
-    } finally {
-      setIsChecking(false);
-    }
+  const healthRequest = useRef<AbortController | null>(null);
+  const checkHealth = useCallback(async (manual = false) => {
+    if (document.hidden || healthRequest.current) return;
+    const request = new AbortController();
+    healthRequest.current = request;
+    if (manual) setIsChecking(true);
+    const nextHealth = await requestHealth(request.signal);
+    if (request.signal.aborted) return;
+    healthRequest.current = null;
+    setHealth(nextHealth);
+    setIsChecking(false);
   }, []);
 
   useEffect(() => {
-    let active = true;
-    const updateHealth = () => {
-      void requestHealth().then((nextHealth) => {
-        if (active) {
-          setHealth(nextHealth);
-          setIsChecking(false);
-        }
-      });
-    };
-
+    if (path !== "/") return;
+    const updateHealth = () => void checkHealth();
     updateHealth();
-    const interval = window.setInterval(updateHealth, CHECK_INTERVAL_MS);
+    const stop = visibleInterval(updateHealth, CHECK_INTERVAL_MS);
 
     return () => {
-      active = false;
-      window.clearInterval(interval);
+      healthRequest.current?.abort();
+      healthRequest.current = null;
+      stop();
     };
-  }, []);
+  }, [path, checkHealth]);
 
   const statusLabel = {
     checking: "Checking connection",
@@ -405,7 +404,7 @@ function RouterApp() {
               <button
                 className="refresh-button"
                 type="button"
-                onClick={() => void checkHealth()}
+                onClick={() => void checkHealth(true)}
                 disabled={isChecking}
               >
                 <span aria-hidden="true">↻</span>
@@ -422,162 +421,148 @@ function RouterApp() {
         </div>
 
         <NetworkTransactionProvider key={sessionKey} authorized={authorized}>
-          <DraftGuard>
-            <div className="ui-page" hidden={path !== "/internet"}>
-              <DraftSection>
-                <NetworkPortWizard access={access} sessionKey={sessionKey} />
-                {authorized ? (
-                  <div className="ui-page" key={sessionKey}>
-                    {path === "/internet" && (
-                      <>
-                        <p>
-                          <Link to="/diagnostics">
-                            {t("WAN status and diagnostics")}
-                          </Link>
-                        </p>
-                        <WANProfilePanel />
-                        <SQMPanel />
-                      </>
-                    )}
-                  </div>
-                ) : (
-                  <LockedPanel title={t("Static IPv4 settings")} />
-                )}
-              </DraftSection>
-            </div>
-            {authorized ? (
-              <div key={sessionKey}>
-                <div className="ui-page" hidden={path !== "/lan"}>
-                  <DraftSection>
-                    <LANPanel />
-                    {path === "/lan" && <LANSegments />}
-                    <LANDNSPanel />
-                  </DraftSection>
-                </div>
-                <div className="ui-page" hidden={path !== "/devices"}>
-                  <DraftSection>
-                    <ReservationsProvider active={path === "/devices"}>
-                      {path === "/devices" && <DeviceRegistryPanel />}
-                      <DHCPReservationsPanel />
-                    </ReservationsProvider>
-                    {path === "/devices" && <DHCPLeasesPanel />}
-                    {path === "/devices" && <LANNeighborsPanel />}
-                  </DraftSection>
-                </div>
-                <div
-                  className="ui-page"
-                  hidden={path !== "/firewall" && path !== "/routing"}
-                >
-                  <DraftSection>
-                    <FirewallPanel routing={path === "/routing"} />
-                  </DraftSection>
-                </div>
-                {path === "/ddns" && (
-                  <div className="ui-page">
-                    <DraftSection>
-                      <DDNSPanel />
-                    </DraftSection>
-                  </div>
-                )}
-                {path === "/containers" && (
-                  <div className="ui-page">
-                    <ContainersPanel />
-                  </div>
-                )}
-                {path === "/mqtt" && (
-                  <div className="ui-page">
-                    <DraftSection>
-                      <MQTTPanel />
-                    </DraftSection>
-                  </div>
-                )}
-                {path === "/vpn" && (
-                  <div className="ui-page">
-                    <DraftSection>
-                      <VPNPanel />
-                    </DraftSection>
-                  </div>
-                )}
-                <div className="ui-page" hidden={path !== "/proxy"}>
-                  <DraftSection>
-                    <ProxySubscriptionPanel />
-                    {path === "/proxy" && <ZapretPanel />}
-                  </DraftSection>
-                </div>
-                <div className="ui-page" hidden={path !== "/diagnostics"}>
-                  <WANDiagnosticPanel
-                    active={path === "/diagnostics"}
-                    onChecked={(result) =>
-                      setInternetCheck({ sessionKey, result })
-                    }
-                  />
-                  {path === "/diagnostics" && (
-                    <>
-                      <NetworkDiagnostics />
-                      <SerialDiagnostics />
-                      <MeasurementLab />
-                      <ServiceJournal />
-                    </>
+          <ReservationsProvider active={authorized && path === "/devices"}>
+            <DraftGuard>
+              <RouteRequests key={path}>
+                <DraftSection>
+                  {path === "/internet" && (
+                    <div className="ui-page">
+                      <NetworkPortWizard
+                        access={access}
+                        sessionKey={sessionKey}
+                      />
+                      {authorized ? (
+                        <div className="ui-page">
+                          <p>
+                            <Link to="/diagnostics">
+                              {t("WAN status and diagnostics")}
+                            </Link>
+                          </p>
+                          <WANProfilePanel />
+                          <SQMPanel />
+                        </div>
+                      ) : (
+                        <LockedPanel title={t("Static IPv4 settings")} />
+                      )}
+                    </div>
                   )}
-                  <FailureReport />
-                </div>
-                <div className="ui-page" hidden={path !== "/system"}>
-                  <DraftSection>
-                    {path === "/system" && (
-                      <>
-                        <SystemOverview />
-                        <ApplicationUpdate />
-                        <LanCertificate />
-                        <AccountSessions />
-                      </>
-                    )}
-                    <SystemPanel
-                      onRestored={(message) => {
-                        setRestoreStatus(message);
-                        sessionRevoked();
-                      }}
+                  {authorized ? (
+                    <>
+                      {path === "/lan" && (
+                        <div className="ui-page">
+                          <LANPanel />
+                          <LANSegments />
+                          <LANDNSPanel />
+                        </div>
+                      )}
+                      {path === "/devices" && (
+                        <div className="ui-page">
+                          <DeviceRegistryPanel />
+                          <DHCPReservationsPanel />
+                          <DHCPLeasesPanel />
+                          <LANNeighborsPanel />
+                        </div>
+                      )}
+                      {(path === "/firewall" || path === "/routing") && (
+                        <div className="ui-page">
+                          <FirewallPanel routing={path === "/routing"} />
+                        </div>
+                      )}
+                      {path === "/ddns" && (
+                        <div className="ui-page">
+                          <DDNSPanel />
+                        </div>
+                      )}
+                      {path === "/containers" && (
+                        <div className="ui-page">
+                          <ContainersPanel />
+                        </div>
+                      )}
+                      {path === "/mqtt" && (
+                        <div className="ui-page">
+                          <MQTTPanel />
+                        </div>
+                      )}
+                      {path === "/vpn" && (
+                        <div className="ui-page">
+                          <VPNPanel />
+                        </div>
+                      )}
+                      {path === "/proxy" && (
+                        <div className="ui-page">
+                          <ProxySubscriptionPanel />
+                          <ZapretPanel />
+                        </div>
+                      )}
+                      {path === "/diagnostics" && (
+                        <div className="ui-page">
+                          <WANDiagnosticPanel
+                            active
+                            onChecked={(result) =>
+                              setInternetCheck({ sessionKey, result })
+                            }
+                          />
+                          <NetworkDiagnostics />
+                          <SerialDiagnostics />
+                          <MeasurementLab />
+                          <ServiceJournal />
+                          <FailureReport />
+                        </div>
+                      )}
+                      {path === "/system" && (
+                        <div className="ui-page">
+                          <SystemOverview />
+                          <ApplicationUpdate />
+                          <LanCertificate />
+                          <AccountSessions />
+                          <SystemPanel
+                            onRestored={(message) => {
+                              setRestoreStatus(message);
+                              sessionRevoked();
+                            }}
+                          />
+                          <ConfigAuditPanel />
+                        </div>
+                      )}
+                    </>
+                  ) : path &&
+                    path !== "/" &&
+                    path !== "/internet" &&
+                    path !== "/monitoring" &&
+                    path !== "/services" ? (
+                    <p>{t("Sign in as administrator to view this section.")}</p>
+                  ) : null}
+                  {((path === "/" && authorized) ||
+                    path === "/monitoring" ||
+                    path === "/services") && (
+                    <Dashboard
+                      authorized={authorized}
+                      sessionKey={sessionKey}
+                      view={
+                        path === "/"
+                          ? "overview"
+                          : path === "/services"
+                            ? "services"
+                            : "monitoring"
+                      }
+                      health={health.status}
+                      checkedAt={health.checkedAt ?? undefined}
+                      internetCheck={
+                        internetCheck?.sessionKey === sessionKey
+                          ? internetCheck.result
+                          : undefined
+                      }
                     />
-                    {path === "/system" && <ConfigAuditPanel />}
-                  </DraftSection>
-                </div>
-              </div>
-            ) : path &&
-              path !== "/" &&
-              path !== "/internet" &&
-              path !== "/monitoring" &&
-              path !== "/services" ? (
-              <p>{t("Sign in as administrator to view this section.")}</p>
-            ) : null}
-            {((path === "/" && authorized) ||
-              path === "/monitoring" ||
-              path === "/services") && (
-              <DraftSection>
-                <Dashboard
-                  authorized={authorized}
-                  sessionKey={sessionKey}
-                  view={
-                    path === "/"
-                      ? "overview"
-                      : path === "/services"
-                        ? "services"
-                        : "monitoring"
-                  }
-                  health={health.status}
-                  checkedAt={health.checkedAt ?? undefined}
-                  internetCheck={
-                    internetCheck?.sessionKey === sessionKey
-                      ? internetCheck.result
-                      : undefined
-                  }
-                />
-              </DraftSection>
-            )}
-            {path === "/system" && restoreStatus.length > 0 && (
-              <p role="status">
-                {restoreStatus.map((message) => t(message)).join(" ")}
-              </p>
-            )}
-          </DraftGuard>
+                  )}
+                  {path === "/system" && restoreStatus.length > 0 && (
+                    <p role="status">
+                      {restoreStatus.map((message) => t(message)).join(" ")}
+                    </p>
+                  )}
+                </DraftSection>
+              </RouteRequests>
+            </DraftGuard>
+          </ReservationsProvider>
         </NetworkTransactionProvider>
       </main>
 
@@ -779,13 +764,13 @@ function NetworkPortSelection() {
       () => void refreshDHCPStatus(wanInterface),
       0,
     );
-    const timer = window.setInterval(
+    const stop = visibleInterval(
       () => void refreshDHCPStatus(wanInterface),
       CHECK_INTERVAL_MS,
     );
     return () => {
       window.clearTimeout(initialCheck);
-      window.clearInterval(timer);
+      stop();
     };
   }, [refreshDHCPStatus, selectionAccepted, wanInterface]);
 

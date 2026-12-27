@@ -242,18 +242,17 @@ export default function FirewallPanel({
       )}
       {status?.enabled && (
         <Fragment key={pending?.transaction_id ?? "confirmed"}>
-          <div hidden={routing}>
-            <FirewallRulesPanel
-              readOnly={blocked || Boolean(pending)}
-              onPending={showPending}
-            />
-          </div>
-          <div hidden={!routing}>
+          {routing ? (
             <RoutingPanel
               readOnly={blocked || Boolean(pending)}
               onPending={showPending}
             />
-          </div>
+          ) : (
+            <FirewallRulesPanel
+              readOnly={blocked || Boolean(pending)}
+              onPending={showPending}
+            />
+          )}
         </Fragment>
       )}
     </section>

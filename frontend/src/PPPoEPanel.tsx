@@ -1,3 +1,4 @@
+import { visibleInterval } from "./visibleInterval";
 import { useUnsaved } from "./drafts";
 import { knownMessage, useLocale } from "./locale";
 import { useEffect, useState, type FormEvent } from "react";
@@ -110,10 +111,10 @@ export default function PPPoEPanel({
         });
     };
     refresh();
-    const timer = window.setInterval(refresh, 3000);
+    const stop = visibleInterval(refresh, 3000);
     return () => {
       active = false;
-      window.clearInterval(timer);
+      stop();
     };
   }, [api]);
 

@@ -1,3 +1,4 @@
+import { visibleInterval } from "./visibleInterval";
 import { different, useUnsaved } from "./drafts";
 import { useEffect, useRef, useState } from "react";
 import { useApi } from "./auth";
@@ -98,10 +99,10 @@ export default function DeviceRegistryPanel() {
       }
     }
     void read();
-    const timer = window.setInterval(() => void read(), 15_000);
+    const stop = visibleInterval(() => void read(), 15_000);
     return () => {
       controller.abort();
-      window.clearInterval(timer);
+      stop();
     };
   }, [api, refresh, reservations]);
 

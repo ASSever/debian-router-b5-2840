@@ -1,3 +1,4 @@
+import { visibleInterval } from "./visibleInterval";
 import {
   useCallback,
   useEffect,
@@ -107,13 +108,13 @@ export default function NetworkTransactionProvider({
     const read = () => void readStatus();
     const events = ["focus", "online", "offline", "pageshow"];
     const initial = window.setTimeout(read, 0);
-    const timer = window.setInterval(read, 3_000);
+    const stop = visibleInterval(read, 3_000);
     for (const event of events) window.addEventListener(event, refresh);
     document.addEventListener("visibilitychange", refresh);
     document.addEventListener("resume", refresh);
     return () => {
       window.clearTimeout(initial);
-      window.clearInterval(timer);
+      stop();
       for (const event of events) window.removeEventListener(event, refresh);
       document.removeEventListener("visibilitychange", refresh);
       document.removeEventListener("resume", refresh);

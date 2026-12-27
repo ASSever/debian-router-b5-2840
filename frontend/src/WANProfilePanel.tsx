@@ -1,3 +1,4 @@
+import { visibleInterval } from "./visibleInterval";
 import { useEffect, useState } from "react";
 import WANLinePanel from "./WANLinePanel";
 import WANDHCPProviderPanel from "./WANDHCPProviderPanel";
@@ -101,12 +102,12 @@ export default function WANProfilePanel() {
       pending = false;
     };
     void refresh();
-    const timer = window.setInterval(() => {
+    const stop = visibleInterval(() => {
       if (!document.hidden) void refresh();
     }, 10_000);
     return () => {
       scope.abort();
-      window.clearInterval(timer);
+      stop();
     };
   }, [api, blocked]);
 

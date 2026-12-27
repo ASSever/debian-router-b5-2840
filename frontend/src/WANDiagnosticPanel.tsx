@@ -1,3 +1,4 @@
+import { visibleInterval } from "./visibleInterval";
 import { knownMessage, useLocale } from "./locale";
 import { useApi } from "./auth";
 import { useEffect, useState } from "react";
@@ -139,10 +140,10 @@ export default function WANDiagnosticPanel({
       }
     }
     void refresh();
-    const timer = window.setInterval(() => void refresh(), wanStatusRefreshMs);
+    const stop = visibleInterval(() => void refresh(), wanStatusRefreshMs);
     return () => {
       controller.abort();
-      window.clearInterval(timer);
+      stop();
     };
   }, [active, api]);
 
