@@ -444,3 +444,38 @@ test("LAN and WAN undo clear warnings and expired secrets never return", async (
   await expect(page.locator("h1")).toHaveText("Devices");
   expect(await storage()).not.toContain(marker);
 });
+
+test.describe("repeat navigation on a touch screen", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test("Forward when focus returns opens a fresh dialog", async ({ page }) => {
+    const { name, dialog, state } = await deviceFixture(page);
+    await page.getByRole("button", { name: "Menu" }).tap();
+    await page.getByRole("link", { name: "Internet", exact: true }).tap();
+    await expect(page.locator("h1")).toHaveText("Internet");
+    await page.goBack();
+    await page.getByRole("button", { name: "Printer" }).tap();
+    await page.getByRole("button", { name: "Edit device profile" }).tap();
+    await name.fill("Touch draft");
+    await page.goForward();
+    await expect(dialog).toBeVisible();
+    await expect(page).toHaveURL(/\/devices$/);
+    for (let i = 0; i < 4; i++) {
+      await name.evaluate((input) => {
+        input.addEventListener("focus", () => history.forward(), {
+          once: true,
+        });
+      });
+      const upcoming = page.waitForEvent("framenavigated", (frame) =>
+        frame.url().endsWith("/internet"),
+      );
+      await dialog.getByText("Stay on this page").tap();
+      await upcoming;
+      await expect(page).toHaveURL(/\/devices$/);
+      await expect(dialog).toBeVisible();
+      await expect(name).toHaveValue("Touch draft");
+    }
+    await dialog.getByText("Discard changes and continue").tap();
+    await expect(page.locator("h1")).toHaveText("Internet");
+    expect(state.writes).toBe(0);
+  });
+});
