@@ -1,0 +1,32 @@
+{
+  "format": "b5.configuration",
+  "schema": 1,
+  "sections": {
+    "wan": {
+      "port_ref": "wan",
+      "mode": "static",
+      "static": {
+        "address": "192.0.2.10/24",
+        "gateway": "192.0.2.1",
+        "dns": [
+          "192.0.2.53",
+          "192.0.2.54"
+        ]
+      }
+    },
+    "lan": {
+      "port_ref": "lan",
+      "uplink_ref": "wan",
+      "address": "198.51.100.1/24",
+      "pool_start": "198.51.100.10",
+      "pool_end": "198.51.100.20",
+      "dhcp": {
+        "enabled": false,
+        "lease_seconds": 3600
+      }
+    },
+    "proxy": {
+      "subscription_ref": "proxy-subscription"
+    }
+  }
+}

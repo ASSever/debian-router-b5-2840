@@ -1,0 +1,55 @@
+{
+  "format": "b5.configuration",
+  "schema": 1,
+  "sections": {
+    "devices": {
+      "mode": "merge",
+      "items": [
+        {
+          "id": "9007199254740993",
+          "zone": "lan",
+          "mac": "02:00:00:00:00:01",
+          "name": "Тестовый клиент",
+          "comment": "",
+          "offline_after_minutes": 0
+        },
+        {
+          "id": "desktop",
+          "zone": "lan",
+          "mac": "02:00:00:00:00:02",
+          "name": "",
+          "comment": "",
+          "offline_after_minutes": 45
+        }
+      ]
+    },
+    "rules": {
+      "mode": "merge",
+      "items": [
+        {
+          "id": "z-first",
+          "source_zone": "lan",
+          "destination_zone": "wan",
+          "family": "ipv4",
+          "protocol": "udp",
+          "first_port": 123,
+          "last_port": 123,
+          "action": "allow",
+          "enabled": false,
+          "comment": ""
+        },
+        {
+          "id": "a-last",
+          "source_zone": "lan",
+          "destination_zone": "wan",
+          "family": "ipv4",
+          "protocol": "any",
+          "first_port": 0,
+          "last_port": 0,
+          "action": "drop",
+          "enabled": false
+        }
+      ]
+    }
+  }
+}
