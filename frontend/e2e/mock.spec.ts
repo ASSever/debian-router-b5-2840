@@ -1,3 +1,4 @@
+import { checkSettingsFile } from "./settingsFileCheck";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 test("session and sign-in failures preserve the distinction between outage and invalid credentials", async ({
@@ -65,6 +66,11 @@ test("session and sign-in failures preserve the distinction between outage and i
     throw new Error("intentional diagnostic probe");
   }
 });
+
+test(
+  "settings file can be replaced without navigation and only a fresh preview is shown",
+  checkSettingsFile,
+);
 
 const transactionID = "0123456789abcdef0123456789abcdef";
 const deadline = Date.parse("2031-01-02T03:04:05Z");

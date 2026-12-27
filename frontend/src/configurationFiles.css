@@ -1,0 +1,97 @@
+.settings-files {
+  grid-template-columns: minmax(0, 1fr);
+}
+.settings-files :is(h2, h3, h4, p, ol, dl, dd) {
+  margin: 0;
+}
+.settings-actions {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--space-4);
+}
+.settings-action,
+.settings-result,
+.settings-group {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.settings-action {
+  justify-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  padding: var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-inset);
+}
+.settings-action p,
+.settings-result p,
+.settings-result dt {
+  line-height: 1.55;
+  color: var(--color-muted);
+}
+.settings-action label {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  align-items: center;
+}
+.settings-action select {
+  min-height: var(--control-height);
+  color: var(--color-ink);
+  padding-inline: var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-control-line);
+  border-radius: var(--radius-control);
+}
+.settings-action button[aria-disabled="true"] {
+  color: var(--color-muted);
+  cursor: default;
+}
+.settings-action .settings-name {
+  color: var(--color-ink);
+}
+.settings-action [role="alert"] {
+  color: var(--color-red);
+}
+.settings-result {
+  grid-column: 1/-1;
+  scroll-margin-block: var(--space-4);
+}
+.settings-result:focus {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 3px;
+}
+.settings-group {
+  padding-block: var(--space-3);
+  border-top: 1px solid var(--color-line);
+}
+.settings-group ol {
+  padding-inline-start: 2rem;
+}
+.settings-group li + li {
+  margin-top: var(--space-4);
+}
+.settings-group dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-3);
+  margin-block: var(--space-2);
+}
+.settings-group dl div {
+  padding: var(--space-3);
+  background: var(--color-inset);
+  border-radius: var(--radius-control);
+}
+.settings-group dd {
+  white-space: pre-wrap;
+}
+.settings-result .settings-risk {
+  color: var(--color-amber);
+}
+.settings-files button {
+  min-width: 0;
+  max-width: 100%;
+}
