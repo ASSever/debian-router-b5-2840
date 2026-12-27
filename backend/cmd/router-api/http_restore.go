@@ -33,6 +33,16 @@ func guardRestore(handler http.Handler) http.Handler {
 	return guardRestoreWithLock(handler, new(sync.RWMutex))
 }
 
+type captureReleaseKey struct{}
+
+// The immutable image owns its bytes. Neither encryption nor a slow
+// download should hold the API write lock or the cross-process barrier.
+func finishDownloadCapture(ctx context.Context) {
+	if unlock, ok := ctx.Value(captureReleaseKey{}).(func()); ok {
+		unlock()
+	}
+}
+
 func guardRestoreWithLock(handler http.Handler, writes *sync.RWMutex) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -42,7 +52,11 @@ func guardRestoreWithLock(handler http.Handler, writes *sync.RWMutex) http.Handl
 				writeJSON(w, http.StatusConflict, map[string]string{"error": "restore_busy"})
 				return
 			}
-			defer writes.Unlock()
+			release := sync.OnceFunc(writes.Unlock)
+			defer release()
+			if r.URL.Path == encryptedRoute || r.URL.Path == "/api/backup" {
+				r = r.WithContext(context.WithValue(r.Context(), captureReleaseKey{}, release))
+			}
 			if _, err := os.Lstat(filepath.Join(proxyStateDirectory(), restoreJournalName)); !errors.Is(err, os.ErrNotExist) {
 				writeJSON(w, http.StatusConflict, map[string]string{"error": "restore_recovery_pending"})
 				return
@@ -64,7 +78,11 @@ func guardRestoreWithLock(handler http.Handler, writes *sync.RWMutex) http.Handl
 				writeJSON(w, http.StatusConflict, map[string]string{"error": "snapshot_busy"})
 				return
 			}
-			defer unlock()
+			release := sync.OnceFunc(unlock)
+			defer release()
+			if outer, ok := r.Context().Value(captureReleaseKey{}).(func()); ok {
+				r = r.WithContext(context.WithValue(r.Context(), captureReleaseKey{}, func() { release(); outer() }))
+			}
 		}
 		handler.ServeHTTP(w, r)
 	})

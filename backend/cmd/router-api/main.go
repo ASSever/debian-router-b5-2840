@@ -62,6 +62,9 @@ func main() {
 	}
 	if len(os.Args) == 2 && (os.Args[1] == "snapshot" || os.Args[1] == "snapshot-age") {
 		if err := saveLocalSnapshot(dataDir, os.Args[1] == "snapshot-age"); err != nil {
+			if errors.Is(err, errBackupNeedsEncryption) {
+				log.Fatal("this configuration requires snapshot-age")
+			}
 			log.Fatal("snapshot unavailable or configuration busy")
 		}
 		return

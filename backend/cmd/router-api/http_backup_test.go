@@ -34,8 +34,9 @@ func TestBackupIncludesCommittedWALAndExcludesSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	cfg := privilegedagent.BackupConfig{Name: "etc/managed.json", Data: []byte(`{"enabled":true}`)}
-	if err := createBackup(ctx, db, dir, time.Now(), []privilegedagent.BackupConfig{cfg}); err != nil {
+	cfg := privilegedagent.BackupConfig{Name: "etc/debian-router-b5-2840/monitor.json", Data: []byte(`{"interval_seconds":91,"timeout_seconds":3,"targets":[{"name":"lab-9","kind":"tcp","path":"local","address":"127.0.0.1:8081"}]}`)}
+	files := snapshotFixture([]privilegedagent.BackupConfig{cfg})
+	if err := createBackup(ctx, db, dir, time.Now(), files); err != nil {
 		t.Fatal(err)
 	}
 	archive, err := zip.OpenReader(filepath.Join(dir, backupFilename))
@@ -48,7 +49,10 @@ func TestBackupIncludesCommittedWALAndExcludesSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(string(manifest)), "\n")
-	expected := []string{"format.json", "database/router.db", "configs/" + cfg.Name}
+	expected := []string{"format.json", "database/router.db"}
+	for _, file := range files {
+		expected = append(expected, "configs/"+file.Name)
+	}
 	if len(lines) != len(expected) || len(archive.File) != len(expected)+1 {
 		t.Fatal("unexpected backup members")
 	}

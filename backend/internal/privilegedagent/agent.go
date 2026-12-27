@@ -780,7 +780,7 @@ func handleConnectionWithAllOperations(
 				return readErr
 			})
 			if err != nil {
-				if errors.Is(err, networkinventory.ErrStaticWANPending) {
+				if errors.Is(err, networkinventory.ErrStaticWANPending) || errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, ErrGenerationChanged) || errors.Is(err, errNetworkChanged) {
 					writeResponse(connection, Response{Error: "snapshot_busy"})
 					return
 				}

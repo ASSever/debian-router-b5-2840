@@ -118,6 +118,12 @@ function Download({
         );
         return;
       }
+      if (legacy && response.status === 422) {
+        setError(
+          "These settings require encryption. Clear the legacy ZIP checkbox and enter a backup passphrase.",
+        );
+        return;
+      }
       if (!response.ok) throw new Error("Download unavailable");
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement("a");

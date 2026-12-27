@@ -22,7 +22,12 @@ import (
 // These are reference data, never paths that the legacy restore worker can write.
 var referenceFiles = []string{"reference/roles.json", "reference/system.json", "reference/wireguard.json", "reference/ddns.json", "reference/mqtt.json", "reference/monitor.json"}
 
-func IsSnapshotReference(name string) bool { return slices.Contains(referenceFiles, name) }
+var serviceReferences = []string{"reference/services.json", "reference/sqm.json", "reference/wifi.json", "reference/schedule.json", "reference/tls.json"}
+
+func IsSnapshotReference(name string) bool {
+	return slices.Contains(referenceFiles, name) || IsServiceReference(name)
+}
+func IsServiceReference(name string) bool { return slices.Contains(serviceReferences, name) }
 
 // Read only fixed settings files belonging to DynamicUser services. The agent
 // has no DAC capabilities. Do not follow /var/lib aliases or credential references.
@@ -56,16 +61,29 @@ func SnapshotSettings(out io.Writer) error {
 // Decode into the public types so credential references and unknown fields
 // can never become part of a reference file.
 func serviceReference(service string, data []byte) ([]byte, error) {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(data, &fields) != nil || len(fields) == 0 {
+		return nil, ErrGenerationChanged
+	}
 	var view any
 	switch service {
 	case "monitor":
+		if fields["interval_seconds"] == nil || fields["targets"] == nil {
+			return nil, ErrGenerationChanged
+		}
 		view = &monitor.Config{}
 	case "ddns":
+		if fields["Revision"] == nil || fields["Profiles"] == nil {
+			return nil, ErrGenerationChanged
+		}
 		view = &struct {
 			Revision string
 			Profiles []ddns.Profile
 		}{}
 	case "mqtt":
+		if fields["Revision"] == nil || fields["Settings"] == nil {
+			return nil, ErrGenerationChanged
+		}
 		view = &struct {
 			Revision string
 			Settings mqtt.Settings
@@ -95,6 +113,10 @@ func captureConfiguration() ([]BackupConfig, error) {
 		return nil, err
 	}
 	defer release()
+	start, err := profileLinks()
+	if err != nil {
+		return nil, err
+	}
 	files, err := readBackupConfigs("/")
 	if err != nil {
 		return nil, err
@@ -132,9 +154,20 @@ func captureConfiguration() ([]BackupConfig, error) {
 			return nil, err
 		}
 		refs = append(refs, BackupConfig{"reference/roles.json", data})
-	} else if !errors.Is(err, os.ErrNotExist) {
+	} else if errors.Is(err, os.ErrNotExist) {
+		data, err = json.Marshal(roles.LegacyB5())
+		if err != nil {
+			return nil, err
+		}
+		refs = append(refs, BackupConfig{"reference/roles.json", data})
+	} else {
 		return nil, err
 	}
+	extra, err := additionalReferences(ctx, root, start)
+	if err != nil {
+		return nil, err
+	}
+	refs = append(refs, extra...)
 	name, err := os.Hostname()
 	if err != nil {
 		return nil, err
@@ -149,6 +182,9 @@ func captureConfiguration() ([]BackupConfig, error) {
 	}
 	refs = append(refs, BackupConfig{"reference/system.json", system})
 	files = append(files, refs...)
+	if last, err := profileLinks(); err != nil || start != last {
+		return nil, ErrGenerationChanged
+	}
 	if err := validateLiveBackup(ctx, files); err != nil {
 		return nil, err
 	}

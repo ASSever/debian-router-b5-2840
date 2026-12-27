@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"time"
@@ -23,17 +24,20 @@ import (
 var errSnapshotBusy = errors.New("configuration changed or busy")
 
 type snapshotFormat struct {
-	Version       int       `json:"version"`
-	CreatedAt     time.Time `json:"created_at"`
-	SourceSchema  int       `json:"source_schema"`
-	ArchiveSchema int       `json:"archive_schema"`
-	Revision      string    `json:"revision"`
-	Included      []string  `json:"included"`
-	Excluded      []string  `json:"excluded"`
+	Coverage        []snapshotClass `json:"coverage,omitempty"`
+	AgentGeneration string          `json:"agent_generation,omitempty"`
+	APIGeneration   string          `json:"api_generation,omitempty"`
+	Version         int             `json:"version"`
+	CreatedAt       time.Time       `json:"created_at"`
+	SourceSchema    int             `json:"source_schema"`
+	ArchiveSchema   int             `json:"archive_schema"`
+	Revision        string          `json:"revision"`
+	Included        []string        `json:"included"`
+	Excluded        []string        `json:"excluded"`
 }
 
 func describeSnapshot(now time.Time, settings map[string]string, configs []privilegedagent.BackupConfig) snapshotFormat {
-	f := snapshotFormat{Version: 3, CreatedAt: now.UTC(), SourceSchema: 4, ArchiveSchema: 2,
+	f := snapshotFormat{Version: 4, CreatedAt: now.UTC(), SourceSchema: 4, ArchiveSchema: 2,
 		Included: []string{"database/router.db"},
 		Excluded: []string{"admin-credentials", "sessions", "audit", "revision-history", "traffic", "monitor-history", "ssh", "tls-private-keys", "wireguard-private-keys", "managed-ddns-mqtt-secrets", "containers", "runtime"}}
 	hashes := map[string]string{}
@@ -51,7 +55,7 @@ func describeSnapshot(now time.Time, settings map[string]string, configs []privi
 // The API already holds its exclusive write barrier. Use a single connection
 // across both data_version reads. A commit from any other process invalidates
 // the capture, including one made while the agent was reading the files.
-func captureSnapshot(ctx context.Context, db *sql.DB, out io.Writer, now time.Time, load func(context.Context) ([]privilegedagent.BackupConfig, error)) error {
+func captureSnapshot(ctx context.Context, db *sql.DB, out io.Writer, now time.Time, encrypted bool, load func(context.Context) ([]privilegedagent.BackupConfig, error)) error {
 	conn, err := db.Conn(ctx)
 	if err != nil {
 		return err
@@ -75,6 +79,25 @@ func captureSnapshot(ctx context.Context, db *sql.DB, out io.Writer, now time.Ti
 	if before != after {
 		return errSnapshotBusy
 	}
+	// Both responses are produced under the agent's installation, network
+	// and proxy locks. Across the SQLite backup the API barrier is still
+	// held. Refuse a changed subscription, service generation or filename.
+	again, err := load(ctx)
+	if err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(configs, again) {
+		return errSnapshotBusy
+	}
+	if err = conn.QueryRowContext(ctx, "PRAGMA data_version").Scan(&after); err != nil {
+		return err
+	}
+	if before != after {
+		return errSnapshotBusy
+	}
+	if !encrypted && requiresEncryption(configs) {
+		return errBackupNeedsEncryption
+	}
 	settings, err := database.ReadRestoreSettings(ctx, image.Bytes(), 2)
 	if err != nil {
 		return err
@@ -89,7 +112,14 @@ func captureSnapshot(ctx context.Context, db *sql.DB, out io.Writer, now time.Ti
 	if total > maxRestoreBytes || len(configs) > maxSnapshotEntries-3 {
 		return errors.New("snapshot too large")
 	}
-	return writeSnapshot(ctx, out, &image, now, configs, describeSnapshot(now, settings, configs))
+	format := describeSnapshot(now, settings, configs)
+	if err := format.inventory(settings, image.Len(), configs); err != nil {
+		return err
+	}
+	if data, err := json.Marshal(format); err != nil || len(data) > 32768 {
+		return errInvalidArchive
+	}
+	return writeSnapshot(ctx, out, &image, now, configs, format)
 }
 
 // Only an operator with access to the private service state and agent can
@@ -114,7 +144,7 @@ func saveLocalSnapshot(state string, encrypted bool) error {
 	}
 	defer db.Close()
 	var body bytes.Buffer
-	if err = captureSnapshot(ctx, db, &body, time.Now(), loadBackupConfigs); err != nil {
+	if err = captureSnapshot(ctx, db, &body, time.Now(), encrypted, loadBackupConfigs); err != nil {
 		return err
 	}
 	defer clear(body.Bytes())

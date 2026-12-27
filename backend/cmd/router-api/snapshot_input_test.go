@@ -3,7 +3,6 @@ package main
 import (
 	"archive/zip"
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -255,7 +254,7 @@ func TestSnapshotInputV3AndDistinctPaths(t *testing.T) {
 	ctx := t.Context()
 	configs := []agent.BackupConfig{{Name: "etc/debian-router-b5-2840/monitor.json", Data: []byte(`{"type":"manual"}`)}, {Name: "reference/monitor.json", Data: []byte(`{"type":"reference"}`)}}
 	var raw bytes.Buffer
-	if err := captureSnapshot(ctx, db, &raw, time.Now(), func(context.Context) ([]agent.BackupConfig, error) { return configs, nil }); err != nil {
+	if err := legacyV3(ctx, db, &raw, configs); err != nil {
 		t.Fatal(err)
 	}
 	a, err := parseRestoreArchive(ctx, raw.Bytes(), "")
