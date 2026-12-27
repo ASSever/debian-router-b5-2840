@@ -13,12 +13,12 @@ import (
 // Issue never contains keys or values supplied by the file. Paths are made
 // from declared fields and numeric array indexes only.
 type Issue struct {
-	Path   string
-	Code   string
-	Offset int64
+	Path         string
+	Code         string
+	Offset       int64
+	Line, Column int
 }
 
-func (e *Issue) Error() string       { return e.Path + ": " + e.Code }
 func issue(path, code string) *Issue { return &Issue{Path: path, Code: code} }
 
 type field struct {
@@ -58,7 +58,13 @@ func fieldPath(path, key string) string {
 
 // The declared Go shape bounds recursion. jsontext rejects repeated keys,
 // invalid UTF-8 and unpaired surrogate escapes before ordinary unmarshalling.
-func shape(dec *jsontext.Decoder, t reflect.Type, path string) *Issue {
+func shape(dec *jsontext.Decoder, t reflect.Type, path string) (failure *Issue) {
+	start := dec.InputOffset()
+	defer func() {
+		if failure != nil && failure.Offset == 0 {
+			failure.Offset = start + 1
+		}
+	}()
 	t = deref(t)
 	token, err := dec.ReadToken()
 	if err != nil {
@@ -75,6 +81,7 @@ func shape(dec *jsontext.Decoder, t reflect.Type, path string) *Issue {
 		declared := fields(t)
 		seen := make(map[string]bool, len(declared))
 		for dec.PeekKind() != '}' {
+			start = dec.InputOffset()
 			key, err := dec.ReadToken()
 			if err != nil || key.Kind() != '"' {
 				return issue(path, "invalid_json_or_duplicate_key")
@@ -96,6 +103,7 @@ func shape(dec *jsontext.Decoder, t reflect.Type, path string) *Issue {
 				return issue(path, "unknown_field")
 			}
 		}
+		start = dec.InputOffset()
 		if _, err := dec.ReadToken(); err != nil {
 			return issue(path, "invalid_json")
 		}
@@ -109,6 +117,7 @@ func shape(dec *jsontext.Decoder, t reflect.Type, path string) *Issue {
 			return issue(path, "array_required")
 		}
 		for index := 0; dec.PeekKind() != ']'; index++ {
+			start = dec.InputOffset()
 			if index >= 2048 && !(index < 4096 && (path == "sections.services.transport.servers" || path == "sections.network.dns.resolver.filter.allow" || path == "sections.network.dns.resolver.filter.block")) {
 				return issue(path, "collection_limit")
 			}
@@ -153,7 +162,9 @@ func decodeStrict(raw []byte, out any) error {
 	}
 	dec := jsontext.NewDecoder(bytes.NewReader(raw))
 	if e := shape(dec, reflect.TypeOf(out), "$"); e != nil {
-		e.Offset = dec.InputOffset()
+		if e.Offset == 0 {
+			e.Offset = dec.InputOffset()
+		}
 		return e
 	}
 	if _, err := dec.ReadToken(); err != io.EOF {
@@ -166,14 +177,10 @@ func decodeStrict(raw []byte, out any) error {
 }
 
 func Decode(raw []byte) (Document, error) {
-	var d Document
-	if err := decodeStrict(raw, &d); err != nil {
-		return Document{}, err
+	if e := inputBound(raw); e != nil {
+		return Document{}, e
 	}
-	if err := d.Validate(); err != nil {
-		return Document{}, err
-	}
-	return d.Canonical(), nil
+	return (source{data: raw}).decode()
 }
 
 func Encode(d Document) ([]byte, error) {

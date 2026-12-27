@@ -118,7 +118,7 @@ def discover(root=ROOT):
     cli = (root / "backend/cmd/router-agent/main.go").read_text(encoding="utf-8")
     # Ignore only this HTTP header. A standalone file literal with the
     # same name still requires an owner in the inventory.
-    file_literals = all_go.replace('`attachment; filename="router-configuration.json"`', '')
+    file_literals = re.sub(r'`attachment; filename="router-configuration(?:-pair)?\.json"`', '', all_go)
     filenames = set(re.findall(
         r'"([\w.-]+\.(?:network|netdev|conf|nft|json|db|hosts))"', file_literals
     ))

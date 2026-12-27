@@ -142,7 +142,7 @@ type Feed struct {
 }
 
 type TransportServer struct {
-	ID       int    `json:"id" spec:"Номер в каталоге, адрес и параметры передаются отдельно"`
+	ID       int    `json:"id" spec:"ID каталога 1–9007199254740991, адрес и параметры передаются отдельно"`
 	Protocol string `json:"protocol" spec:"vless или hysteria2"`
 	Port     uint16 `json:"port" spec:"Порт 1–65535"`
 }

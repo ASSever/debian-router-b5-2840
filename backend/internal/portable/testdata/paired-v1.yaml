@@ -1,0 +1,274 @@
+format: "b5.configuration"
+schema: 1
+sections:
+  services:
+    system:
+      hostname: "example-b5"
+      timezone: "Etc/UTC"
+      ntp: true
+    panel:
+      idle_minutes: 30
+      absolute_minutes: 360
+      tls: "local-reissue"
+      tls_lan: "absent"
+    schedule:
+      enabled: true
+      recipient_ref: "backup-recipient"
+      hours: 7
+      keep: 3
+      mib: 17
+    units:
+    - id: "ddns"
+      mode: "enabled"
+    - id: "monitor"
+      mode: "enabled"
+    - id: "mqtt"
+      mode: "disabled"
+    - id: "proxy"
+      mode: "enabled"
+    - id: "zapret"
+      mode: "disabled"
+    dependencies:
+    - id: "admin"
+      policy: "local-only"
+    - id: "disabled-ddns"
+      policy: "reenter"
+    - id: "external-proxy"
+      policy: "reenter"
+    - id: "manual-ddns"
+      policy: "reenter"
+    - id: "manual-mqtt"
+      policy: "reenter"
+    - id: "mqtt"
+      policy: "reenter"
+    - id: "permissions"
+      policy: "never"
+    - id: "schedule"
+      policy: "confirm-recipient"
+    - id: "sessions"
+      policy: "never"
+    - id: "ssh"
+      policy: "local-only"
+    - id: "subscription"
+      policy: "separate"
+    - id: "tls"
+      policy: "reissue"
+    - id: "wg-client"
+      policy: "separate"
+    - id: "wg-server"
+      policy: "separate"
+    - id: "wifi"
+      policy: "reenter"
+    - id: "wireguard-peer-export"
+      policy: "reissue"
+    zapret:
+      profile: "alt11-tcp"
+      exclude:
+      - "^demo.example.test"
+    transport:
+      base: "external"
+      active: "derived"
+      sources:
+      - id: "feed-0001"
+        managed: true
+        internal: false
+        interval_minutes: 45
+      servers:
+      - id: 9007199254740991
+        protocol: "hysteria2"
+        port: 443
+      routing:
+        default: "group-0001"
+        groups:
+        - id: "group-0001"
+          members:
+          - 9007199254740991
+          selected: 9007199254740991
+        rules:
+        - source: ""
+          network: ""
+          match: "suffix"
+          domain: "example.test"
+          target: "group-0001"
+    vpn:
+      server:
+        account_ref: "wg-server"
+        address: "10.90.0.1/24"
+        endpoint: "198.51.100.1:51820"
+        peers:
+        - id: "peer-0001"
+          allowed_ip: "10.90.0.2/32"
+          zone: "lan"
+          target: "192.0.2.14"
+      client:
+        account_ref: "wg-client"
+        mode: "kill"
+        mac: "02:00:00:00:00:22"
+        ipv4: "192.0.2.22"
+        ipv6: "2001:db8::ab"
+        tunnel4: "10.88.0.1"
+        tunnel6: "2001:db8:1::1"
+        endpoint: "198.51.100.8:51820"
+        dns: "198.51.100.90"
+        keepalive: 25
+        allowed_ips: "0.0.0.0/0, ::/0"
+    ddns:
+    - id: "manual"
+      enabled: true
+      provider: "manual"
+      record: "node.example.test"
+      type: "A"
+      port_ref: "external"
+      account_ref: "ddns-manual"
+      address_source: "url-ref"
+      allow_private: false
+      interval_seconds: 300
+    - id: "profile-0001"
+      enabled: false
+      provider: "dual"
+      record: "demo.example.test"
+      type: "A"
+      port_ref: "wan"
+      account_ref: "ddns-profile-0001"
+      address_source: "interface"
+      allow_private: false
+      interval_seconds: 120
+    mqtt:
+    - id: "manual"
+      enabled: true
+      account_ref: "mqtt-manual"
+      protocol: "mqtt"
+      port: 1883
+      ca_required: false
+      plain_lan: false
+      interval_seconds: 30
+      discovery: false
+    - id: "panel"
+      enabled: false
+      account_ref: "mqtt-panel"
+      protocol: "mqtts"
+      port: 8883
+      ca_required: false
+      plain_lan: false
+      interval_seconds: 90
+      discovery: false
+    monitoring:
+    - id: "manual"
+      interval_seconds: 60
+      timeout_seconds: 5
+      dns_server: ""
+      targets:
+      - id: "target-0001"
+        kind: "tcp"
+        path: "system"
+        address: "192.0.2.33:443"
+        tls_name: ""
+        query: ""
+    - id: "panel"
+      interval_seconds: 91
+      timeout_seconds: 3
+      dns_server: ""
+      targets:
+      - id: "target-0001"
+        kind: "tcp"
+        path: "local"
+        address: "127.0.0.1:8081"
+        tls_name: ""
+        query: ""
+    failover:
+      endpoint_ref: "failover"
+      ca_required: true
+      interval_seconds: 5
+      lan_ref: "lan"
+      wan_ref: "wan"
+      lan_prefix: "192.0.2.0/24"
+      lan_address: "192.0.2.1"
+      target_ip: "198.51.100.44"
+    recovery:
+      endpoint_ref: "recovery"
+      ca_required: true
+      interval_seconds: 15
+      group_ref: "group-0001"
+      expected_status: 204
+    wifi:
+      identity_ref: "wifi"
+      channel: 6
+      security: "wpa3"
+      wired: true
+    sqm:
+      mode: "cake"
+      up_kbit: 1024
+      down_kbit: 2048
+      overhead: 10
+  network:
+    reservations:
+      mode: "merge"
+      items: []
+    dns:
+      primary: ""
+      backup: ""
+      router_only: false
+      records: []
+    edge:
+      enabled: false
+      zoned: false
+      devices: []
+      forwards: []
+      allow: []
+      block: []
+    routing:
+      paths: []
+      ipv6_ula: false
+      ipv6_auto: false
+      routes: []
+  wan:
+    port_ref: "wan"
+    mode: "dhcp"
+  lan:
+    port_ref: "lan"
+    uplink_ref: "wan"
+    address: "192.0.2.1/24"
+    pool_start: "192.0.2.20"
+    pool_end: "192.0.2.60"
+    dhcp:
+      enabled: true
+      lease_seconds: 43200
+  proxy:
+    subscription_ref: "proxy-subscription"
+  devices:
+    mode: "merge"
+    items:
+    - id: "9007199254740993"
+      zone: "lan"
+      mac: "02:00:00:00:00:12"
+      name: "001"
+      comment: "Тест: 2026-02-03, # Пример"
+      offline_after_minutes: 15
+    - id: "second"
+      zone: "lan"
+      mac: "02:00:00:00:00:13"
+      name: "2026-02-03"
+      comment: "Да: Нет"
+      offline_after_minutes: 15
+  rules:
+    mode: "merge"
+    items:
+    - id: "z-first"
+      source_zone: "lan"
+      destination_zone: "wan"
+      family: "ipv4"
+      protocol: "udp"
+      first_port: 123
+      last_port: 123
+      action: "allow"
+      enabled: false
+      comment: ""
+    - id: "a-last"
+      source_zone: "lan"
+      destination_zone: "wan"
+      family: "ipv4"
+      protocol: "any"
+      first_port: 0
+      last_port: 0
+      action: "drop"
+      enabled: false

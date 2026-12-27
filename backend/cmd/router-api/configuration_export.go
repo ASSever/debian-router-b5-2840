@@ -147,12 +147,6 @@ var exportSlot = make(chan struct{}, 1)
 
 func collectConfiguration(ctx context.Context, db *sql.DB, read readSources) (portable.Document, error) {
 	var empty portable.Document
-	select {
-	case exportSlot <- struct{}{}:
-		defer func() { <-exportSlot }()
-	default:
-		return empty, errSnapshotBusy
-	}
 	release, err := stateBarrier(false)
 	if err != nil {
 		return empty, err
@@ -185,6 +179,43 @@ func collectConfiguration(ctx context.Context, db *sql.DB, read readSources) (po
 	return editableConfiguration(before, first)
 }
 
+var errConfigurationSize = errors.New("configuration cannot be serialized")
+
+// A single bounded preparation, including parsing and both encoders.
+// Release the slot before attempting to write to a slow client.
+func prepareConfiguration(ctx context.Context, db *sql.DB, read readSources, format string) ([]byte, error) {
+	select {
+	case exportSlot <- struct{}{}:
+		defer func() { <-exportSlot }()
+	default:
+		return nil, errSnapshotBusy
+	}
+
+	doc, err := collectConfiguration(ctx, db, read)
+	if err != nil {
+		return nil, err
+	}
+	data, err := portable.Encode(doc)
+	if err == nil && (format == "format=yaml" || format == "format=pair") {
+		var y []byte
+		y, err = portable.EncodeYAML(doc)
+		if format == "format=pair" && err == nil {
+			// Strings prevent a client-side number conversion before validation.
+			data, err = json.Marshal(struct {
+				JSON string `json:"json"`
+				YAML string `json:"yaml"`
+			}{string(data), string(y)})
+		} else {
+			data = y
+		}
+	}
+
+	if err != nil {
+		return nil, errConfigurationSize
+	}
+	return data, nil
+}
+
 func (a *api) exportConfiguration(w http.ResponseWriter, r *http.Request) {
 	a.serveConfiguration(w, r, readConfigurationSources)
 }
@@ -201,22 +232,22 @@ func (a *api) serveConfiguration(w http.ResponseWriter, r *http.Request, read re
 		writeJSON(w, 403, map[string]string{"error": "configuration_forbidden"})
 		return
 	}
-	if r.Method != "GET" || r.URL.RawQuery != "" {
+	format := r.URL.RawQuery
+	if r.Method != "GET" || format != "" && format != "format=json" && format != "format=yaml" && format != "format=pair" {
 		writeJSON(w, 400, map[string]string{"error": "invalid_export_request"})
 		return
 	}
-	doc, err := collectConfiguration(r.Context(), a.db, read)
+	data, err := prepareConfiguration(r.Context(), a.db, read, format)
 	if errors.Is(err, errSnapshotBusy) {
 		writeJSON(w, 409, map[string]string{"error": "configuration_changed"})
 		return
 	}
-	if err != nil {
-		writeJSON(w, 503, map[string]string{"error": "configuration_unavailable"})
+	if errors.Is(err, errConfigurationSize) {
+		writeJSON(w, 422, map[string]string{"error": "configuration_unrepresentable"})
 		return
 	}
-	data, err := portable.Encode(doc)
 	if err != nil {
-		writeJSON(w, 422, map[string]string{"error": "configuration_unrepresentable"})
+		writeJSON(w, 503, map[string]string{"error": "configuration_unavailable"})
 		return
 	}
 	// A slow owner read must not outlive logout or revocation.
@@ -225,5 +256,12 @@ func (a *api) serveConfiguration(w http.ResponseWriter, r *http.Request, read re
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="router-configuration.json"`)
+	switch format {
+	case "format=yaml":
+		w.Header().Set("Content-Type", "application/yaml")
+		w.Header().Set("Content-Disposition", `attachment; filename="router-configuration.yaml"`)
+	case "format=pair":
+		w.Header().Set("Content-Disposition", `attachment; filename="router-configuration-pair.json"`)
+	}
 	_, _ = w.Write(data)
 }

@@ -24,7 +24,8 @@ def evidence(paths):
 def verify(binary, state):
     fixtures = sorted(FIXTURES.glob("*.json"))
     reference = ROOT / "docs/portable-fields.md"
-    paths = [*fixtures, reference]
+    paired = FIXTURES / "paired-v1.yaml"
+    paths = [*fixtures, reference, paired]
     before = evidence(paths)
     original = sorted(state.iterdir())
 
@@ -47,6 +48,13 @@ def verify(binary, state):
             continue
         data = path.read_bytes().replace(b"\r\n", b"\n")
         assert run("check", run("check", data)) == data
+    yaml = paired.read_bytes().replace(b"\r\n", b"\n")
+    canonical = paired.with_suffix(".json").read_bytes().replace(b"\r\n", b"\n")
+    assert run("to-yaml", canonical) == yaml
+    assert run("from-yaml", b"# comment\n" + yaml) == canonical
+    run("from-yaml", yaml + b"---\nprivate-marker: 1\n", b"extra_document")
+    run("from-yaml", b"schema: 1\nschema: private-marker\n", b"duplicate_key")
+    run("from-yaml", b"schema: !private-marker 1\n", b"yaml_extension")
     legacy = (FIXTURES / "desired-v1.json").read_bytes()
     projection = json.loads(run("from-desired", legacy))
     assert not projection["unmapped"]
@@ -66,7 +74,7 @@ def verify(binary, state):
         run("check", json.dumps(expected | change).encode(), error)
     run("apply", legacy, b"usage")
     assert evidence(paths) == before and sorted(state.iterdir()) == original
-    print("PASS reference, conversion, three canonical examples, seven refusals, unchanged sources and state")
+    print("PASS reference, conversion, four JSON examples, YAML pair, ten refusals, unchanged sources and state")
 
 
 def main():

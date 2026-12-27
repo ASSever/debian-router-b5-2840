@@ -1,6 +1,7 @@
 package main
 
 import (
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"io"
@@ -11,10 +12,16 @@ import (
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/portable"
 )
 
+//go:embed yaml-LICENSE.txt
+var yamlLicense string
+
+//go:embed yaml-NOTICE.txt
+var yamlNotice string
+
 // No agent request, shell invocation or database open. Conversion accepts
 // only the previous desired document, never a backup or revision envelope.
 func portableCommand(args []string, src io.Reader, out io.Writer) error {
-	usage := errors.New("usage: router-api config-document check|from-desired|reference")
+	usage := errors.New("usage: router-api config-document check|from-desired|reference|to-yaml|from-yaml|yaml-license")
 	if len(args) != 1 {
 		return usage
 	}
@@ -22,7 +29,11 @@ func portableCommand(args []string, src io.Reader, out io.Writer) error {
 		_, err := io.WriteString(out, portable.Reference())
 		return err
 	}
-	if args[0] != "check" && args[0] != "from-desired" {
+	if args[0] == "yaml-license" {
+		_, err := io.WriteString(out, yamlNotice+"\n"+yamlLicense)
+		return err
+	}
+	if args[0] != "check" && args[0] != "from-desired" && args[0] != "to-yaml" && args[0] != "from-yaml" {
 		return usage
 	}
 	raw, err := io.ReadAll(io.LimitReader(src, portable.Limit+1))
@@ -37,11 +48,18 @@ func portableCommand(args []string, src io.Reader, out io.Writer) error {
 		}
 		return json.NewEncoder(out).Encode(projection)
 	}
-	doc, err := portable.Decode(raw)
+	decode, encode := portable.Decode, portable.Encode
+	if args[0] == "from-yaml" {
+		decode = portable.DecodeYAML
+	}
+	if args[0] == "to-yaml" {
+		encode = portable.EncodeYAML
+	}
+	doc, err := decode(raw)
 	if err != nil {
 		return err
 	}
-	data, err := portable.Encode(doc)
+	data, err := encode(doc)
 	if err != nil {
 		return err
 	}

@@ -17,6 +17,7 @@ LICENSES = {
         github.com/ncruces/go-strftime github.com/skip2/go-qrcode
         golang.zx2c4.com/wireguard golang.zx2c4.com/wireguard/wgctrl
     """,
+    "Apache-2.0 AND MIT": "go.yaml.in/yaml/v4",
     "EPL-2.0 OR EDL-1.0": "github.com/eclipse/paho.mqtt.golang",
 }
 

@@ -210,7 +210,7 @@ func (t Transport) valid(catalog bool, recovery *RecoveryProbe) bool {
 	}
 	servers := map[int]bool{}
 	for _, e := range t.Servers {
-		if e.ID < 1 || !unique(servers, e.ID) || e.Port == 0 || !member(e.Protocol, "vless hysteria2") {
+		if e.ID < 1 || e.ID > maxExactInteger || !unique(servers, e.ID) || e.Port == 0 || !member(e.Protocol, "vless hysteria2") {
 			return false
 		}
 	}
