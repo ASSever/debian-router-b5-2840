@@ -40,6 +40,7 @@ export default function DraftGuard({ children }: { children: ReactNode }) {
   const [item, setItem] = useState<Switch>();
   const [saving, setSaving] = useState(false);
   const focus = useRef<WeakRef<HTMLElement> | undefined>(undefined);
+  const restoreFocus = useRef(false);
   const dialog = useRef<HTMLDialogElement>(null);
 
   useLayoutEffect(() => {
@@ -88,21 +89,29 @@ export default function DraftGuard({ children }: { children: ReactNode }) {
   const navigating = blocker.state === "blocked";
   const open = navigating || !!item;
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open) {
+      if (restoreFocus.current) {
+        restoreFocus.current = false;
+        const target = focus.current?.deref();
+        if (target?.isConnected) target.focus();
+      }
+      return;
+    }
     const element = dialog.current!;
     element.showModal();
     return () => element.close();
   }, [open]);
 
   function stay() {
+    // Keep the dialog open until the router has committed its reset.
+    // A second history event can arrive as soon as the field gets focus.
+    restoreFocus.current = true;
     if (blocker.state === "blocked") blocker.reset();
     setItem(undefined);
-    const target = focus.current?.deref();
-    dialog.current?.close();
-    if (target?.isConnected) target.focus();
   }
 
   function leave() {
+    restoreFocus.current = false;
     setItem(undefined);
     if (blocker.state === "blocked") {
       for (const discard of new Set(
