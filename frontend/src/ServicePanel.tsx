@@ -1,3 +1,4 @@
+import DraftForm from "./DraftForm";
 import { useEffect, useState } from "react";
 import { ApiError, jsonBody, requireOK } from "./api";
 import { useApi } from "./auth";
@@ -184,7 +185,7 @@ export default function ServicePanel() {
                 <p role="status">{t(message)}</p>
               )}
               {choice?.entry.id === entry.id && (
-                <form
+                <DraftForm
                   key={choice.action}
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -237,7 +238,7 @@ export default function ServicePanel() {
                       {t("Service state changed. Select the operation again.")}
                     </p>
                   )}
-                </form>
+                </DraftForm>
               )}
             </article>
           );

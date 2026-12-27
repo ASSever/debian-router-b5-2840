@@ -1,3 +1,4 @@
+import { useDraftBaseline } from "./drafts";
 import { useEffect, useState } from "react";
 import { ApiError, jsonBody, requireOK } from "./api";
 import { useApi } from "./auth";
@@ -102,6 +103,7 @@ export default function MonitorPanel() {
   const [refresh, setRefresh] = useState(0);
   const [filter, setFilter] = useState("");
   const [search, setSearch] = useState("");
+  useDraftBaseline(!!draft, draft?.config);
   useEffect(() => {
     const controller = new AbortController();
     let timer: number;

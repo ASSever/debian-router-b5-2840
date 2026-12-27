@@ -1,9 +1,10 @@
+import { different, useUnsaved } from "./drafts";
 import { useLocale, type Message } from "./locale";
 import type { ApiRequest } from "./api";
 import { useApi } from "./auth";
 import { useFormTransaction } from "./networkTransaction";
 import FormCountdown from "./FormCountdown";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
 import LANVLANFields from "./LANVLANFields";
 import { newVLANPlan, type VLANPlan } from "./lanVLANPlan";
 
@@ -166,6 +167,16 @@ export default function LANPanel() {
   const [preview, setPreview] = useState<Preview>();
   const [confirmDHCPDisabled, setConfirmDHCPDisabled] = useState(false);
   const [recheck, setRecheck] = useState(0);
+  const changed =
+    !!status && !pending && different(form, draftFrom(status.config));
+  useUnsaved(changed);
+  const receive = useEffectEvent((value: Status) => {
+    if (!changed || value.pending) {
+      setStatus(value);
+      setForm(draftFrom(value.config));
+      setPending(value.pending ?? null);
+    }
+  });
 
   useEffect(() => {
     if (clock.changing) return;
@@ -178,9 +189,7 @@ export default function LANPanel() {
             setMessage((previous) =>
               previous === "LAN status is unavailable." ? "" : previous,
             );
-            setStatus(value);
-            setForm(draftFrom(value.config));
-            setPending(value.pending ?? null);
+            receive(value);
           })
           .catch(() => {
             if (active) setMessage("LAN status is unavailable.");

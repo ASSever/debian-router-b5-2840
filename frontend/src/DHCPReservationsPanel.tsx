@@ -1,3 +1,4 @@
+import { useUnsaved, different } from "./drafts";
 import { useLocale } from "./locale";
 import { useState, type FormEvent } from "react";
 import { lookup, useReservations, type Reservation } from "./dhcpReservations";
@@ -15,6 +16,13 @@ function Table() {
     useReservations();
   const [form, setForm] = useState<Reservation>(empty);
   const [editing, setEditing] = useState<Reservation>();
+  const switchItem = useUnsaved(
+    different(
+      { ...form, mac: form.mac.trim().toLowerCase() },
+      editing ?? empty,
+    ),
+    "reservation",
+  );
   const disabled = busy || stale || !list?.managed;
   const outdated =
     editing && lookup(list, editing.mac)?.address !== editing.address;
@@ -70,8 +78,10 @@ function Table() {
                 disabled={disabled}
                 aria-label={t("Edit {mac}", { mac: entry.mac })}
                 onClick={() => {
-                  setEditing(entry);
-                  setForm(entry);
+                  switchItem("reservation", () => {
+                    setEditing(entry);
+                    setForm(entry);
+                  });
                 }}
               >
                 {t("Edit")}

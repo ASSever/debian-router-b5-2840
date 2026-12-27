@@ -1,3 +1,4 @@
+import { useDraftBaseline } from "./drafts";
 import PanelReadNotice from "./PanelReadNotice";
 import { usePanelRead } from "./usePanelRead";
 import { knownMessage, useLocale } from "./locale";
@@ -103,6 +104,18 @@ export default function RoutingPanel({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
+  useDraftBaseline(!!routes && !diagnosticsOnly, {
+    routes: routes?.map(({ id, ...fields }) => {
+      void id;
+      return fields;
+    }),
+    backup,
+    paths,
+    ula,
+    ipv6,
+    auto,
+    enabled,
+  });
   const receive = useCallback((value: Status, initial: boolean) => {
     const { config } = value;
     if (

@@ -1,3 +1,4 @@
+import { useUnsaved } from "./drafts";
 import { useLocale } from "./locale";
 import { jsonBody } from "./api";
 import { useRef, useState, type ReactNode } from "react";
@@ -63,6 +64,9 @@ function Download({
   const { t } = useLocale();
   const api = useApi();
   const [legacy, setLegacy] = useState(false);
+  const [hasPassword, setHasPassword] = useState(false);
+  const [hasPassphrase, setHasPassphrase] = useState(false);
+  useUnsaved(hasPassword || hasPassphrase);
   const passphrase = useRef<HTMLInputElement>(null);
   const encrypt = method === "POST" && !legacy;
   const password = useRef<HTMLInputElement>(null);
@@ -72,6 +76,7 @@ function Download({
   const download = async () => {
     const key = passphrase.current?.value ?? "";
     if (passphrase.current) passphrase.current.value = "";
+    setHasPassphrase(false);
     if (
       encrypt &&
       (key.length < 14 || new TextEncoder().encode(key).length > 512)
@@ -88,6 +93,7 @@ function Download({
           password: password.current.value,
         });
         password.current.value = "";
+        setHasPassword(false);
         const grant = await api("/api/auth/archive-permit", {
           method: "POST",
           ...body,
@@ -133,6 +139,7 @@ function Download({
           {t("Administrator password")}
           <input
             ref={password}
+            onInput={(event) => setHasPassword(!!event.currentTarget.value)}
             type="password"
             autoComplete="current-password"
             disabled={downloading}
@@ -146,7 +153,10 @@ function Download({
               type="checkbox"
               checked={legacy}
               disabled={downloading}
-              onChange={(event) => setLegacy(event.target.checked)}
+              onChange={(event) => {
+                setHasPassphrase(false);
+                setLegacy(event.target.checked);
+              }}
             />
             {t("Legacy ZIP without encryption")}
           </label>
@@ -158,6 +168,9 @@ function Download({
                   type="password"
                   autoComplete="new-password"
                   ref={passphrase}
+                  onInput={(event) =>
+                    setHasPassphrase(!!event.currentTarget.value)
+                  }
                   disabled={downloading}
                 />
               </label>

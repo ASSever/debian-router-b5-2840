@@ -1,3 +1,4 @@
+import { useDraftBaseline } from "./drafts";
 import PanelReadNotice from "./PanelReadNotice";
 import { usePanelRead } from "./usePanelRead";
 import {
@@ -125,6 +126,16 @@ export default function FirewallRulesPanel({
   const [devicesEdited, setDevicesEdited] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  useDraftBaseline(
+    !!draft,
+    draft && {
+      ...draft,
+      forwards: draft.forwards.map(({ id, ...fields }) => {
+        void id;
+        return fields;
+      }),
+    },
+  );
   const sourceListId = useId();
 
   const receive = useCallback((status: Status, initial: boolean) => {

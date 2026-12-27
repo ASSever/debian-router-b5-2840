@@ -1,3 +1,4 @@
+import DraftForm from "./DraftForm";
 import { useEffect, useState } from "react";
 import { useAuth } from "./auth";
 import { jsonBody, requireOK } from "./api";
@@ -132,7 +133,7 @@ export default function AccountSessions() {
               </article>
             ))}
           </div>
-          <form
+          <DraftForm
             key={data.revision}
             onSubmit={(e) => {
               e.preventDefault();
@@ -212,7 +213,7 @@ export default function AccountSessions() {
               </label>
               <button type="submit">{t("Apply")}</button>
             </fieldset>
-          </form>
+          </DraftForm>
         </>
       )}
     </section>

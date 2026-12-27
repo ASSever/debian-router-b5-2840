@@ -1,9 +1,15 @@
+import { useUnsaved } from "./drafts";
 import { useState, type FormEvent } from "react";
 import { lookup, useReservations, type Reservation } from "./dhcpReservations";
 import { useLocale } from "./locale";
 
 type Props = { zone: string; mac: string; observedAddresses: string[] };
-type Draft = { observed: string; address: string; previous?: Reservation };
+type Draft = {
+  initial: string;
+  observed: string;
+  address: string;
+  previous?: Reservation;
+};
 
 export default function DeviceReservationForm({
   zone,
@@ -14,6 +20,12 @@ export default function DeviceReservationForm({
   const { list, busy, writing, stale, feedback, refresh, change } =
     useReservations();
   const [draft, setDraft] = useState<Draft>();
+  useUnsaved(
+    !!draft &&
+      (draft.observed !== draft.initial ||
+        draft.address.trim() !== (draft.previous?.address ?? draft.initial)),
+    "device",
+  );
   const active = list?.zone === zone;
   const existing = active ? lookup(list, mac) : undefined;
   const observed = draft?.observed ?? "";
@@ -123,6 +135,7 @@ export default function DeviceReservationForm({
                 onClick={() => {
                   const ip = observedAddresses[0];
                   setDraft({
+                    initial: ip,
                     observed: ip,
                     address: existing?.address ?? ip,
                     previous: existing,

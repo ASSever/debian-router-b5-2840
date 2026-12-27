@@ -1,3 +1,4 @@
+import { useDraftBaseline, useUnsaved } from "./drafts";
 import { knownMessage, useLocale } from "./locale";
 import type { ApiRequest } from "./api";
 import { useApi } from "./auth";
@@ -79,6 +80,27 @@ export default function LANDNSPanel() {
   const [records, setRecords] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+
+  useDraftBaseline(
+    managed !== undefined,
+    {
+      transport,
+      hostname,
+      fallback,
+      dnssec,
+      split,
+      filter,
+      allow,
+      block,
+      scopes,
+      primary,
+      backup,
+      routerOnly,
+      records,
+    },
+    revision,
+  );
+  useUnsaved(!!url.trim() || !!digest.trim());
 
   function fill(value: DNSStatus) {
     setManaged(value.managed);

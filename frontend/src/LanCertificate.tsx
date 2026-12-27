@@ -1,3 +1,4 @@
+import DraftForm from "./DraftForm";
 import { useEffect, useState } from "react";
 import { useApi } from "./auth";
 import { jsonBody, requireOK } from "./api";
@@ -140,7 +141,7 @@ export default function LanCertificate() {
           {(data.deadline ||
             !data.original ||
             (data.staged && data.staged !== data.fingerprint)) && (
-            <form
+            <DraftForm
               key={data.revision}
               onSubmit={(e) => {
                 e.preventDefault();
@@ -206,7 +207,7 @@ export default function LanCertificate() {
                 </label>
                 <button type="submit">{t("Apply")}</button>
               </fieldset>
-            </form>
+            </DraftForm>
           )}
         </>
       )}

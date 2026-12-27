@@ -1,3 +1,4 @@
+import { useUnsaved, different } from "./drafts";
 import { useState, type FormEvent } from "react";
 import { ApiError, jsonBody, requireOK } from "./api";
 import { useApi } from "./auth";
@@ -21,6 +22,24 @@ export default function WANDHCPProviderPanel({
   const [dns, setDNS] = useState(config?.dns?.join(", ") ?? "");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  useUnsaved(
+    different(
+      [
+        clientID,
+        hostname,
+        Number(metric),
+        mode,
+        dns.split(/[,\s]+/).filter(Boolean),
+      ],
+      [
+        config?.client_id ?? "",
+        config?.hostname ?? "",
+        config?.route_metric ?? 0,
+        config?.dns_mode ?? "",
+        config?.dns ?? [],
+      ],
+    ),
+  );
   const locked =
     transaction.blocked || busy || profile.physical_carrier !== true;
 

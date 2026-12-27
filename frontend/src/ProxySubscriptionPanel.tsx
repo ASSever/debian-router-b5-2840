@@ -1,3 +1,4 @@
+import { useUnsaved } from "./drafts";
 import { useLocale } from "./locale";
 import { useApi } from "./auth";
 import { useEffect, useState, type FormEvent } from "react";
@@ -255,6 +256,16 @@ export default function ProxySubscriptionPanel() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const switchItem = useUnsaved(
+    !!name.trim() ||
+      !!source ||
+      remember ||
+      internal ||
+      minutes !==
+        (report?.sources?.find((s) => s.id === sourceID)?.interval_minutes ??
+          0),
+    "source",
+  );
   const [checking, setChecking] = useState<number | null>(null);
   const [checks, setChecks] = useState<Record<number, string | CheckResult>>(
     {},
@@ -376,15 +387,18 @@ export default function ProxySubscriptionPanel() {
             value={sourceID}
             disabled={busy || loading}
             onChange={(e) => {
-              setSourceID(e.target.value);
-              setRemember(false);
-              setInternal(false);
-              setMinutes(
-                report?.sources?.find((s) => s.id === e.target.value)
-                  ?.interval_minutes ?? 0,
-              );
-              setSource("");
-              setName("");
+              const id = e.target.value;
+              switchItem("source", () => {
+                setSourceID(id);
+                setRemember(false);
+                setInternal(false);
+                setMinutes(
+                  report?.sources?.find((s) => s.id === id)?.interval_minutes ??
+                    0,
+                );
+                setSource("");
+                setName("");
+              });
             }}
           >
             <option value="">{t("Add a new source")}</option>

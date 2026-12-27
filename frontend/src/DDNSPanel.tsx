@@ -1,3 +1,4 @@
+import DraftForm from "./DraftForm";
 import { useState } from "react";
 import { useSettings } from "./useSettings";
 import { useLocale } from "./locale";
@@ -147,7 +148,7 @@ export default function DDNSPanel() {
               </button>
             )}
             {edit && (
-              <form
+              <DraftForm
                 autoComplete="off"
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -307,7 +308,7 @@ export default function DDNSPanel() {
                     </button>
                   </div>
                 </fieldset>
-              </form>
+              </DraftForm>
             )}
           </>
         )

@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { different, useUnsaved } from "./drafts";
+import { useEffect, useRef, useState } from "react";
 import { useApi } from "./auth";
 import { useLocale } from "./locale";
 import { useReservations, lookup } from "./dhcpReservations";
@@ -72,6 +73,8 @@ export default function DeviceRegistryPanel() {
   const [filter, setFilter] = useState("all");
   const [selection, setSelection] = useState("");
   const [draft, setDraft] = useState<Profile>();
+  const [original, setOriginal] = useState<Profile>();
+  const form = useRef<HTMLFormElement>(null);
   const [saving, setSaving] = useState(false);
   const [readFailed, setReadFailed] = useState(false);
   const [saveError, setSaveError] = useState("");
@@ -125,9 +128,13 @@ export default function DeviceRegistryPanel() {
     timeStyle: "short",
   });
 
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!draft || saving) return;
+  const switchItem = useUnsaved(
+    !!draft && different(draft, original),
+    "device",
+    saving ? undefined : save,
+  );
+  async function save() {
+    if (!draft || saving || !form.current?.checkValidity()) return false;
     setSaving(true);
     setSaveError("");
     try {
@@ -144,9 +151,17 @@ export default function DeviceRegistryPanel() {
         );
         if (error === "device_revision_conflict")
           setRefresh((value) => value + 1);
-        return;
+        return false;
       }
       const updated: Profile = await response.json();
+      if (
+        deviceKey(updated) !== deviceKey(draft) ||
+        updated.revision !== draft.revision + 1 ||
+        updated.name !== draft.name.trim() ||
+        updated.comment !== draft.comment.trim() ||
+        updated.offline_after_minutes !== draft.offline_after_minutes
+      )
+        throw new Error("Unexpected device profile response");
       setSnapshot(
         (current) =>
           current && {
@@ -160,8 +175,10 @@ export default function DeviceRegistryPanel() {
       );
       setDraft(undefined);
       setRefresh((value) => value + 1);
+      return true;
     } catch {
       setSaveError("Could not save the device profile.");
+      return false;
     } finally {
       setSaving(false);
     }
@@ -170,7 +187,16 @@ export default function DeviceRegistryPanel() {
   function edit(device: Device) {
     const { zone, mac, name, comment, revision, offline_after_minutes } =
       device;
-    setDraft({ zone, mac, name, comment, revision, offline_after_minutes });
+    const fields = {
+      zone,
+      mac,
+      name,
+      comment,
+      revision,
+      offline_after_minutes,
+    };
+    setOriginal(fields);
+    setDraft(fields);
     setSaveError("");
   }
 
@@ -252,9 +278,12 @@ export default function DeviceRegistryPanel() {
                       disabled={saving}
                       aria-expanded={deviceKey(device) === selection}
                       onClick={() => {
-                        setSelection(deviceKey(device));
-                        setDraft(undefined);
-                        setSaveError("");
+                        if (selection === deviceKey(device)) return;
+                        switchItem("device", () => {
+                          setSelection(deviceKey(device));
+                          setDraft(undefined);
+                          setSaveError("");
+                        });
                       }}
                     >
                       {device.name || device.mac}
@@ -315,11 +344,19 @@ export default function DeviceRegistryPanel() {
             </ul>
           )}
           {draft ? (
-            <form onSubmit={save} className="static-wan-fields">
+            <form
+              ref={form}
+              onSubmit={(event) => {
+                event.preventDefault();
+                void save();
+              }}
+              className="static-wan-fields"
+            >
               <label className="static-wan-field">
                 {t("Device name")}
                 <input
                   maxLength={64}
+                  disabled={saving}
                   value={draft.name}
                   onChange={(event) =>
                     setDraft({ ...draft, name: event.target.value })
@@ -330,6 +367,7 @@ export default function DeviceRegistryPanel() {
                 {t("Device comment")}
                 <input
                   maxLength={512}
+                  disabled={saving}
                   value={draft.comment}
                   onChange={(event) =>
                     setDraft({ ...draft, comment: event.target.value })
@@ -344,6 +382,7 @@ export default function DeviceRegistryPanel() {
                   max={10080}
                   step={1}
                   required
+                  disabled={saving}
                   value={draft.offline_after_minutes}
                   onChange={(event) =>
                     setDraft({

@@ -1,9 +1,10 @@
+import { different, useUnsaved } from "./drafts";
 import { knownMessage, useLocale } from "./locale";
 import type { ApiRequest } from "./api";
 import { useApi } from "./auth";
 import { useNetworkTransaction } from "./networkTransaction";
 import type { WanProfile } from "./wanProfile";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
 
 const endpoint = "/api/network/wan/line";
 
@@ -68,6 +69,14 @@ export default function WANLinePanel({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
+  const changed = !!status && different(settings, status.config);
+  useUnsaved(changed);
+  const receive = useEffectEvent((value: Status) => {
+    if (!changed) {
+      setStatus(value);
+      setSettings(value.config);
+    }
+  });
   useEffect(() => {
     let current = true;
     void request<Status>(api)
@@ -76,12 +85,11 @@ export default function WANLinePanel({
         if (!value.config || typeof value.revision !== "number") {
           throw new Error("WAN line status is unavailable.");
         }
-        setStatus(value);
-        setSettings(value.config);
+        receive(value);
       })
       .catch(() => {
         if (!current) return;
-        setStatus(null);
+        setStatus((previous) => previous && { ...previous, can_apply: false });
         setMessage("WAN line status is unavailable.");
       });
     return () => {
@@ -107,6 +115,7 @@ export default function WANLinePanel({
         mac: settings.mac.trim(),
         revision: status.revision,
       });
+      setStatus(null);
     } catch (error) {
       setMessage(knownMessage(error, "WAN line request failed."));
     } finally {
