@@ -1,26 +1,12 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
-	"path/filepath"
 	"strconv"
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/desiredstate"
 )
-
-func desiredImportPreview(args []string, output io.Writer) error {
-	if len(args) != 1 || !filepath.IsAbs(args[0]) {
-		return errors.New("usage: router-api desired-import-preview ABSOLUTE_SNAPSHOT_ROOT")
-	}
-	report, err := desiredstate.InspectLegacy(args[0])
-	if err != nil {
-		return errors.New("unable to open legacy snapshot root")
-	}
-	return json.NewEncoder(output).Encode(report)
-}
 
 func desiredETag(revision int64) string {
 	return strconv.Quote(strconv.FormatInt(revision, 10))
