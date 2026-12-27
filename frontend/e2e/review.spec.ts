@@ -1,3 +1,4 @@
+import { checkSettingsFile } from "./settingsFileCheck";
 import { expect, test } from "@playwright/test";
 
 test.beforeEach(async ({ page }) => {
@@ -659,3 +660,8 @@ test("ten fast transitions keep the same rollback timer despite delayed reads", 
   await expect(banner).toHaveAttribute("data-original", "yes");
   expect(state.writes).toBe(0);
 });
+
+test(
+  "settings file can be replaced without navigation and only a fresh preview is shown",
+  checkSettingsFile,
+);

@@ -1,5 +1,6 @@
 import { visibleInterval } from "./visibleInterval";
 import RouteRequests from "./RouteRequests";
+import ConfigurationFiles from "./ConfigurationFiles";
 import DraftGuard, { DraftSection } from "./DraftGuard";
 import AccountSessions from "./AccountSessions";
 import LanCertificate from "./LanCertificate";
@@ -515,6 +516,7 @@ function RouterApp() {
                           <ApplicationUpdate />
                           <LanCertificate />
                           <AccountSessions />
+                          <ConfigurationFiles key={sessionKey} />
                           <SystemPanel
                             onRestored={(message) => {
                               setRestoreStatus(message);

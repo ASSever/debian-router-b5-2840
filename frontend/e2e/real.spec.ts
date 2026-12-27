@@ -96,10 +96,18 @@ async function checkLocalizedLayout(page: Page) {
       }
     }
     await page.setViewportSize({ width: 320, height: 720 });
-    const name =
-      locale === "ru"
-        ? "Восстановить из резервной копии"
-        : "Restore from backup";
+    const name = locale === "ru" ? "Восстановить архив" : "Restore archive";
+    const files = page.getByRole("region", {
+      name: locale === "ru" ? "Файл настроек" : "Settings file",
+    });
+    await expect(files).toBeVisible();
+    const check = files.getByRole("button", {
+      name: locale === "ru" ? "Проверить файл" : "Check file",
+    });
+    await expect(check).toBeDisabled();
+    await expect(
+      files.getByRole("button", { name: /Применить|Apply/ }),
+    ).toHaveCount(0);
     const open = page.getByRole("button", { name, exact: true });
     await open.focus();
     expect(await open.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe(

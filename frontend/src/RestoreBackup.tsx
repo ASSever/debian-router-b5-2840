@@ -138,13 +138,18 @@ export default function RestoreBackup({
 
   return (
     <>
+      <p>
+        {t(
+          "For device recovery, use a backup archive. Check its contents and prepare credentials separately. JSON and YAML only describe settings.",
+        )}
+      </p>
       <button
         ref={opener}
         type="button"
         className="refresh-button"
         onClick={() => dialog.current?.showModal()}
       >
-        {t("Restore from backup")}
+        {t("Restore archive")}
       </button>
       <dialog
         ref={dialog}
@@ -161,7 +166,7 @@ export default function RestoreBackup({
           if (busy) event.preventDefault();
         }}
       >
-        <h2 id={titleId}>{t("Restore from backup")}</h2>
+        <h2 id={titleId}>{t("Restore archive")}</h2>
         <form
           className="dashboard-login"
           onSubmit={(event) => void restore(event)}

@@ -1,5 +1,96 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Settings file": "Файл настроек",
+  "Editable settings": "Настройки для редактирования",
+  "Edit a copy without passwords or private keys. Keep device names and addresses private.":
+    "В копии нет паролей и закрытых ключей. Храните имена и адреса устройств в защищённом месте.",
+  "File format": "Формат файла",
+  "Download settings": "Скачать настройки",
+  "Preparing file…": "Подготовка файла…",
+  "{format} · schema 1 · {size} bytes. Check your downloads.":
+    "{format} · схема 1 · {size} байт. Проверьте папку загрузок.",
+  "B5 settings · schema 1": "Настройки B5 · схема 1",
+  "Compare with this router": "Сравнение с этим роутером",
+  "Choose JSON or YAML up to 2 MiB. The router checks the file without saving or applying it.":
+    "Выберите JSON или YAML до 2 МиБ. Роутер проверит файл без сохранения и применения настроек.",
+  "Replace file": "Заменить файл",
+  "Choose settings file": "Выбрать файл настроек",
+  "Clear file": "Очистить выбор",
+  "Unknown format": "Неизвестный формат",
+  "{size} bytes": "{size} байт",
+  "Recheck comparison": "Сверить ещё раз",
+  "Check file": "Проверить файл",
+  "Checking against the router…": "Сравнение с настройками роутера…",
+  "Line {line}, column {column}": "Строка {line}, столбец {column}",
+  "Only the first issues are shown. Check again after correcting them.":
+    "Показаны только первые ошибки. После исправления повторите проверку.",
+  "The previous comparison is out of date. Review the new result below.":
+    "Прежнее сравнение устарело. Ниже показан новый результат.",
+  "Schema 1 verified. No settings were changed. Supply private credentials separately for a transfer.":
+    "Схема 1 проверена. Настройки не изменены. Для переноса подготовьте учётные данные отдельно.",
+  "The preview expired. Check the file again.":
+    "Срок просмотра истёк. Проверьте файл ещё раз.",
+  "Choose a JSON or YAML settings file. Use archive recovery for ZIP and age files.":
+    "Выберите файл настроек JSON или YAML. Для ZIP и age используйте «Восстановить архив».",
+  "The settings file exceeds 2 MiB.": "Размер файла настроек превышает 2 МиБ.",
+  "Could not read the settings. Check the connection and try again.":
+    "Не удалось прочитать настройки. Проверьте соединение и повторите попытку.",
+  "Sign in as administrator and try again.":
+    "Войдите как администратор и повторите попытку.",
+  "Settings are busy or have changed. Wait a moment and try again.":
+    "Настройки заняты или изменились. Подождите немного и повторите попытку.",
+  "The current settings cannot be represented in this format.":
+    "Текущие настройки нельзя представить в выбранном формате.",
+  "The selected file is empty.": "Выбран пустой файл.",
+  "Correct the file and select it again.":
+    "Исправьте файл и выберите его снова.",
+  "For device recovery, use a backup archive. Check its contents and prepare credentials separately. JSON and YAML only describe settings.":
+    "Для восстановления устройства используйте архив резервной копии. Проверьте его состав и отдельно подготовьте учётные данные. JSON и YAML содержат только настройки.",
+  "Restore archive": "Восстановить архив",
+  "Change value": "Изменение значения",
+  "Create item": "Добавление",
+  "Delete item": "Удаление",
+  "Change order": "Изменение порядка",
+  Failover: "Резервирование",
+  Recovery: "Восстановление",
+  "Web panel": "Веб-панель",
+  "Backup schedule": "Расписание копирования",
+  "Private dependencies": "Закрытые данные",
+  Deletion: "Удаление",
+  "Possible loss of access": "Возможна потеря доступа",
+  "Traffic may be interrupted": "Возможен перерыв связи",
+  "Startup change": "Изменение автозапуска",
+  "New sign-in address": "Новый адрес входа",
+  "Port mapping": "Сопоставление портов",
+  Credentials: "Учётные данные",
+  Provider: "Провайдер",
+  "Backup recipient": "Получатель копии",
+  Certificate: "Сертификат",
+  Uplink: "Внешнее подключение",
+  Clock: "Часы",
+  "Export settings again": "Скачайте настройки повторно",
+  "Check the WAN route": "Проверьте маршрут WAN",
+  "Sign in from LAN": "Войдите из LAN",
+  "Check a lease and DNS": "Проверьте аренду и DNS",
+  "Check permitted and blocked traffic":
+    "Проверьте разрешённый и запрещённый трафик",
+  "Sign in again": "Повторите вход",
+  "Check service status": "Проверьте состояние службы",
+  "Check the backup": "Проверьте резервную копию",
+  "Review credential policies": "Проверьте правила переноса учётных данных",
+  "Read the device profile again": "Перечитайте профиль устройства",
+  "Not set": "Не задано",
+  "Empty string": "Пустая строка",
+  "Current value": "Сейчас",
+  "File value": "В файле",
+  Requires: "Потребуется",
+  "Expected restarts": "Ожидаемые перезапуски",
+  "Verify afterwards": "Проверка результата",
+  "Read the system settings again": "Перечитайте настройки системы",
+  "Show more changes": "Показать ещё изменения",
+  "No differences found.": "Различий нет.",
+  "Changes · {count}   Deletions · {deleted}":
+    "Изменений · {count}   Удалений · {deleted}",
   "Unsaved changes": "Несохранённые изменения",
   "Forms with unsaved changes: {count}.": "Изменено форм — {count}.",
   "Stay to review your changes or discard them and continue.":
@@ -1802,7 +1893,6 @@ export const russian: Readonly<Record<string, string>> = {
   "Reservation saved.": "Резервирование сохранено.",
   "Reserved IPv4 address": "Зарезервированный IPv4-адрес",
   "Restore backup": "Восстановить копию",
-  "Restore from backup": "Восстановить из резервной копии",
   "Restore line settings": "Восстановить настройки линии",
   "Restore previous firewall": "Вернуть прежние настройки экрана",
   "Restore previous LAN": "Восстановить прежнюю LAN",
