@@ -127,6 +127,13 @@ func observedLANBridges(managed bool) []ObservedLANBridge {
 }
 
 func bridgeFiles(b *LANBridge) map[string][]byte {
+	if b == nil {
+		return map[string][]byte{}
+	}
+	return bridgeFilesFor(b, bridgeMAC())
+}
+
+func bridgeFilesFor(b *LANBridge, mac net.HardwareAddr) map[string][]byte {
 	files := map[string][]byte{}
 	if b == nil {
 		return files
@@ -136,7 +143,7 @@ func bridgeFiles(b *LANBridge) map[string][]byte {
 		stp = "yes"
 	}
 	files["19-router-lan-bridge.netdev"] = fmt.Appendf(nil,
-		"%s[NetDev]\nName=%s\nKind=bridge\nMACAddress=%s\n\n[Bridge]\nSTP=%s\n", lanBridgeMarker, lanBridgeName, bridgeMAC(), stp)
+		"%s[NetDev]\nName=%s\nKind=bridge\nMACAddress=%s\n\n[Bridge]\nSTP=%s\n", lanBridgeMarker, lanBridgeName, mac, stp)
 	if b.VLAN != nil {
 		files["19-router-lan-bridge.netdev"] = append(files["19-router-lan-bridge.netdev"], "VLANFiltering=yes\nDefaultPVID=none\n"...)
 		for _, segment := range b.VLAN.Segments {

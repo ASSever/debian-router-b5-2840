@@ -88,10 +88,14 @@ func RenderStaticWAN(config StaticWANConfig) ([]byte, error) {
 	if err := ValidateStaticWAN(config); err != nil {
 		return nil, err
 	}
+	return renderStaticFor(config, roles.Active().WAN), nil
+}
+
+func renderStaticFor(config StaticWANConfig, device string) []byte {
 	var output strings.Builder
-	output.WriteString("[Match]\nName=" + roles.Active().WAN + "\n\n[Network]\nDHCP=no\nLinkLocalAddressing=no\nIPv6AcceptRA=no\n")
+	output.WriteString("[Match]\nName=" + device + "\n\n[Network]\nDHCP=no\nLinkLocalAddressing=no\nIPv6AcceptRA=no\n")
 	output.WriteString(staticWANAddresses(config))
-	return []byte(output.String()), nil
+	return []byte(output.String())
 }
 
 func staticWANAddresses(config StaticWANConfig) string {

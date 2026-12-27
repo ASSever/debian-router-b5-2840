@@ -33,7 +33,7 @@ type snapshotFormat struct {
 }
 
 func describeSnapshot(now time.Time, settings map[string]string, configs []privilegedagent.BackupConfig) snapshotFormat {
-	f := snapshotFormat{Version: 2, CreatedAt: now.UTC(), SourceSchema: 4, ArchiveSchema: 2,
+	f := snapshotFormat{Version: 3, CreatedAt: now.UTC(), SourceSchema: 4, ArchiveSchema: 2,
 		Included: []string{"database/router.db"},
 		Excluded: []string{"admin-credentials", "sessions", "audit", "revision-history", "traffic", "monitor-history", "ssh", "tls-private-keys", "wireguard-private-keys", "managed-ddns-mqtt-secrets", "containers", "runtime"}}
 	hashes := map[string]string{}
@@ -83,7 +83,10 @@ func captureSnapshot(ctx context.Context, db *sql.DB, out io.Writer, now time.Ti
 	for _, c := range configs {
 		total += int64(len(c.Data))
 	}
-	if total > maxRestoreBytes || len(configs) > 61 {
+	if err := privilegedagent.ValidateNetworkBackup(configs); err != nil {
+		return err
+	}
+	if total > maxRestoreBytes || len(configs) > maxSnapshotEntries-3 {
 		return errors.New("snapshot too large")
 	}
 	return writeSnapshot(ctx, out, &image, now, configs, describeSnapshot(now, settings, configs))

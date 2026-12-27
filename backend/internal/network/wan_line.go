@@ -160,6 +160,10 @@ func renderLineDHCP(cloned bool) string {
 }
 
 func renderWANLine(profile wanLineProfile) (parent, child, netdev []byte) {
+	return renderWANLineFor(profile, roles.Active().WAN)
+}
+
+func renderWANLineFor(profile wanLineProfile, wan string) (parent, child, netdev []byte) {
 	metadata, _ := json.Marshal(profile)
 	header := wanLineMarker + string(metadata) + "\n"
 	network := "DHCP=no\n"
@@ -174,9 +178,9 @@ func renderWANLine(profile wanLineProfile) (parent, child, netdev []byte) {
 		network += staticWANAddresses(*profile.Static)
 	}
 	if profile.Config.VLANID == 0 {
-		return []byte(header + renderWANLink(roles.Active().WAN, profile.settings()) + network), nil, nil
+		return []byte(header + renderWANLink(wan, profile.settings()) + network), nil, nil
 	}
-	parent = []byte(header + renderWANLink(roles.Active().WAN, profile.Baseline) + "DHCP=no\nVLAN=" + roles.WANVLAN + "\n")
+	parent = []byte(header + renderWANLink(wan, profile.Baseline) + "DHCP=no\nVLAN=" + roles.WANVLAN + "\n")
 	child = []byte(renderWANLink(roles.WANVLAN, profile.settings()) + network)
 	netdev = []byte(fmt.Sprintf("[NetDev]\nName=%s\nKind=vlan\nMACAddress=%s\n\n[VLAN]\nId=%d\nEgressQOSMaps=0-%d\n",
 		roles.WANVLAN, profile.settings().MAC, profile.Config.VLANID, profile.Config.Priority))

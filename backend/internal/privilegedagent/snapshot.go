@@ -15,6 +15,7 @@ import (
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/monitor"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/mqtt"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/proxy"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/vpn"
 )
 
@@ -78,6 +79,14 @@ func serviceReference(service string, data []byte) ([]byte, error) {
 	return json.Marshal(view)
 }
 
+func roleReference(data []byte) ([]byte, error) {
+	mapping, err := roles.ParseSnapshot(data)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(mapping)
+}
+
 func captureConfiguration() ([]BackupConfig, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel()
@@ -118,6 +127,10 @@ func captureConfiguration() ([]BackupConfig, error) {
 	defer root.Close()
 	data, err := ReadBackupFile(root, "etc/debian-router-roles.json", 16384)
 	if err == nil {
+		data, err = roleReference(data)
+		if err != nil {
+			return nil, err
+		}
 		refs = append(refs, BackupConfig{"reference/roles.json", data})
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
@@ -135,5 +148,9 @@ func captureConfiguration() ([]BackupConfig, error) {
 		return nil, err
 	}
 	refs = append(refs, BackupConfig{"reference/system.json", system})
-	return append(files, refs...), nil
+	files = append(files, refs...)
+	if err := validateLiveBackup(ctx, files); err != nil {
+		return nil, err
+	}
+	return files, nil
 }

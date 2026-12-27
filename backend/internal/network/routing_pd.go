@@ -137,6 +137,10 @@ func autoWANProfile(path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	return renderAutoWANProfile(base), nil
+}
+
+func renderAutoWANProfile(base []byte) []byte {
 	dhcp := "ipv6"
 	for _, line := range strings.Split(string(base), "\n") {
 		if strings.TrimSpace(line) == "DHCP=ipv4" {
@@ -159,7 +163,7 @@ WithoutRA=solicit
 UseDelegatedPrefix=yes
 UseDNS=no
 UseDomains=no
-`, dhcp), nil
+`, dhcp)
 }
 
 func autoLANProfile(state *ipv6Runtime) []byte {

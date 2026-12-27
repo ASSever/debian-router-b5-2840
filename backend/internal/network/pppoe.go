@@ -330,6 +330,10 @@ func ValidateRestoredPPPoEOptions(data []byte) error {
 }
 
 func parsePPPoEOptions(data []byte) (PPPoEConfig, error) {
+	return parsePPPoEFor(data, roles.Active().WAN)
+}
+
+func parsePPPoEFor(data []byte, wan string) (PPPoEConfig, error) {
 	lines := strings.Split(string(data), "\n")
 	if len(lines) < 3 {
 		return PPPoEConfig{}, ErrPPPoEUsername
@@ -339,7 +343,7 @@ func parsePPPoEOptions(data []byte) (PPPoEConfig, error) {
 	username, userErr := strconv.Unquote(user)
 	password, passErr := strconv.Unquote(pass)
 	cfg := PPPoEConfig{Username: username, Password: password}
-	if cfg.carrier, _ = strings.CutPrefix(lines[1], "nic-"); cfg.carrier != roles.Active().WAN && cfg.carrier != roles.WANVLAN {
+	if cfg.carrier, _ = strings.CutPrefix(lines[1], "nic-"); cfg.carrier != wan && cfg.carrier != roles.WANVLAN {
 		return PPPoEConfig{}, ErrPPPoEUsername
 	}
 	for _, line := range lines[:len(lines)-3] {

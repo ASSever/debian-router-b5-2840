@@ -18,9 +18,10 @@ import (
 
 // Never encode the resource map. It can contain credentials and subscriber data.
 type inputPreview struct {
-	Source   string          `json:"source"`
-	Version  int             `json:"archive_version"`
-	Presence profilePresence `json:"presence"`
+	Source         string          `json:"source"`
+	Version        int             `json:"archive_version"`
+	Presence       profilePresence `json:"presence"`
+	NetworkActions []string        `json:"network_actions,omitempty"`
 	desiredstate.ImportReport
 }
 
@@ -122,7 +123,7 @@ func inspectInput(ctx context.Context, path string) (inputPreview, error) {
 
 func previewInput(source string, version int, files map[string][]byte) inputPreview {
 	has := func(name string) bool { _, found := files[name]; return found }
-	return inputPreview{Source: source, Version: version, ImportReport: desiredstate.InspectVerified(files),
+	result := inputPreview{Source: source, Version: version, ImportReport: desiredstate.InspectVerified(files),
 		Presence: profilePresence{
 			WAN:          has("etc/systemd/network/10-wan.network"),
 			LAN:          has("etc/systemd/network/20-lan.network"),
@@ -130,6 +131,17 @@ func previewInput(source string, version int, files map[string][]byte) inputPrev
 			Subscription: has(desiredstate.ProxySource),
 			Proxy:        has("var/lib/debian-router-agent/proxy-routing/active/config.json"),
 		}}
+	if version == 1 || version == 2 {
+		// Old writers omitted even untagged WAN overrides. Absence of
+		// children cannot prove that the base profile was the active one.
+		result.NetworkActions = []string{"verify_wan_parent_on_source", "verify_bridge_members_and_vlans_on_source"}
+		if has("etc/systemd/network/09-router-wan-vlan.network") || has("etc/systemd/network/09-router-wan-vlan.netdev") {
+			result.NetworkActions = append(result.NetworkActions, "recover_wan_parent_from_source")
+			result.Conflicts = append(result.Conflicts, desiredstate.Conflict{Object: "wan", Reason: "missing_wan_parent"})
+			result.Document.WAN = desiredstate.Empty().WAN
+		}
+	}
+	return result
 }
 
 func inspectDirectory(ctx context.Context, root *os.Root) (inputPreview, error) {
@@ -207,7 +219,7 @@ func readUnpacked(ctx context.Context, root *os.Root) (map[string][]byte, error)
 				}
 				continue
 			}
-			if !entry.Type().IsRegular() || !allowedRestoreMember(name) || len(files) >= 64 {
+			if !entry.Type().IsRegular() || !allowedRestoreMember(name) || len(files) >= maxSnapshotEntries {
 				return errUnsafeSource
 			}
 			data, err := privilegedagent.ReadBackupFile(root, name, remaining)
