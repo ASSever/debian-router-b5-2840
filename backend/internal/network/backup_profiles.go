@@ -42,6 +42,34 @@ func ProfileName(name string) bool {
 	return lanChild.MatchString(base)
 }
 
+// PPPoEReference is a comparison record only. Neither credential is a
+// placeholder accepted by the PPP daemon or a request to read a given path.
+type PPPoEReference struct {
+	Carrier     string `json:"carrier"`
+	MTU         int    `json:"mtu,omitempty"`
+	MRU         int    `json:"mru,omitempty"`
+	Credentials string `json:"credentials_ref"`
+}
+
+func ReadPPPoEReference(options []byte, wan string) (PPPoEReference, error) {
+	c, err := parsePPPoEFor(options, wan)
+	if err != nil {
+		return PPPoEReference{}, errProfileSet
+	}
+	return PPPoEReference{c.carrier, c.MTU, c.MRU, "pppoe-credentials"}, nil
+}
+
+// RecoverPPPoE only returns the parsed owner model. A carrier from another
+// machine is not an instruction to select that port here.
+func RecoverPPPoE(options []byte, wan string) (PPPoEConfig, error) {
+	cfg, err := parsePPPoEFor(options, wan)
+	if err != nil {
+		return PPPoEConfig{}, errProfileSet
+	}
+	cfg.carrier = ""
+	return cfg, nil
+}
+
 // ValidateProfileSet uses source role names and never changes the active
 // resolver. Live reads also check the machine-derived bridge address.
 func ValidateProfileSet(files map[string][]byte, live bool) error {
@@ -67,7 +95,11 @@ func ValidateProfileSet(files map[string][]byte, live bool) error {
 	}
 	want := map[string][]byte{}
 	options, ppp := files["var/lib/debian-router-agent/pppoe-active/options"]
-	uplink, device, err := backupWAN(have, want, names, ppp)
+	reference, linked := files["reference/pppoe.json"]
+	if linked && (live || ppp) {
+		return errProfileSet
+	}
+	uplink, device, err := backupWAN(have, want, names, ppp || linked)
 	if err != nil {
 		return err
 	}
@@ -76,6 +108,17 @@ func ValidateProfileSet(files map[string][]byte, live bool) error {
 		if err != nil || cfg.carrier != device {
 			return errProfileSet
 		}
+	}
+	if linked {
+		var ref PPPoEReference
+		if json.Unmarshal(reference, &ref) != nil || ref.Credentials != "pppoe-credentials" || ref.Carrier != device || !validPPPoESize(ref.MTU, 1492) || !validPPPoESize(ref.MRU, 1492) {
+			return errProfileSet
+		}
+		raw, err := json.Marshal(ref)
+		if err != nil || !bytes.Equal(raw, reference) {
+			return errProfileSet
+		}
+		ppp = true
 	}
 	lan, err := backupLAN(have, want, names, live)
 	if err != nil {

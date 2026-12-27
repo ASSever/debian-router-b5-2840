@@ -21,6 +21,15 @@ import (
 const listenAddress = "127.0.0.1:8081"
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "transfer" {
+		if err := runTransfer(os.Args[2:], os.Stdin); err != nil {
+			if errors.Is(err, errDecisionUnknown) {
+				log.Fatal("selection may have changed; verify the approved generation before proceeding")
+			}
+			log.Fatal("protected transfer unavailable or not authorized")
+		}
+		return
+	}
 	if len(os.Args) == 2 && (os.Args[1] == "factory-reset" || os.Args[1] == "factory-reset-console") {
 		if err := factoryCommand(os.Args[1] == "factory-reset-console"); err != nil {
 			log.Fatal("application reset cancelled or failed; check admin-status and the private backup")

@@ -80,8 +80,8 @@ func InspectVerified(files map[string][]byte) ImportReport {
 		read:        read,
 		wanOverride: has(wanProfile+".d") || has(wanProfile+".d/50-router-ipv6.conf") || has("etc/systemd/network/09-router-wan.network"),
 		lanOverride: has(lanProfile+".d") || has(lanProfile+".d/50-router-ipv6.conf"),
-		pppoe:       has(pppoeOptions),
-		proxy:       has(proxySource),
+		pppoe:       has(pppoeOptions) || has("reference/pppoe.json"),
+		proxy:       has(proxySource) || has("reference/subscription.json"),
 	})
 	if raw, ok := files["reference/roles.json"]; ok {
 		var original roles.Resolver

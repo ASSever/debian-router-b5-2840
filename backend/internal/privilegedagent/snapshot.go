@@ -24,8 +24,15 @@ var referenceFiles = []string{"reference/roles.json", "reference/system.json", "
 
 var serviceReferences = []string{"reference/services.json", "reference/sqm.json", "reference/wifi.json", "reference/schedule.json", "reference/tls.json"}
 
+func IsTransferReference(name string) bool {
+	switch name {
+	case "reference/pppoe.json", "reference/subscription.json", "reference/proxy.json", "reference/credentials.json":
+		return true
+	}
+	return false
+}
 func IsSnapshotReference(name string) bool {
-	return slices.Contains(referenceFiles, name) || IsServiceReference(name)
+	return slices.Contains(referenceFiles, name) || IsServiceReference(name) || IsTransferReference(name)
 }
 func IsServiceReference(name string) bool { return slices.Contains(serviceReferences, name) }
 

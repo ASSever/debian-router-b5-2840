@@ -394,7 +394,7 @@
     "privacy": "private",
     "read": "network-transaction-status",
     "write": "no configuration import",
-    "undo": "retain local state, never import",
+    "undo": "retain local state, only explicitly roll back a verified offline selection",
     "migration": "local only",
     "excluded": "pending decision",
     "positive": "compare durable decision to network-transaction-status",
@@ -444,6 +444,7 @@
   },
   {
     "id": "draft",
+    "cli": ["router-api desired-import-preview"],
     "owner": "desiredstate.Save",
     "desired": "settings.desired.config",
     "applied": "none until explicitly applied",
@@ -564,7 +565,7 @@
     },
     "agent": ["backup-configs"],
     "file": ["/var/lib/debian-router-b5-2840/archive-schedule.json"],
-    "cli": ["snapshot-settings"],
+    "cli": ["snapshot-settings", "router-api snapshot", "router-api snapshot-age", "router-api snapshot-check"],
     "writer": ["router-api.api.schedulePanel", "router-api.createBackup", "router-api.publishLocal", "router-api.saveScheduled", "router-api.snapshotBackupDB"],
     "editable": true
   },
@@ -576,8 +577,8 @@
     "observed": "worker verdict",
     "dependency": "backup",
     "portability": "excluded",
-    "privacy": "private",
-    "read": "worker verdict",
+    "privacy": "restricted",
+    "read": "worker verdict or authenticated transfer verify",
     "write": "no configuration import",
     "undo": "retain local state, never import",
     "migration": "local only",
@@ -586,16 +587,20 @@
     "negative": "exclude pending restore or permit",
     "fields": ["restore.commit_id"],
     "types": {
-      "privilegedagent.RestoreRequest": ["configs", "expected", "id", "plan"]
+      "privilegedagent.RestoreRequest": ["configs", "expected", "id", "plan"],
+      "router-api.ownerMaterial": ["ddns", "mqtt", "pppoe", "subscription", "wireguard"],
+      "router-api.transferEnvelope": ["material", "recipient", "snapshot", "version"],
+      "router-api.vaultDecision": ["current", "denied", "previous", "recipient", "revoked"],
+      "vpn.Transfer": ["client_config", "server_key"]
     },
     "http": {
       "POST /api/backup/preview": "a.auditConfigAction(\"preview\", \"backup\", a.restoreDownload)",
       "POST /api/backup/restore": "a.auditConfigAction(\"restore\", \"backup\", a.restoreDownload)"
     },
     "agent": ["restore-apply", "restore-finalize", "restore-rollback"],
-    "file": ["/var/lib/debian-router-agent/restore-journal.json", "/var/lib/debian-router-agent/restore-network", "/var/lib/debian-router-b5-2840/restore-pending.json"],
-    "cli": ["restore-worker"],
-    "writer": ["database.CommitSelectiveRestore", "database.ReadRestoreSettings", "database.WriteRestoredSettings", "privilegedagent.SaveRestoreJSON", "privilegedagent.WriteRestoreFile", "privilegedagent.applyConfigRestore", "privilegedagent.consumeRestorePermit", "privilegedagent.restoreConfigOperation", "privilegedagent.validateConfigRestore", "privilegedagent.writeRestoreGeneration", "router-api.launchFactory", "router-api.recoverRestore", "router-api.resetWithBackup"],
+    "file": ["/var/lib/debian-router-transfer/selection", "/var/lib/debian-router-transfer/<id>.age", "/var/lib/debian-router-agent/restore-journal.json", "/var/lib/debian-router-agent/restore-network", "/var/lib/debian-router-b5-2840/restore-pending.json"],
+    "cli": ["restore-worker", "router-api transfer"],
+    "writer": ["database.CommitSelectiveRestore", "database.ReadRestoreSettings", "database.WriteRestoredSettings", "privilegedagent.SaveRestoreJSON", "privilegedagent.WriteRestoreFile", "privilegedagent.applyConfigRestore", "privilegedagent.consumeRestorePermit", "privilegedagent.restoreConfigOperation", "privilegedagent.validateConfigRestore", "privilegedagent.writeRestoreGeneration", "router-api.launchFactory", "router-api.recoverRestore", "router-api.resetWithBackup", "router-api.transferStore.publish"],
     "editable": false
   },
   {
@@ -905,6 +910,7 @@
   },
   {
     "id": "maintenance",
+    "cli": ["router-api factory-reset", "router-api factory-reset-console"],
     "owner": "privilegedagent.SystemChange",
     "desired": "allowed system fields",
     "applied": "Debian settings",
@@ -1035,6 +1041,7 @@
   },
   {
     "id": "history",
+    "cli": ["router-api collect-metrics"],
     "owner": "metrics and monitor",
     "desired": "retention by recorder",
     "applied": "recorded observations",
@@ -1067,6 +1074,7 @@
   },
   {
     "id": "diagnostics",
+    "cli": ["router-api measurement-lab"],
     "owner": "router-api.diagnostics",
     "desired": "bounded diagnostics request",
     "applied": "temporary measurement",

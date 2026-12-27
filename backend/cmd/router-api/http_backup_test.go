@@ -53,6 +53,7 @@ func TestBackupIncludesCommittedWALAndExcludesSessions(t *testing.T) {
 	for _, file := range files {
 		expected = append(expected, "configs/"+file.Name)
 	}
+	expected = append(expected, "configs/"+credentialReference)
 	if len(lines) != len(expected) || len(archive.File) != len(expected)+1 {
 		t.Fatal("unexpected backup members")
 	}

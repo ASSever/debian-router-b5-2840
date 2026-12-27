@@ -24,6 +24,8 @@ class SettingsCoverageTest(unittest.TestCase):
     def test_ownership_and_field_policy(self):
         owners = coverage.validate(self.rows, self.sources)
         self.assertEqual(owners["cli", "wifi-ap"], "wifi")
+        self.assertEqual(owners["cli", "router-api transfer"], "restore")
+        self.assertEqual(owners["writer", "router-api.transferStore.publish"], "restore")
         self.assertEqual(owners["writer", "managed.Save"], "agent.contract")
         self.assertEqual(owners["table", "device_profiles"], "devices")
         self.assertEqual(owners["unit", "ifup@<management>.service"], "roles")

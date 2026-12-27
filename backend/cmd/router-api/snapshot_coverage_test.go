@@ -167,12 +167,24 @@ password "synthetic-marker"
 			t.Fatal(err)
 		}
 		for path, value := range tests {
-			if path == agent.APIBackupSubscription {
-				path = "var/lib/debian-router-b5-2840/proxy-subscription.json"
+			switch path {
+			case agent.APIBackupSubscription, pppOptions, baseProxy, activeProxy + "config.json", activeProxy + "profile.json":
+				if a.resources[path] != nil {
+					t.Fatal("private member in ordinary backup")
+				}
+				continue
 			}
 			if string(a.resources[path]) != value {
 				t.Fatal(path)
 			}
+		}
+		for _, data := range a.resources {
+			if bytes.Contains(data, []byte("synthetic-marker")) || bytes.Contains(data, []byte("lab-user")) {
+				t.Fatal("secret in ordinary snapshot")
+			}
+		}
+		if !bytes.Contains(a.resources[pppReference], []byte("1472")) || !bytes.Contains(a.resources[proxyReference], []byte("remote")) || !bytes.Contains(a.resources[subscriptionReference], []byte("transport.example.test")) {
+			t.Fatal("missing comparison values")
 		}
 		return a
 	}

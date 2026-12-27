@@ -84,6 +84,10 @@ func fileClass(name string) string {
 		}
 	}
 	switch name {
+	case "reference/pppoe.json":
+		return "wan.pppoe"
+	case "reference/credentials.json":
+		return "backup"
 	case "reference/roles.json":
 		return "roles"
 	case "reference/system.json":
@@ -180,7 +184,7 @@ func (f *snapshotFormat) inventory(settings map[string]string, dbSize int, confi
 			}
 		}
 	}
-	if err := validateServiceMembers(files); err != nil {
+	if err := validateServiceMembers(files, f.Version); err != nil {
 		return err
 	}
 	var system struct {
@@ -202,7 +206,7 @@ func (f *snapshotFormat) inventory(settings map[string]string, dbSize int, confi
 	return nil
 }
 
-func validateServiceMembers(files map[string][]byte) error {
+func validateServiceMembers(files map[string][]byte, version int) error {
 	for _, name := range []string{"system", "roles", "wireguard", "services", "schedule", "tls"} {
 		var obj map[string]json.RawMessage
 		if json.Unmarshal(files["reference/"+name+".json"], &obj) != nil || len(obj) == 0 {
@@ -228,9 +232,14 @@ func validateServiceMembers(files map[string][]byte) error {
 	has := func(k string) bool { _, ok := files[k]; return ok }
 	const active = agentDir + "proxy-routing/active/"
 	const zap = managedDir + "zapret/current/"
+	if (state.Links.Zapret != "") != has(zap+"profile") || has(zap+"profile") != has(zap+"exclude-hosts.txt") {
+		return errInvalidArchive
+	}
+	if version == 5 {
+		return validatePublicFiles(files, state.Links.Proxy)
+	}
 	if (state.Links.Proxy != "") != has(active+"config.json") ||
-		(state.Links.Proxy != "" && state.Links.Proxy != "initial") != has(active+"profile.json") ||
-		(state.Links.Zapret != "") != has(zap+"profile") || has(zap+"profile") != has(zap+"exclude-hosts.txt") {
+		(state.Links.Proxy != "" && state.Links.Proxy != "initial") != has(active+"profile.json") {
 		return errInvalidArchive
 	}
 	var catalog proxy.Subscription

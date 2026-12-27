@@ -23,7 +23,7 @@ func TestNetworkBackupEnvelope(t *testing.T) {
 	}
 	for i := 0; i < 2; i++ {
 		a, err := parseRestoreArchive(t.Context(), raw.Bytes(), "")
-		if err != nil || a.format.Version != 4 || a.format.ArchiveSchema != 2 || len(a.configs) != 2 {
+		if err != nil || a.format.Version != 5 || a.format.ArchiveSchema != 2 || len(a.configs) != 2 {
 			t.Fatal("network envelope", err)
 		}
 	}
