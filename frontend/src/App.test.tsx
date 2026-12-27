@@ -3,6 +3,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -123,7 +124,9 @@ describe("router API health indicator", () => {
 
     render(<App />);
 
-    expect(await screen.findByRole("status")).toHaveTextContent("API online");
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent("API online"),
+    );
     expect(screen.getByRole("button", { name: "Check now" })).toBeEnabled();
     expect(fetchMock).toHaveBeenCalledWith(
       "/healthz",
@@ -131,13 +134,15 @@ describe("router API health indicator", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Check now" }));
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Connection lost",
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent("Connection lost"),
     );
     expect(screen.getByText(/not responding/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Check now" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("API online");
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent("API online"),
+    );
     fireEvent.click(screen.getByRole("link", { name: "Internet" }));
     expect(
       screen.getByText("Sign in to view network interfaces and DHCP status."),

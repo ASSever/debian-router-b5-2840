@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import FirewallPanel from "./FirewallPanel";
+import NetworkTransactionProvider from "./NetworkTransactionProvider";
 
 afterEach(() => {
   cleanup();
@@ -30,6 +31,18 @@ it("discards provisional inputs before the restored rules finish loading", async
       counters: null,
     });
   const request = vi.fn<typeof globalThis.fetch>(async (path) => {
+    if (path === "/api/network/transaction") {
+      return Response.json({
+        server_time: new Date().toISOString(),
+        transaction: {
+          id: pending.transaction_id,
+          deadline: pending.expires_at,
+          kind: "firewall-rules",
+          stage: rolledBack ? "rolled-back" : "pending",
+        },
+        can_confirm: false,
+      });
+    }
     if (path === endpoint + "/rollback") {
       rolledBack = true;
       return Response.json({ status: "rolled_back" });
@@ -49,10 +62,19 @@ it("discards provisional inputs before the restored rules finish loading", async
     });
   });
   vi.stubGlobal("fetch", request);
-  render(<FirewallPanel />);
+  render(
+    <NetworkTransactionProvider authorized>
+      <FirewallPanel />
+    </NetworkTransactionProvider>,
+  );
 
   const apply = { name: "Apply firewall rules temporarily" };
   expect(await screen.findByRole("button", apply)).toBeDisabled();
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "Restore previous firewall" }),
+    ).toBeEnabled(),
+  );
   fireEvent.click(
     screen.getByRole("button", { name: "Restore previous firewall" }),
   );

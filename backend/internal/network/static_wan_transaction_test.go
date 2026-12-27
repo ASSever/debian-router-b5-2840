@@ -11,6 +11,15 @@ import (
 	"time"
 )
 
+func checkRollbackIdentity(t *testing.T, command string) {
+	t.Helper()
+	for _, property := range []string{"Group=debian-router-agent", "StateDirectory=debian-router-agent", "StateDirectoryMode=0700", "UMask=0077"} {
+		if !strings.Contains(command, " --property="+property+" ") {
+			t.Errorf("missing rollback property %s", property)
+		}
+	}
+}
+
 func TestStaticWANApplyArmsRollbackBeforeChangingConfigAndConfirmKeepsStatic(t *testing.T) {
 	configPath, statePath := staticWANTestPaths(t)
 	original := []byte("[Match]\nName=enp1s0\n\n[Network]\nDHCP=ipv4\n")
@@ -36,6 +45,7 @@ func TestStaticWANApplyArmsRollbackBeforeChangingConfigAndConfirmKeepsStatic(t *
 		joined := command + " " + strings.Join(arguments, " ")
 		commands = append(commands, joined)
 		if command == "/usr/bin/systemd-run" {
+			checkRollbackIdentity(t, joined)
 			current, err := os.ReadFile(configPath)
 			if err != nil || string(current) != string(original) {
 				t.Fatalf("config changed before rollback timer was armed: %v", err)

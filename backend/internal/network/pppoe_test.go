@@ -66,6 +66,7 @@ func TestPPPoEApplyKeepsSecretOutOfTransactionAndArmsTimerFirst(t *testing.T) {
 		!strings.Contains(commands[0], "--on-active=120s") || !strings.Contains(commands[0], "rollback-pppoe") {
 		t.Fatalf("timer not armed before configuration: %#v", commands)
 	}
+	checkRollbackIdentity(t, commands[0])
 	for _, command := range commands {
 		if strings.Contains(command, config.Password) || strings.Contains(command, config.Username) {
 			t.Fatalf("credential in command: %s", command)

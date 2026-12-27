@@ -649,13 +649,7 @@ func (m *PPPoEManager) removeTransaction(directory string) error {
 
 func (m *PPPoEManager) startRollback(ctx context.Context, id string) error {
 	unit := pppoeUnitPrefix + id
-	args := []string{"--system", "--quiet", "--no-block", "--collect", "--unit=" + unit,
-		"--on-active=120s", "--timer-property=AccuracySec=1s", "--property=Type=oneshot",
-		"--property=User=root", "--property=StateDirectory=debian-router-agent",
-		"--property=ProtectSystem=strict", "--property=ProtectHome=yes", "--property=PrivateTmp=yes",
-		"--property=NoNewPrivileges=yes", "--property=CapabilityBoundingSet=",
-		"--property=RestrictAddressFamilies=AF_UNIX AF_NETLINK",
-		"--property=ReadWritePaths=/etc/systemd/network", "--", m.executable, "rollback-pppoe", id}
+	args := rollbackCommand(unit, pppoeDelay, m.executable, "rollback-pppoe", id)
 	if _, err := m.run(ctx, "/usr/bin/systemd-run", args...); err != nil {
 		return errors.New("arm independent PPPoE rollback")
 	}

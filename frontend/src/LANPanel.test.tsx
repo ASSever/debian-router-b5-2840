@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import LANPanel from "./LANPanel";
+import NetworkTransactionProvider from "./NetworkTransactionProvider";
 
 afterEach(() => {
   cleanup();
@@ -15,9 +16,28 @@ it("blocks incompatible dependencies and applies a clean preview with its revisi
   };
   const revision = "a".repeat(64);
   let blocked = true;
+  const pending = {
+    transaction_id: "a".repeat(32),
+    expires_at: new Date(Date.now() + 300_000).toISOString(),
+  };
+  let applied = false;
   const fetch = vi
     .fn<typeof globalThis.fetch>()
     .mockImplementation((url, init) => {
+      if (url === "/api/network/transaction") {
+        return response(200, {
+          server_time: new Date().toISOString(),
+          transaction: applied
+            ? {
+                id: pending.transaction_id,
+                deadline: pending.expires_at,
+                kind: "lan",
+                stage: "pending",
+              }
+            : null,
+          can_confirm: false,
+        });
+      }
       if (url === "/api/network/lan/preview") {
         return response(200, {
           candidate: config,
@@ -38,13 +58,12 @@ it("blocks incompatible dependencies and applies a clean preview with its revisi
         });
       }
       if (init?.method === "POST") {
-        return response(202, {
-          transaction_id: "abcd",
-          expires_at: new Date(Date.now() + 300_000).toISOString(),
-        });
+        applied = true;
+        return response(202, pending);
       }
       return response(200, {
         config,
+        pending: applied ? pending : undefined,
         addresses: [],
         managed: true,
         ready: true,
@@ -52,7 +71,11 @@ it("blocks incompatible dependencies and applies a clean preview with its revisi
       });
     });
   vi.stubGlobal("fetch", fetch);
-  render(<LANPanel />);
+  render(
+    <NetworkTransactionProvider authorized>
+      <LANPanel />
+    </NetworkTransactionProvider>,
+  );
   await screen.findByText(/Active addresses/);
   const previewButton = screen.getByRole("button", {
     name: "Preview LAN change",
@@ -72,8 +95,11 @@ it("blocks incompatible dependencies and applies a clean preview with its revisi
   fireEvent.click(
     screen.getByRole("button", { name: "Apply LAN temporarily" }),
   );
-  expect(await screen.findByRole("timer")).toBeVisible();
-  expect(JSON.parse(String(fetch.mock.calls.at(-1)?.[1]?.body))).toEqual({
+  expect(await screen.findByText(/Automatic rollback in \d+ s/)).toBeVisible();
+  const apply = fetch.mock.calls.find(
+    ([path, init]) => path === "/api/network/lan" && init?.method === "POST",
+  );
+  expect(JSON.parse(String(apply?.[1]?.body))).toEqual({
     ...config,
     revision,
   });

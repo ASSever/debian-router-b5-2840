@@ -1,4 +1,4 @@
-import { createContext, useContext } from "react";
+import { createContext, useContext, useEffect } from "react";
 
 export const transactionPath = "/api/network/transaction";
 
@@ -76,12 +76,60 @@ export function isActive(transaction: Transaction | null): boolean {
   );
 }
 
+export type TransactionClock = {
+  transaction: Transaction | null;
+  current: boolean;
+  seconds: number;
+  canAct: () => boolean;
+};
+
 export const NetworkTransactionContext = createContext<{
   active: boolean;
   blocked: boolean;
   refresh: () => void;
+  clock?: TransactionClock;
 }>({ active: false, blocked: true, refresh: () => undefined });
 
 export function useNetworkTransaction() {
   return useContext(NetworkTransactionContext);
+}
+
+export function useFormTransaction(area: "lan" | "firewall", id?: string) {
+  const { clock, refresh } = useNetworkTransaction();
+  const operation = clock?.transaction;
+  const relevant =
+    area === "lan"
+      ? operation?.kind === "lan"
+      : operation &&
+        ["firewall", "firewall-rules", "routing"].includes(operation.kind);
+  const transaction = relevant ? operation : null;
+  const matches = !!id && transaction?.id === id && clock?.current;
+  const seconds =
+    matches && transaction?.stage === "pending" ? clock.seconds : null;
+  const canConfirm = seconds !== null && seconds > 0;
+  const canRollback =
+    canConfirm || !!(matches && transaction?.stage === "failed");
+
+  // A form response can race a journal read, including after a lost apply reply.
+  useEffect(() => {
+    if (id) refresh();
+  }, [id, refresh]);
+
+  return {
+    revision: transaction && `${transaction.id}/${transaction.stage}`,
+    changing:
+      transaction?.stage === "prepared" ||
+      transaction?.stage === "applying" ||
+      transaction?.stage === "rolling-back",
+    decision: clock?.current ? transaction : null,
+    seconds,
+    canConfirm,
+    canRollback,
+    refresh,
+    allow(action: "confirm" | "rollback") {
+      return (
+        (action === "confirm" ? canConfirm : canRollback) && clock?.canAct()
+      );
+    },
+  };
 }

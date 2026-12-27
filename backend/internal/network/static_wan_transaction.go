@@ -495,16 +495,20 @@ func (m *StaticWANManager) restoreOriginal(ctx context.Context, directory string
 	return nil
 }
 
-func (m *StaticWANManager) startRollback(ctx context.Context, id string, delay time.Duration) error {
-	unit := staticWANUnitPrefix + id
-	args := []string{
+// Match the agent's StateDirectory ownership and mode. Otherwise systemd
+// changes the shared directory and its contents when the timer fires.
+func rollbackCommand(unit string, delay time.Duration, executable, operation, id string) []string {
+	return []string{
 		"--system", "--quiet", "--no-block", "--collect",
 		"--unit=" + unit,
 		"--on-active=" + fmt.Sprintf("%ds", int(delay/time.Second)),
 		"--timer-property=AccuracySec=1s",
 		"--property=Type=oneshot",
 		"--property=User=root",
+		"--property=Group=debian-router-agent",
 		"--property=StateDirectory=debian-router-agent",
+		"--property=StateDirectoryMode=0700",
+		"--property=UMask=0077",
 		"--property=ProtectSystem=strict",
 		"--property=ProtectHome=yes",
 		"--property=PrivateTmp=yes",
@@ -512,8 +516,13 @@ func (m *StaticWANManager) startRollback(ctx context.Context, id string, delay t
 		"--property=CapabilityBoundingSet=",
 		"--property=RestrictAddressFamilies=AF_UNIX AF_NETLINK",
 		"--property=ReadWritePaths=/etc/systemd/network",
-		"--", m.executable, "rollback", id,
+		"--", executable, operation, id,
 	}
+}
+
+func (m *StaticWANManager) startRollback(ctx context.Context, id string, delay time.Duration) error {
+	unit := staticWANUnitPrefix + id
+	args := rollbackCommand(unit, delay, m.executable, "rollback", id)
 	if _, err := m.run(ctx, "/usr/bin/systemd-run", args...); err != nil {
 		return errors.New("arm independent static WAN rollback")
 	}
