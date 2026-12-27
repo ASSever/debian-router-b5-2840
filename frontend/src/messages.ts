@@ -1447,6 +1447,18 @@ export const russian: Readonly<Record<string, string>> = {
     "После изменения подключения кабеля на свободном разъёме обновите список портов для сравнения.",
   "Loading firewall rules…": "Загрузка правил межсетевого экрана…",
   "Loading measurements…": "Загрузка измерений…",
+  "Reload firewall rules": "Загрузить правила заново",
+  "Loading firewall status…": "Загрузка состояния межсетевого экрана…",
+  "Refresh routing data": "Обновить данные маршрутизации",
+  "No routes in the kernel table.": "В таблице ядра нет маршрутов.",
+  "Sign in again.": "Войдите снова.",
+  "You do not have permission to read these settings. Sign in with an authorized account.":
+    "Нет прав для просмотра этих настроек. Войдите с учётной записью, у которой есть доступ.",
+  "Too many requests. Wait before refreshing.":
+    "Слишком много запросов. Подождите перед обновлением.",
+  "You can refresh now.": "Теперь можно повторить запрос.",
+  "The displayed settings may be out of date.":
+    "Показанные настройки могут быть устаревшими.",
   "Loading routing settings…": "Загрузка настроек маршрутизации…",
   "LOCAL ADMINISTRATION": "ЛОКАЛЬНОЕ УПРАВЛЕНИЕ",
   "Local device status": "Состояние локального устройства",

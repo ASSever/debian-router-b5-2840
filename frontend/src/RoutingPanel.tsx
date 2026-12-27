@@ -1,7 +1,9 @@
+import PanelReadNotice from "./PanelReadNotice";
+import { usePanelRead } from "./usePanelRead";
 import { knownMessage, useLocale } from "./locale";
 import type { ApiRequest } from "./api";
 import { useApi } from "./auth";
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
 import type { FirewallTransaction } from "./FirewallRulesPanel";
 import IPv6Diagnostics, { type IPv6Observation } from "./IPv6Diagnostics";
 
@@ -48,14 +50,12 @@ type Status = RoutingTableData & {
 };
 type Row = Route & { id: number };
 
-async function request<T>(api: ApiRequest, config?: Config): Promise<T> {
+async function request<T>(api: ApiRequest, config: Config): Promise<T> {
   const response = await api(endpoint, {
     timeoutMs: 20_000,
-    ...(config && {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(config),
-    }),
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(config),
   });
   const data = await response.json();
   if (!response.ok) {
@@ -99,50 +99,37 @@ export default function RoutingPanel({
   const [auto, setAuto] = useState(false);
   const [revision, setRevision] = useState<string>();
   const [enabled, setEnabled] = useState(false);
-  const [snapshot, setSnapshot] = useState<Status>();
-  const [refreshing, setRefreshing] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [observed, setObserved] = useState<Status>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
-  useEffect(() => {
-    let current = true;
-    void request<Status>(api)
-      .then((value) => {
-        const { config } = value;
-        if (!current) return;
-        setRoutes(config.routes.map((route, id) => ({ ...route, id })));
-        setBackup(config.backup_wan);
-        setOriginal(config.backup_wan);
-        setPaths(config.paths ?? []);
-        setSegments(value.path_segments ?? ["lan"]);
-        setIPv6(config.ipv6 ?? emptyIPv6);
-        setEnabled(config.ipv6 !== null);
-        setAuto(!!config.ipv6_auto);
-        setULA(!!config.ipv6_ula);
-        setRevision(value.revision);
-        setSnapshot(value);
-      })
-      .catch(() => {
-        if (current) setMessage("Could not load routing settings.");
-      });
-    return () => {
-      current = false;
-    };
-  }, [api]);
-
-  async function refresh() {
-    setRefreshing(true);
-    setFailed(false);
-    try {
-      setSnapshot(await request<Status>(api));
-    } catch {
-      setSnapshot(undefined);
-      setFailed(true);
-    } finally {
-      setRefreshing(false);
+  const receive = useCallback((value: Status, initial: boolean) => {
+    const { config } = value;
+    if (
+      !Array.isArray(config?.routes) ||
+      (value.observed_routes != null && !Array.isArray(value.observed_routes))
+    )
+      throw new Error("Invalid routing data");
+    // A diagnostic refresh must not replace the draft or its original revision.
+    if (initial) {
+      setRoutes(config.routes.map((route, id) => ({ ...route, id })));
+      setBackup(config.backup_wan);
+      setOriginal(config.backup_wan);
+      setPaths(config.paths ?? []);
+      setSegments(value.path_segments ?? ["lan"]);
+      setIPv6(config.ipv6 ?? emptyIPv6);
+      setEnabled(config.ipv6 !== null);
+      setAuto(!!config.ipv6_auto);
+      setULA(!!config.ipv6_ula);
+      setRevision(value.revision);
     }
-  }
+    setObserved(value);
+  }, []);
+  const read = usePanelRead(endpoint, receive);
+  const snapshot = read.error ? undefined : observed;
+  const refreshing = read.loading;
+  const refresh = read.refresh;
+  const blocked = readOnly || busy || refreshing || !!read.error;
 
   function editRoute(
     row: Row,
@@ -158,7 +145,7 @@ export default function RoutingPanel({
 
   async function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!routes) return;
+    if (!routes || blocked) return;
     setBusy(true);
     setMessage("");
     try {
@@ -197,8 +184,20 @@ export default function RoutingPanel({
   return (
     <section aria-label={t("Static routes and IPv6")}>
       <h4>{t("Static routes and IPv6")}</h4>
-      {!routes && !message && (
-        <p role="status">{t("Loading routing settings…")}</p>
+      <PanelReadNotice
+        read={read}
+        loading="Loading routing settings…"
+        failure={
+          routes
+            ? "Could not refresh IPv6 diagnostics."
+            : "Could not load routing settings."
+        }
+        refresh="Refresh routing data"
+        stale={!!routes}
+        busy={busy}
+      />
+      {snapshot?.observed_routes?.length === 0 && (
+        <p role="status">{t("No routes in the kernel table.")}</p>
       )}
       {routes && (
         <section aria-label={t("IPv6 diagnostics")} aria-busy={refreshing}>
@@ -212,13 +211,10 @@ export default function RoutingPanel({
               }
             />
           )}
-          {failed && (
-            <p role="alert">{t("Could not refresh IPv6 diagnostics.")}</p>
-          )}
           <button
             type="button"
             className="refresh-button"
-            disabled={busy || refreshing}
+            disabled={busy || read.blocked}
             onClick={() => void refresh()}
           >
             {t("Refresh IPv6 diagnostics")}
@@ -231,7 +227,7 @@ export default function RoutingPanel({
           configured={snapshot.config.backup_wan}
           status={snapshot.backup_status}
           refresh={() => void refresh()}
-          disabled={busy || refreshing}
+          disabled={busy || read.blocked}
         />
       )}
       {!!snapshot?.config.paths?.length && (
@@ -241,7 +237,7 @@ export default function RoutingPanel({
           <button
             type="button"
             className="refresh-button"
-            disabled={busy || refreshing}
+            disabled={busy || read.blocked}
             onClick={() => void refresh()}
           >
             {t("Refresh paths")}
@@ -253,7 +249,7 @@ export default function RoutingPanel({
       )}
       {routes && !diagnosticsOnly && (
         <form onSubmit={(event) => void apply(event)}>
-          <fieldset disabled={readOnly || busy}>
+          <fieldset disabled={blocked}>
             <legend>{t("LAN routes via WAN")}</legend>
             <p>
               {t("Enter a destination prefix and a next hop on the WAN link.")}
@@ -363,17 +359,17 @@ export default function RoutingPanel({
               {t("Add static route")}
             </button>
           </fieldset>
-          <fieldset disabled={readOnly || busy}>
+          <fieldset disabled={blocked}>
             <BackupFields
               ports={original ? [original] : (snapshot?.backup_ports ?? [])}
               value={backup}
               change={setBackup}
             />
           </fieldset>
-          <fieldset disabled={readOnly || busy}>
+          <fieldset disabled={blocked}>
             <PathPolicies rows={paths} segments={segments} setRows={setPaths} />
           </fieldset>
-          <fieldset disabled={readOnly || busy}>
+          <fieldset disabled={blocked}>
             <legend>{t("Routed IPv6")}</legend>
             <label>
               <input
@@ -463,17 +459,14 @@ export default function RoutingPanel({
               </p>
             )}
           </fieldset>
-          <button
-            type="submit"
-            className="primary-button"
-            disabled={readOnly || busy}
-          >
+          <button type="submit" className="primary-button" disabled={blocked}>
             {t("Apply routing temporarily")}
           </button>
         </form>
       )}
       {message && (
         <p className="static-wan-feedback" role="alert">
+          <span aria-hidden="true">⚠ </span>
           {t(message)}
         </p>
       )}
