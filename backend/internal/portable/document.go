@@ -23,12 +23,13 @@ type Document struct {
 }
 
 type Sections struct {
-	Network *NetworkOptions     `json:"network,omitempty" spec:"настройки сети, требуют профили WAN и LAN"`
-	WAN     *WAN                `json:"wan,omitempty" spec:"профиль внешней роли"`
-	LAN     *LAN                `json:"lan,omitempty" spec:"профиль внутренней роли"`
-	Proxy   *Proxy              `json:"proxy,omitempty" spec:"ссылка на существующую подписку"`
-	Devices *Collection[Device] `json:"devices,omitempty" spec:"множество по id, до 2048 профилей"`
-	Rules   *Collection[Rule]   `json:"rules,omitempty" spec:"до 32 правил, порядок значим"`
+	Services *Services           `json:"services,omitempty" spec:"параметры служб из подтверждённых источников"`
+	Network  *NetworkOptions     `json:"network,omitempty" spec:"настройки сети, требуют профили WAN и LAN"`
+	WAN      *WAN                `json:"wan,omitempty" spec:"профиль внешней роли"`
+	LAN      *LAN                `json:"lan,omitempty" spec:"профиль внутренней роли"`
+	Proxy    *Proxy              `json:"proxy,omitempty" spec:"ссылка на существующую подписку"`
+	Devices  *Collection[Device] `json:"devices,omitempty" spec:"множество по id, до 2048 профилей"`
+	Rules    *Collection[Rule]   `json:"rules,omitempty" spec:"до 32 правил, порядок значим"`
 }
 
 type WAN struct {
@@ -213,6 +214,11 @@ func (d Document) Validate() error {
 			return issue("sections.rules", "invalid_rule")
 		}
 	}
+	if s := d.Sections.Services; s != nil {
+		if err := s.validate(d.Sections.Proxy != nil); err != nil {
+			return err
+		}
+	}
 	return d.validateNetwork()
 }
 
@@ -232,6 +238,7 @@ func sortedCollection[T any](in *Collection[T]) *Collection[T] {
 }
 
 func (d Document) Canonical() Document {
+	d.Sections.Services = d.Sections.Services.canonical()
 	d.Sections.Devices = sortedCollection(d.Sections.Devices)
 	if c := d.Sections.Devices; c != nil {
 		slices.SortFunc(c.Items, func(a, b Device) int { return strings.Compare(a.ID, b.ID) })

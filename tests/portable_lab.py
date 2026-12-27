@@ -66,7 +66,7 @@ def verify(binary, state):
         run("check", json.dumps(expected | change).encode(), error)
     run("apply", legacy, b"usage")
     assert evidence(paths) == before and sorted(state.iterdir()) == original
-    print("PASS reference, conversion, two canonical examples, seven refusals, unchanged sources and state")
+    print("PASS reference, conversion, three canonical examples, seven refusals, unchanged sources and state")
 
 
 def main():

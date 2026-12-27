@@ -126,6 +126,10 @@ func loadBackupConfigs(ctx context.Context) ([]privilegedagent.BackupConfig, err
 	if err != nil || response.Status != "ok" || response.Error != "" || response.BackupConfigs == nil {
 		return nil, errors.New("router configs unavailable")
 	}
+	return withAPIReferences(*response.BackupConfigs)
+}
+
+func withAPIReferences(configs []privilegedagent.BackupConfig) ([]privilegedagent.BackupConfig, error) {
 	root, err := os.OpenRoot(proxyStateDirectory())
 	if err != nil {
 		return nil, err
@@ -135,7 +139,7 @@ func loadBackupConfigs(ctx context.Context) ([]privilegedagent.BackupConfig, err
 	if err != nil {
 		return nil, err
 	}
-	files := append(*response.BackupConfigs, refs...)
+	files := append(configs, refs...)
 	const subscription = "proxy-subscription.json"
 	data, err := privilegedagent.ReadBackupFile(root, subscription, privilegedagent.MaxBackupConfigBytes)
 	if errors.Is(err, os.ErrNotExist) {

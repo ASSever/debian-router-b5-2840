@@ -109,7 +109,7 @@ func shape(dec *jsontext.Decoder, t reflect.Type, path string) *Issue {
 			return issue(path, "array_required")
 		}
 		for index := 0; dec.PeekKind() != ']'; index++ {
-			if index >= 2048 && !(index < 4096 && (path == "sections.network.dns.resolver.filter.allow" || path == "sections.network.dns.resolver.filter.block")) {
+			if index >= 2048 && !(index < 4096 && (path == "sections.services.transport.servers" || path == "sections.network.dns.resolver.filter.allow" || path == "sections.network.dns.resolver.filter.block")) {
 				return issue(path, "collection_limit")
 			}
 			if e := shape(dec, t.Elem(), fmt.Sprintf("%s[%d]", path, index)); e != nil {

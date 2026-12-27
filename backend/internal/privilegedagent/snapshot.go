@@ -120,6 +120,10 @@ func captureConfiguration() ([]BackupConfig, error) {
 		return nil, err
 	}
 	defer release()
+	return readConfiguration(ctx)
+}
+
+func readConfiguration(ctx context.Context) ([]BackupConfig, error) {
 	start, err := profileLinks()
 	if err != nil {
 		return nil, err

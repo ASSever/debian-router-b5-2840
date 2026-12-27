@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/network"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/proxy"
 )
 
 func projectionScan(root *os.Root) (networkScan, error) {
@@ -71,7 +72,9 @@ func stableProjection(scan func() (networkScan, error), inspect func(map[string]
 // ahead of a network writer or an installation.
 var projectionSlot = make(chan struct{}, 1)
 
-func networkProjection(m *network.StaticWANManager) Response {
+// The same restricted peer as backup-configs can request the complete
+// source set. Treat BackupConfigs as private even after a successful read.
+func projectOwners(m *network.StaticWANManager, services bool) Response {
 	select {
 	case projectionSlot <- struct{}{}:
 		defer func() { <-projectionSlot }()
@@ -80,23 +83,51 @@ func networkProjection(m *network.StaticWANManager) Response {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
+	root, err := os.OpenRoot("/")
+	if err != nil {
+		return Response{Error: "network_source_unavailable"}
+	}
+	defer root.Close()
 	var result *network.ConfirmedNetwork
-	err := m.WithProjection(func() error {
-		root, err := os.OpenRoot("/")
-		if err != nil {
-			return err
-		}
-		defer root.Close()
-		result, err = stableProjection(func() (networkScan, error) { return projectionScan(root) }, func(files map[string][]byte) (network.ConfirmedNetwork, error) {
+	var configs *[]BackupConfig
+	var observed networkScan
+	scan := func() (networkScan, error) {
+		data, err := projectionScan(root)
+		observed = data
+		return data, err
+	}
+	err = m.WithProjection(func() error {
+		result, err = stableProjection(scan, func(files map[string][]byte) (network.ConfirmedNetwork, error) {
 			return m.InspectProjection(ctx, files)
 		})
 		return err
 	})
+	// Do not block a WAN writer or a rollback while waiting on systemd.
+	// Bracket the slow service read with the same network generation,
+	// including the transaction journal and file identities.
+	if err == nil && services {
+		err = proxy.WithSnapshotRead(func() error {
+			data, err := readConfiguration(ctx)
+			if err == nil {
+				configs = &data
+			}
+			return err
+		})
+		if err == nil {
+			err = m.WithProjection(func() error {
+				last, err := projectionScan(root)
+				if err != nil || !observed.same(last) {
+					return errNetworkChanged
+				}
+				return nil
+			})
+		}
+	}
 	if errors.Is(err, network.ErrStaticWANPending) {
 		return Response{Error: "network_pending"}
 	}
 	if err != nil {
 		return Response{Error: "network_source_unavailable"}
 	}
-	return Response{Status: "ok", ConfirmedNetwork: result}
+	return Response{Status: "ok", ConfirmedNetwork: result, BackupConfigs: configs}
 }
