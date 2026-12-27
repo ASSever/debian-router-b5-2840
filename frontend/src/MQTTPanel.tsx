@@ -1,3 +1,4 @@
+import DraftForm from "./DraftForm";
 import { useState } from "react";
 import { useSettings } from "./useSettings";
 import { useLocale } from "./locale";
@@ -109,7 +110,7 @@ export default function MQTTPanel() {
               </article>
             </div>
             {draft && s && (
-              <form
+              <DraftForm
                 autoComplete="off"
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -272,7 +273,7 @@ export default function MQTTPanel() {
                     </button>
                   </div>
                 </fieldset>
-              </form>
+              </DraftForm>
             )}
           </>
         )

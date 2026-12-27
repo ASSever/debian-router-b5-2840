@@ -1,3 +1,4 @@
+import { different, useUnsaved } from "./drafts";
 import { knownMessage, useLocale } from "./locale";
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError, jsonBody, type ApiRequest } from "./api";
@@ -125,13 +126,14 @@ export default function StaticWANPanel({
     etag: string;
   } | null>(null);
   const activeIPv4 = profile?.protocol === "pppoe" ? null : profile?.ipv4;
-  const fields = edited ??
-    draftFields(draft?.document) ?? {
-      address: activeIPv4?.addresses[0] ?? "",
-      mask: "",
-      gateway: activeIPv4?.gateways[0] ?? "",
-      dns: activeIPv4?.dns.join(", ") ?? "",
-    };
+  const savedFields = draftFields(draft?.document) ?? {
+    address: activeIPv4?.addresses[0] ?? "",
+    mask: "",
+    gateway: activeIPv4?.gateways[0] ?? "",
+    dns: activeIPv4?.dns.join(", ") ?? "",
+  };
+  const fields = edited ?? savedFields;
+  useUnsaved(!!edited && different(edited, savedFields));
   const [isBusy, setIsBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [feedbackIsError, setFeedbackIsError] = useState(false);

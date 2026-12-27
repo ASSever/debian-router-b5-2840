@@ -1,3 +1,4 @@
+import DraftForm from "./DraftForm";
 import { useEffect, useRef, useState } from "react";
 import { useApi } from "./auth";
 import { jsonBody, requireOK } from "./api";
@@ -252,7 +253,7 @@ export default function SystemOverview() {
               )}
             </p>
           ) : (
-            <form
+            <DraftForm
               key={data.revision}
               onSubmit={(e) => {
                 e.preventDefault();
@@ -305,7 +306,7 @@ export default function SystemOverview() {
                   {t(data.allowed === "reboot" ? "Reboot" : "Apply")}
                 </button>
               </fieldset>
-            </form>
+            </DraftForm>
           )}
         </>
       )}

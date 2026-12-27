@@ -1,3 +1,4 @@
+import { useUnsaved } from "./drafts";
 import { knownMessage, useLocale } from "./locale";
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError, jsonBody, requireOK, type ApiRequest } from "./api";
@@ -72,6 +73,14 @@ export default function PPPoEPanel({
   const useSavedPassword = configured && keepPassword;
   const savedLink =
     status && status !== "loading" && status.configured ? status : null;
+
+  useUnsaved(
+    !!username.trim() ||
+      !!password ||
+      keepPassword ||
+      (mtu !== null && mtu !== (savedLink?.mtu ?? 0)) ||
+      (mru !== null && mru !== (savedLink?.mru ?? 0)),
+  );
 
   useEffect(() => {
     let active = true;

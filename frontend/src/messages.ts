@@ -1,5 +1,12 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Unsaved changes": "Несохранённые изменения",
+  "Forms with unsaved changes: {count}.": "Изменено форм — {count}.",
+  "Stay to review your changes or discard them and continue.":
+    "Останьтесь, чтобы проверить и сохранить правки, или отбросьте их и продолжите переход.",
+  "Stay on this page": "Остаться на странице",
+  "Discard changes and continue": "Отбросить изменения и перейти",
+  "Save device profile and continue": "Сохранить профиль устройства и перейти",
   "Serial ports (RS232)": "Последовательные порты (RS232)",
   "Inventory only": "Только просмотр",
   "Busy or reserved": "Занят или зарезервирован",

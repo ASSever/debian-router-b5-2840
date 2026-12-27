@@ -1,3 +1,4 @@
+import { useUnsaved } from "./drafts";
 import { useEffect, useState } from "react";
 import { useApi } from "./auth";
 import { useLocale } from "./locale";
@@ -89,6 +90,11 @@ export default function SQMPanel() {
     }
   }
   const p = status?.profile;
+  useUnsaved(
+    !!status &&
+      !p &&
+      (!!mode || !!up || !!down || !!overhead || clients.length > 0),
+  );
   const peak = status?.peak_cpu_percent;
   return (
     <section className="static-wan-card" aria-label="SQM">

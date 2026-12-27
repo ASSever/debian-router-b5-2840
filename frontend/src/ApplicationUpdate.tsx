@@ -1,3 +1,4 @@
+import DraftForm from "./DraftForm";
 import { useEffect, useState } from "react";
 import { useApi } from "./auth";
 import { jsonBody, requireOK } from "./api";
@@ -173,7 +174,7 @@ export default function ApplicationUpdate() {
             {t("Check for updates")}
           </button>
           {data.phase === "ready" && !offline && (
-            <form
+            <DraftForm
               key={data.revision}
               onSubmit={(e) => {
                 e.preventDefault();
@@ -206,7 +207,7 @@ export default function ApplicationUpdate() {
                   {t("Install verified release")}
                 </button>
               </fieldset>
-            </form>
+            </DraftForm>
           )}
         </>
       )}

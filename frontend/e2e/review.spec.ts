@@ -186,3 +186,261 @@ test("routing exposes its firewall dependency and restores focus after a read", 
     page.getByRole("button", { name: "Выйти", exact: true }),
   ).toBeVisible();
 });
+
+async function deviceFixture(page: import("@playwright/test").Page) {
+  const state = { writes: 0, fail: true, authorized: true, name: "Printer" };
+  const session = { authenticated: true, must_change_password: false };
+  await page.route("**/api/auth/session", (route) =>
+    state.authorized
+      ? route.fulfill({ json: session })
+      : route.fulfill({ status: 401, json: {} }),
+  );
+  await page.route("**/api/auth/login", (route) => {
+    state.authorized = true;
+    return route.fulfill({ json: session });
+  });
+  const deadline = new Date(Date.now() + 90000).toISOString();
+  await page.route("**/api/network/transaction", (route) =>
+    route.fulfill({
+      json: {
+        server_time: new Date().toISOString(),
+        can_confirm: false,
+        transaction: {
+          id: "a".repeat(32),
+          stage: "pending",
+          kind: "static-wan",
+          deadline,
+        },
+      },
+    }),
+  );
+  await page.route("**/api/network/lan/reservations", (route) =>
+    route.fulfill({ json: { zone: "lan", entries: [], managed: true } }),
+  );
+  await page.route("**/api/network/lan/devices", (route) => {
+    const row = {
+      name: state.name,
+      zone: "lan",
+      mac: "02:00:00:00:00:01",
+      revision: 1,
+      offline_after_minutes: 15,
+      comment: "",
+      presence: "observed",
+      addresses: [],
+    };
+    if (route.request().method() === "PATCH") {
+      state.writes++;
+      if (state.fail)
+        return route.fulfill({
+          status: 409,
+          json: { error: "device_revision_conflict" },
+        });
+      state.name = route.request().postDataJSON().name;
+      return route.fulfill({ json: { ...row, name: state.name, revision: 2 } });
+    }
+    return route.fulfill({
+      json: {
+        observed_at: null,
+        unavailable: [],
+        devices: [row, { ...row, mac: "02:00:00:00:00:02", name: "Laptop" }],
+      },
+    });
+  });
+  await page.goto("/devices");
+  await page.getByRole("button", { name: "Printer" }).click();
+  await page.getByRole("button", { name: "Edit device profile" }).click();
+  return {
+    state,
+    name: page.getByLabel("Device name", { exact: true }),
+    dialog: page.getByRole("dialog"),
+    link: page.getByRole("link", { name: "Internet", exact: true }),
+  };
+}
+
+test("dirty forms survive cancellation, timer updates and a failed save", async ({
+  page,
+}) => {
+  const { state, name, dialog, link } = await deviceFixture(page);
+  const unload = () =>
+    page.evaluate(
+      () =>
+        !window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+    );
+  expect(await unload()).toBe(false);
+  await name.fill("Test");
+  expect(await unload()).toBe(true);
+  await name.fill(" Printer ");
+  expect(await unload()).toBe(false);
+  await name.fill("New printer");
+  await page.getByRole("button", { name: "Refresh devices" }).click();
+  await expect(name).toHaveValue("New printer");
+  await page.getByRole("button", { name: "Laptop" }).click();
+  await expect(dialog).toBeVisible();
+  const timer = page.locator('[role="timer"]').first();
+  const before = await timer.textContent();
+  await expect(timer).not.toHaveText(before!);
+  await page.keyboard.press("Escape");
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue("New printer");
+  const mac = page.getByLabel("Client MAC address");
+  await mac.fill("02:00:00:00:00:03");
+  await link.click();
+  await expect(dialog).toContainText("Forms with unsaved changes: 2.");
+  await expect(
+    dialog.getByText("Save device profile and continue"),
+  ).toHaveCount(0);
+  await dialog.getByText("Stay on this page").click();
+  await expect(mac).toBeFocused();
+  await expect(name).toHaveValue("New printer");
+  await mac.fill("");
+  await link.click();
+  await dialog.getByText("Save device profile and continue").click();
+  await expect(page.getByText(/device profile changed/)).toBeVisible();
+  await expect(page).toHaveURL(/\/devices$/);
+  await expect(name).toHaveValue("New printer");
+  expect(state.writes).toBe(1);
+  state.fail = false;
+  await link.click();
+  await dialog.getByText("Save device profile and continue").click();
+  await expect(page).toHaveURL(/\/internet$/);
+  await expect(page.locator("h1")).toHaveText("Internet");
+  await expect(dialog).toHaveCount(0);
+  expect(state.writes).toBe(2);
+  expect(state.name).toBe("New printer");
+  expect(await unload()).toBe(false);
+});
+
+test("session expiry drops a blocked transition and all previous edits", async ({
+  page,
+}) => {
+  const { state, name, dialog, link } = await deviceFixture(page);
+  await name.fill("Previous session");
+  await link.click();
+  await expect(dialog).toBeVisible();
+  state.authorized = false;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(dialog).toHaveCount(0);
+  await expect(name).toHaveCount(0);
+  state.name = "Next user";
+  await page
+    .getByLabel("Administrator password", { exact: true })
+    .fill("only-a-fixture");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByRole("link", { name: "Devices", exact: true }).click();
+  await page.getByRole("button", { name: "Next user" }).click();
+  await page.getByRole("button", { name: "Edit device profile" }).click();
+  await expect(name).toHaveValue("Next user");
+  await expect(dialog).toHaveCount(0);
+  expect(state.writes).toBe(0);
+  expect(
+    await page.evaluate(() =>
+      JSON.stringify([localStorage, sessionStorage, history.state]),
+    ),
+  ).not.toContain("Previous session");
+});
+
+test("history forward, discard and switching devices respect the selected scope", async ({
+  page,
+}) => {
+  const { name, dialog, link, state } = await deviceFixture(page);
+  await link.click();
+  await expect(page.locator("h1")).toHaveText("Internet");
+  await page.goBack();
+  await expect(page.locator("h1")).toHaveText("Devices");
+  await page.getByRole("button", { name: "Printer" }).click();
+  await page.getByRole("button", { name: "Edit device profile" }).click();
+  await name.fill("Temporary");
+  await page.goForward();
+  await expect(dialog).toBeVisible();
+  await dialog.getByText("Stay on this page").click();
+  await expect(page).toHaveURL(/\/devices$/);
+  await expect(name).toBeFocused();
+  await page.getByRole("button", { name: "Laptop" }).click();
+  await dialog.getByText("Discard changes and continue").click();
+  await expect(page.getByRole("heading", { name: "Laptop" })).toBeVisible();
+  await page.getByRole("button", { name: "Edit device profile" }).click();
+  await name.fill("Second edit");
+  const banner = page.locator('[role="timer"]').first();
+  const timer = await banner.elementHandle();
+  await page.goForward();
+  await dialog.getByText("Discard changes and continue").click();
+  await expect(page.locator("h1")).toHaveText("Internet");
+  await expect(banner).toBeVisible();
+  expect(await timer!.evaluate((element) => element.isConnected)).toBe(true);
+  await expect(page).toHaveURL(/\/internet$/);
+  await page.goBack();
+  await expect(name).toHaveCount(0);
+  expect(state.writes).toBe(0);
+});
+
+test("LAN and WAN undo clear warnings and expired secrets never return", async ({
+  page,
+}) => {
+  let authenticated = true;
+  const session = { authenticated: true, must_change_password: false };
+  await page.route("**/api/auth/session", (route) =>
+    authenticated
+      ? route.fulfill({ json: session })
+      : route.fulfill({ status: 401, json: {} }),
+  );
+  await page.route("**/api/auth/login", (route) => {
+    authenticated = true;
+    return route.fulfill({ json: session });
+  });
+  await page.route("**/api/network/lan", (route) =>
+    route.fulfill({
+      json: {
+        addresses: [],
+        managed: true,
+        revision: 1,
+        config: {
+          address: "192.0.2.1/24",
+          pool_start: "192.0.2.10",
+          pool_end: "192.0.2.20",
+        },
+      },
+    }),
+  );
+  await page.goto("/lan");
+  const gateway = page.getByLabel("LAN IPv4 gateway", { exact: true });
+  await expect(gateway).toHaveValue("192.0.2.1");
+  await gateway.fill("192.0.2.2");
+  const dialog = page.getByRole("dialog");
+  const internet = page.getByRole("link", { name: "Internet", exact: true });
+  await internet.click();
+  await dialog.getByText("Stay on this page").click();
+  await expect(gateway).toBeFocused();
+  await gateway.fill("192.0.2.1");
+  await internet.click();
+  const address = page.getByLabel("IPv4 address / prefix", { exact: true });
+  await address.fill("198.51.100.1/24");
+  const secret = page.getByLabel("PPPoE password", { exact: true });
+  const marker = "fixture-" + Date.now();
+  await secret.fill(marker);
+  const devices = page.getByRole("link", { name: "Devices", exact: true });
+  await devices.click();
+  await expect(dialog).toContainText("Forms with unsaved changes: 2.");
+  await page.keyboard.press("Escape");
+  await expect(secret).toBeFocused();
+  await address.fill("");
+  await devices.click();
+  await expect(dialog).toContainText("Forms with unsaved changes: 1.");
+  const storage = () =>
+    page.evaluate(() =>
+      JSON.stringify([localStorage, sessionStorage, history.state]),
+    );
+  expect(await storage()).not.toContain(marker);
+  authenticated = false;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(dialog).toHaveCount(0);
+  await expect(secret).toHaveCount(0);
+  await page
+    .getByLabel("Administrator password", { exact: true })
+    .fill("only-a-fixture");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await internet.click();
+  await expect(secret).toHaveValue("");
+  await devices.click();
+  await expect(page.locator("h1")).toHaveText("Devices");
+  expect(await storage()).not.toContain(marker);
+});

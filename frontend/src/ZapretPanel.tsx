@@ -1,3 +1,4 @@
+import { useUnsaved } from "./drafts";
 import { useState } from "react";
 import { useApi } from "./auth";
 import { useLocale } from "./locale";
@@ -79,6 +80,11 @@ export default function ZapretPanel() {
         ),
     );
   const dirty = state && hosts !== state.exceptions.join("\n");
+  useUnsaved(
+    !!state &&
+      (profile !== state.profile ||
+        hosts.trim() !== state.exceptions.join("\n").trim()),
+  );
   return (
     <section className="static-wan-form" aria-labelledby="zapret-title">
       <h3 id="zapret-title">Zapret</h3>

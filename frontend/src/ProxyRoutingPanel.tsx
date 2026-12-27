@@ -1,3 +1,4 @@
+import { useUnsaved, different } from "./drafts";
 import {
   preview,
   renameGroup,
@@ -45,6 +46,7 @@ export default function ProxyRoutingPanel({
   const [source, setSource] = useState("127.0.0.1");
   const [network, setNetwork] = useState("tcp");
   const [host, setHost] = useState("");
+  const [saved, setSaved] = useState<Profile>();
   const lines = servers.map((s) => s.line);
   function edit(p: Profile) {
     setProfile(p);
@@ -69,7 +71,9 @@ export default function ProxyRoutingPanel({
       const result = await api(endpoint);
       if (result.status === 409) throw new Error("subscription_changed");
       if (!result.ok) throw new Error();
-      edit(read(await result.json()));
+      const current = read(await result.json());
+      setSaved(current);
+      edit(current);
       setEtag(result.headers.get("etag") ?? "");
     } catch (e) {
       setError(
@@ -107,6 +111,7 @@ export default function ProxyRoutingPanel({
       }
       const actual = read(result);
       if (!validProfile(actual, lines)) throw new Error();
+      setSaved(actual);
       edit(actual);
       setEtag(response.headers.get("etag") ?? "");
       setApplied(true);
@@ -157,6 +162,12 @@ export default function ProxyRoutingPanel({
     );
   }
   const valid = profile && validProfile(profile, lines);
+  useUnsaved(
+    !!profile &&
+      (different(profile, saved) ||
+        (draft !== null &&
+          draft.trim() !== (valid ? JSON.stringify(profile, null, 2) : ""))),
+  );
   const match = profile && preview(profile, host, source, network);
   return (
     <section className="static-wan-form" aria-labelledby="proxy-routing-title">

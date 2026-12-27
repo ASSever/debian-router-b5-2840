@@ -1,3 +1,4 @@
+import DraftForm from "./DraftForm";
 import { useState, useEffect, type FormEvent } from "react";
 import { useLocale } from "./locale";
 import { useApi } from "./auth";
@@ -112,7 +113,7 @@ export default function BackupSchedule() {
             </p>
           )}
           {status.failed && <p role="alert">{t("Automatic backup failed.")}</p>}
-          <form
+          <DraftForm
             key={status.config.revision}
             className="dashboard-login"
             onSubmit={(e) => void save(e)}
@@ -171,7 +172,7 @@ export default function BackupSchedule() {
             <button type="submit" className="refresh-button" disabled={busy}>
               {t("Save schedule")}
             </button>
-          </form>
+          </DraftForm>
         </>
       )}
       {note && <p role="status">{t(note)}</p>}

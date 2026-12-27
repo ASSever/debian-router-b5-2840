@@ -1,3 +1,4 @@
+import DraftForm from "./DraftForm";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, jsonBody, requireOK } from "./api";
 import { useApi } from "./auth";
@@ -212,7 +213,7 @@ export default function VPNPanel() {
               {server.server.address} · UDP {server.server.endpoint}
             </p>
           )}
-          <form
+          <DraftForm
             className="static-wan-form"
             key={server.revision}
             onSubmit={save}
@@ -285,7 +286,7 @@ export default function VPNPanel() {
                 {t(server.server ? "Create peer" : "Save server")}
               </button>
             </fieldset>
-          </form>
+          </DraftForm>
           {server.peers.length === 0 && <p>{t("No peers yet.")}</p>}
           {server.peers.map((peer) => (
             <article key={peer.name} className="vpn-peer">
