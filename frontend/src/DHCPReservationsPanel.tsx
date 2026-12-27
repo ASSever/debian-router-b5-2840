@@ -1,84 +1,42 @@
-import { knownMessage, useLocale } from "./locale";
-import { useApi } from "./auth";
-import { useEffect, useState, type FormEvent } from "react";
-import {
-  changeReservation,
-  loadReservations,
-  type Reservation,
-  type ReservationList,
-} from "./dhcpReservations";
+import { useLocale } from "./locale";
+import { useState, type FormEvent } from "react";
+import { lookup, useReservations, type Reservation } from "./dhcpReservations";
+
 const empty = { mac: "", address: "" };
 
 export default function DHCPReservationsPanel() {
+  const { list } = useReservations();
+  return <Table key={list?.zone} />;
+}
+
+function Table() {
   const { t } = useLocale();
-  const api = useApi();
-  const [list, setList] = useState<ReservationList>();
+  const { list, busy, writing, stale, feedback, refresh, change } =
+    useReservations();
   const [form, setForm] = useState<Reservation>(empty);
   const [editing, setEditing] = useState<Reservation>();
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-
-  useEffect(() => {
-    let active = true;
-    void loadReservations(api)
-      .then((value) => {
-        if (active) setList(value);
-      })
-      .catch(() => {
-        if (active) setMessage("Could not load DHCP reservations.");
-      });
-    return () => {
-      active = false;
-    };
-  }, [api]);
-
-  async function refresh() {
-    setBusy(true);
-    setMessage("");
-    try {
-      setList(await loadReservations(api));
-    } catch {
-      setMessage("Could not load DHCP reservations.");
-    } finally {
-      setBusy(false);
-    }
+  const disabled = busy || stale || !list?.managed;
+  const outdated =
+    editing && lookup(list, editing.mac)?.address !== editing.address;
+  function reset() {
+    setForm(empty);
+    setEditing(undefined);
   }
-
-  async function change(
-    method: "POST" | "PATCH" | "DELETE",
-    previous?: Reservation,
-  ) {
-    setBusy(true);
-    setMessage("");
-    try {
-      await changeReservation(
-        api,
-        method,
-        previous,
-        method === "DELETE"
-          ? undefined
-          : { mac: form.mac.trim(), address: form.address.trim() },
-      );
-      setForm(empty);
-      setEditing(undefined);
-      setList(undefined);
-      setList(await loadReservations(api));
-      setMessage(
-        method === "DELETE" ? "Reservation removed." : "Reservation saved.",
-      );
-    } catch (error) {
-      setMessage(knownMessage(error, "Could not update DHCP reservations."));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void change(editing ? "PATCH" : "POST", editing);
+    if (disabled || outdated) return;
+    if (
+      await change({
+        previous: editing,
+        desired: { mac: form.mac.trim(), address: form.address.trim() },
+      })
+    )
+      reset();
   }
-
-  const disabled = busy || !list?.managed;
+  async function remove(entry: Reservation) {
+    if ((await change({ previous: entry })) && editing?.mac === entry.mac)
+      reset();
+  }
   return (
     <section className="static-wan-form" aria-label={t("DHCP reservations")}>
       <h3>{t("DHCP reservations")}</h3>
@@ -90,11 +48,17 @@ export default function DHCPReservationsPanel() {
       <button
         className="refresh-button"
         type="button"
-        disabled={busy}
-        onClick={() => void refresh()}
+        disabled={writing}
+        onClick={refresh}
       >
         {t("Refresh reservations")}
       </button>
+      {busy && !writing && (
+        <p role="status">{t("Loading DHCP reservations…")}</p>
+      )}
+      {stale && list && (
+        <p>{t("The displayed reservations may be out of date.")}</p>
+      )}
       {list && list.entries.length === 0 && <p>{t("No reservations.")}</p>}
       {list && list.entries.length > 0 && (
         <ul>
@@ -116,13 +80,20 @@ export default function DHCPReservationsPanel() {
                 type="button"
                 disabled={disabled}
                 aria-label={t("Delete {mac}", { mac: entry.mac })}
-                onClick={() => void change("DELETE", entry)}
+                onClick={() => void remove(entry)}
               >
                 {t("Delete")}
               </button>
             </li>
           ))}
         </ul>
+      )}
+      {outdated && (
+        <p role="alert">
+          {t(
+            "This draft is out of date. Cancel it and reopen the current reservation.",
+          )}
+        </p>
       )}
       <form onSubmit={submit}>
         <div className="static-wan-fields">
@@ -132,6 +103,7 @@ export default function DHCPReservationsPanel() {
               required
               autoComplete="off"
               disabled={disabled}
+              maxLength={17}
               value={form.mac}
               onChange={(event) =>
                 setForm({ ...form, mac: event.target.value })
@@ -144,6 +116,7 @@ export default function DHCPReservationsPanel() {
               required
               autoComplete="off"
               disabled={disabled}
+              maxLength={15}
               value={form.address}
               onChange={(event) =>
                 setForm({ ...form, address: event.target.value })
@@ -152,34 +125,26 @@ export default function DHCPReservationsPanel() {
           </label>
         </div>
         <div className="static-wan-actions">
-          <button className="primary-button" type="submit" disabled={disabled}>
+          <button
+            className="primary-button"
+            type="submit"
+            disabled={disabled || !!outdated}
+          >
             {editing ? t("Save reservation") : t("Add reservation")}
           </button>
           {editing && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setForm(empty);
-                setEditing(undefined);
-              }}
-            >
+            <button type="button" disabled={busy} onClick={reset}>
               {t("Cancel edit")}
             </button>
           )}
         </div>
       </form>
-      {message && (
+      {feedback && (!feedback.device || feedback.error) && (
         <p
           className="static-wan-feedback"
-          role={
-            message === "Reservation saved." ||
-            message === "Reservation removed."
-              ? "status"
-              : "alert"
-          }
+          role={feedback.error ? "alert" : "status"}
         >
-          {t(message)}
+          {t(feedback.message)}
         </p>
       )}
     </section>

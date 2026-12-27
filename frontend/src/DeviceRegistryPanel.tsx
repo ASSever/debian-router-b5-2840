@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useApi } from "./auth";
 import { useLocale } from "./locale";
+import { useReservations, lookup } from "./dhcpReservations";
 import DeviceReservationForm from "./DeviceReservationForm";
 
 type Settings = {
@@ -64,6 +65,7 @@ const deviceKey = (profile: Profile) => profile.zone + "/" + profile.mac;
 export default function DeviceRegistryPanel() {
   const { t, language } = useLocale();
   const api = useApi();
+  const { list: reservations, stale: reservationsStale } = useReservations();
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [refresh, setRefresh] = useState(0);
   const [search, setSearch] = useState("");
@@ -98,7 +100,7 @@ export default function DeviceRegistryPanel() {
       controller.abort();
       window.clearInterval(timer);
     };
-  }, [api, refresh]);
+  }, [api, refresh, reservations]);
 
   const selected = snapshot?.devices.find(
     (device) => deviceKey(device) === selection,
@@ -291,7 +293,11 @@ export default function DeviceRegistryPanel() {
                   {address.ip} · {t(confidenceLabels[address.confidence])}
                   {address.hostname && " · " + address.hostname}
                   {address.leased && " · DHCP"}
-                  {address.reserved && " · " + t("Reserved")}
+                  {!reservationsStale &&
+                    reservations?.zone === selected.zone &&
+                    lookup(reservations, selected.mac)?.address ===
+                      address.ip &&
+                    " · " + t("Reserved")}
                   {address.nud && " · " + address.nud}
                   {address.traffic &&
                     !snapshot?.stale &&
@@ -368,7 +374,7 @@ export default function DeviceRegistryPanel() {
             </button>
           )}
           <DeviceReservationForm
-            key={deviceKey(selected)}
+            key={reservations?.zone + "/" + deviceKey(selected)}
             zone={selected.zone}
             mac={selected.mac}
             observedAddresses={
@@ -383,7 +389,6 @@ export default function DeviceRegistryPanel() {
                     )
                     .map((address) => address.ip)
             }
-            onChange={() => setRefresh((value) => value + 1)}
           />
         </section>
       )}

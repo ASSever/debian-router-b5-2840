@@ -2,8 +2,45 @@ package network
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
+
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 )
+
+func TestReservationListZone(t *testing.T) {
+	dir := t.TempDir()
+	m := StaticWANManager{configPath: filepath.Join(dir, "wan"), statePath: filepath.Join(dir, "wan-static")}
+	if err := os.WriteFile(m.lanPath(), renderLANNetwork(defaultLAN), 0644); err != nil {
+		t.Fatal(err)
+	}
+	list, err := m.ListDHCPReservations()
+	if err != nil || list.Zone == "" || list.Zone != roles.Active().LAN || !list.Managed || len(list.Entries) != 0 {
+		t.Fatalf("initial list = %+v, %v", list, err)
+	}
+	change := ReservationChange{ExpectedZone: "old-zone", Reservation: &DHCPReservation{
+		MAC: "02:00:00:00:00:01", Address: "192.0.2.100",
+	}}
+	if err := m.ChangeDHCPReservation(t.Context(), change); !errors.Is(err, ErrReservationChanged) {
+		t.Fatalf("inactive zone = %v", err)
+	}
+	if _, err := os.Stat(m.reservationPath()); !os.IsNotExist(err) {
+		t.Fatalf("unexpected hosts file after zone change: %v", err)
+	}
+	change.Zone, change.ObservedAddress = list.Zone, change.Reservation.Address
+	if !errors.Is(ValidateReservationChange(change), ErrReservationInvalid) {
+		t.Fatal("accepted a device from a different zone")
+	}
+	change = ReservationChange{ExpectedZone: list.Zone, PreviousMAC: change.Reservation.MAC}
+	if !errors.Is(ValidateReservationChange(change), ErrReservationInvalid) {
+		t.Fatal("accepted a deletion without the previously read address")
+	}
+	change.PreviousAddress = "192.0.2.100"
+	if err := ValidateReservationChange(change); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestReservationChanges(t *testing.T) {
 	entry := DHCPReservation{MAC: "02:0A:00:00:00:01", Address: "192.168.10.20"}

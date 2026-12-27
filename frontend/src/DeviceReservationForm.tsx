@@ -1,112 +1,57 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { useApi } from "./auth";
-import {
-  changeReservation,
-  loadReservations,
-  type Reservation,
-  type ReservationList,
-} from "./dhcpReservations";
-import { knownMessage, useLocale } from "./locale";
+import { useState, type FormEvent } from "react";
+import { lookup, useReservations, type Reservation } from "./dhcpReservations";
+import { useLocale } from "./locale";
 
-type Props = {
-  zone: string;
-  mac: string;
-  observedAddresses: string[];
-  onChange: () => void;
-};
+type Props = { zone: string; mac: string; observedAddresses: string[] };
+type Draft = { observed: string; address: string; previous?: Reservation };
 
 export default function DeviceReservationForm({
   zone,
   mac,
   observedAddresses,
-  onChange,
 }: Props) {
-  const api = useApi();
   const { t } = useLocale();
-  const [list, setList] = useState<ReservationList>();
-  const [draft, setDraft] = useState<{ observed: string; address: string }>();
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  const [failed, setFailed] = useState(false);
-  const [refresh, setRefresh] = useState(0);
-  const existing = list?.entries.find((entry) => entry.mac === mac);
+  const { list, busy, writing, stale, feedback, refresh, change } =
+    useReservations();
+  const [draft, setDraft] = useState<Draft>();
+  const active = list?.zone === zone;
+  const existing = active ? lookup(list, mac) : undefined;
   const observed = draft?.observed ?? "";
   const confirmed = observedAddresses.includes(observed);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void loadReservations(api, controller.signal)
-      .then((result) => {
-        if (!controller.signal.aborted) setList(result);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) {
-          setFailed(true);
-          setMessage("Could not load DHCP reservations.");
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, [api, refresh]);
-
-  async function change(desired?: Reservation) {
-    if (busy || (desired ? !confirmed : !existing)) return;
-    const remove = desired === undefined;
-    setBusy(true);
-    setMessage("");
-    setFailed(false);
-    try {
-      await changeReservation(
-        api,
-        remove ? "DELETE" : existing ? "PATCH" : "POST",
-        existing,
-        desired,
-        { zone, observed_address: remove ? undefined : observed },
-      );
-      setDraft(undefined);
-      setList(undefined);
-      const actual = await loadReservations(api);
-      setList(actual);
-      if (
-        actual.entries.find((entry) => entry.mac === mac)?.address !==
-        desired?.address
-      )
-        throw new Error(
-          "The reservation changed. Refresh and review it before saving.",
-        );
-      onChange();
-      setMessage(remove ? "Reservation removed." : "Reservation saved.");
-    } catch (error) {
-      setMessage(knownMessage(error, "Could not update DHCP reservations."));
-      setFailed(true);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function submit(event: FormEvent<HTMLFormElement>) {
+  const outdated = draft && draft.previous?.address !== existing?.address;
+  const disabled = busy || stale || !active;
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (draft) void change({ mac, address: draft.address.trim() });
+    if (!draft || disabled || outdated || !confirmed) return;
+    if (
+      await change({
+        previous: draft.previous,
+        desired: { mac, address: draft.address.trim() },
+        device: { zone, observed_address: observed },
+      })
+    )
+      setDraft(undefined);
   }
-
   return (
     <section aria-label={t("Device DHCP reservation")}>
       <h5>{t("Device DHCP reservation")}</h5>
-      {loading && <p role="status">{t("Loading DHCP reservations…")}</p>}
+      {busy && !writing && (
+        <p role="status">{t("Loading DHCP reservations…")}</p>
+      )}
       {list?.managed === false && (
         <p>
           {t("Apply and confirm a LAN profile before managing reservations.")}
         </p>
+      )}
+      {list && !active && (
+        <p role="status">{t("This device is outside the active LAN zone.")}</p>
       )}
       {existing && (
         <p>
           {t("Reserved IPv4 address")} · {existing.address}
         </p>
       )}
-      {list?.managed && (
+      {list?.managed && active && (
         <>
           <p>
             {t("Renew the client’s DHCP lease after changing its reservation.")}
@@ -115,6 +60,13 @@ export default function DeviceReservationForm({
             <p>
               {t(
                 "A confirmed IPv4 address is required to add or edit a reservation.",
+              )}
+            </p>
+          )}
+          {outdated && (
+            <p role="alert">
+              {t(
+                "This draft is out of date. Cancel it and reopen the current reservation.",
               )}
             </p>
           )}
@@ -149,7 +101,10 @@ export default function DeviceReservationForm({
                   }
                 />
               </label>
-              <button type="submit" disabled={busy || !confirmed}>
+              <button
+                type="submit"
+                disabled={disabled || !!outdated || !confirmed}
+              >
                 {t("Save reservation")}
               </button>
               <button
@@ -164,11 +119,14 @@ export default function DeviceReservationForm({
             <>
               <button
                 type="button"
-                disabled={busy || observedAddresses.length === 0}
+                disabled={disabled || observedAddresses.length === 0}
                 onClick={() => {
                   const ip = observedAddresses[0];
-                  setDraft({ observed: ip, address: existing?.address ?? ip });
-                  setMessage("");
+                  setDraft({
+                    observed: ip,
+                    address: existing?.address ?? ip,
+                    previous: existing,
+                  });
                 }}
               >
                 {t(existing ? "Edit reservation" : "Add reservation")}
@@ -176,8 +134,10 @@ export default function DeviceReservationForm({
               {existing && (
                 <button
                   type="button"
-                  disabled={busy}
-                  onClick={() => void change()}
+                  disabled={disabled}
+                  onClick={() =>
+                    void change({ previous: existing, device: { zone } })
+                  }
                 >
                   {t("Remove reservation")}
                 </button>
@@ -186,23 +146,14 @@ export default function DeviceReservationForm({
           )}
         </>
       )}
-      {failed && (
-        <button
-          type="button"
-          disabled={loading || busy}
-          onClick={() => {
-            setDraft(undefined);
-            setMessage("");
-            setFailed(false);
-            setLoading(true);
-            setList(undefined);
-            setRefresh((value) => value + 1);
-          }}
-        >
+      {(stale || (list && !active)) && (
+        <button type="button" disabled={writing} onClick={refresh}>
           {t("Refresh reservations")}
         </button>
       )}
-      {message && <p role={failed ? "alert" : "status"}>{t(message)}</p>}
+      {feedback && (feedback.error || feedback.device === mac) && (
+        <p role={feedback.error ? "alert" : "status"}>{t(feedback.message)}</p>
+      )}
     </section>
   );
 }
