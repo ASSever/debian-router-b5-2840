@@ -23,6 +23,7 @@ type Document struct {
 }
 
 type Sections struct {
+	Network *NetworkOptions     `json:"network,omitempty" spec:"настройки сети, требуют профили WAN и LAN"`
 	WAN     *WAN                `json:"wan,omitempty" spec:"профиль внешней роли"`
 	LAN     *LAN                `json:"lan,omitempty" spec:"профиль внутренней роли"`
 	Proxy   *Proxy              `json:"proxy,omitempty" spec:"ссылка на существующую подписку"`
@@ -174,10 +175,7 @@ func (d Document) Validate() error {
 		if l.Port != "lan" || l.Uplink != "wan" {
 			return issue("sections.lan", "invalid_role")
 		}
-		cfg := network.LANConfig{Address: l.Address, PoolStart: l.PoolStart, PoolEnd: l.PoolEnd}
-		if s := l.DHCP; s != nil {
-			cfg.DHCP = &network.LANDHCPSettings{Enabled: &s.Enabled, LeaseSeconds: s.LeaseSeconds, Gateway: value(s.Gateway), DNS: value(s.DNS), Domain: value(s.Domain), NTP: value(s.NTP)}
-		}
+		cfg := l.config()
 		if network.ValidateLAN(cfg) != nil {
 			return issue("sections.lan", "invalid_lan")
 		}
@@ -207,7 +205,7 @@ func (d Document) Validate() error {
 		}
 		rows := make([]network.PolicyRule, 0, len(c.Items))
 		for _, r := range c.Items {
-			rows = append(rows, network.PolicyRule{Source: r.Source, Destination: r.Destination, Family: r.Family, Protocol: r.Protocol, FirstPort: r.FirstPort, LastPort: r.LastPort, Action: r.Action, Enabled: r.Enabled, Comment: value(r.Comment), SourceMAC: value(r.SourceMAC), SourceCIDR: value(r.SourceCIDR), TargetCIDR: value(r.TargetCIDR)})
+			rows = append(rows, r.policy())
 		}
 		// The wire validator checks the spelling (not the value) of a revision.
 		// This sentinel is confined to the syntax check and never leaves this call.
@@ -215,7 +213,7 @@ func (d Document) Validate() error {
 			return issue("sections.rules", "invalid_rule")
 		}
 	}
-	return nil
+	return d.validateNetwork()
 }
 
 // Canonicalize sets on a private copy. Policy and server order are significant.
@@ -239,5 +237,11 @@ func (d Document) Canonical() Document {
 		slices.SortFunc(c.Items, func(a, b Device) int { return strings.Compare(a.ID, b.ID) })
 	}
 	d.Sections.Rules = sortedCollection(d.Sections.Rules)
+	if n := d.Sections.Network; n != nil {
+		clone := *n
+		clone.Reservations = *sortedCollection(&n.Reservations)
+		slices.SortFunc(clone.Reservations.Items, func(a, b Reservation) int { return strings.Compare(a.ID, b.ID) })
+		d.Sections.Network = &clone
+	}
 	return d
 }

@@ -534,6 +534,15 @@ table inet %s {
 	return append(rules, "}\n"...)
 }
 
+func renderLANService(config LANConfig, hosts string, dns LANDNSConfig, forwarders []byte) []byte {
+	address := netip.MustParsePrefix(config.Address).Addr()
+	device := lanDevice(&config)
+	content := fmt.Appendf(nil, "interface=%s\nexcept-interface=lo\nbind-dynamic\nuser=nobody\ngroup=nogroup\nlocal=/%s/\nhost-record=%s,%s\n",
+		device, LANHostname, LANHostname, address)
+	content = appendLANDHCP(content, config, device, address.String(), hosts)
+	return appendLANDNS(content, dns, forwarders)
+}
+
 func (m *StaticWANManager) syncLAN(ctx context.Context, config *LANConfig, reconfigure bool) error {
 	var dnsConfig LANDNSConfig
 	if config != nil {
@@ -609,7 +618,6 @@ func (m *StaticWANManager) syncLAN(ctx context.Context, config *LANConfig, recon
 	if config == nil {
 		return errors.Join(removeRegularFile(rules), removeRegularFile(dns))
 	}
-	address := netip.MustParsePrefix(config.Address).Addr()
 	hosts := m.reservationPath()
 	if _, exists, _, err := readStaticWANFile(hosts); err != nil {
 		return err
@@ -618,14 +626,11 @@ func (m *StaticWANManager) syncLAN(ctx context.Context, config *LANConfig, recon
 			return err
 		}
 	}
-	content := fmt.Appendf(nil, "interface=%s\nexcept-interface=lo\nbind-dynamic\nuser=nobody\ngroup=nogroup\nlocal=/%s/\nhost-record=%s,%s\n",
-		lanDevice(config), LANHostname, LANHostname, address)
-	content = appendLANDHCP(content, *config, lanDevice(config), address.String(), hosts)
 	var forwarders []byte
 	if input, err := m.clientDNSInput(ctx); err == nil {
 		forwarders = m.clientForwarders(input, dnsConfig)
 	}
-	content = appendLANDNS(content, dnsConfig, forwarders)
+	content := renderLANService(*config, hosts, dnsConfig, forwarders)
 	if err := writeAtomicFile(dns, content, 0600); err != nil {
 		return err
 	}

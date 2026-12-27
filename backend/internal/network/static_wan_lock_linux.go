@@ -9,7 +9,12 @@ import (
 )
 
 func withInstalledNetworkLock(operation func() error) error {
-	lock, err := os.Open("/run/lock/debian-router-install.lock")
+	return withExistingLock("/run/lock/debian-router-install.lock", operation)
+}
+
+// Read-only projections may not create or repair a missing lock.
+func withExistingLock(path string, operation func() error) error {
+	lock, err := os.Open(path)
 	if err != nil {
 		return err
 	}

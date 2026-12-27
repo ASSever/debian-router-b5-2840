@@ -33,7 +33,11 @@ func fields(t reflect.Type) []field {
 	for i := range t.NumField() {
 		f := t.Field(i)
 		name, opts, _ := strings.Cut(f.Tag.Get("json"), ",")
-		out = append(out, field{name, opts == "omitempty", f.Type, f.Tag.Get("spec")})
+		spec := f.Tag.Get("spec")
+		if table, ok := ownerSpecs[t]; ok {
+			spec = table[name]
+		}
+		out = append(out, field{name, opts == "omitempty", f.Type, spec})
 	}
 	return out
 }
@@ -105,7 +109,7 @@ func shape(dec *jsontext.Decoder, t reflect.Type, path string) *Issue {
 			return issue(path, "array_required")
 		}
 		for index := 0; dec.PeekKind() != ']'; index++ {
-			if index >= 2048 {
+			if index >= 2048 && !(index < 4096 && (path == "sections.network.dns.resolver.filter.allow" || path == "sections.network.dns.resolver.filter.block")) {
 				return issue(path, "collection_limit")
 			}
 			if e := shape(dec, t.Elem(), fmt.Sprintf("%s[%d]", path, index)); e != nil {
@@ -123,7 +127,7 @@ func shape(dec *jsontext.Decoder, t reflect.Type, path string) *Issue {
 		if token.Kind() != 't' && token.Kind() != 'f' {
 			return issue(path, "boolean_required")
 		}
-	case reflect.Int, reflect.Uint16:
+	case reflect.Int, reflect.Uint16, reflect.Uint32:
 		if token.Kind() != '0' {
 			return issue(path, "integer_required")
 		}
@@ -202,7 +206,7 @@ func Reference() string {
 		for _, f := range fields(t) {
 			key := fieldPath(path, f.name)
 			typ := deref(f.typ)
-			kind := map[reflect.Kind]string{reflect.Int: "integer", reflect.Uint16: "integer", reflect.String: "string", reflect.Struct: "object", reflect.Bool: "boolean", reflect.Slice: "array"}[typ.Kind()]
+			kind := map[reflect.Kind]string{reflect.Int: "integer", reflect.Uint16: "integer", reflect.Uint32: "integer", reflect.String: "string", reflect.Struct: "object", reflect.Bool: "boolean", reflect.Slice: "array"}[typ.Kind()]
 			required := "да"
 			if f.optional {
 				required = "нет"

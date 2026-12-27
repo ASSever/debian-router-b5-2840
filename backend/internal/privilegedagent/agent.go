@@ -74,6 +74,7 @@ type Request struct {
 
 // Response carries operation-specific data. BackupConfigs can contain private credentials.
 type Response struct {
+	ConfirmedNetwork     *networkinventory.ConfirmedNetwork     `json:"confirmed_network,omitempty"`
 	Serial               *SerialReport                          `json:"serial,omitempty"`
 	Update               *UpdateStatus                          `json:"update,omitempty"`
 	System               *SystemInfo                            `json:"system,omitempty"`
@@ -409,6 +410,9 @@ func sendRequest(ctx context.Context, socketPath string, request Request) (Respo
 	if request.Operation == "lan-neighbors" {
 		responseLimit = networkinventory.LANNeighborResponseLimit
 	}
+	if request.Operation == "network-projection" {
+		responseLimit = 3 << 20
+	}
 	if request.Operation == "backup-configs" {
 		responseLimit = 2 * MaxBackupConfigBytes
 	}
@@ -499,6 +503,15 @@ func handleConnectionWithAllOperations(
 	request, err := decodeRequest(connection)
 	if err != nil {
 		writeResponse(connection, Response{Error: "invalid_request"})
+		return
+	}
+	if request.Operation == "network-projection" {
+		manager, ok := staticWAN.(*networkinventory.StaticWANManager)
+		if !ok || manager == nil || request != (Request{Operation: "network-projection"}) {
+			writeResponse(connection, Response{Error: "invalid_request"})
+			return
+		}
+		writeResponse(connection, networkProjection(manager))
 		return
 	}
 	if request.Serial != nil || request.Operation == "serial-list" || request.Operation == "serial-loopback" {

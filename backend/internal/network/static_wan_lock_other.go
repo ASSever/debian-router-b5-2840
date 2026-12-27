@@ -10,6 +10,10 @@ import (
 
 var staticWANTestLock sync.Mutex
 
+func withExistingLock(_ string, _ func() error) error {
+	return errors.New("network projection requires Linux")
+}
+
 func withInstalledNetworkLock(operation func() error) error {
 	return operation()
 }
