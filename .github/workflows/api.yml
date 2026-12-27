@@ -54,7 +54,7 @@ jobs:
         run: go test -race ./cmd/router-api ./internal/privilegedagent ./internal/vpn -run 'Test(Snapshot|NetworkBackup|VPNClient)'
       - name: Check desired configuration revision races
         working-directory: backend
-        run: go test -race ./internal/desiredstate ./cmd/router-api -run 'Test(ConfigurationValidation|ConfigurationFormatSelection|RevisionAndLegacyCompatibility|DesiredHTTPRevisionContract|AuditedRevisionCompetingRollbacks|ConfigurationAuditRollbackAndRedaction)'
+        run: go test -race ./internal/desiredstate ./cmd/router-api -run 'Test(ConfigurationComparison|ConfigurationValidation|ConfigurationFormatSelection|RevisionAndLegacyCompatibility|DesiredHTTPRevisionContract|AuditedRevisionCompetingRollbacks|ConfigurationAuditRollbackAndRedaction)'
       - name: Check configuration plan validation
         working-directory: backend
         run: go test -race ./internal/configplan
