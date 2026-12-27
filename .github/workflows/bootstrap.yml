@@ -16,7 +16,9 @@ jobs:
       - name: Check roadmap selection and registry
         run: python3 -m unittest discover -s tests -p test_roadmap.py
       - name: Check configuration ownership registry
-        run: python3 -m unittest discover -s tests -p test_config_inventory.py
+        run: |
+          python3 -m unittest discover -s tests -p test_config_inventory.py
+          python3 -m unittest discover -s tests -p test_settings_coverage.py
       - name: Check Ethernet observations and numbered delivery windows
         run: |
           python3 -m unittest discover -s tests -p test_physical_links.py
