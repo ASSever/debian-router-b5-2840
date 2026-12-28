@@ -1,3 +1,62 @@
+.file-operation,
+.file-decision,
+.file-controls {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+.file-operation:focus {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 3px;
+}
+.file-operation a {
+  color: inherit;
+  text-decoration: underline;
+}
+.file-operation .dashboard-actions,
+.file-controls .dashboard-actions {
+  flex-wrap: wrap;
+}
+.file-controls {
+  border-top: 1px solid var(--color-line);
+  padding-block: var(--space-3);
+  justify-items: start;
+}
+.file-controls label {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+  line-height: 1.55;
+}
+.file-controls label:has(input[type="checkbox"]) {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+.file-controls input[type="checkbox"] {
+  flex: none;
+  margin-top: 0.35em;
+}
+.file-controls input[type="password"] {
+  background: var(--color-surface);
+  color: var(--color-ink);
+  min-height: var(--control-height);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--color-control-line);
+  border-radius: var(--radius-control);
+  max-width: 100%;
+  min-width: 0;
+}
+.file-controls button {
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+}
 .settings-files {
   grid-template-columns: minmax(0, 1fr);
 }

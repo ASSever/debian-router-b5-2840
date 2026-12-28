@@ -7,6 +7,25 @@ import (
 	"testing"
 )
 
+func TestPreviewCannotAuthorizeApplication(t *testing.T) {
+	q := FileCommand{Action: "preview", Base: strings.Repeat("a", 64), Expires: 1, Document: json.RawMessage("{}")}
+	if !q.Valid() {
+		t.Fatal("preview rejected")
+	}
+	q.Action = "apply"
+	if q.Valid() {
+		t.Fatal("preview accepted as write")
+	}
+	q.Key, q.Connection = q.Base, q.Base
+	if !q.Valid() {
+		t.Fatal("application rejected")
+	}
+	q.Action = "preview"
+	if q.Valid() {
+		t.Fatal("preview accepted write metadata")
+	}
+}
+
 func TestConfigurationFileWire(t *testing.T) {
 	valid := Request{Operation: "configuration-file", File: &FileCommand{Action: "cancel", ID: strings.Repeat("a", 32)}}
 	raw, _ := json.Marshal(valid)

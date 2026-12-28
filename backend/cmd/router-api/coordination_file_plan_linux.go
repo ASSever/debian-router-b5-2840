@@ -232,7 +232,7 @@ func (c rehearsal) planFileOperation(ctx context.Context, m *network.StaticWANMa
 		return image, nil, errServicePlan
 	}
 	meta := &fileDecision{Key: q.Key, Connection: q.Connection, Expires: q.Expires, Network: image.Before != image.After, Classes: strings.Join(classes, ","), Previous: foundationGateway(image.Plan.LAN), Gateway: foundationGateway(image.Plan.NextLAN)}
-	if raw, e := json.Marshal(image); e != nil || len(raw) > maxCoordImage || !meta.valid() {
+	if raw, e := json.Marshal(image); e != nil || len(raw) > maxCoordImage || !meta.validPlan() || q.Action != "preview" && !meta.valid() {
 		return image, nil, errServicePlan
 	}
 	return image, meta, nil

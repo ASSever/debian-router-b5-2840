@@ -52,7 +52,11 @@ func (d fileDecision) validReceipt() bool {
 }
 
 func (d fileDecision) validMetadata() bool {
-	if !validRevision(d.Key) || d.Classes == "" || len(d.Classes) > 256 {
+	return validRevision(d.Key) && d.validChanges()
+}
+
+func (d fileDecision) validChanges() bool {
+	if d.Classes == "" || len(d.Classes) > 256 {
 		return false
 	}
 	for _, class := range strings.Split(d.Classes, ",") {
@@ -64,7 +68,11 @@ func (d fileDecision) validMetadata() bool {
 }
 
 func (d fileDecision) valid() bool {
-	if !validRevision(d.Connection) || d.Expires <= 0 {
+	return validRevision(d.Key) && validRevision(d.Connection) && d.validPlan()
+}
+
+func (d fileDecision) validPlan() bool {
+	if d.Expires <= 0 {
 		return false
 	}
 	for _, address := range []string{d.Gateway, d.Previous} {
@@ -73,7 +81,7 @@ func (d fileDecision) valid() bool {
 			return false
 		}
 	}
-	return d.validMetadata()
+	return d.validChanges()
 }
 
 func (j coordJournal) publishNetwork() bool { return j.File == nil || j.File.Network }
@@ -126,7 +134,9 @@ func (c rehearsal) fileLookup(q agent.FileCommand, log coordLog, j *coordJournal
 }
 
 func (c rehearsal) fileOperation(ctx context.Context, q agent.FileCommand) (*agent.FileStatus, error) {
-	unlock, err := lockStateMode(c.state, true, true)
+	// Preview shares the comparison request's read barrier. Only the
+	// exclusive path below can start, decide or recover an operation.
+	unlock, err := lockStateMode(c.state, q.Action != "preview", true)
 	if err != nil {
 		return nil, errCoordBusy
 	}
@@ -134,6 +144,23 @@ func (c rehearsal) fileOperation(ctx context.Context, q agent.FileCommand) (*age
 	log, j, err := c.readLog([]string{"foundation"})
 	if err != nil {
 		return nil, errCoordBusy
+	}
+	if q.Action == "preview" {
+		if j != nil {
+			return nil, errCoordBusy
+		}
+		err := withConfigurationOwners(false, true, func(_ *network.NetworkTransaction) error {
+			m, e := network.NewFoundationManager()
+			if e != nil {
+				return errCoordBusy
+			}
+			_, _, e = c.planFileOperation(ctx, m, log, q)
+			return e
+		})
+		if err != nil {
+			return nil, err
+		}
+		return &agent.FileStatus{Stage: "ready", Now: time.Now().UTC()}, nil
 	}
 	found, err := c.fileLookup(q, log, j)
 	if errors.Is(err, errFileMissing) && q.Action == "apply" && j == nil {

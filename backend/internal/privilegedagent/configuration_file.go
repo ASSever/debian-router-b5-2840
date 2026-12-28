@@ -46,8 +46,14 @@ func (q FileCommand) Valid() bool {
 	if q.ID != "" && !ValidRestoreID(q.ID) {
 		return false
 	}
-	if q.Action == "apply" {
-		return q.ID == "" && fileDigest.MatchString(q.Key) && fileDigest.MatchString(q.Base) && fileDigest.MatchString(q.Connection) && q.Gateway == "" && q.Expires > 0 && len(q.Document) > 0 && len(q.Document) <= 2<<20
+	if q.Action == "apply" || q.Action == "preview" {
+		if q.ID != "" || !fileDigest.MatchString(q.Base) || q.Gateway != "" || q.Expires <= 0 || len(q.Document) == 0 || len(q.Document) > 2<<20 {
+			return false
+		}
+		if q.Action == "preview" {
+			return q.Key == "" && q.Connection == ""
+		}
+		return fileDigest.MatchString(q.Key) && fileDigest.MatchString(q.Connection)
 	}
 	if len(q.Document) != 0 || q.Base != "" || q.Expires != 0 {
 		return false

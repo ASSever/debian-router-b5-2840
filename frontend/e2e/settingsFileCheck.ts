@@ -62,7 +62,10 @@ export async function checkSettingsFile({ page }: { page: Page }) {
     return route.fulfill({ status: 503, json: { error: "unavailable" } });
   });
   await page.goto("/system");
-  const files = page.getByRole("region", { name: "Settings file" });
+  const files = page.getByRole("region", {
+    name: "Settings file",
+    exact: true,
+  });
   const check = files.getByRole("button", { name: "Check file", exact: true });
   const input = files.locator("input[type=file]");
   const history = await page.evaluate(() => window.history.length);
@@ -78,7 +81,7 @@ export async function checkSettingsFile({ page }: { page: Page }) {
   await expect(
     page.locator(".settings-files").getByRole("alert"),
   ).toContainText("Исправьте версию.");
-  const ru = page.getByRole("region", { name: "Файл настроек" });
+  const ru = page.getByRole("region", { name: "Файл настроек", exact: true });
   const chooser = page.waitForEvent("filechooser");
   await ru.getByRole("button", { name: "Заменить файл" }).press("Enter");
   await (

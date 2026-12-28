@@ -165,6 +165,27 @@ def changed(base, move=True):
     return target
 
 
+def preflight(client, base):
+    def evidence():
+        return {p: p.read_bytes() if p.exists() else None for p in (
+            JOURNAL / "decisions", x.ACTIVE, x.LAN, x.WAN,
+            Path("/var/lib/debian-router-b5-2840/archive-schedule.json"))}
+
+    before = evidence()
+    assert before[x.ACTIVE] is None
+    local = copy.deepcopy(base)
+    local["sections"]["services"]["schedule"]["keep"] = 6
+    unsupported = copy.deepcopy(local)
+    unsupported["sections"]["services"]["system"]["hostname"] = "test-candidate"
+    for target, result in ((base, None), (local, "ready"), (changed(base), "ready"),
+                           (unsupported, "unsupported")):
+        head, plan = request(client, "compare", target, {"X-Router-Plan": "1"})
+        assert head.get("X-Router-Plan") == result
+        assert bool(plan["rows"]) == bool(result)
+        assert before == evidence() and exported(client) == base
+    print("PASS panel preflight, mixed, blocked, empty and unchanged sources")
+
+
 def cycle(client, base):
     target = changed(base)
     tag = preview(client, target)
@@ -391,7 +412,7 @@ def timeout(client, base, reboot):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("version")
-    parser.add_argument("mode", choices=("cycle", "cancel", "faults", "reservation", "timeout", "reboot", "after-boot"))
+    parser.add_argument("mode", choices=("preflight", "cycle", "cancel", "faults", "reservation", "timeout", "reboot", "after-boot"))
     args = parser.parse_args()
     assert (x.CURRENT / "VERSION").read_text().strip() == args.version
     client = x.session(x.PRIVATE)
@@ -399,7 +420,9 @@ def main():
         x.ORIGINAL_ACCESS = x.mixed_groups()
         probe(x.BASE)
         base = exported(client)
-        if args.mode == "cycle":
+        if args.mode == "preflight":
+            preflight(client, base)
+        elif args.mode == "cycle":
             cycle(client, base)
         elif args.mode == "cancel":
             cancel(client, base)

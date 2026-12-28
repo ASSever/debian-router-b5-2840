@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"mime"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/configplan"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/portable"
+	agent "github.com/ASSever/debian-router-b5-2840/backend/internal/privilegedagent"
 )
 
 // No multipart parsing, file names, automatic decompression or sniffing.
@@ -43,7 +46,36 @@ func (a *api) serveValidation(w http.ResponseWriter, r *http.Request, read readS
 	a.serveInspection(w, r, read, false)
 }
 
-type comparisonRequest struct{ session, receipt string }
+type comparisonRequest struct {
+	session, receipt string
+	preflight        bool
+	readiness        string
+}
+
+// This header is advisory and never grants write authority. A missing
+// answer (including on older servers) keeps the panel read-only.
+func fileReadiness(ctx context.Context, doc portable.Document, base [32]byte, expires int64) string {
+	data, err := json.Marshal(doc.Canonical())
+	if err != nil || len(data) > portable.Limit {
+		return "unsupported"
+	}
+	reply, err := agent.SendFile(ctx, agentSocketPath(), agent.FileCommand{
+		Action: "preview", Document: data, Base: hex.EncodeToString(base[:]), Expires: expires,
+	})
+	if err == nil {
+		switch reply.Error {
+		case "":
+			if reply.FileStatus != nil && reply.FileStatus.Stage == "ready" {
+				return "ready"
+			}
+		case "unsupported_change":
+			return "unsupported"
+		case "preview_stale":
+			return "stale"
+		}
+	}
+	return "unavailable"
+}
 
 var previewTag = regexp.MustCompile(`^"p1\.[0-9]{1,19}\.[0-9a-f]{64}"$`)
 
@@ -75,7 +107,7 @@ func (a *api) serveInspection(w http.ResponseWriter, r *http.Request, read readS
 	var match *comparisonRequest
 	if compare {
 		cookie, _ := r.Cookie(sessionCookieName) // administrator checked above
-		match = &comparisonRequest{session: cookie.Value}
+		match = &comparisonRequest{session: cookie.Value, preflight: r.TLS != nil && r.Header.Get("X-Router-Plan") == "1"}
 		if values := r.Header.Values("If-Match"); len(values) != 0 {
 			if len(values) != 1 || !previewTag.MatchString(values[0]) {
 				fail(400, "invalid_preview_tag")
@@ -89,6 +121,9 @@ func (a *api) serveInspection(w http.ResponseWriter, r *http.Request, read readS
 		return
 	}
 	if plan, ok := payload.(configplan.FilePreview); ok {
+		if match != nil && match.readiness != "" {
+			w.Header().Set("X-Router-Plan", match.readiness)
+		}
 		w.Header().Set("ETag", `"`+plan.Receipt+`"`)
 	}
 	writeJSON(w, status, payload)
@@ -139,6 +174,9 @@ func (a *api) reviewFile(ctx context.Context, body io.Reader, format string, rea
 	}
 	if err != nil {
 		return failure(503, "configuration_unavailable")
+	}
+	if match.preflight && len(preview.Rows) > 0 {
+		match.readiness = fileReadiness(ctx, doc, target.generation, preview.ExpiresAt.Unix())
 	}
 	return 200, preview
 }

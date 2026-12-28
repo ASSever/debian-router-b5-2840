@@ -1,4 +1,5 @@
 import { checkReservationBatch } from "./reservationBatchCheck";
+import { checkFileOperation } from "./fileOperationCheck";
 import { checkSettingsFile } from "./settingsFileCheck";
 import { expect, test } from "@playwright/test";
 
@@ -18,6 +19,11 @@ test.beforeEach(async ({ page }) => {
     return route.abort();
   });
 });
+
+test(
+  "file operation recovers after a lost response and reload",
+  checkFileOperation,
+);
 
 test("keyboard bypass, translated titles and direct links", async ({
   page,
@@ -486,6 +492,7 @@ test("production overview keeps one polling cycle across navigation, language an
   page,
 }) => {
   const paths: string[] = [];
+  const operation = "/api/config/operation";
   const dashboard = "/api/dashboard";
   const wan = "/api/network/wan/profile";
   await page.clock.install();
@@ -521,12 +528,15 @@ test("production overview keeps one polling cycle across navigation, language an
       (path) =>
         ![
           dashboard,
+          operation,
           wan,
           "/api/auth/session",
           "/api/network/transaction",
         ].includes(path),
     ),
   ).toEqual([]);
+  // One recovery read at login, no background file polling on Overview.
+  expect(paths.filter((path) => path === operation)).toHaveLength(1);
   await page.getByRole("link", { name: "LAN", exact: true }).click();
   await expect(page.locator("h1")).toHaveText("LAN");
   await page.clock.fastForward(30000);
@@ -548,7 +558,9 @@ test("production overview keeps one polling cycle across navigation, language an
     }, hidden);
   }
   await visibility(true);
+  const initialReads = paths.filter((path) => path === operation).length;
   await page.clock.fastForward(65000);
+  expect(paths.filter((path) => path === operation)).toHaveLength(initialReads);
   expect(samples()).toBe(5);
   await visibility(false);
   await page.clock.fastForward(30000);

@@ -33,7 +33,14 @@ export type Review = {
 
 export type Outcome =
   | { kind: "failed"; message: string; issues?: Issue[]; truncated?: boolean }
-  | { kind: "review"; plan: Review; replaced: boolean; lifetime: number };
+  | {
+      kind: "review";
+      plan: Review;
+      replaced: boolean;
+      lifetime: number;
+      expires: number;
+      readiness: string | null;
+    };
 
 const limit = 2 * 1024 * 1024;
 const invalid =
@@ -163,7 +170,10 @@ export async function inspectSettings(
     return { kind: "failed", message: invalid };
   }
   signal.throwIfAborted();
-  const headers = new Headers({ "Content-Type": "application/" + format });
+  const headers = new Headers({
+    "Content-Type": "application/" + format,
+    "X-Router-Plan": "1",
+  });
   if (receipt) headers.set("If-Match", JSON.stringify(receipt));
   const started = performance.now();
   const res = await api("/api/config/compare", {
@@ -219,5 +229,12 @@ export async function inspectSettings(
     0,
     Math.min(120000, remaining) - (performance.now() - started),
   );
-  return { kind: "review", plan, replaced, lifetime };
+  return {
+    kind: "review",
+    plan,
+    replaced,
+    lifetime,
+    expires: performance.now() + lifetime,
+    readiness: replaced ? null : res.headers.get("X-Router-Plan"),
+  };
 }
