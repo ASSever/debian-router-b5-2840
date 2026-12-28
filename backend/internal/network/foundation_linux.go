@@ -118,6 +118,12 @@ func (m *StaticWANManager) PrepareFoundation(ctx context.Context, c ConfirmedNet
 	f.WAN, f.NextWAN = original, original
 	f.WANMode, f.LANMode = wi.Mode().Perm(), li.Mode().Perm()
 	if !reflect.DeepEqual(wan, c.Static) {
+		// Reject a baseline we could not re-establish through the same
+		// on-link neighbour check during recovery (e.g. off-link DHCP).
+		current, ready := m.foundationUplink(ctx, c.Mode, c.Static, c.LAN)
+		if !ready || !foundationOnLink(current) {
+			return f, ErrFoundation
+		}
 		if _, err = m.wanModeInput(ctx); err != nil {
 			return f, err
 		}
@@ -172,7 +178,7 @@ func (m *StaticWANManager) CheckFoundation(ctx context.Context, c ConfirmedNetwo
 	if !o.WANAddress || !o.LANAddress || !o.Topology || !o.DHCPDNS || c.Enabled && (!o.Forwarding || !o.Routing || c.Zoned && !o.Zones) {
 		return ErrFoundation
 	}
-	if !m.lanMatches(ctx, c.LAN, lanEndpoint(c.LAN).Gateway) || !m.uplinkReady(ctx, c.Mode, c.Static, c.LAN) {
+	if _, ready := m.foundationUplink(ctx, c.Mode, c.Static, c.LAN); !ready || !m.lanMatches(ctx, c.LAN, lanEndpoint(c.LAN).Gateway) {
 		return ErrFoundation
 	}
 	if !c.Enabled {
@@ -190,48 +196,51 @@ func (m *StaticWANManager) CheckFoundation(ctx context.Context, c ConfirmedNetwo
 	return m.managementGuard(ctx, "verify")
 }
 
-func (m *StaticWANManager) uplinkReady(ctx context.Context, mode string, want *StaticWANConfig, lan LANConfig) bool {
+func (m *StaticWANManager) foundationUplink(ctx context.Context, mode string, want *StaticWANConfig, lan LANConfig) (WanProfile, bool) {
 	input, err := m.readWANProfileInput(ctx)
 	if err != nil {
-		return false
+		return WanProfile{}, false
 	}
 	p := observeWANProfile(roles.Active().WAN, input)
 	if p.Protocol != mode || p.Source != "managed" || p.PhysicalCarrier == nil || !*p.PhysicalCarrier || !p.IPv4.DefaultRoute || len(p.IPv4.Addresses) != 1 || len(p.IPv4.Gateways) != 1 {
-		return false
+		return WanProfile{}, false
 	}
 	prefix, err := netip.ParsePrefix(p.IPv4.Addresses[0])
 	if err != nil || prefix.Overlaps(netip.MustParsePrefix(lan.Address)) {
-		return false
+		return WanProfile{}, false
 	}
 	for _, s := range vlanSegments(lan.Bridge) {
 		if prefix.Overlaps(netip.MustParsePrefix(s.Address)) {
-			return false
+			return WanProfile{}, false
 		}
 	}
 	if mode == "dhcp" {
-		return p.State == "leased" && want == nil
+		return p, p.State == "leased" && want == nil
 	}
-	return mode == "static" && want != nil && p.State == "configured" && p.IPv4.Addresses[0] == want.Address && p.IPv4.Gateways[0] == want.Gateway
+	return p, mode == "static" && want != nil && p.State == "configured" && p.IPv4.Addresses[0] == want.Address && p.IPv4.Gateways[0] == want.Gateway
 }
 
 // Never substitute a route through management for the route of this WAN.
-func (m *StaticWANManager) waitFoundationWAN(ctx context.Context, data []byte, lan LANConfig) error {
+func (m *StaticWANManager) waitFoundationWAN(ctx context.Context, data []byte, lan LANConfig) (WanProfile, error) {
 	mode, config := importBaseWANProfile(data, roles.Active().WAN)
 	var want *StaticWANConfig
 	if mode == "static" {
 		want = &config
 	}
-	for !m.uplinkReady(ctx, mode, want, lan) {
+	for {
+		if p, ok := m.foundationUplink(ctx, mode, want, lan); ok {
+			return p, nil
+		}
 		select {
 		case <-ctx.Done():
-			return ErrFoundation
+			return WanProfile{}, ErrFoundation
 		case <-time.After(250 * time.Millisecond):
 		}
 	}
-	return nil
 }
 
-// The temporary chain covers only forwarding through managed devices.
+// Create and remove both fences in one nftables transaction. Only a WAN
+// profile transition needs the additional ARP output chain.
 // Its unique name and chain marker are verified before removal on retry.
 func (m *StaticWANManager) FoundationFence(ctx context.Context, id string, f Foundation, on bool) error {
 	if !validStaticWANTransactionID(id) {
@@ -243,6 +252,10 @@ func (m *StaticWANManager) FoundationFence(ctx context.Context, id string, f Fou
 		return err
 	}
 	present := slices.Contains(strings.Split(strings.TrimSpace(list), "\n"), "table inet "+table)
+	arp := slices.Contains(strings.Split(strings.TrimSpace(list), "\n"), "table arp "+table)
+	if arp != (present && f.changesWAN()) {
+		return ErrFoundation
+	}
 	if !on && !present {
 		return nil
 	}
@@ -260,6 +273,9 @@ func (m *StaticWANManager) FoundationFence(ctx context.Context, id string, f Fou
 		for _, dir := range []string{"iifname", "oifname"} {
 			program += "add rule inet " + table + " transit " + dir + " " + ports + " drop comment \"b5-" + id + "\"; "
 		}
+		if f.changesWAN() {
+			program += foundationARPCreate(id, names.WAN)
+		}
 		if err = m.lanNetAdmin(ctx, "/usr/sbin/nft", program); err != nil {
 			return err
 		}
@@ -269,9 +285,19 @@ func (m *StaticWANManager) FoundationFence(ctx context.Context, id string, f Fou
 		return ErrFoundation
 	}
 	if on {
+		if f.changesWAN() {
+			return m.foundationARPAllow(ctx, id, netip.Addr{})
+		}
 		return nil
 	}
-	return m.lanNetAdmin(ctx, "/usr/sbin/nft", "delete", "table", "inet", table)
+	program := "delete table inet " + table + ";"
+	if f.changesWAN() {
+		if _, err = m.foundationARPRead(ctx, id); err != nil {
+			return err
+		}
+		program += " delete table arp " + table + ";"
+	}
+	return m.lanNetAdmin(ctx, "/usr/sbin/nft", program)
 }
 
 func (m *StaticWANManager) installFoundationWAN(ctx context.Context, raw []byte, mode os.FileMode) error {
@@ -306,7 +332,7 @@ func (m *StaticWANManager) InstallFoundation(ctx context.Context, f Foundation, 
 		if err = m.installFoundationWAN(ctx, wan, f.WANMode); err != nil {
 			return err
 		}
-		if err = m.waitFoundationWAN(ctx, wan, next); err != nil {
+		if _, err = m.waitFoundationWAN(ctx, wan, next); err != nil {
 			return err
 		}
 	}
@@ -323,13 +349,19 @@ func (m *StaticWANManager) InstallFoundation(ctx context.Context, f Foundation, 
 	return nil
 }
 
-func (m *StaticWANManager) SettleFoundation(ctx context.Context, f Foundation, undo bool) error {
+func (m *StaticWANManager) SettleFoundation(ctx context.Context, id string, f Foundation, undo bool) error {
 	wan, lan := f.NextWAN, f.NextLAN
 	if undo {
 		wan, lan = f.WAN, f.LAN
 	}
-	if err := m.waitFoundationWAN(ctx, wan, lan); err != nil {
+	uplink, err := m.waitFoundationWAN(ctx, wan, lan)
+	if err != nil {
 		return err
+	}
+	if f.changesWAN() {
+		if err = m.resolveFoundationWAN(ctx, id, uplink); err != nil {
+			return err
+		}
 	}
 	state, err := m.readFirewall()
 	if err != nil || (state != nil) != f.Forwarding {

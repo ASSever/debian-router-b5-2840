@@ -594,7 +594,7 @@
     "excluded": "pending restore, rehearsal, decisions or permit",
     "positive": "compare restore journal to worker verdict",
     "negative": "exclude pending restore or permit",
-    "fields": ["restore.commit_id", "preparation.stage", "preparation.revision", "preparation.order", "preparation.undo", "preparation.hashes", "preparation.decisions", "trial.original", "trial.boot", "trial.start_us", "trial.deadline_us", "trial.outcome", "foundation.binding", "foundation.base_revision", "foundation.old_profiles", "foundation.candidate", "foundation.fence", "foundation.reexport"],
+    "fields": ["restore.commit_id", "preparation.stage", "preparation.revision", "preparation.order", "preparation.undo", "preparation.hashes", "preparation.decisions", "trial.original", "trial.boot", "trial.start_us", "trial.deadline_us", "trial.outcome", "foundation.binding", "foundation.base_revision", "foundation.old_profiles", "foundation.candidate", "foundation.fence", "foundation.arp_source", "foundation.reexport"],
     "types": {
       "privilegedagent.RestoreRequest": ["configs", "expected", "id", "plan"],
       "router-api.foundationInput": ["candidate", "ports", "remove_bridge"],
