@@ -218,10 +218,21 @@ def previous_refused():
     assert hashlib.sha256(installer.read_bytes()).hexdigest() == digest
     pending = x.ACTIVE.read_bytes()
     before = x.CURRENT.resolve()
-    proc = subprocess.run(["sh", installer, "--offline", kit, "--install-version", version],
-                          capture_output=True, timeout=60)
-    assert proc.returncode == 7 and b"Finish configuration recovery with the current release first." in proc.stderr
-    assert x.ACTIVE.read_bytes() == pending and x.CURRENT.resolve() == before
+    installed = (x.CURRENT / "VERSION").read_text().strip()
+    assert installed in (version, "1.1.0-rc.39")
+
+    def refused(candidate, code, reason):
+        directory = Path("dist", candidate).resolve()
+        proc = subprocess.run(["sh", installer, "--offline", directory, "--install-version", candidate],
+                              capture_output=True, timeout=60)
+        assert proc.returncode == code and reason in proc.stderr
+        assert x.ACTIVE.read_bytes() == pending and x.CURRENT.resolve() == before
+
+    if installed != version:
+        # Order is checked even before the lock that guards a pending operation.
+        refused(version, 5, b"Downgrade rejected.")
+        print("PASS preceding installer refused downgrade", flush=True)
+    refused(installed, 7, b"Finish configuration recovery with the current release first.")
     print("PASS preceding installer required current recovery", flush=True)
 
 
