@@ -30,6 +30,7 @@
 | POST | `/api/network/wan/pppoe`, `/api/network/wan/pppoe/confirm`, `/api/network/wan/pppoe/rollback`, `/api/network/wan/pppoe/reconnect` | Администратор после смены пароля |
 | POST | `/api/network/lan`, `/api/network/lan/confirm`, `/api/network/lan/rollback`, `/api/network/lan/dns/clear-cache` | Администратор после смены пароля |
 | PUT | `/api/network/lan/dns` | Администратор после смены пароля |
+| POST | `/api/network/lan/reservations/preview` | Администратор после смены пароля, проверка массива без записи |
 | POST, PATCH, DELETE | `/api/network/lan/reservations` | Администратор после смены пароля |
 | POST | `/api/network/firewall`, `/api/network/firewall/confirm`, `/api/network/firewall/rollback` | Администратор после смены пароля |
 | PUT | `/api/network/firewall/rules`, `/api/network/routing` | Администратор после смены пароля |

@@ -227,14 +227,18 @@
     "fields": ["host"],
     "types": {
       "network.DHCPReservation": ["address", "mac"],
+      "network.ReservationBatch": ["delete", "destructive", "expected_zone", "items", "mode", "target"],
+      "network.ReservationItem": ["address", "id", "mac", "observed_address", "zone"],
+      "network.ReservationSubnet": ["address", "gateway"],
       "network.ReservationChange": ["expected_zone", "observed_address", "previous_address", "previous_mac", "reservation", "zone"]
     },
     "http": {
       "DELETE /api/network/lan/reservations": "a.auditConfigAction(\"delete\", \"dhcp-reservation\", a.changeDHCPReservation)",
       "PATCH /api/network/lan/reservations": "a.auditConfigAction(\"update\", \"dhcp-reservation\", a.changeDHCPReservation)",
+      "POST /api/network/lan/reservations/preview": "a.previewReservations",
       "POST /api/network/lan/reservations": "a.auditConfigAction(\"apply\", \"dhcp-reservation\", a.changeDHCPReservation)"
     },
-    "agent": ["lan-dhcp-leases", "lan-neighbors", "reservation-change", "reservation-list"],
+    "agent": ["lan-dhcp-leases", "lan-neighbors", "reservation-change", "reservation-list", "reservation-preview"],
     "file": ["/etc/systemd/network/20-router-dhcp.hosts", "/var/lib/debian-router-lan/leases/dnsmasq.leases"],
     "cli": ["read-lan-dhcp-leases"],
     "writer": ["network.StaticWANManager.ChangeDHCPReservation"],
@@ -1128,7 +1132,7 @@
     "negative": "exclude transient request and command arguments",
     "fields": ["command"],
     "types": {
-      "privilegedagent.Request": ["ddns_change", "dns_config", "firewall_rules", "firewall_zone_revision", "interface", "journal", "lan_config", "lan_confirm_dhcp_disabled", "lan_destination", "lan_revision", "lan_segment_plan", "monitor_change", "mqtt_change", "operation", "pppoe_config", "pppoe_leave", "pppoe_revision", "proxy_profile", "reservation_change", "restore", "role_change", "route_lookup", "routing_config", "serial", "service_change", "sqm", "static_wan_config", "static_wan_revision", "system_change", "transaction_id", "update", "vpn", "wan_dhcp_action", "wan_line_config", "wan_provider", "zapret"]
+      "privilegedagent.Request": ["ddns_change", "dns_config", "firewall_rules", "firewall_zone_revision", "interface", "journal", "lan_config", "lan_confirm_dhcp_disabled", "lan_destination", "lan_revision", "lan_segment_plan", "monitor_change", "mqtt_change", "operation", "pppoe_config", "pppoe_leave", "pppoe_revision", "proxy_profile", "reservation_batch", "reservation_change", "restore", "role_change", "route_lookup", "routing_config", "serial", "service_change", "sqm", "static_wan_config", "static_wan_revision", "system_change", "transaction_id", "update", "vpn", "wan_dhcp_action", "wan_line_config", "wan_provider", "zapret"]
     },
     "cli": ["request"],
     "writer": ["managed.Save", "managed.Serve", "privilegedagent.optionalOperation"],
