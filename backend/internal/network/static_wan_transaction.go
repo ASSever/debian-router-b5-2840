@@ -732,6 +732,10 @@ func writeAtomicFile(path string, data []byte, mode os.FileMode) error {
 	}
 	temporaryPath := temporary.Name()
 	defer os.Remove(temporaryPath)
+	if err := inheritJournalGroup(temporary, path); err != nil {
+		_ = temporary.Close()
+		return err
+	}
 	if err := temporary.Chmod(mode.Perm()); err != nil {
 		_ = temporary.Close()
 		return err

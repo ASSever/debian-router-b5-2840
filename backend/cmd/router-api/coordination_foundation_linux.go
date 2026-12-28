@@ -321,6 +321,9 @@ func (c rehearsal) verifyFoundation(ctx context.Context, m *network.StaticWANMan
 	if err != nil || digestJSON(doc) != expected {
 		return errors.New("foundation re-export differs")
 	}
+	if err = m.CheckFoundationAccess(f.Plan, after); err != nil {
+		return err
+	}
 	return m.CheckFoundation(ctx, *current)
 }
 

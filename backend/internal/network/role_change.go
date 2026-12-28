@@ -32,8 +32,14 @@ type RoleState struct {
 	LANHeld    bool           `json:"lan_held"`
 }
 
+type profileAccess struct {
+	Group uint32
+	Mode  os.FileMode
+}
+
 type roleChangeRecord struct {
-	Foundation bool `json:",omitempty"`
+	Access     map[string]profileAccess `json:",omitempty"`
+	Foundation bool                     `json:",omitempty"`
 	Plan       RolePlan
 	Boot       string
 	WAN        []byte
@@ -236,7 +242,7 @@ func (m *StaticWANManager) scheduleRoleWorker(ctx context.Context, id, operation
 	}
 	_, err := m.run(ctx, "/usr/bin/systemd-run", "--system", "--quiet", "--unit="+unit,
 		schedule, "--timer-property=AccuracySec=1s",
-		"--property=Type=oneshot", "--property=TimeoutStartSec=90s",
+		"--property=Type=oneshot", "--property=TimeoutStartSec=90s", "--property=SupplementaryGroups=debian-router-agent",
 		"--property=ProtectHome=yes", "--property=PrivateTmp=yes", "--property=NoNewPrivileges=yes",
 		"--property=ProtectSystem=strict", "--property=CapabilityBoundingSet=",
 		"--property=RestrictAddressFamilies=AF_UNIX AF_NETLINK",
@@ -427,6 +433,9 @@ func (m *StaticWANManager) updateRoleConsumers(ctx context.Context, operation, i
 		}
 	}
 	if _, err := m.run(ctx, m.executable, "role-worker", "refresh", id); err != nil {
+		return err
+	}
+	if err = m.restoreRoleAccess(record); err != nil {
 		return err
 	}
 	_, err = m.run(ctx, "/usr/bin/systemctl", append([]string{"start"}, units...)...)

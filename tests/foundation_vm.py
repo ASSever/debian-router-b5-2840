@@ -7,6 +7,7 @@ Only reboot mode leaves a pending operation for an external guest reboot.
 """
 import argparse
 import copy
+import grp
 import json
 import os
 from pathlib import Path
@@ -28,6 +29,32 @@ RECEIPT = PRIVATE / "foundation-reboot"
 BRIDGE = {"members": ["lan"], "stp": False}
 
 
+def access():
+    files = [WAN, LAN, ACTIVE.parent / "debian-router-agent/lan-dnsmasq.conf",
+             ACTIVE.parent / "debian-router-agent/lan-nftables.conf"]
+    files.append(ACTIVE.parent / "debian-router-agent/network-transaction.json")
+    data = {}
+    for path in files:
+        assert not path.is_symlink() and path.is_file()
+        st = path.stat()
+        assert st.st_uid == 0 and st.st_nlink == 1
+        data[path.name] = [st.st_uid, st.st_gid, st.st_mode & 0o7777]
+    return data
+
+
+def mixed_groups():
+    agent = grp.getgrnam("debian-router-agent").gr_gid
+    assert agent != 0
+    before = access()
+    assert before[WAN.name][1] == 0
+    assert all(row[1] == agent for key, row in before.items() if key != WAN.name)
+    return before
+
+
+def check_access():
+    assert access() == ORIGINAL_ACCESS, "profile ownership or permissions changed"
+
+
 def run(*args):
     p = sp.run(args, capture_output=True, timeout=40)
     if p.returncode:
@@ -39,11 +66,13 @@ def call(*args, body=None, reject=False, prefix=()):
     for _ in range(20):
         p = sp.run([*prefix, *PREFIX, *args], input=json.dumps(body).encode() if body else b"",
                    capture_output=True, timeout=100)
-        if p.returncode != 75 or (reject and args[0] == "apply"):
+        if p.returncode != 75 or (reject and args[0] == "apply" and not prefix):
             break
         time.sleep(0.25)
     if reject:
         assert p.returncode != 0
+        if prefix:
+            assert p.returncode != 75, "busy before reaching injected failure"
         return p.stderr
     if p.returncode:
         raise RuntimeError("executor failed", args[0], p.returncode)
@@ -64,6 +93,7 @@ def start(request):
     unit = "debian-router-trial-" + key
     run("systemd-analyze", "verify", unit + ".timer", unit + ".service")
     assert run("systemctl", "is-active", unit + ".timer") == b"active"
+    check_access()
     print("waiting", pre["owners"], round(time.monotonic() - now, 2), flush=True)
     return key
 
@@ -73,6 +103,7 @@ def clean(key, expected, stage):
     assert not ACTIVE.exists() and not Path("/var/lib/debian-router-foundation/scratch").exists()
     assert not Path("/etc/systemd/system/debian-router-trial-" + key + ".service").exists()
     assert b"debian_router_move_" not in run("nft", "list", "tables")
+    check_access()
     assert current() == expected
     run("python3", "-I", CURRENT / "management_guard.py", "verify")
 
@@ -100,6 +131,14 @@ def probe(prefix=BASE, device="enp2s0", dual=True, forward=True):
     run(*CLIENT, "curl", "--noproxy", "*", "--retry", "4", "--retry-connrefused", "--retry-delay", "1",
         "-sfS", "--max-time", "4", "--cacert", PRIVATE / "lan.crt", "--resolve", "router.home.arpa:8443:" + gw,
         "https://router.home.arpa:8443/", "-o", "/dev/null")
+    for name in ("19-router-lan-bridge.netdev", "19-router-lan-member-enp2s0.network"):
+        path = LAN.with_name(name)
+        if device == "br-router-lan":
+            st = path.lstat()
+            assert path.is_file() and not path.is_symlink() and st.st_nlink == 1
+            assert st.st_uid == 0 and st.st_gid == 0 and st.st_mode & 0o7777 == 0o644
+        else:
+            assert not os.path.lexists(path)
     assert gw.encode() in run(*CLIENT, "ip", "-4", "route", "show", "default")
     assert gw.encode() in run("ip", "-4", "-o", "address", "show", "dev", device)
     if forward:
@@ -264,6 +303,18 @@ def bridge(base):
     routing(old)
     run(*CLIENT, "ip", "-6", "route", "replace", "2001:db8:64:2::/64", "via",
         "2001:db8:64:1::1", "dev", "peer", "src", "2001:db8:64:1::100")
+    # This last transition belongs to the legacy routing fixture. Wait
+    # for address assignment and record any delayed client response.
+    for attempt in range(10):
+        paths = [json.loads(run("ip", "-j", "-6", "address", "show", "dev", dev))[0]["addr_info"]
+                 for dev in ("enp1s0", "enp2s0")]
+        assert not any(a.get("dadfailed") for group in paths for a in group)
+        if all(any(a.get("scope") == "global" and not a.get("tentative") for a in group) for group in paths):
+            break
+        time.sleep(0.5)
+    else:
+        raise AssertionError("restored IPv6 addresses not ready")
+    print("IPv6 fixture address waits", attempt)
     probe()
     assert current() == base
     print("PASS occupied VLAN, connected swap refused, bridge with and without forwarding")
@@ -278,22 +329,42 @@ def readonly_units():
 def faults(base):
     before = (WAN.read_bytes(), LAN.read_bytes())
     both = subnet(static(base))
+    original_mode = LAN.stat().st_mode & 0o7777
+    try:
+        LAN.chmod(original_mode | 0o020)
+        call("preview", body=both, reject=True)
+        assert not ACTIVE.exists() and before == (WAN.read_bytes(), LAN.read_bytes())
+    finally:
+        LAN.chmod(original_mode)
     pre = call("preview", body=both)
     key = pre["id_prefix"] + secrets.token_hex(8)
-    assert b"recovery required" in call("apply", key, pre["revision"], body=both, reject=True, prefix=readonly_units())
+    rejection = call("apply", key, pre["revision"], body=both, reject=True, prefix=readonly_units())
+    assert b"recovery required" in rejection, rejection[:140]
     assert call("status", key)["stage"] == "arming" and before == (WAN.read_bytes(), LAN.read_bytes())
     call("cancel", key)
     clean(key, base, "rolled-back")
     pre = call("preview", body=both)
     key = pre["id_prefix"] + secrets.token_hex(8)
-    p = sp.Popen([*PREFIX, "apply", key, pre["revision"]], stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.PIPE)
-    p.stdin.write(json.dumps(both).encode())
-    p.stdin.close()
-    deadline = time.monotonic() + 15
-    while p.poll() is None and time.monotonic() < deadline and WAN.read_bytes() == before[0]:
-        time.sleep(0.002)
-    p.kill()
-    p.wait(timeout=10)
+    for attempt in range(8):
+        with sp.Popen([*PREFIX, "apply", key, pre["revision"]], stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.PIPE) as p:
+            p.stdin.write(json.dumps(both).encode())
+            p.stdin.close()
+            deadline = time.monotonic() + 15
+            while p.poll() is None and time.monotonic() < deadline and WAN.read_bytes() == before[0]:
+                time.sleep(0.002)
+            # Retry a refused lock only before the transaction exists. A
+            # missed interruption or a changed profile must fail this test.
+            if p.poll() == 75:
+                assert not ACTIVE.exists() and before == (WAN.read_bytes(), LAN.read_bytes())
+                print("busy before interruption", attempt + 1)
+                time.sleep(0.25)
+                continue
+            assert p.returncode is None, ("apply stopped before interruption", p.returncode)
+            p.kill()
+            assert p.wait(timeout=10) == -9
+            break
+    else:
+        raise AssertionError("no interruption reached")
     assert WAN.read_bytes() != before[0] and LAN.read_bytes() == before[1]
     assert call("status", key)["stage"] == "applying"
     call("cancel", key)
@@ -314,6 +385,7 @@ def faults(base):
 
 
 def main():
+    global ORIGINAL_ACCESS
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version")
     parser.add_argument("mode", choices=["cycle", "bridge", "faults", "offline", "reboot", "check"])
@@ -323,8 +395,10 @@ def main():
     assert (CURRENT / "VERSION").read_text().strip() == args.version
     assert not PRIVATE.is_symlink() and not PRIVATE.stat().st_uid and not PRIVATE.stat().st_mode & 0o077
     assert (PRIVATE / "fixture-admin").is_file()
+    ORIGINAL_ACCESS = mixed_groups()
     if args.mode == "check":
-        key, boot, base = json.loads(RECEIPT.read_bytes())
+        key, boot, base, old_access = json.loads(RECEIPT.read_bytes())
+        assert ORIGINAL_ACCESS == old_access
         assert boot != Path("/proc/sys/kernel/random/boot_id").read_text()
         clean(key, base, "rolled-back")
         state = json.loads(Path("/var/lib/debian-router-agent/firewall.json").read_bytes())
@@ -345,7 +419,7 @@ def main():
     probe(ALT)
     if args.mode == "reboot":
         with RECEIPT.open("x") as f:
-            json.dump([key, Path("/proc/sys/kernel/random/boot_id").read_text(), base], f)
+            json.dump([key, Path("/proc/sys/kernel/random/boot_id").read_text(), base, ORIGINAL_ACCESS], f)
         print("PASS prepared for guest reboot")
         return
     deadline = call("status", key)["deadline_us"] / 1e6

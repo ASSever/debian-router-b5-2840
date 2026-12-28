@@ -49,6 +49,10 @@ class SettingsCoverageTest(unittest.TestCase):
         ids = re.findall(r'^\s*\{"([^"]+)",', adapters, re.MULTILINE)
         self.assertCountEqual(ids, [row["id"] for row in self.rows])
 
+    def test_open_descriptor_group_change_is_a_writer(self):
+        body = "func changeGroup() {\n file.Chown(-1, group)\n}"
+        self.assertEqual(list(coverage.writers("lab", body)), ["lab.changeGroup"])
+
     def test_unknown_registrations_fail_closed(self):
         actual = deepcopy(self.sources)
         actual["http"].update(coverage.routes('mux.HandleFunc("PATCH /api/example", a.save)'))
