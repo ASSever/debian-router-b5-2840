@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { ApiRequest } from "./api";
+import type { BatchResult, Operation } from "./reservationBatch";
 
 export type Reservation = { mac: string; address: string };
 export type ReservationList = {
@@ -21,6 +22,7 @@ export const ReservationContext = createContext<{
   feedback?: Feedback;
   refresh: () => void;
   change: (change: Change) => Promise<boolean>;
+  batchChange: (op: Operation, readOnly: boolean) => Promise<BatchResult>;
 } | null>(null);
 
 export function useReservations() {

@@ -32,6 +32,7 @@
 | PUT | `/api/network/lan/dns` | Администратор после смены пароля |
 | GET, HEAD | `/api/network/lan/reservations/batch?id=…` | Администратор после смены пароля, результат операции |
 | POST | `/api/network/lan/reservations/batch` | Администратор после смены пароля, запись проверенного набора |
+| POST | `/api/network/lan/reservations/import` | Администратор после смены пароля, извлечение строк без применения настроек |
 | POST | `/api/network/lan/reservations/preview` | Администратор после смены пароля, проверка массива без записи |
 | POST, PATCH, DELETE | `/api/network/lan/reservations` | Администратор после смены пароля |
 | POST | `/api/network/firewall`, `/api/network/firewall/confirm`, `/api/network/firewall/rollback` | Администратор после смены пароля |

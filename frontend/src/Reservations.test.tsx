@@ -325,3 +325,107 @@ it("never promises success for an unverified write or invalid list", async () =>
   expect(table().getByRole("button", { name: "Delete " + mac })).toBeDisabled();
   expect(request).toHaveBeenCalledTimes(6);
 });
+
+it("retains corrected rows on conflict, refreshes the card and verifies a single batch", async () => {
+  const draft = { mac, address: saved };
+  const foreign = { mac: other, address: "192.0.2.22" };
+  let entries: Entry[] = [];
+  let checked = 0;
+  let applied = 0;
+  let id = "";
+  const endpoint = "/api/network/lan/reservations";
+  const revision = () => String(checked).repeat(64);
+  const batch = { expected_zone: zone, mode: "merge", items: [draft] };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (url, init) => {
+      if (url === endpoint) return list(entries);
+      if (url === endpoint + "/preview") {
+        const input = JSON.parse(String(init?.body));
+        checked++;
+        const invalid = checked === 1;
+        expect(input).toEqual(
+          invalid ? { ...batch, items: [{ mac: "?", address: saved }] } : batch,
+        );
+        return Response.json(
+          {
+            valid: !invalid,
+            zone,
+            id_prefix: "e".repeat(16),
+            revision: revision(),
+            mode: "merge",
+            final: invalid ? null : [draft, ...entries],
+            rows: [
+              {
+                index: 1,
+                source: "items",
+                ...(invalid
+                  ? { error: "invalid_mac", action: "conflict" }
+                  : { ...draft, action: "add" }),
+              },
+              ...entries.map((row) => ({
+                ...row,
+                source: "existing",
+                action: "unchanged",
+                before: row.address,
+              })),
+            ],
+          },
+          { status: invalid ? 422 : 200 },
+        );
+      }
+      if (url === endpoint + "/batch") {
+        applied++;
+        const data = JSON.parse(String(init?.body));
+        expect(data).toEqual({ id: data.id, revision: revision(), batch });
+        if (applied === 1) {
+          entries = [foreign];
+          return new Response(null, { status: 409 });
+        }
+        id = data.id;
+        entries = [draft, foreign];
+        return Response.json({ id, stage: "confirmed" });
+      }
+      expect(url).toBe(endpoint + "/batch?id=" + id);
+      return Response.json({
+        id,
+        stage: "confirmed",
+        changed: true,
+        revision: "a".repeat(64),
+      });
+    }),
+  );
+  render(views());
+  await screen.findByText("No reservations.");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Edit multiple reservations" }),
+  );
+  const editor = within(
+    screen.getByRole("region", { name: "Edit multiple reservations" }),
+  );
+  async function press(name: string) {
+    fireEvent.click(await editor.findByRole("button", { name }));
+  }
+  await press("Add row");
+  const input = editor.getByLabelText("MAC · row 1");
+  enter(input, "?");
+  enter(editor.getByLabelText("IPv4 · row 1"), saved);
+  await press("Check full list");
+  await press("Correct row 1");
+  expect(input).toHaveAttribute("aria-invalid", "true");
+  enter(input, mac);
+  await press("Check full list");
+  await press("Apply changes (1)");
+  await editor.findByText(/Review the new comparison/);
+  expect(input).toHaveValue(mac);
+  expect(table().getByRole("button", { name: "Edit " + other })).toBeEnabled();
+  expect(applied).toBe(1);
+  await press("Apply changes (1)");
+  await editor.findByText(/Reservations verified/);
+  expect(
+    card().getByText(/Reserved IPv4 address · 192\.0\.2\.9/),
+  ).toBeVisible();
+  expect(table().getByRole("button", { name: "Edit " + mac })).toBeEnabled();
+  expect(checked).toBe(3);
+  expect(applied).toBe(2);
+});

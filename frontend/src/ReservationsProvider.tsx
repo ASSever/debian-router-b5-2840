@@ -18,6 +18,13 @@ import {
 } from "./dhcpReservations";
 import { useNetworkTransaction } from "./networkTransaction";
 
+import {
+  matchesFinal,
+  sendBatch,
+  type BatchResult,
+  type Operation,
+} from "./reservationBatch";
+
 type Verification = { zone: string; change: Change };
 const changed = "The reservation changed. Refresh and review it before saving.";
 const uncertain =
@@ -98,6 +105,7 @@ export default function ReservationsProvider({
             setFeedback(result);
             verification.current = null;
             setPhase(pending && result?.error ? "stale" : "ready");
+            return actual;
           } else {
             setPhase("stale");
             setFeedback({
@@ -204,6 +212,35 @@ export default function ReservationsProvider({
     return true;
   }
 
+  async function batchChange(
+    op: Operation,
+    readOnly: boolean,
+  ): Promise<BatchResult> {
+    if (
+      !active ||
+      writing.current ||
+      reading ||
+      (!readOnly &&
+        (phase !== "ready" || !list?.managed || op.review.zone !== list.zone))
+    )
+      return readOnly ? "uncertain" : "changed";
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    writing.current = true;
+    setPhase("writing");
+    setFeedback(undefined);
+    const result = await sendBatch(api, op, controller.signal, readOnly).catch(
+      () => "uncertain" as const,
+    );
+    if (controller.signal.aborted) return "uncertain";
+    writing.current = false;
+    const actual = await refresh();
+    if (result === "verified" && (!actual || !matchesFinal(actual, op.review)))
+      return actual ? "changed" : "uncertain";
+    return result;
+  }
+
   return (
     <ReservationContext.Provider
       value={{
@@ -214,6 +251,7 @@ export default function ReservationsProvider({
         feedback: reading ? undefined : feedback,
         refresh: () => void refresh(),
         change,
+        batchChange,
       }}
     >
       {children}
