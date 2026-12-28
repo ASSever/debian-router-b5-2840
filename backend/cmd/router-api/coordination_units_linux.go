@@ -56,6 +56,14 @@ func trialAvailable(id string) error {
 	return nil
 }
 
+func recoveryCommand(j coordJournal) string {
+	mode := "trial"
+	if j.Foundation {
+		mode = "foundation"
+	}
+	return trialAPI + " config-rehearsal " + mode + " recover " + j.ID
+}
+
 func trialUnitText(j coordJournal) (string, string) {
 	service := `[Unit]
 Description=Recover pending Debian Router configuration trial
@@ -83,7 +91,16 @@ Restart=on-failure
 RestartPreventExitStatus=1
 RestartSec=2s
 TimeoutStartSec=45s
-ExecStart=` + trialAPI + " config-rehearsal trial recover " + j.ID + "\n"
+ExecStart=` + recoveryCommand(j) + "\n"
+	if j.Foundation {
+		service = strings.Replace(service, "After=local-fs.target", "After=local-fs.target systemd-networkd.service debian-router-management.service", 1)
+		service = strings.Replace(service, "ReadWritePaths=/var/lib /etc/systemd/system", "ReadWritePaths=/var/lib /etc/systemd/system /etc/systemd/network /run/lock", 1)
+		service = strings.Replace(service, "RestrictAddressFamilies=AF_UNIX", "RestrictAddressFamilies=AF_UNIX AF_NETLINK", 1)
+		// This worker runs before the agent (which usually creates the
+		// installer lock). Retry an unreadable journal without relaxing it.
+		service = strings.Replace(service, "RestartPreventExitStatus=1\nRestartSec=2s", "RestartSec=5s", 1)
+		service = strings.Replace(service, "TimeoutStartSec=45s", "TimeoutStartSec=90s\nExecStartPre=/bin/sh -c 'echo \"f /run/lock/debian-router-install.lock 0600 root root -\" | /usr/bin/systemd-tmpfiles --create -'", 1)
+	}
 	timer := fmt.Sprintf(`[Unit]
 Description=Deadline for Debian Router configuration trial
 
@@ -197,7 +214,7 @@ func checkTrialUnits(j coordJournal) error {
 	}
 	n := trialName(j.ID)
 	service, err := trialProperties(n + ".service")
-	command := "argv[]=" + trialAPI + " config-rehearsal trial recover " + j.ID + " ;"
+	command := "argv[]=" + recoveryCommand(j) + " ;"
 	if err != nil || !loadedTrialUnit(service, n+".service") || service["ActiveState"] != "inactive" || !strings.Contains(service["ExecStart"], command) ||
 		!strings.Contains(" "+service["Before"]+" ", " debian-router-agent.service ") || !strings.Contains(" "+service["Before"]+" ", " debian-router-api.service ") {
 		return errCoordRecovery

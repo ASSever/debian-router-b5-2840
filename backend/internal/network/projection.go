@@ -239,7 +239,27 @@ func (m *StaticWANManager) observeServices(ctx context.Context, c *ConfirmedNetw
 func (m *StaticWANManager) InspectProjection(ctx context.Context, files map[string][]byte) (ConfirmedNetwork, error) {
 	var zero ConfirmedNetwork
 	names, err := roles.Load(roles.ConfigPath)
-	if err != nil || names != roles.Active() || ValidateProfileSet(files, true) != nil || CheckSelectedProfiles(ctx, files) != nil {
+	if err != nil {
+		return zero, errProfileSet
+	}
+	// A confirmed Ethernet swap updates the installed snapshot. The bootstrap
+	// file is not a second writer. Accept only the exact inverse on the same
+	// pair, with the original management interface and a verified snapshot.
+	if names != roles.Active() {
+		swapped := names
+		swapped.WAN, swapped.LAN = names.LAN, names.WAN
+		path := roles.InstalledSnapshot(m.executable)
+		if swapped != roles.Active() || path == "" {
+			return zero, errProfileSet
+		}
+		installed, e := roles.Load(path)
+		if e != nil || installed != swapped {
+			return zero, errProfileSet
+		}
+		names = installed
+		files["reference/roles.json"], err = json.Marshal(installed)
+	}
+	if err != nil || ValidateProfileSet(files, true) != nil || CheckSelectedProfiles(ctx, files) != nil {
 		return zero, errProfileSet
 	}
 	c, err := configuredLinks(files, names)

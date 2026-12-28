@@ -46,7 +46,9 @@ func trialNow() (string, int64, error) {
 }
 
 func (c rehearsal) prefix(next uint64) string {
-	if c.trial != nil {
+	if c.foundation {
+		next |= 3 << 62
+	} else if c.trial != nil {
 		next |= 1 << 63
 	}
 	return fmt.Sprintf("%016x", next)
@@ -77,7 +79,11 @@ func (c rehearsal) validOutcome(outcome string) bool {
 }
 
 func (c rehearsal) validMode(j coordJournal) bool {
-	if (j.Original != nil) != (c.trial != nil) || (j.OriginBoot != "" || c.trial != nil) && !bootPattern.MatchString(j.OriginBoot) {
+	duration := trialDurationUS
+	if c.foundation {
+		duration = foundationDurationUS
+	}
+	if j.Foundation != c.foundation || !j.Foundation && j.BaseRevision != 0 || (j.Original != nil) != (c.trial != nil && !c.foundation) || (j.OriginBoot != "" || c.trial != nil) && !bootPattern.MatchString(j.OriginBoot) {
 		return false
 	}
 	switch j.Stage {
@@ -85,7 +91,7 @@ func (c rehearsal) validMode(j coordJournal) bool {
 		return j.Window == nil
 	}
 	w := j.Window
-	return c.trial != nil && w != nil && w.Boot == j.OriginBoot && bootPattern.MatchString(w.Boot) && w.StartUS > 0 && w.DeadlineUS > w.StartUS && w.DeadlineUS-w.StartUS == trialDurationUS
+	return c.trial != nil && w != nil && w.Boot == j.OriginBoot && bootPattern.MatchString(w.Boot) && w.StartUS > 0 && w.DeadlineUS > w.StartUS && w.DeadlineUS-w.StartUS == duration
 }
 
 func (c rehearsal) fixture() (bool, error) {

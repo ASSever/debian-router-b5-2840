@@ -33,7 +33,7 @@
     "file": ["/etc/debian-router-roles.json", "/etc/systemd/system/systemd-networkd.service.requires/debian-router-management.service", "/opt/debian-router-b5-2840/current/roles.json", "/var/lib/debian-router-agent/role-changes/<id>.json"],
     "unit": ["debian-router-management.service", "ifup@<management>.service"],
     "cli": ["role-worker", "roles", "roles-config", "management-roles"],
-    "writer": ["network.StaticWANManager.ApplyRoles", "network.StaticWANManager.ResumeRoleLAN", "network.StaticWANManager.finishRoleChange", "network.StaticWANManager.holdRoleLAN", "network.StaticWANManager.refreshRoleConsumers", "network.StaticWANManager.updateRoleConsumers"],
+    "writer": ["network.StaticWANManager.startRolePlan", "network.StaticWANManager.ResumeRoleLAN", "network.StaticWANManager.finishRoleChange", "network.StaticWANManager.holdRoleLAN", "network.StaticWANManager.refreshRoleConsumers", "network.StaticWANManager.updateRoleConsumers"],
     "editable": true
   },
   {
@@ -205,7 +205,7 @@
     "agent": ["lan-apply", "lan-confirm", "lan-preview", "lan-segment-plan", "lan-segments", "lan-status"],
     "file": ["/etc/systemd/network/19-router-lan-bridge.netdev", "/etc/systemd/network/19-router-lan-member-<port>.network", "/etc/systemd/network/19-router-lan.<VID>.netdev", "/etc/systemd/network/19-router-lan.<VID>.network", "/etc/systemd/network/20-lan.network", "/run/debian-router-lan-vlans/dnsmasq.pid", "/var/lib/debian-router-agent/lan-nftables.conf", "/var/lib/debian-router-agent/lan-vlan-guard.nft"],
     "unit": ["debian-router-lan-dnsmasq.service", "debian-router-lan-vlans-dnsmasq.service"],
-    "writer": ["network.StaticWANManager.ApplyLAN", "network.StaticWANManager.finishVLANTransition", "network.StaticWANManager.restoreLAN", "network.StaticWANManager.syncLAN", "network.StaticWANManager.writeBridgeFiles"],
+    "writer": ["network.StaticWANManager.installLANProfile", "network.StaticWANManager.finishVLANTransition", "network.StaticWANManager.restoreLAN", "network.StaticWANManager.syncLAN", "network.StaticWANManager.writeBridgeFiles"],
     "editable": true
   },
   {
@@ -320,7 +320,7 @@
     "agent": ["firewall-apply", "firewall-confirm", "firewall-rollback", "firewall-rules-apply", "firewall-rules-status", "firewall-status"],
     "file": ["/var/lib/debian-router-agent/firewall-rules.json", "/var/lib/debian-router-agent/firewall.json", "/var/lib/debian-router-agent/firewall.nft"],
     "cli": ["disable-firewall"],
-    "writer": ["network.StaticWANManager.ApplyFirewall", "network.StaticWANManager.ApplyFirewallRules", "network.StaticWANManager.MaintainFirewall", "network.StaticWANManager.applyFirewallContent", "network.StaticWANManager.enableForwarding", "network.StaticWANManager.migrateFirewallZones", "network.StaticWANManager.restoreFirewall", "network.StaticWANManager.restoreFirewallRules", "network.StaticWANManager.restoreFirewallZones"],
+    "writer": ["network.StaticWANManager.ApplyFirewall", "network.StaticWANManager.ApplyFirewallRules", "network.StaticWANManager.applyFirewallContent", "network.StaticWANManager.enableForwarding", "network.StaticWANManager.migrateFirewallZones", "network.StaticWANManager.restoreFirewall", "network.StaticWANManager.restoreFirewallRules", "network.StaticWANManager.restoreFirewallZones"],
     "editable": true
   },
   {
@@ -594,9 +594,13 @@
     "excluded": "pending restore, rehearsal, decisions or permit",
     "positive": "compare restore journal to worker verdict",
     "negative": "exclude pending restore or permit",
-    "fields": ["restore.commit_id", "preparation.stage", "preparation.revision", "preparation.order", "preparation.undo", "preparation.hashes", "preparation.decisions", "trial.original", "trial.boot", "trial.start_us", "trial.deadline_us", "trial.outcome"],
+    "fields": ["restore.commit_id", "preparation.stage", "preparation.revision", "preparation.order", "preparation.undo", "preparation.hashes", "preparation.decisions", "trial.original", "trial.boot", "trial.start_us", "trial.deadline_us", "trial.outcome", "foundation.binding", "foundation.base_revision", "foundation.old_profiles", "foundation.candidate", "foundation.fence", "foundation.reexport"],
     "types": {
       "privilegedagent.RestoreRequest": ["configs", "expected", "id", "plan"],
+      "router-api.foundationInput": ["candidate", "ports", "remove_bridge"],
+      "router-api.foundationProof": ["gateway", "trusted_https"],
+      "router-api.foundationView": ["id_prefix", "request", "stage"],
+      "router-api.foundationPreview": ["gateway", "id_prefix", "owners", "panel", "return_gateway", "revision", "stage"],
       "router-api.coordReply": ["deadline_us", "fixture", "id", "id_prefix", "owners", "revision", "stage"],
       "router-api.ownerMaterial": ["ddns", "mqtt", "pppoe", "subscription", "wireguard"],
       "router-api.transferEnvelope": ["material", "recipient", "snapshot", "version"],
@@ -608,10 +612,10 @@
       "POST /api/backup/restore": "a.auditConfigAction(\"restore\", \"backup\", a.restoreDownload)"
     },
     "agent": ["restore-apply", "restore-finalize", "restore-rollback"],
-    "file": ["/var/lib/debian-router-transfer/selection", "/var/lib/debian-router-transfer/<id>.age", "/var/lib/debian-router-agent/restore-journal.json", "/var/lib/debian-router-agent/restore-network", "/var/lib/debian-router-b5-2840/restore-pending.json", "/var/lib/debian-router-coordinator.pending", "/var/lib/debian-router-coordinator/decisions", "/var/lib/debian-router-coordinator/scratch/<owner>", "/var/lib/debian-router-trial/decisions", "/var/lib/debian-router-trial/scratch/<owner>", "/var/lib/debian-router-trial/value", "/etc/systemd/system/debian-router-trial-<id>.timer", "/etc/systemd/system/debian-router-trial-<id>.service", "/etc/systemd/system/multi-user.target.wants/debian-router-trial-<id>.service"],
+    "file": ["/var/lib/debian-router-transfer/selection", "/var/lib/debian-router-transfer/<id>.age", "/var/lib/debian-router-agent/restore-journal.json", "/var/lib/debian-router-agent/restore-network", "/var/lib/debian-router-b5-2840/restore-pending.json", "/var/lib/debian-router-coordinator.pending", "/var/lib/debian-router-coordinator/decisions", "/var/lib/debian-router-coordinator/scratch/<owner>", "/var/lib/debian-router-trial/decisions", "/var/lib/debian-router-trial/scratch/<owner>", "/var/lib/debian-router-trial/value", "/var/lib/debian-router-foundation/decisions", "/var/lib/debian-router-foundation/scratch/foundation", "/etc/systemd/system/debian-router-trial-<id>.timer", "/etc/systemd/system/debian-router-trial-<id>.service", "/etc/systemd/system/multi-user.target.wants/debian-router-trial-<id>.service"],
     "unit": ["debian-router-trial-<id>.timer", "debian-router-trial-<id>.service"],
     "cli": ["restore-worker", "router-api transfer", "router-api config-rehearsal"],
-    "writer": ["database.CommitSelectiveRestore", "database.ReadRestoreSettings", "database.WriteRestoredSettings", "privilegedagent.SaveRestoreJSON", "privilegedagent.WriteRestoreFile", "privilegedagent.applyConfigRestore", "privilegedagent.consumeRestorePermit", "privilegedagent.restoreConfigOperation", "privilegedagent.validateConfigRestore", "privilegedagent.writeRestoreGeneration", "router-api.launchFactory", "router-api.recoverRestore", "router-api.installTrialUnits", "router-api.publishTrialUnit", "router-api.rehearsal.finish", "router-api.rehearsal.setFixture", "router-api.removeTrialUnits", "router-api.rehearsal.capture", "router-api.rehearsal.discard", "router-api.rehearsal.initStore", "router-api.rehearsalDB", "router-api.writeCoordImage", "router-api.resetWithBackup", "router-api.transferStore.publish"],
+    "writer": ["database.CommitSelectiveRestore", "database.ReadRestoreSettings", "database.WriteRestoredSettings", "privilegedagent.SaveRestoreJSON", "privilegedagent.WriteRestoreFile", "privilegedagent.applyConfigRestore", "privilegedagent.consumeRestorePermit", "privilegedagent.restoreConfigOperation", "privilegedagent.validateConfigRestore", "privilegedagent.writeRestoreGeneration", "router-api.launchFactory", "router-api.recoverRestore", "router-api.installTrialUnits", "router-api.publishTrialUnit", "router-api.rehearsal.beginFoundation", "router-api.rehearsal.finish", "router-api.rehearsal.setFixture", "router-api.removeTrialUnits", "router-api.rehearsal.capture", "router-api.rehearsal.discard", "router-api.rehearsal.initStore", "router-api.rehearsalDB", "router-api.writeCoordImage", "router-api.resetWithBackup", "router-api.transferStore.publish"],
     "editable": false
   },
   {

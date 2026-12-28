@@ -34,6 +34,7 @@ type rehearsal struct {
 	free               func(string) bool
 	checkpoint         func(string) error
 	trial              *trialSystem
+	foundation         bool
 }
 
 type coordRequest struct{ action, id, revision string }
@@ -65,6 +66,9 @@ func validRevision(s string) bool {
 }
 
 func runRehearsal(args []string, out io.Writer) error {
+	if len(args) > 0 && args[0] == "foundation" {
+		return runFoundation(args[1:], os.Stdin, out)
+	}
 	trial := len(args) > 0 && args[0] == "trial"
 	if trial {
 		args = args[1:]
@@ -182,6 +186,9 @@ func (c rehearsal) run(ctx context.Context, req coordRequest) (coordReply, error
 			return coordReply{Stage: "idle"}, nil
 		} else if err != nil || !bootPattern.MatchString(initial.OriginBoot) {
 			return reply, errCoordRecovery
+		}
+		if initial.Foundation {
+			return coordReply{Stage: "startup"}, foundationCoordinator().startupFoundation(ctx)
 		}
 		if initial.Original != nil {
 			c.dir = "/var/lib/debian-router-trial"

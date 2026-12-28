@@ -68,6 +68,19 @@ func stableProjection(scan func() (networkScan, error), inspect func(map[string]
 	return &result, nil
 }
 
+// ReadFoundation uses the exporter's double scan inside the coordinator's
+// existing owner locks, including while its pending gate excludes the API.
+func ReadFoundation(ctx context.Context, m *network.StaticWANManager) (*network.ConfirmedNetwork, error) {
+	root, err := os.OpenRoot("/")
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return stableProjection(func() (networkScan, error) { return projectionScan(root) }, func(files map[string][]byte) (network.ConfirmedNetwork, error) {
+		return m.InspectProjection(ctx, files)
+	})
+}
+
 // Refuse overlapping work instead of holding a queue of shared locks
 // ahead of a network writer or an installation.
 var projectionSlot = make(chan struct{}, 1)

@@ -88,12 +88,14 @@
 | file | `/var/lib/debian-router-coordinator/scratch/<owner>` | managed | Координатор, снимки подготовки | — |
 | file | `/var/lib/debian-router-trial/decisions` | managed | Координатор, отдельные квитанции испытания таймера | — |
 | file | `/var/lib/debian-router-trial/scratch/<owner>` | managed | Координатор, проверяемые снимки испытания | — |
+| file | `/var/lib/debian-router-foundation/decisions` | managed | Координатор, последние решения по сетевым профилям | — |
+| file | `/var/lib/debian-router-foundation/scratch/foundation` | managed | Координатор, закрытые исходные профили и кандидат | — |
 | file | `/var/lib/debian-router-trial/value` | managed | Координатор, фиксированный тестовый файл | — |
 | file | `/etc/systemd/system/debian-router-trial-<id>.timer` | managed | Координатор, одноразовый таймер | — |
 | file | `/etc/systemd/system/debian-router-trial-<id>.service` | managed | Координатор, возврат на сроке или при загрузке | — |
 | link | `/etc/systemd/system/multi-user.target.wants/debian-router-trial-<id>.service` | managed | Координатор, только пока журнал активен | — |
 | unit | `debian-router-trial-<id>.timer` | managed | Координатор, проверка фактического срока через systemd | — |
-| unit | `debian-router-trial-<id>.service` | managed | Координатор, внешний обработчик без сетевого доступа | — |
+| unit | `debian-router-trial-<id>.service` | managed | Координатор, внешний обработчик, для сетевого возврата разрешён также netlink | — |
 | unit | `debian-router-api.service` | managed | install.sh, приложение | — |
 | unit | `debian-router-agent.service` | managed | install.sh, привилегированный агент | — |
 | unit | `debian-router-management.service` | managed | upgrade_guard.py, проверка входа до WAN | — |
@@ -125,6 +127,7 @@
 | nft | `inet:debian_router_lan` | managed | Агент LAN, доступ к DHCP/DNS и management LAN | — |
 | nft | `inet:debian_router_edge` | managed | Агент firewall, WAN ACL и IPv4 NAT | — |
 | nft | `inet:debian_router_management` | managed | management_guard.py, базовый запрет управления с недоверенного входа | — |
+| nft | `inet:debian_router_move_<id>` | managed | Владелец сети, временная блокировка транзита на управляемых портах | — |
 | nft | `inet:debian_router_vlan_guard` | managed | Агент LAN, временное ограждение на время транзакции VLAN | — |
 | nft | `inet:router_traffic` | managed | Агент counters, отдельные таблица и накопление | — |
 | file | `/var/lib/debian-router-agent/path-history.json` | conditional | Координатор временного сеанса, журнал последнего выбора, без авторизации на запуск | — |

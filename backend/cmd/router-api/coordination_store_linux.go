@@ -26,6 +26,8 @@ type coordJournal struct {
 	Hashes              []string
 	OriginBoot          string       `json:",omitempty"`
 	Original            *bool        `json:",omitempty"`
+	Foundation          bool         `json:",omitempty"`
+	BaseRevision        uint64       `json:",omitempty"`
 	Window              *trialWindow `json:",omitempty"`
 }
 type coordReceipt struct {
@@ -139,7 +141,7 @@ func (c rehearsal) readLog(owners []string) (coordLog, *coordJournal, error) {
 	if err = readCoord(filepath.Join(c.dir, "decisions"), &log); err != nil {
 		return fail()
 	}
-	if log.Version != 1 || log.Next == 0 || log.Next >= 1<<63 || uint64(len(log.Closed)) != min(log.Next-1, uint64(maxCoordReceipts)) {
+	if log.Version != 1 || log.Next == 0 || log.Next >= 1<<63 || c.foundation && log.Next >= 1<<62 || uint64(len(log.Closed)) != min(log.Next-1, uint64(maxCoordReceipts)) {
 		return fail()
 	}
 	for i, r := range log.Closed {
@@ -229,7 +231,7 @@ func (c rehearsal) initStore() error {
 	return syncCoordDir(parent)
 }
 
-// Only the three fixed test adapters can own scratch data. Preserve an
+// Only the fixed, validated owners can own scratch data. Preserve an
 // unexpected file for the operator instead of recursively removing it.
 func (c rehearsal) discard(j *coordJournal) error {
 	dir := c.work()
