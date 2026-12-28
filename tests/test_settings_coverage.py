@@ -27,6 +27,10 @@ class SettingsCoverageTest(unittest.TestCase):
         self.assertEqual(owners["cli", "router-api transfer"], "restore")
         self.assertEqual(owners["writer", "router-api.transferStore.publish"], "restore")
         self.assertEqual(owners["writer", "managed.Save"], "agent.contract")
+        self.assertEqual(owners["writer", "router-api.servicePart.move"], "restore")
+        self.assertEqual(owners["writer", "devices.RestoreProfile"], "devices")
+        self.assertEqual(owners["writer", "authsession.RestorePolicy"], "access")
+        self.assertEqual(owners["file", "/var/lib/debian-router-agent/sqm-profile.json"], "sqm")
         self.assertEqual(owners["table", "device_profiles"], "devices")
         self.assertEqual(owners["unit", "ifup@<management>.service"], "roles")
         groups = {r["id"] for r in self.rows}

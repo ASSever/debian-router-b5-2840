@@ -35,6 +35,7 @@ type rehearsal struct {
 	checkpoint         func(string) error
 	trial              *trialSystem
 	foundation         bool
+	services           bool
 }
 
 type coordRequest struct{ action, id, revision string }
@@ -66,6 +67,9 @@ func validRevision(s string) bool {
 }
 
 func runRehearsal(args []string, out io.Writer) error {
+	if len(args) > 0 && args[0] == "services" {
+		return runServices(args[1:], os.Stdin, out)
+	}
 	if len(args) > 0 && args[0] == "foundation" {
 		return runFoundation(args[1:], os.Stdin, out)
 	}
@@ -110,6 +114,9 @@ func runRehearsal(args []string, out io.Writer) error {
 // The API directory is already locked. Never re-enter the agent over its
 // socket or reacquire the installer/network locks from inside this call.
 func rehearsalOwners(write bool, fn func(*network.NetworkTransaction) error) error {
+	return withConfigurationOwners(write, false, fn)
+}
+func withConfigurationOwners(write, services bool, fn func(*network.NetworkTransaction) error) error {
 	m, err := network.NewStaticWANManager()
 	if err != nil {
 		return errCoordBusy
@@ -129,7 +136,11 @@ func rehearsalOwners(write bool, fn func(*network.NetworkTransaction) error) err
 		if err != nil {
 			return errCoordBusy
 		}
-		return proxy.WithPreparationRead(func() error {
+		hold := proxy.WithPreparationRead
+		if services && write {
+			hold = proxy.WithGenerationWrite
+		}
+		return hold(func() error {
 			result = fn(status.Transaction)
 			return result
 		})
@@ -186,6 +197,10 @@ func (c rehearsal) run(ctx context.Context, req coordRequest) (coordReply, error
 			return coordReply{Stage: "idle"}, nil
 		} else if err != nil || !bootPattern.MatchString(initial.OriginBoot) {
 			return reply, errCoordRecovery
+		}
+		if initial.Services {
+			_, err := serviceCoordinator().servicesLocked(ctx, req, serviceInput{})
+			return coordReply{Stage: "startup"}, err
 		}
 		if initial.Foundation {
 			return coordReply{Stage: "startup"}, foundationCoordinator().startupFoundation(ctx)

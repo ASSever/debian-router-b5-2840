@@ -31,6 +31,7 @@
 | file | `/var/lib/debian-router-agent/lan-vlan-guard.nft` | managed | Агент LAN, временное ограждение при смене VLAN | — |
 | file | `/var/lib/debian-router-agent/lan-nftables.conf` | managed | Агент компилирует из LAN/DNS | — |
 | file | `/run/debian-router-agent/sqm-<id>` | managed | Профиль SQM 0600 для LoadCredential, удаляется после запуска службы | — |
+| file | `/var/lib/debian-router-agent/sqm-profile.json` | managed | SQM, выключенный профиль 0600, не заменяет маркер текущего IFB | — |
 | file | `/run/debian-router-sqm/state.json` | managed | Временные параметры и маркер владения IFB, каталог 0700, файл 0600 | — |
 | file | `/run/debian-router-lan/dnsmasq.pid` | managed | LAN dnsmasq и systemd RuntimeDirectory | — |
 | file | `/var/lib/debian-router-lan/leases/dnsmasq.leases` | managed | LAN dnsmasq, наблюдаемая аренда | — |
@@ -88,6 +89,8 @@
 | file | `/var/lib/debian-router-coordinator/scratch/<owner>` | managed | Координатор, снимки подготовки | — |
 | file | `/var/lib/debian-router-trial/decisions` | managed | Координатор, отдельные квитанции испытания таймера | — |
 | file | `/var/lib/debian-router-trial/scratch/<owner>` | managed | Координатор, проверяемые снимки испытания | — |
+| file | `/var/lib/debian-router-services/decisions` | managed | Координатор, последние решения по настройкам служб | — |
+| file | `/var/lib/debian-router-services/scratch/services` | managed | Координатор, временные закрытые образы параметров без сеансов и содержимого ключей | — |
 | file | `/var/lib/debian-router-foundation/decisions` | managed | Координатор, последние решения по сетевым профилям | — |
 | file | `/var/lib/debian-router-foundation/scratch/foundation` | managed | Координатор, закрытые исходные и конечные профили сети, доступ, присутствие и байты зависимых файлов | — |
 | file | `/var/lib/debian-router-trial/value` | managed | Координатор, фиксированный тестовый файл | — |

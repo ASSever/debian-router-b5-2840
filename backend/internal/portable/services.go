@@ -19,6 +19,7 @@ type Services struct {
 	Failover     *FailoverProbe   `json:"failover,omitempty" spec:"Параметры резервирования"`
 	Recovery     *RecoveryProbe   `json:"recovery,omitempty" spec:"Проверка доступности группы"`
 	WiFi         *AccessPoint     `json:"wifi,omitempty" spec:"Сохранённые в работе параметры точки"`
+	SQMPreset    *sqm.Profile     `json:"sqm_preset,omitempty" spec:"Сохранённая очередь без автоматического запуска"`
 	SQM          *sqm.Profile     `json:"sqm,omitempty" spec:"Сохранённая в работе очередь"`
 }
 

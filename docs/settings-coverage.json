@@ -367,14 +367,14 @@
     "dependency": "roles",
     "portability": "map",
     "privacy": "private",
-    "read": "sqm-status",
+    "read": "sqm-status and separate reference/sqm-preset.json",
     "write": "sqm.Profile",
-    "undo": "restore prior runtime queue configuration via sqm.Profile",
+    "undo": "restore prior runtime queue via sqm.Profile or revert offline preset via coordinator",
     "migration": "step 163: snapshot adapter",
     "excluded": "queue depth",
     "positive": "compare runtime queue configuration to sqm-status",
     "negative": "exclude queue depth",
-    "fields": ["discipline"],
+    "fields": ["discipline", "sqm_preset"],
     "types": {
       "sqm.Profile": ["clients", "down_kbit", "mode", "overhead", "up_kbit"],
       "sqm.Client": ["down_kbit", "mac", "priority", "up_kbit"],
@@ -384,7 +384,7 @@
       "PUT /api/network/sqm": "a.auditConfigAction(\"save\", \"sqm\", a.sqm)"
     },
     "agent": ["sqm-change", "sqm-status"],
-    "file": ["/run/debian-router-agent/sqm-<id>", "/run/debian-router-sqm/state.json"],
+    "file": ["/var/lib/debian-router-agent/sqm-profile.json", "/run/debian-router-agent/sqm-<id>", "/run/debian-router-sqm/state.json"],
     "unit": ["debian-router-sqm.service"],
     "cli": ["sqm-status", "sqm-run", "sqm-cleanup"],
     "writer": ["network.StaticWANManager.SQM", "sqm.state.cleanup", "sqm.state.save"],
@@ -446,7 +446,7 @@
     "columns": {
       "device_profiles": ["zone", "mac", "name", "comment", "offline_after_minutes", "first_seen", "last_seen", "revision"]
     },
-    "writer": ["devices.Registry.recordSightings"],
+    "writer": ["devices.Registry.recordSightings", "devices.RestoreProfile"],
     "editable": true
   },
   {
@@ -544,7 +544,7 @@
     "columns": {
       "sessions": ["token_hash", "expires_at"]
     },
-    "writer": ["admin.ChangePassword", "admin.Initialize", "admin.Reset", "admin.ResetSettings", "authsession.Check", "authsession.CreateTx", "authsession.Manage", "authsession.metadata", "authsession.put", "authsession.remove"],
+    "writer": ["admin.ChangePassword", "admin.Initialize", "admin.Reset", "admin.ResetSettings", "authsession.Check", "authsession.CreateTx", "authsession.Manage", "authsession.metadata", "authsession.put", "authsession.RestorePolicy", "authsession.remove"],
     "editable": true
   },
   {
@@ -597,6 +597,10 @@
     "fields": ["restore.commit_id", "preparation.stage", "preparation.revision", "preparation.order", "preparation.undo", "preparation.hashes", "preparation.decisions", "trial.original", "trial.boot", "trial.start_us", "trial.deadline_us", "trial.outcome", "foundation.binding", "foundation.base_revision", "foundation.old_profiles", "foundation.candidate", "foundation.fence", "foundation.arp_source", "foundation.reexport", "foundation.linked_profiles", "foundation.profile_access", "foundation.client_verified"],
     "types": {
       "privilegedagent.RestoreRequest": ["configs", "expected", "id", "plan"],
+      "router-api.serviceInterval": ["id", "interval_seconds"],
+      "router-api.serviceRetention": ["hours", "keep", "mib"],
+      "router-api.serviceStartup": ["id", "mode"],
+      "router-api.serviceInput": ["ddns", "device", "monitor", "mqtt_interval_seconds", "panel", "proxy_generation", "schedule", "sqm_preset", "startup", "vpn_client_generation", "vpn_generation", "zapret_generation"],
       "router-api.foundationInput": ["apply_linked", "candidate", "ports", "remove_bridge", "replace_profiles"],
       "router-api.foundationProof": ["client_verified", "gateway", "trusted_https"],
       "router-api.foundationView": ["id_prefix", "request", "stage"],
@@ -612,10 +616,10 @@
       "POST /api/backup/restore": "a.auditConfigAction(\"restore\", \"backup\", a.restoreDownload)"
     },
     "agent": ["restore-apply", "restore-finalize", "restore-rollback"],
-    "file": ["/var/lib/debian-router-transfer/selection", "/var/lib/debian-router-transfer/<id>.age", "/var/lib/debian-router-agent/restore-journal.json", "/var/lib/debian-router-agent/restore-network", "/var/lib/debian-router-b5-2840/restore-pending.json", "/var/lib/debian-router-coordinator.pending", "/var/lib/debian-router-coordinator/decisions", "/var/lib/debian-router-coordinator/scratch/<owner>", "/var/lib/debian-router-trial/decisions", "/var/lib/debian-router-trial/scratch/<owner>", "/var/lib/debian-router-trial/value", "/var/lib/debian-router-foundation/decisions", "/var/lib/debian-router-foundation/scratch/foundation", "/etc/systemd/system/debian-router-trial-<id>.timer", "/etc/systemd/system/debian-router-trial-<id>.service", "/etc/systemd/system/multi-user.target.wants/debian-router-trial-<id>.service"],
+    "file": ["/var/lib/debian-router-transfer/selection", "/var/lib/debian-router-transfer/<id>.age", "/var/lib/debian-router-agent/restore-journal.json", "/var/lib/debian-router-agent/restore-network", "/var/lib/debian-router-b5-2840/restore-pending.json", "/var/lib/debian-router-coordinator.pending", "/var/lib/debian-router-coordinator/decisions", "/var/lib/debian-router-coordinator/scratch/<owner>", "/var/lib/debian-router-trial/decisions", "/var/lib/debian-router-trial/scratch/<owner>", "/var/lib/debian-router-trial/value", "/var/lib/debian-router-services/decisions", "/var/lib/debian-router-services/scratch/services", "/var/lib/debian-router-foundation/decisions", "/var/lib/debian-router-foundation/scratch/foundation", "/etc/systemd/system/debian-router-trial-<id>.timer", "/etc/systemd/system/debian-router-trial-<id>.service", "/etc/systemd/system/multi-user.target.wants/debian-router-trial-<id>.service"],
     "unit": ["debian-router-trial-<id>.timer", "debian-router-trial-<id>.service"],
     "cli": ["restore-worker", "router-api transfer", "router-api config-rehearsal"],
-    "writer": ["database.CommitSelectiveRestore", "database.ReadRestoreSettings", "database.WriteRestoredSettings", "privilegedagent.SaveRestoreJSON", "privilegedagent.WriteRestoreFile", "privilegedagent.applyConfigRestore", "privilegedagent.consumeRestorePermit", "privilegedagent.restoreConfigOperation", "privilegedagent.validateConfigRestore", "privilegedagent.writeRestoreGeneration", "router-api.launchFactory", "router-api.recoverRestore", "router-api.installTrialUnits", "router-api.publishTrialUnit", "router-api.rehearsal.beginFoundation", "router-api.rehearsal.finish", "router-api.rehearsal.setFixture", "router-api.removeTrialUnits", "router-api.rehearsal.capture", "router-api.rehearsal.discard", "router-api.rehearsal.initStore", "router-api.rehearsalDB", "router-api.writeCoordImage", "router-api.resetWithBackup", "router-api.transferStore.publish"],
+    "writer": ["database.CommitSelectiveRestore", "database.ReadRestoreSettings", "database.WriteRestoredSettings", "privilegedagent.SaveRestoreJSON", "privilegedagent.WriteRestoreFile", "privilegedagent.WriteOwnedFile", "router-api.servicePart.move", "privilegedagent.applyConfigRestore", "privilegedagent.consumeRestorePermit", "privilegedagent.restoreConfigOperation", "privilegedagent.validateConfigRestore", "privilegedagent.writeRestoreGeneration", "router-api.launchFactory", "router-api.recoverRestore", "router-api.installTrialUnits", "router-api.publishTrialUnit", "router-api.rehearsal.beginFoundation", "router-api.rehearsal.beginServices", "router-api.rehearsal.finish", "router-api.rehearsal.setFixture", "router-api.removeTrialUnits", "router-api.rehearsal.capture", "router-api.rehearsal.discard", "router-api.rehearsal.initStore", "router-api.rehearsalDB", "router-api.writeCoordImage", "router-api.resetWithBackup", "router-api.transferStore.publish"],
     "editable": false
   },
   {
@@ -680,7 +684,7 @@
     "file": ["/etc/debian-router-sing-box.json", "/var/lib/debian-router-agent/proxy-routing", "/var/lib/debian-router-agent/proxy-routing/<generation>/config.json", "/var/lib/debian-router-agent/proxy-routing/<generation>/profile.json", "/var/lib/debian-router-agent/proxy-routing/active", "/var/lib/debian-router-agent/proxy-routing/pending"],
     "unit": ["debian-router-sing-box.service"],
     "cli": ["transparent", "proxy-ready"],
-    "writer": ["network.Transparent", "network.tunPlan.coordinate", "network.tunPlan.serve", "proxy.ProfileManager.apply", "proxy.ProfileManager.clearPending", "proxy.ProfileManager.restore", "proxy.ProfileManager.switchActive", "proxy.lockFile", "proxy.withProfileRead", "proxy.writeProfileFile"],
+    "writer": ["network.Transparent", "network.tunPlan.coordinate", "network.tunPlan.serve", "proxy.ProfileManager.apply", "proxy.ProfileManager.clearPending", "proxy.ProfileManager.restore", "proxy.ProfileManager.switchActive", "proxy.lockFile", "proxy.withProfileLock", "proxy.writeProfileFile"],
     "editable": true
   },
   {
@@ -962,7 +966,7 @@
     "portability": "map",
     "privacy": "private",
     "read": "service-registry and active state",
-    "write": "monitor only via ServiceChange, other units read-only",
+    "write": "stock monitor only via ServiceChange or offline disable via SetMonitorBoot, other units read-only",
     "undo": "restore prior systemd enablement via privilegedagent.ServiceChange",
     "migration": "step 163: snapshot adapter",
     "excluded": "process IDs",

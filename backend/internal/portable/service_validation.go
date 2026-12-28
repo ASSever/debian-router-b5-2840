@@ -116,6 +116,9 @@ func (s Services) checkServices(catalog bool, bad func(string)) {
 	if w := s.WiFi; w != nil && (w.Identity != "wifi" || w.Channel < 1 || w.Channel > 233 || !member(w.Security, "wpa2 wpa3")) {
 		bad("wifi")
 	}
+	if s.SQMPreset != nil && !s.SQMPreset.Valid() {
+		bad("sqm_preset")
+	}
 	if s.SQM != nil && !s.SQM.Valid() {
 		bad("sqm")
 	}

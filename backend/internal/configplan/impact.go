@@ -60,6 +60,10 @@ func impact(path string) Impact {
 			v.Restart = []string{"panel"}
 			v.Requires = []string{"certificate"}
 		}
+	case "sqm_preset":
+		v.Owner = "sqm"
+		v.Requires = []string{"ports"}
+		v.Check = "service"
 	case "ddns", "mqtt", "monitoring", "sqm", "zapret":
 		v.Restart = []string{owner}
 		v.Requires = []string{"wan"}

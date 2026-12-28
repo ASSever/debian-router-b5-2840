@@ -78,6 +78,9 @@ func projectServices(f configurationFiles, names roles.Resolver, policy authsess
 		}
 		s.WiFi = &p.AccessPoint{Identity: "wifi", Channel: wifi.Channel, Security: wifi.Security, Wired: wifi.Wired}
 	}
+	if f["reference/sqm-preset.json"] != nil && !f.reference("sqm-preset", &s.SQMPreset) {
+		return nil, errInvalidArchive
+	}
 	if f["reference/sqm.json"] != nil && !f.reference("sqm", &s.SQM) {
 		return nil, errInvalidArchive
 	}

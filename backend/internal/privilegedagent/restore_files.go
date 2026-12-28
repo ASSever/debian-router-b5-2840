@@ -47,6 +47,12 @@ func SaveRestoreJSON(path string, value any) error {
 
 // WriteRestoreFile replaces one pathname atomically, then syncs its directory.
 func WriteRestoreFile(path string, state RestoreFile) error {
+	return WriteOwnedFile(path, state, -1, -1)
+}
+
+// WriteOwnedFile sets ownership on the private inode, before the name
+// becomes visible to a DynamicUser service. Links retain their recorded owner as well.
+func WriteOwnedFile(path string, state RestoreFile, uid, gid int) error {
 	dir := filepath.Dir(path)
 	if !state.Exists {
 		if err := os.Remove(path); errors.Is(err, os.ErrNotExist) {
@@ -66,6 +72,11 @@ func WriteRestoreFile(path string, state RestoreFile) error {
 		if err := os.Symlink(state.Link, link); err != nil {
 			return err
 		}
+		if uid != -1 || gid != -1 {
+			if err := os.Lchown(link, uid, gid); err != nil {
+				return err
+			}
+		}
 		if err := os.Rename(link, path); err != nil {
 			return err
 		}
@@ -77,6 +88,9 @@ func WriteRestoreFile(path string, state RestoreFile) error {
 	}
 	defer os.Remove(f.Name())
 	writeErr := f.Chmod(state.Mode)
+	if writeErr == nil && (uid != -1 || gid != -1) {
+		writeErr = f.Chown(uid, gid)
+	}
 	if writeErr == nil {
 		_, writeErr = f.Write(state.Data)
 	}

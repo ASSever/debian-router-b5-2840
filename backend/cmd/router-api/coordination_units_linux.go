@@ -58,6 +58,9 @@ func trialAvailable(id string) error {
 
 func recoveryCommand(j coordJournal) string {
 	mode := "trial"
+	if j.Services {
+		mode = "services"
+	}
 	if j.Foundation {
 		mode = "foundation"
 	}
@@ -101,6 +104,13 @@ ExecStart=` + recoveryCommand(j) + "\n"
 		// installer lock). Retry an unreadable journal without relaxing it.
 		service = strings.Replace(service, "RestartPreventExitStatus=1\nRestartSec=2s", "RestartSec=5s", 1)
 		service = strings.Replace(service, "TimeoutStartSec=45s", "TimeoutStartSec=90s\nExecStartPre=/bin/sh -c 'echo \"f /run/lock/debian-router-install.lock 0600 root root -\" | /usr/bin/systemd-tmpfiles --create -'", 1)
+	}
+	if j.Services {
+		service = strings.Replace(service, "Before=debian-router-agent.service debian-router-api.service", "Before=debian-router-agent.service debian-router-api.service debian-router-monitor.service debian-router-ddns.service debian-router-mqtt.service debian-router-zapret.service debian-router-sing-box.service", 1)
+		service = strings.Replace(service, "ReadWritePaths=/var/lib /etc/systemd/system", "ReadWritePaths=/var/lib /etc/systemd/system /run/lock -/etc/debian-router-b5-2840/zapret", 1)
+		service = strings.Replace(service, "CapabilityBoundingSet=CAP_DAC_READ_SEARCH", "CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE CAP_CHOWN CAP_FOWNER", 1)
+		service = strings.Replace(service, "RestartPreventExitStatus=1\nRestartSec=2s", "RestartSec=5s", 1)
+		service = strings.Replace(service, "TimeoutStartSec=45s", "TimeoutStartSec=60s\nExecStartPre=/bin/sh -c 'echo \"f /run/lock/debian-router-install.lock 0600 root root -\" | /usr/bin/systemd-tmpfiles --create -'", 1)
 	}
 	timer := fmt.Sprintf(`[Unit]
 Description=Deadline for Debian Router configuration trial
