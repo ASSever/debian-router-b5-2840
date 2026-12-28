@@ -594,10 +594,10 @@
     "excluded": "pending restore, rehearsal, decisions or permit",
     "positive": "compare restore journal to worker verdict",
     "negative": "exclude pending restore or permit",
-    "fields": ["restore.commit_id", "preparation.stage", "preparation.revision", "preparation.order", "preparation.undo", "preparation.hashes", "preparation.decisions"],
+    "fields": ["restore.commit_id", "preparation.stage", "preparation.revision", "preparation.order", "preparation.undo", "preparation.hashes", "preparation.decisions", "trial.original", "trial.boot", "trial.start_us", "trial.deadline_us", "trial.outcome"],
     "types": {
       "privilegedagent.RestoreRequest": ["configs", "expected", "id", "plan"],
-      "router-api.coordReply": ["id", "id_prefix", "owners", "revision", "stage"],
+      "router-api.coordReply": ["deadline_us", "fixture", "id", "id_prefix", "owners", "revision", "stage"],
       "router-api.ownerMaterial": ["ddns", "mqtt", "pppoe", "subscription", "wireguard"],
       "router-api.transferEnvelope": ["material", "recipient", "snapshot", "version"],
       "router-api.vaultDecision": ["current", "denied", "previous", "recipient", "revoked"],
@@ -608,9 +608,10 @@
       "POST /api/backup/restore": "a.auditConfigAction(\"restore\", \"backup\", a.restoreDownload)"
     },
     "agent": ["restore-apply", "restore-finalize", "restore-rollback"],
-    "file": ["/var/lib/debian-router-transfer/selection", "/var/lib/debian-router-transfer/<id>.age", "/var/lib/debian-router-agent/restore-journal.json", "/var/lib/debian-router-agent/restore-network", "/var/lib/debian-router-b5-2840/restore-pending.json", "/var/lib/debian-router-coordinator.pending", "/var/lib/debian-router-coordinator/decisions", "/var/lib/debian-router-coordinator/scratch/<owner>"],
+    "file": ["/var/lib/debian-router-transfer/selection", "/var/lib/debian-router-transfer/<id>.age", "/var/lib/debian-router-agent/restore-journal.json", "/var/lib/debian-router-agent/restore-network", "/var/lib/debian-router-b5-2840/restore-pending.json", "/var/lib/debian-router-coordinator.pending", "/var/lib/debian-router-coordinator/decisions", "/var/lib/debian-router-coordinator/scratch/<owner>", "/var/lib/debian-router-trial/decisions", "/var/lib/debian-router-trial/scratch/<owner>", "/var/lib/debian-router-trial/value", "/etc/systemd/system/debian-router-trial-<id>.timer", "/etc/systemd/system/debian-router-trial-<id>.service", "/etc/systemd/system/multi-user.target.wants/debian-router-trial-<id>.service"],
+    "unit": ["debian-router-trial-<id>.timer", "debian-router-trial-<id>.service"],
     "cli": ["restore-worker", "router-api transfer", "router-api config-rehearsal"],
-    "writer": ["database.CommitSelectiveRestore", "database.ReadRestoreSettings", "database.WriteRestoredSettings", "privilegedagent.SaveRestoreJSON", "privilegedagent.WriteRestoreFile", "privilegedagent.applyConfigRestore", "privilegedagent.consumeRestorePermit", "privilegedagent.restoreConfigOperation", "privilegedagent.validateConfigRestore", "privilegedagent.writeRestoreGeneration", "router-api.launchFactory", "router-api.recoverRestore", "router-api.rehearsal.cancel", "router-api.rehearsal.capture", "router-api.rehearsal.discard", "router-api.rehearsal.initStore", "router-api.rehearsalDB", "router-api.writeCoordImage", "router-api.resetWithBackup", "router-api.transferStore.publish"],
+    "writer": ["database.CommitSelectiveRestore", "database.ReadRestoreSettings", "database.WriteRestoredSettings", "privilegedagent.SaveRestoreJSON", "privilegedagent.WriteRestoreFile", "privilegedagent.applyConfigRestore", "privilegedagent.consumeRestorePermit", "privilegedagent.restoreConfigOperation", "privilegedagent.validateConfigRestore", "privilegedagent.writeRestoreGeneration", "router-api.launchFactory", "router-api.recoverRestore", "router-api.installTrialUnits", "router-api.publishTrialUnit", "router-api.rehearsal.finish", "router-api.rehearsal.setFixture", "router-api.removeTrialUnits", "router-api.rehearsal.capture", "router-api.rehearsal.discard", "router-api.rehearsal.initStore", "router-api.rehearsalDB", "router-api.writeCoordImage", "router-api.resetWithBackup", "router-api.transferStore.publish"],
     "editable": false
   },
   {

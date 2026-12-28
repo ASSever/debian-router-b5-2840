@@ -1385,6 +1385,7 @@ UMask=0077
 Environment=ROUTER_AGENT_SOCKET=/run/debian-router-agent/agent.sock
 Environment=ROUTER_AGENT_ALLOWED_GID=$agent_gid
 ExecStartPre=+/bin/sh -c 'echo "f /run/lock/debian-router-install.lock 0600 root root -" | /usr/bin/systemd-tmpfiles --create -'
+ExecStartPre=+/bin/sh -c 'if [ -e /var/lib/debian-router-coordinator.pending ] || [ -L /var/lib/debian-router-coordinator.pending ]; then exec $agent_current/router-api config-rehearsal startup; fi'
 ExecStart=$agent_current/router-agent
 Restart=on-failure
 RestartSec=2s

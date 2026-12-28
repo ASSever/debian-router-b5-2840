@@ -20,9 +20,15 @@ import (
 
 const listenAddress = "127.0.0.1:8081"
 
+var errCoordBusy = errors.New("configuration busy or revision changed")
+
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "config-rehearsal" {
 		if err := runRehearsal(os.Args[2:], os.Stdout); err != nil {
+			if errors.Is(err, errCoordBusy) {
+				log.Print(err)
+				os.Exit(75)
+			}
 			log.Fatal(err)
 		}
 		return
