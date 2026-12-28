@@ -224,6 +224,8 @@ func newAPIWithNetworkOperations(
 	mux.HandleFunc("POST /api/network/lan/dns/probe", a.auditConfigAction("probe", "lan-dns", a.probeLANDNS))
 	mux.HandleFunc("POST /api/network/lan/dns/clear-cache", a.auditConfigAction("clear-cache", "lan-dns", a.changeLANDNS))
 	mux.HandleFunc("POST /api/network/lan/reservations/preview", a.previewReservations)
+	mux.HandleFunc("POST /api/network/lan/reservations/batch", a.auditConfigAction("apply", "dhcp-reservation", a.commitReservations))
+	mux.HandleFunc("GET /api/network/lan/reservations/batch", a.administratorRead(a.reservationResult))
 	mux.HandleFunc("GET /api/network/lan/reservations", a.administratorRead(a.readDHCPReservations))
 	mux.HandleFunc("GET /api/network/lan/segments", a.administratorRead(a.lanSegments))
 	mux.HandleFunc("POST /api/network/lan/segments/plan", a.lanSegments)

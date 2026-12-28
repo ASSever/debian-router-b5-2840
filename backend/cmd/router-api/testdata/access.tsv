@@ -33,6 +33,7 @@ GET	/api/network/lan/dns	admin
 GET	/api/network/lan/leases	admin
 GET	/api/network/lan/neighbors	admin
 GET	/api/network/lan/reservations	admin
+GET	/api/network/lan/reservations/batch	admin
 GET	/api/network/lan/segments	admin
 GET	/api/network/roles	admin
 GET	/api/network/routing	admin
@@ -82,6 +83,7 @@ POST	/api/network/lan/dns/list-preview	admin
 POST	/api/network/lan/dns/probe	admin
 POST	/api/network/lan/preview	admin
 POST	/api/network/lan/reservations	admin
+POST	/api/network/lan/reservations/batch	admin
 POST	/api/network/lan/reservations/preview	admin
 POST	/api/network/lan/rollback	admin
 POST	/api/network/lan/segments/plan	admin

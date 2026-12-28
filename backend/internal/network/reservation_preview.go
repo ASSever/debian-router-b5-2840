@@ -82,6 +82,11 @@ func (m *StaticWANManager) PreviewReservations(ctx context.Context, b Reservatio
 		if !reflect.DeepEqual(first, second) {
 			return ErrReservationChanged
 		}
+		log, err := loadReservationLog(m.statePath)
+		if err != nil {
+			return err
+		}
+		p.IDPrefix = log.prefix()
 		return ctx.Err()
 	})
 	if err != nil {

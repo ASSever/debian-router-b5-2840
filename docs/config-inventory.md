@@ -174,6 +174,7 @@
 | listener | `udp:127.0.0.54:53` | external | systemd-resolved proxy stub, если запущен | — |
 | listener | `tcp:127.0.0.54:53` | external | systemd-resolved proxy stub, если запущен | — |
 | lock | `/run/lock/debian-router-install.lock` | managed | Установщик, restore-worker, recovery proxy и zapret-config.sh | — |
+| file | `/var/lib/debian-router-agent/dhcp-batch.json` | conditional | Агент DHCP, локальный журнал результатов и снимок на время переключения. Не переносится между устройствами | — |
 | lock | `/var/lib/debian-router-agent/wan.lock` | managed | Агент network, backup и restore-worker | — |
 | lock | `/var/lib/debian-router-agent/proxy-routing/.lock` | managed | ProfileManager и proxy recovery | — |
 | lock | `/run/lock/debian-router-containers.lock` | managed | Router containers, отдельная ветвь | — |

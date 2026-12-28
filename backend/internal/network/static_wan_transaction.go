@@ -621,6 +621,10 @@ func (m *StaticWANManager) WithStableBackupConfig(read func() error) error {
 }
 
 func (m *StaticWANManager) hasPendingTransaction() (bool, error) {
+	log, err := loadReservationLog(m.statePath)
+	if err != nil || log.Pending != nil {
+		return true, err
+	}
 	journal, err := readTransactionJournal(m.statePath)
 	if err != nil || journal != nil && !journal.terminal() {
 		return journal != nil, err

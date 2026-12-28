@@ -50,6 +50,7 @@ type ReservationRow struct {
 }
 
 type ReservationPreview struct {
+	IDPrefix string            `json:"id_prefix,omitempty"`
 	Zone     string            `json:"zone"`
 	Revision string            `json:"revision"`
 	Mode     string            `json:"mode"`
