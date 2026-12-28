@@ -102,8 +102,8 @@ with socket.socket() as s:
 """, dst, str(port), str(allowed), source)
 
 
-def probes(prefix=x.BASE, active=False):
-    x.probe(prefix)
+def probes(prefix=x.BASE, active=False, lan="enp2s0", wan="enp1s0"):
+    x.probe(prefix, device=lan, wan=wan)
     ip = prefix + ".100"
     for transport in ("+tcp", "+notcp"):
         result = x.run(*x.CLIENT, "dig", transport, "+short", "+tries=1", "+time=3", "@" + prefix + ".1", NAME)
@@ -122,8 +122,8 @@ def probes(prefix=x.BASE, active=False):
     for args, dst, source, table, metric in [
             ("-4", "203.0.113.12", ip, "24224", 73),
             ("-6", "2001:db8:64:3::5", "2001:db8:64:1::100", "24226", 74)]:
-        row, = json.loads(x.run("ip", "-j", args, "route", "get", "fibmatch", dst, "from", source, "iif", "enp2s0"))
-        assert row["dev"] == "enp1s0" and row["table"] == table
+        row, = json.loads(x.run("ip", "-j", args, "route", "get", "fibmatch", dst, "from", source, "iif", lan))
+        assert row["dev"] == wan and row["table"] == table
         assert (row["metric"] == metric) == active
     print("PASS local name, DHCP renewal, routes v4/v6, outbound rule, restricted DNAT", active)
 

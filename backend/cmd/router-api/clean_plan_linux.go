@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
-	agent "github.com/ASSever/debian-router-b5-2840/backend/internal/privilegedagent"
 	"os"
 	"slices"
 	"strings"
@@ -15,10 +14,15 @@ import (
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/configplan"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/network"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/portable"
+	agent "github.com/ASSever/debian-router-b5-2840/backend/internal/privilegedagent"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 )
 
 type readiness struct {
+	Approval     string `json:"approval,omitempty"`
+	Operation    string `json:"operation,omitempty"`
+	Stage        string `json:"stage,omitempty"`
+	restore      *cleanRestore
 	Status       string            `json:"readiness"`
 	Obstacles    []string          `json:"obstacles"`
 	Package      bool              `json:"package_checked"`
@@ -47,20 +51,21 @@ func (r *readiness) reject(reason string) {
 }
 
 // No settings, raw diagnostic text, hardware identities, hashes of secrets,
-// or names from the source appear in the report. It grants no write access.
+// or names from the source appear in the report. Only prepare-restore can
+// issue a short-lived binding, which alone cannot authorize a write.
 func (r *readiness) emit() error {
 	slices.Sort(r.Obstacles)
 	r.Obstacles = slices.Compact(r.Obstacles)
 	if err := json.NewEncoder(os.Stdout).Encode(r); err != nil {
 		return err
 	}
-	if r.Status == "impossible" {
+	if r.Status == "impossible" || r.Status == "receipt" && r.Stage != "waiting" && r.Stage != "confirmed" {
 		return errInvalidArchive
 	}
 	return nil
 }
 
-func inspectCleanTarget(ctx context.Context, db *sql.DB, store *transferStore, data []byte, key, digest string, selected bool) error {
+func inspectCleanTarget(ctx context.Context, db *sql.DB, store *transferStore, data []byte, key, digest, mode string) error {
 	r := readiness{Status: "full", Obstacles: []string{}}
 	var first, count int
 	if db.QueryRowContext(ctx, "SELECT min(version),max(version),count(*) FROM schema_migrations").Scan(&first, &r.Destination, &count) != nil || first != 1 || r.Destination != 4 || count != 4 {
@@ -73,7 +78,7 @@ func inspectCleanTarget(ctx context.Context, db *sql.DB, store *transferStore, d
 		return r.emit()
 	}
 	var choice *network.RoleBinding
-	if selected {
+	if mode != "plan" {
 		raw, err := transferCredential("transfer.ports")
 		choice = &network.RoleBinding{}
 		if err != nil || !canonicalRecord([]byte(raw), choice) {
@@ -81,7 +86,17 @@ func inspectCleanTarget(ctx context.Context, db *sql.DB, store *transferStore, d
 			return r.emit()
 		}
 	}
-	err := withConfigurationOwners(false, true, func(_ *network.NetworkTransaction) error {
+	if mode == "restore" || mode == "prepare-restore" {
+		r.restore = &cleanRestore{store: store, source: input, digest: digest, choice: *choice, apply: mode == "restore"}
+		if code := r.restore.admit(ctx, key, &r); code != "" {
+			r.reject(code)
+			return r.emit()
+		}
+		if r.Operation != "" {
+			return r.emit()
+		}
+	}
+	err := withConfigurationOwners(mode == "restore", true, func(_ *network.NetworkTransaction) error {
 		if !verifiedRestorePackage() {
 			r.reject("target_package")
 			return nil
@@ -109,7 +124,7 @@ func inspectCleanTarget(ctx context.Context, db *sql.DB, store *transferStore, d
 			r.block("initial_lan_required")
 		}
 		r.plan(input, base.document.Canonical(), names, ports, choice)
-		if r.Status == "full" && len(r.Changes) > 0 {
+		if r.restore == nil && r.Status == "full" && len(r.Changes) > 0 {
 			if err := input.preview(ctx, m, names, base); err != nil {
 				r.block("owner_preflight")
 			}
@@ -122,10 +137,16 @@ func inspectCleanTarget(ctx context.Context, db *sql.DB, store *transferStore, d
 		if syscall.Statfs("/var/lib", &fs) != nil || !targetSpace(fs, len(data)) {
 			r.block("target_space")
 		}
+		if r.restore != nil && r.Status == "full" {
+			return r.restore.execute(ctx, m, base, names, &r)
+		}
 		return nil
 	})
 	if err != nil {
 		r.reject("target_busy_or_changed")
+	}
+	if mode == "restore" && r.Operation == "" && r.Status != "impossible" {
+		r.reject("restore_not_ready")
 	}
 	return r.emit()
 }
@@ -189,6 +210,9 @@ func (r *readiness) plan(input cleanSource, base portable.Document, names roles.
 	}
 	policy, missing := input.dependencies()
 	r.Dependencies = policy
+	if r.restore != nil {
+		missing = r.restore.checkDependencies(base, names, policy, missing)
+	}
 	r.block(missing...)
 	for k := range a.settings {
 		switch k {
@@ -209,6 +233,9 @@ func (r *readiness) plan(input cleanSource, base portable.Document, names roles.
 			r.block("unmapped." + ref)
 		}
 	}
+	if r.restore != nil && base.Sections.Network != nil && !cleanCompatible(base, doc) {
+		r.block("unmatched_target_settings")
+	}
 	r.compare(base, doc)
 }
 
@@ -227,7 +254,7 @@ func (r *readiness) compare(base, doc portable.Document) {
 		r.reject("invalid_candidate")
 		return
 	}
-	candidate, validation := portable.Inspect(raw, "json").ValidateAgainst(base)
+	candidate, validation := portable.Inspect(raw, "json").ValidateAgainst(r.restore.validationTarget(base, doc))
 	if !validation.Valid {
 		for _, issue := range validation.Issues {
 			r.block(issue.Code + "." + strings.TrimPrefix(issue.Path, "sections."))
@@ -250,7 +277,7 @@ func (r *readiness) compare(base, doc portable.Document) {
 	for _, row := range changes.Rows {
 		r.Changes[row.Owner]++
 	}
-	if _, err := fileServices(base.Sections, candidate.Sections); err != nil {
+	if _, err := r.restore.services(base.Sections, candidate.Sections); err != nil {
 		for owner := range r.Changes {
 			switch owner {
 			case "lan", "wan", "firewall", "routing", "dns", "reservations":

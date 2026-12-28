@@ -47,7 +47,7 @@ def control():
 def invoke(mode, inputs, data=b"", success=True):
     with tempfile.TemporaryDirectory(dir="/run") as tmp:
         cmd = ["systemd-run", "--quiet", "--collect", "--wait", "--pipe"]
-        for option in ("User=root", "Group=debian-router-agent", "ProtectSystem=strict",
+        for option in ("User=root", "Group=root", "SupplementaryGroups=debian-router-agent", "ProtectSystem=strict",
                        "NoNewPrivileges=yes", "PrivateTmp=yes", "UMask=0077", "LimitCORE=0"):
             cmd.extend(["-p", option])
         for name, value in inputs.items():

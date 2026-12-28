@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/authsession"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/ddns"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/devices"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/monitor"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/privilegedagent"
@@ -37,18 +38,21 @@ type serviceStartup struct {
 // Activations, schedules with a recipient, endpoints and secrets have
 // no representation on this input boundary.
 type serviceInput struct {
-	Device   *devices.ArchivedProfile `json:"device,omitempty"`
-	Policy   *authsession.Policy      `json:"panel,omitempty"`
-	Monitor  *monitor.Config          `json:"monitor,omitempty"`
-	DDNS     *serviceInterval         `json:"ddns,omitempty"`
-	MQTT     *int                     `json:"mqtt_interval_seconds,omitempty"`
-	Proxy    string                   `json:"proxy_generation,omitempty"`
-	VPN      string                   `json:"vpn_generation,omitempty"`
-	Client   string                   `json:"vpn_client_generation,omitempty"`
-	Zapret   string                   `json:"zapret_generation,omitempty"`
-	SQM      *sqm.Profile             `json:"sqm_preset,omitempty"`
-	Schedule *serviceRetention        `json:"schedule,omitempty"`
-	Startup  *serviceStartup          `json:"startup,omitempty"`
+	// Only the typed file planner can supply more than one device.
+	profiles    *[]devices.ArchivedProfile
+	disabledDNS *[]ddns.Profile
+	Device      *devices.ArchivedProfile `json:"device,omitempty"`
+	Policy      *authsession.Policy      `json:"panel,omitempty"`
+	Monitor     *monitor.Config          `json:"monitor,omitempty"`
+	DDNS        *serviceInterval         `json:"ddns,omitempty"`
+	MQTT        *int                     `json:"mqtt_interval_seconds,omitempty"`
+	Proxy       string                   `json:"proxy_generation,omitempty"`
+	VPN         string                   `json:"vpn_generation,omitempty"`
+	Client      string                   `json:"vpn_client_generation,omitempty"`
+	Zapret      string                   `json:"zapret_generation,omitempty"`
+	SQM         *sqm.Profile             `json:"sqm_preset,omitempty"`
+	Schedule    *serviceRetention        `json:"schedule,omitempty"`
+	Startup     *serviceStartup          `json:"startup,omitempty"`
 }
 
 func validServiceJSON(raw []byte) bool { return jsontext.Value(raw).IsValid() }
@@ -142,7 +146,7 @@ func planServices(ctx context.Context, in serviceInput, prefix string) (serviceI
 	for _, a := range []struct {
 		id  string
 		set bool
-	}{{"monitor", in.Monitor != nil}, {"ddns", in.DDNS != nil}, {"mqtt", in.MQTT != nil}} {
+	}{{"monitor", in.Monitor != nil}, {"ddns", in.DDNS != nil || in.disabledDNS != nil}, {"mqtt", in.MQTT != nil}} {
 		if a.set && s.planFile(a.id, in) != nil {
 			return s, errServicePlan
 		}

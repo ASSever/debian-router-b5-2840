@@ -176,38 +176,7 @@ func (c rehearsal) fileOperation(ctx context.Context, q agent.FileCommand) (*age
 			if e != nil {
 				return e
 			}
-			var nonce [8]byte
-			rand.Read(nonce[:])
-			req := coordRequest{action: "apply", id: c.prefix(log.Next) + hex.EncodeToString(nonce[:]), revision: digestJSON([]any{image, meta})}
-			_, e = c.beginFoundation(ctx, m, req, log, image, meta)
-			if e == nil {
-				return nil
-			}
-			// Reconcile failures before arming too. A never-started change has
-			// no timer, and must not strand the shared admission gate.
-			updated, partial, readErr := c.readLog([]string{"foundation"})
-			if readErr != nil {
-				return errCoordRecovery
-			}
-			if partial == nil {
-				if _, readErr = c.fileLookup(q, updated, nil); readErr == nil {
-					return nil
-				}
-				return e
-			}
-			if partial.ID != req.id || partial.File == nil {
-				return errCoordRecovery
-			}
-			if !partial.closed() {
-				if partial.File.Reason == "" {
-					partial.File.Reason = "preparation_failed"
-				}
-				_, readErr = c.decideFoundation(ctx, m, updated, partial, "cancel", foundationProof{})
-				if readErr != nil {
-					return errCoordRecovery
-				}
-			}
-			return nil
+			return c.applyPlannedFile(ctx, m, log, q, image, meta)
 		})
 	} else if err == nil && j != nil && found.ID == j.ID && (q.Action == "confirm" || q.Action == "cancel" || q.Action == "status") {
 		m, e := network.NewFoundationManager()
@@ -285,4 +254,41 @@ func runFileWorker(in io.Reader, out io.Writer) error {
 		Error  string
 		Result *agent.FileStatus
 	}{code, result})
+}
+
+// Both the panel and local restore hold the same locks through admission,
+// including when an interruption must be reconciled before the timer exists.
+func (c rehearsal) applyPlannedFile(ctx context.Context, m *network.StaticWANManager, log coordLog, q agent.FileCommand, image foundationImage, meta *fileDecision) error {
+	var nonce [8]byte
+	rand.Read(nonce[:])
+	req := coordRequest{action: "apply", id: c.prefix(log.Next) + hex.EncodeToString(nonce[:]), revision: digestJSON([]any{image, meta})}
+	_, e := c.beginFoundation(ctx, m, req, log, image, meta)
+	if e == nil {
+		return nil
+	}
+	// Reconcile failures before arming too. A never-started change has
+	// no timer, and must not strand the shared admission gate.
+	updated, partial, readErr := c.readLog([]string{"foundation"})
+	if readErr != nil {
+		return errCoordRecovery
+	}
+	if partial == nil {
+		if _, readErr = c.fileLookup(q, updated, nil); readErr == nil {
+			return nil
+		}
+		return e
+	}
+	if partial.ID != req.id || partial.File == nil {
+		return errCoordRecovery
+	}
+	if !partial.closed() {
+		if partial.File.Reason == "" {
+			partial.File.Reason = "preparation_failed"
+		}
+		_, readErr = c.decideFoundation(ctx, m, updated, partial, "cancel", foundationProof{})
+		if readErr != nil {
+			return errCoordRecovery
+		}
+	}
+	return nil
 }
