@@ -73,6 +73,10 @@ func loadTransfer(ctx context.Context) ([]agent.BackupConfig, ownerMaterial, err
 	if err != nil {
 		return nil, ownerMaterial{}, err
 	}
+	return collectMaterial(cfg)
+}
+func collectMaterial(cfg []agent.BackupConfig) ([]agent.BackupConfig, ownerMaterial, error) {
+	var err error
 	var m ownerMaterial
 	files := map[string][]byte{}
 	for _, file := range cfg {
@@ -130,8 +134,13 @@ func runTransfer(args []string, src io.Reader) error {
 		return errInvalidArchive
 	}
 	mode := args[0]
+	// The independent timer and boot recovery run as root:root. Never
+	// create a ledger they would reject because of its group.
+	if mode == "restore" && os.Getegid() != 0 {
+		return errInvalidArchive
+	}
 	switch mode {
-	case "export", "receive", "verify", "check", "rollback", "revoke", "plan", "plan-selected", "ports":
+	case "export", "receive", "verify", "check", "rollback", "revoke", "plan", "plan-selected", "ports", "prepare-restore", "restore":
 	default:
 		return errInvalidArchive
 	}
@@ -146,14 +155,21 @@ func runTransfer(args []string, src io.Reader) error {
 		return errSnapshotBusy
 	}
 	var input []byte
-	if mode == "receive" || mode == "check" || mode == "plan" || mode == "plan-selected" {
+	if mode == "receive" || mode == "check" || mode == "plan" || mode == "plan-selected" || mode == "prepare-restore" || mode == "restore" {
 		var err error
 		input, err = io.ReadAll(io.LimitReader(src, maxSealedBytes+1))
 		if err != nil || len(input) == 0 || len(input) > maxSealedBytes {
 			return errInvalidArchive
 		}
 	}
-	release, err := stateBarrier(true)
+	var release func()
+	if mode == "restore" {
+		// A retry can read its own receipt through the pending gate. Admission
+		// of a new request still requires that no coordinator is active.
+		release, err = lockState(transferState, true)
+	} else {
+		release, err = stateBarrier(true)
+	}
 	if err != nil {
 		return err
 	}
@@ -213,8 +229,8 @@ func runTransfer(args []string, src io.Reader) error {
 	if err != nil {
 		return err
 	}
-	if mode == "plan" || mode == "plan-selected" {
-		return inspectCleanTarget(ctx, db, store, input, key, approved, mode == "plan-selected")
+	if mode == "plan" || mode == "plan-selected" || mode == "prepare-restore" || mode == "restore" {
+		return inspectCleanTarget(ctx, db, store, input, key, approved, mode)
 	}
 	id, err := age.ParseX25519Identity(key)
 	if err != nil {

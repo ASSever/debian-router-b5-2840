@@ -36,15 +36,21 @@ func fileServices(old, doc portable.Sections) (serviceInput, error) {
 		for _, d := range old.Devices.Items {
 			byID[d.ID] = d
 		}
+		var profiles []devices.ArchivedProfile
 		for _, d := range edit.Items {
 			if byID[d.ID] == d {
 				continue
 			}
 			key := sha256.Sum256([]byte(d.Zone + "\x00" + d.MAC))
-			if in.Device != nil || d.ID != fmt.Sprintf("device-%x", key[:16]) || d.Name == "" && d.Comment == "" && d.Offline == 15 {
+			if d.ID != fmt.Sprintf("device-%x", key[:16]) || d.Name == "" && d.Comment == "" && d.Offline == 15 {
 				return in, errServicePlan
 			}
-			in.Device = &devices.ArchivedProfile{Key: devices.Key{Zone: d.Zone, MAC: d.MAC}, Settings: devices.Settings{Name: d.Name, Comment: d.Comment, OfflineAfterMinutes: d.Offline}}
+			profiles = append(profiles, devices.ArchivedProfile{Key: devices.Key{Zone: d.Zone, MAC: d.MAC}, Settings: devices.Settings{Name: d.Name, Comment: d.Comment, OfflineAfterMinutes: d.Offline}})
+		}
+		if len(profiles) == 1 {
+			in.Device = &profiles[0]
+		} else if len(profiles) > 1 {
+			in.profiles = &profiles
 		}
 	}
 	if doc.Services == nil {
@@ -167,6 +173,10 @@ func fileNetwork(old, candidate portable.Document) (portable.Document, error) {
 }
 
 func (c rehearsal) planFileOperation(ctx context.Context, m *network.StaticWANManager, log coordLog, q agent.FileCommand) (foundationImage, *fileDecision, error) {
+	return c.planWithRestore(ctx, m, log, q, nil)
+}
+
+func (c rehearsal) planWithRestore(ctx context.Context, m *network.StaticWANManager, log coordLog, q agent.FileCommand, restore *cleanRestore) (foundationImage, *fileDecision, error) {
 	var image foundationImage
 	base, current, err := lockedFileBase(ctx, m)
 	if err != nil {
@@ -175,7 +185,11 @@ func (c rehearsal) planFileOperation(ctx context.Context, m *network.StaticWANMa
 	if time.Now().Unix() >= q.Expires || hex.EncodeToString(base.generation[:]) != q.Base {
 		return image, nil, errFileStale
 	}
-	candidate, v := portable.Inspect(q.Document, "json").ValidateAgainst(base.document)
+	targetBase := base.document
+	if restore != nil {
+		targetBase = restore.validationTarget(targetBase, restore.doc)
+	}
+	candidate, v := portable.Inspect(q.Document, "json").ValidateAgainst(targetBase)
 	if !v.Valid {
 		return image, nil, errServicePlan
 	}
@@ -187,13 +201,22 @@ func (c rehearsal) planFileOperation(ctx context.Context, m *network.StaticWANMa
 	}
 	var classes []string
 	for _, row := range changes.Rows {
+		// Keep the receipt vocabulary readable by the preceding release.
+		// The local plan separately lists the disabled DDNS service and its
+		// credential policy. Neither is an authorization to run the unit.
+		if restore != nil && restore.addDDNS && (row.Owner == "dependencies" || row.Owner == "ddns") {
+			row.Owner = "units"
+		}
 		if !slices.Contains(classes, row.Owner) {
 			classes = append(classes, row.Owner)
 		}
 	}
 	slices.Sort(classes)
-	in, err := fileServices(origin.Sections, candidate.Sections)
+	in, err := restore.services(origin.Sections, candidate.Sections)
 	if err != nil {
+		return image, nil, errServicePlan
+	}
+	if in.profiles != nil && restore == nil {
 		return image, nil, errServicePlan
 	}
 	if in != (serviceInput{}) {
@@ -231,6 +254,12 @@ func (c rehearsal) planFileOperation(ctx context.Context, m *network.StaticWANMa
 	if err != nil {
 		return image, nil, errServicePlan
 	}
+	if restore != nil {
+		if !cleanCompatible(origin, candidate) || digestJSON(candidate) != digestJSON(restore.doc) || binding != restore.choice {
+			return image, nil, errServicePlan
+		}
+		image.Clean = &cleanReadback{Before: digestJSON(origin), After: digestJSON(candidate), Source: restore.refs}
+	}
 	meta := &fileDecision{Key: q.Key, Connection: q.Connection, Expires: q.Expires, Network: image.Before != image.After, Classes: strings.Join(classes, ","), Previous: foundationGateway(image.Plan.LAN), Gateway: foundationGateway(image.Plan.NextLAN)}
 	if raw, e := json.Marshal(image); e != nil || len(raw) > maxCoordImage || !meta.validPlan() || q.Action != "preview" && !meta.valid() {
 		return image, nil, errServicePlan
@@ -243,7 +272,12 @@ func (c rehearsal) verifyConfiguration(ctx context.Context, m *network.StaticWAN
 		return err
 	}
 	if image.Services != nil {
-		return image.Services.verify(ctx, after)
+		if err := image.Services.verify(ctx, after); err != nil {
+			return err
+		}
+	}
+	if image.Clean != nil {
+		return image.Clean.verify(ctx, m, after)
 	}
 	return nil
 }

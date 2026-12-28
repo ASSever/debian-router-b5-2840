@@ -609,7 +609,7 @@
       "router-api.foundationView": ["id_prefix", "request", "stage"],
       "router-api.foundationPreview": ["gateway", "id_prefix", "owners", "panel", "return_gateway", "revision", "stage"],
       "router-api.coordReply": ["deadline_us", "fixture", "id", "id_prefix", "owners", "revision", "stage"],
-      "router-api.readiness": ["archive_schema", "candidate_checked", "changes", "coverage", "dependencies", "local_access", "migration", "obstacles", "package_checked", "ports", "readiness", "snapshot_version", "source_schema", "target_schema"],
+      "router-api.readiness": ["approval", "archive_schema", "candidate_checked", "changes", "coverage", "dependencies", "local_access", "migration", "obstacles", "operation", "package_checked", "ports", "readiness", "snapshot_version", "source_schema", "stage", "target_schema"],
       "router-api.ownerMaterial": ["ddns", "mqtt", "pppoe", "subscription", "wireguard"],
       "router-api.transferEnvelope": ["material", "recipient", "snapshot", "version"],
       "router-api.vaultDecision": ["current", "denied", "previous", "recipient", "revoked"],

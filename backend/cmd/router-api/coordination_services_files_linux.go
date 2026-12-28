@@ -62,6 +62,7 @@ func (v serviceValue) equal(w serviceValue) bool {
 type servicePart struct {
 	Kind          string
 	Device        devices.Key
+	Batch         []devices.Key `json:",omitempty"`
 	Before, After serviceValue
 	Dependency    string
 }
@@ -172,7 +173,14 @@ func (s *serviceImage) planFile(kind string, in serviceInput) error {
 		}
 		p.After.Data, err = json.Marshal(in.Monitor)
 	case "ddns":
-		p.After.Data, p.Dependency, err = ddns.OfflineInterval(filepath.Dir(path), previous, in.DDNS.ID, in.DDNS.Interval, rev)
+		if in.disabledDNS != nil {
+			if p.Before.Exists || in.DDNS != nil {
+				return os.ErrInvalid
+			}
+			p.After.Data, err = ddns.RestoreDisabled(*in.disabledDNS, rev)
+		} else {
+			p.After.Data, p.Dependency, err = ddns.OfflineInterval(filepath.Dir(path), previous, in.DDNS.ID, in.DDNS.Interval, rev)
+		}
 	case "mqtt":
 		p.After.Data, p.Dependency, err = mqtt.OfflineInterval(filepath.Dir(path), previous, *in.MQTT, rev)
 	case "sqm":
@@ -228,7 +236,9 @@ func (p servicePart) verifyDependencies(ctx context.Context, value serviceValue)
 	var err error
 	switch p.Kind {
 	case "ddns":
-		_, guard, err = ddns.OfflineInterval(filepath.Dir(servicePath(p.Kind)), value.Data, "", 0, "")
+		if value.Exists || p.Before.Exists {
+			_, guard, err = ddns.OfflineInterval(filepath.Dir(servicePath(p.Kind)), value.Data, "", 0, "")
+		}
 	case "mqtt":
 		_, guard, err = mqtt.OfflineInterval(filepath.Dir(servicePath(p.Kind)), value.Data, 0, "")
 	case "proxy", "zapret", "vpn", "vpn-client":

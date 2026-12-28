@@ -54,7 +54,8 @@ type foundationPreview struct {
 type foundationImage struct {
 	Plan          network.Foundation
 	Before, After string
-	Services      *serviceImage `json:",omitempty"`
+	Services      *serviceImage  `json:",omitempty"`
+	Clean         *cleanReadback `json:",omitempty"`
 }
 
 func foundationRead(in io.Reader, limit int64, value any) error {

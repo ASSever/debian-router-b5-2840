@@ -8,7 +8,7 @@ import (
 // Outside the API's id-mapped mount, require the private directory,
 // single link, 0600 and matching dynamic UID and GID of the schedule.
 func snapshotSchedule(dir string) (archiveSchedule, error) {
-	if os.Geteuid() != 0 || dir != factoryState {
+	if os.Geteuid() != 0 || dir != factoryState && dir != transferState {
 		return loadSchedule(dir)
 	}
 	v, err := serviceFile("schedule")

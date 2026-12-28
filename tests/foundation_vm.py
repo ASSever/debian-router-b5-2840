@@ -108,7 +108,7 @@ def clean(key, expected, stage):
     run("python3", "-I", CURRENT / "management_guard.py", "verify")
 
 
-def probe(prefix=BASE, device="enp2s0", dual=True, forward=True):
+def probe(prefix=BASE, device="enp2s0", dual=True, forward=True, wan="enp1s0"):
     gw, address = prefix + ".1", prefix + ".100"
     old = (BASE if prefix == ALT else ALT) + ".100/24"
     if old.encode() in run(*CLIENT, "ip", "-4", "-o", "address", "show", "dev", "peer"):
@@ -143,7 +143,7 @@ def probe(prefix=BASE, device="enp2s0", dual=True, forward=True):
     assert gw.encode() in run("ip", "-4", "-o", "address", "show", "dev", device)
     if forward:
         path = run("ip", "-4", "route", "get", "100.76.10.1", "from", address, "iif", device)
-        assert b"dev enp1s0" in path and b"table 24224" in path
+        assert b"dev " + wan.encode() + b" " in path and b"table 24224" in path
         if dual:
             run(PRIVATE / "check-data-plane.sh", "100.76.10.100")
         else:

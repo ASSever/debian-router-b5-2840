@@ -232,12 +232,15 @@ def cancel(client, base):
     print("PASS lost result, duplicate, stable pending bytes, cancellation and repeated lookup")
 
 
-def interrupt(stage, action):
+def interrupt(stage, action, transfer=False):
     # Only in the disposable KVM. Interrupt exactly the installed
     # coordinator worker, never PID 1, the API server or a network owner.
     import signal
     import threading
 
+    args = ([b"transfer", b"restore", b"--confirm"] if transfer
+            else [b"config-rehearsal", b"file-worker"])
+    command = b"\0".join([os.fsencode(x.CURRENT / "router-api"), *args, b""])
     stopped = []
     done = threading.Event()
     dns = linked.STATE / "lan-dns-settings.json"
@@ -252,8 +255,7 @@ def interrupt(stage, action):
             if worker is None:
                 for p in Path("/proc").glob("[0-9]*/cmdline"):
                     try:
-                        if p.read_bytes().split(b"\0") == [
-                                os.fsencode(x.CURRENT / "router-api"), b"config-rehearsal", b"file-worker", b""]:
+                        if p.read_bytes() == command:
                             worker = p.parent
                             break
                     except (ProcessLookupError, FileNotFoundError):
@@ -267,7 +269,7 @@ def interrupt(stage, action):
                     continue
                 fd = os.pidfd_open(int(worker.name))
                 try:
-                    if (worker / "exe").resolve() == exe and (worker / "cmdline").read_bytes().endswith(b"\0file-worker\0"):
+                    if (worker / "exe").resolve() == exe and (worker / "cmdline").read_bytes() == command:
                         signal.pidfd_send_signal(fd, signal.SIGKILL)
                         stopped.append(j["ID"])
                         return
@@ -280,7 +282,10 @@ def interrupt(stage, action):
     thread = threading.Thread(target=watch)
     thread.start()
     try:
-        assert action()["error"] == "operation_unknown"
+        if transfer:
+            assert action() == {}
+        else:
+            assert action()["error"] == "operation_unknown"
     finally:
         done.set()
         thread.join(5)
