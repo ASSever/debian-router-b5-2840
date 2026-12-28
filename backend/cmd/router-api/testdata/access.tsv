@@ -84,6 +84,7 @@ POST	/api/network/lan/dns/probe	admin
 POST	/api/network/lan/preview	admin
 POST	/api/network/lan/reservations	admin
 POST	/api/network/lan/reservations/batch	admin
+POST	/api/network/lan/reservations/import	admin
 POST	/api/network/lan/reservations/preview	admin
 POST	/api/network/lan/rollback	admin
 POST	/api/network/lan/segments/plan	admin

@@ -3,11 +3,18 @@ import { useLocale } from "./locale";
 import { useState, type FormEvent } from "react";
 import { lookup, useReservations, type Reservation } from "./dhcpReservations";
 
+import ReservationEditor from "./ReservationEditor";
+
 const empty = { mac: "", address: "" };
 
 export default function DHCPReservationsPanel() {
   const { list } = useReservations();
-  return <Table key={list?.zone} />;
+  return (
+    <>
+      <Table key={list?.zone} />
+      <ReservationEditor />
+    </>
+  );
 }
 
 function Table() {

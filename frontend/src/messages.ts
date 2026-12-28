@@ -1,5 +1,106 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Reloading or leaving this page clears the operation ID. Keep it until the result is known.":
+    "При обновлении страницы или переходе в другой раздел ID операции исчезнет. Сохраните его до проверки результата.",
+  "Add row": "Добавить строку",
+  "All saved entries missing from the draft will be removed.":
+    "Все сохранённые назначения, которых нет в черновике, будут удалены.",
+  "Apply changes ({count})": "Применить изменения ({count})",
+  "Check full list": "Проверить весь список",
+  "Check original result": "Проверить результат операции",
+  "Checking the router…": "Идёт проверка на роутере…",
+  "Clear selection": "Снять выделение",
+  "Close editor": "Закрыть редактор",
+  "Correct the marked rows and check the whole list again.":
+    "Исправьте отмеченные строки и снова проверьте весь список.",
+  "Draft rows ({count})": "Строки черновика ({count})",
+  "Edit multiple reservations": "Массовое редактирование DHCP",
+  "Edit selected ({count})": "Изменить выбранные ({count})",
+  "Exclude row {n}": "Исключить строку {n}",
+  "Filter addresses": "Фильтр по адресам",
+  "Hidden draft rows ({count})": "Скрыто строк черновика ({count})",
+  "I confirm the address changes and removals shown above.":
+    "Подтверждаю указанные изменения адресов и удаления.",
+  "ID · row {n}": "ID · строка {n}",
+  "IPv4 · row {n}": "IPv4 · строка {n}",
+  "Import B5 JSON or YAML": "Импорт файла B5 в JSON или YAML",
+  "Import pasted rows": "Добавить из текста",
+  "Imported rows are ready to edit. Nothing was saved.":
+    "Строки добавлены в черновик. На роутере ничего не изменилось.",
+  "Keep reservation": "Оставить назначение",
+  "MAC · row {n}": "MAC · строка {n}",
+  "Mark for removal ({count})": "Отметить для удаления ({count})",
+  "Merge keeps unlisted reservations. Filtering only changes what you see.":
+    "При объединении остальные назначения сохраняются. Фильтр влияет только на отображение.",
+  "No decision was found. Refresh and check the full list.":
+    "Результат не найден. Обновите и проверьте весь список.",
+  "Paste a reservation list": "Вставьте список назначений",
+  "Prepare rows": "Подготовка строк",
+  "Replace the entire list": "Заменить весь список",
+  "Reservations verified. Renew the DHCP leases on the affected clients.":
+    "Назначения проверены. Обновите аренды DHCP на затронутых клиентах.",
+  "Review the complete comparison.":
+    "Проверьте все изменения перед применением.",
+  "Row {n}": "Строка {n}",
+  "Rows imported in merge mode. Choose full replacement separately.":
+    "Строки добавлены в режиме объединения. Полную замену нужно выбрать отдельно.",
+  "Saved reservations": "Сохранённые назначения",
+  "Sort by MAC": "Сортировать по MAC",
+  "The LAN zone changed. Close this draft and reopen the editor.":
+    "Зона LAN изменилась. Закройте черновик и откройте редактор заново.",
+  "The batch was not applied. Check the full list again.":
+    "Набор не применён. Проверьте весь список ещё раз.",
+  "The list changed. Your edits are here. Review the new comparison.":
+    "Список изменился. Ваши правки остались в черновике. Проверьте новое сравнение.",
+  "The result is unknown. Check the original operation before applying again.":
+    "Результат неизвестен. До повторного применения проверьте исходную операцию.",
+  "This file belongs to another LAN zone.": "Файл относится к другой зоне LAN.",
+  "Choose a B5 JSON or YAML file or paste a reservation list.":
+    "Выберите файл B5 в JSON или YAML либо вставьте список назначений.",
+  "Could not check the full list. Your draft is still here.":
+    "Не удалось проверить весь список. Черновик сохранён в редакторе.",
+  "Use up to 256 input rows and 32 KiB per batch.":
+    "Допустимо до 256 входных строк и 32 КиБ на пакет.",
+  "A row cannot be edited and removed together.":
+    "Одну строку нельзя одновременно изменить и удалить.",
+  "Add {adds} · Change {changes} · Remove {deletes}":
+    "Добавить {adds} · Изменить {changes} · Удалить {deletes}",
+  After: "После",
+  "Another reservation holds this address.": "Адрес занят другим назначением.",
+  Before: "До",
+  "Changed address": "Изменение адреса",
+  "Check this row.": "Проверьте эту строку.",
+  "Choose a usable address in the current LAN.":
+    "Выберите доступный адрес из действующей подсети LAN.",
+  Conflict: "Конфликт",
+  "Correct row {n}": "Исправить строку {n}",
+  "Correct the row ID or clear it to use the MAC.":
+    "Исправьте ID строки или очистите его для привязки по MAC.",
+  "Enter a unicast MAC address.": "Укажите индивидуальный MAC-адрес.",
+  "Enter an IPv4 address without leading zeros.":
+    "Введите адрес IPv4 без ведущих нулей.",
+  "Full replacement removes {count} saved reservations.":
+    "При полной замене будет удалено назначений — {count}.",
+  "Keep no more than 128 reservations.": "Оставьте не более 128 назначений.",
+  "New reservation": "Новое назначение",
+  "Ready for review": "Можно проверить изменения",
+  "Refresh the device to verify its current address.":
+    "Обновите данные устройства для проверки текущего адреса.",
+  Removal: "Удаление",
+  "Renew the lease on this client.": "Обновите аренду на этом клиенте.",
+  "Resolve all conflicts before applying.":
+    "Устраните все конфликты перед применением.",
+  "Saved entry": "Сохранённая строка",
+  "The current lease will remain active.":
+    "Текущая аренда продолжит действовать.",
+  "This IPv4 address appears twice.": "Этот IPv4-адрес повторяется.",
+  "This MAC appears twice.": "Этот MAC-адрес повторяется.",
+  "This address belongs to the router or gateway.":
+    "Этот адрес принадлежит роутеру или шлюзу.",
+  "This reservation no longer exists.": "Такого назначения больше нет.",
+  "This row ID appears twice.": "ID строки повторяется.",
+  Unchanged: "Без изменений",
+  "Unchanged ({count})": "Без изменений ({count})",
   "Settings file": "Файл настроек",
   "Editable settings": "Настройки для редактирования",
   "Edit a copy without passwords or private keys. Keep device names and addresses private.":

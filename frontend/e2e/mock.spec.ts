@@ -1,3 +1,4 @@
+import { checkReservationBatch } from "./reservationBatchCheck";
 import { checkSettingsFile } from "./settingsFileCheck";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
@@ -66,6 +67,11 @@ test("session and sign-in failures preserve the distinction between outage and i
     throw new Error("intentional diagnostic probe");
   }
 });
+
+test(
+  "bulk DHCP preserves hidden rows and resolves a lost response by ID",
+  checkReservationBatch,
+);
 
 test(
   "settings file can be replaced without navigation and only a fresh preview is shown",

@@ -237,6 +237,7 @@
       "DELETE /api/network/lan/reservations": "a.auditConfigAction(\"delete\", \"dhcp-reservation\", a.changeDHCPReservation)",
       "PATCH /api/network/lan/reservations": "a.auditConfigAction(\"update\", \"dhcp-reservation\", a.changeDHCPReservation)",
       "POST /api/network/lan/reservations/batch": "a.auditConfigAction(\"apply\", \"dhcp-reservation\", a.commitReservations)",
+      "POST /api/network/lan/reservations/import": "a.importReservations",
       "POST /api/network/lan/reservations/preview": "a.previewReservations",
       "POST /api/network/lan/reservations": "a.auditConfigAction(\"apply\", \"dhcp-reservation\", a.changeDHCPReservation)"
     },
