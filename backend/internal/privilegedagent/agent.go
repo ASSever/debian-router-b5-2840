@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/ddns"
@@ -57,6 +58,8 @@ type Request struct {
 	FirewallRules        *networkinventory.FirewallRules      `json:"firewall_rules,omitempty"`
 	FirewallZoneRevision *int                                 `json:"firewall_zone_revision,omitempty"`
 	DNSConfig            *networkinventory.LANDNSConfig       `json:"dns_config,omitempty"`
+	ReservationCommit    *networkinventory.ReservationCommit  `json:"reservation_commit,omitempty"`
+	ReservationID        string                               `json:"reservation_id,omitempty"`
 	ReservationBatch     *networkinventory.ReservationBatch   `json:"reservation_batch,omitempty"`
 	ReservationChange    *networkinventory.ReservationChange  `json:"reservation_change,omitempty"`
 	LANSegmentPlan       *networkinventory.LANSegmentPlan     `json:"lan_segment_plan,omitempty"`
@@ -107,6 +110,7 @@ type Response struct {
 	RuleSettings         *networkinventory.FirewallRulesStatus  `json:"firewall_rules,omitempty"`
 	Firewall             *networkinventory.FirewallStatus       `json:"firewall,omitempty"`
 	DNSStatus            *networkinventory.LANDNSStatus         `json:"dns_status,omitempty"`
+	ReservationOutcome   *networkinventory.ReservationOutcome   `json:"reservation_outcome,omitempty"`
 	ReservationPreview   *networkinventory.ReservationPreview   `json:"reservation_preview,omitempty"`
 	Reservations         *networkinventory.DHCPReservations     `json:"reservations,omitempty"`
 	LANSegments          *networkinventory.LANSegmentInventory  `json:"lan_segments,omitempty"`
@@ -752,7 +756,7 @@ func handleConnectionWithAllOperations(
 		}
 		writeResponse(connection, Response{ProxyProfile: &profile})
 		return
-	case "sqm-change", "sqm-status", "lan-status", "lan-preview", "lan-apply", "lan-confirm", "lan-segments", "lan-segment-plan", "lan-dhcp-leases", "reservation-list", "reservation-preview", "reservation-change", "lan-dns-status", "lan-dns-save", "lan-dns-clear",
+	case "sqm-change", "sqm-status", "lan-status", "lan-preview", "lan-apply", "lan-confirm", "lan-segments", "lan-segment-plan", "lan-dhcp-leases", "reservation-list", "reservation-preview", "reservation-commit", "reservation-result", "reservation-change", "lan-dns-status", "lan-dns-save", "lan-dns-clear",
 		"firewall-status", "firewall-apply", "firewall-rules-status", "firewall-rules-apply", "routing-status", "routing-apply", "traffic-status":
 		if request.Interface != "" || request.StaticWANConfig != nil || request.PPPoEConfig != nil || request.WANLineConfig != nil ||
 			(request.Operation == "lan-apply" || request.Operation == "lan-preview") != (request.LANConfig != nil) ||
@@ -1149,11 +1153,33 @@ func decodeRequest(reader io.Reader) (Request, error) {
 	if request.Operation == "" {
 		return Request{}, errors.New("request operation is empty")
 	}
-	if request.ReservationBatch != nil && request.Operation != "reservation-preview" {
+	if request.ReservationCommit != nil && request.Operation != "reservation-commit" ||
+		request.ReservationID != "" && request.Operation != "reservation-result" ||
+		request.ReservationBatch != nil && request.Operation != "reservation-preview" {
 		return Request{}, errors.New("unexpected reservation batch")
+	}
+	if request.Operation == "reservation-commit" || request.Operation == "reservation-result" {
+		// These are machine-generated messages. Require exactly the fields
+		// encoded by the typed client, without aliases, duplicates or nulls.
+		raw := jsontext.Value(payload)
+		encoded, err := json.Marshal(request)
+		expected := jsontext.Value(encoded)
+		if err != nil || raw.Canonicalize() != nil || expected.Canonicalize() != nil || !bytes.Equal(raw, expected) {
+			return Request{}, errors.New("invalid reservation request")
+		}
 	}
 	limit := maxRequestBytes
 	switch request.Operation {
+	case "reservation-commit":
+		c := request.ReservationCommit
+		if c == nil || request != (Request{Operation: request.Operation, ReservationCommit: c}) || c.CheckShape() != nil {
+			return Request{}, errors.New("invalid reservation commit")
+		}
+		limit = 256 << 10
+	case "reservation-result":
+		if request != (Request{Operation: request.Operation, ReservationID: request.ReservationID}) || !networkinventory.ValidReservationID(request.ReservationID) {
+			return Request{}, errors.New("invalid reservation id")
+		}
 	case "reservation-preview":
 		batch := request.ReservationBatch
 		if batch == nil || request != (Request{Operation: "reservation-preview", ReservationBatch: batch}) || batch.CheckShape() != nil {
@@ -1198,7 +1224,7 @@ func networkWriteOperation(operation string) bool {
 	switch operation {
 	case "wan-dhcp-select", "wan-dhcp-renew", "wan-dhcp-release", "wan-provider-apply":
 		return true
-	case "sqm-change", "lan-apply", "lan-confirm", "reservation-change", "lan-dns-save", "lan-dns-clear",
+	case "sqm-change", "lan-apply", "lan-confirm", "reservation-change", "reservation-commit", "lan-dns-save", "lan-dns-clear",
 		"firewall-apply", "firewall-confirm", "firewall-rollback", "firewall-rules-apply",
 		"routing-apply", "wan-line-apply", "static-wan-apply", "static-wan-confirm", "static-wan-rollback",
 		"pppoe-apply", "pppoe-leave", "pppoe-confirm", "pppoe-rollback", "pppoe-reconnect":
@@ -1305,6 +1331,23 @@ func handleLANRequest(ctx context.Context, manager *networkinventory.StaticWANMa
 		return dnsChangeResponse(manager.ApplyLANDNS(ctx, *request.DNSConfig))
 	case "lan-dns-clear":
 		return dnsChangeResponse(manager.ClearLANDNSCache(ctx))
+	case "reservation-commit", "reservation-result":
+		var out networkinventory.ReservationOutcome
+		var err error
+		if request.Operation == "reservation-result" {
+			out, err = manager.ReservationResult(request.ReservationID)
+		} else {
+			out, err = manager.CommitReservations(ctx, *request.ReservationCommit)
+		}
+		switch {
+		case errors.Is(err, networkinventory.ErrReservationMissing):
+			return Response{Error: "reservation_missing"}
+		case errors.Is(err, networkinventory.ErrStaticWANPending), errors.Is(err, networkinventory.ErrReservationChanged), errors.Is(err, networkinventory.ErrReservationConflict):
+			return Response{Error: "reservation_changed"}
+		case err != nil:
+			return Response{Error: "reservations_unavailable"}
+		}
+		return Response{ReservationOutcome: &out}
 	case "reservation-preview":
 		preview, err := manager.PreviewReservations(ctx, *request.ReservationBatch)
 		switch {

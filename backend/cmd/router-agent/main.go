@@ -147,6 +147,18 @@ func run(arguments []string) error {
 	if len(arguments) == 2 && arguments[0] == "restore-worker" {
 		return privilegedagent.RestoreWorker(arguments[1], os.Stdin, os.Stdout)
 	}
+	if len(arguments) == 2 && arguments[0] == "reservation-revert" {
+		if os.Geteuid() != 0 {
+			return errors.New("reservation recovery requires root")
+		}
+		manager, err := network.NewStaticWANManager()
+		if err != nil {
+			return err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
+		defer cancel()
+		return manager.RevertReservations(ctx, arguments[1])
+	}
 	if len(arguments) == 2 && arguments[0] == "restore-dhcp-wan" {
 		if os.Geteuid() != 0 {
 			return errors.New("DHCP WAN recovery requires root")

@@ -11,3 +11,11 @@ func DecodeReservationBatch(raw []byte) (network.ReservationBatch, error) {
 	}
 	return b, b.CheckShape()
 }
+
+func DecodeReservationCommit(raw []byte) (network.ReservationCommit, error) {
+	var c network.ReservationCommit
+	if err := decodeStrict(raw, &c); err != nil {
+		return network.ReservationCommit{}, err
+	}
+	return c, c.CheckShape()
+}

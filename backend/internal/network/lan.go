@@ -475,16 +475,18 @@ func (m *StaticWANManager) RecoverLAN(ctx context.Context) error {
 		return err
 	}
 	return withFileLock(wanLockPath(m.statePath), func() error {
-		if vlanPlan(config.Bridge) != nil {
-			if err := m.fenceVLANTransition(ctx, nil, config.Bridge); err != nil {
-				return err
+		return m.batchWriter().recoverBatch(ctx, "", func() error {
+			if vlanPlan(config.Bridge) != nil {
+				if err := m.fenceVLANTransition(ctx, nil, config.Bridge); err != nil {
+					return err
+				}
+				if err := m.activateVLANDevices(ctx, config.Bridge); err != nil {
+					return err
+				}
+				return m.syncLANAndFirewall(ctx, config, true)
 			}
-			if err := m.activateVLANDevices(ctx, config.Bridge); err != nil {
-				return err
-			}
-			return m.syncLANAndFirewall(ctx, config, true)
-		}
-		return m.syncLAN(ctx, config, false)
+			return m.syncLAN(ctx, config, false)
+		})
 	})
 }
 
