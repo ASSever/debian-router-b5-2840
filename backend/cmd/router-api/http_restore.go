@@ -74,7 +74,7 @@ func guardRestoreWithLock(handler http.Handler, writes *sync.RWMutex) http.Handl
 				return
 			}
 		}
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !coordinatedWrite(r) {
 			var unlock func()
 			var err error
 			// Session entry and exit never grant permission to edit configuration.

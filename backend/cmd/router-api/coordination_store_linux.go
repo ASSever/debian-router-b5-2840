@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"syscall"
 
@@ -20,7 +21,8 @@ const maxCoordReceipts = 64
 // A pending record is authoritative until the terminal receipt and
 // cleanup have both reached disk. No paths or commands are deserialized.
 type coordJournal struct {
-	RequestDigest       string `json:",omitempty"`
+	File                *fileDecision `json:",omitempty"`
+	RequestDigest       string        `json:",omitempty"`
 	Version             int
 	ID, Revision, Stage string
 	Order, Undo         []string
@@ -33,6 +35,7 @@ type coordJournal struct {
 	Window              *trialWindow `json:",omitempty"`
 }
 type coordReceipt struct {
+	File          *fileDecision `json:",omitempty"`
 	ID, Revision  string
 	RequestDigest string `json:",omitempty"`
 	Outcome       string `json:",omitempty"`
@@ -109,7 +112,7 @@ func readCoordBytes(path string, limit int64) ([]byte, error) {
 // Require the exact canonical encoding as well as a checksum. A duplicate
 // key or an unknown future field must not silently change the decision.
 func readCoord(path string, value any) error {
-	data, err := readCoordBytes(path, 32768)
+	data, err := readCoordBytes(path, 128<<10)
 	if err != nil {
 		return err
 	}
@@ -144,12 +147,12 @@ func (c rehearsal) readLog(owners []string) (coordLog, *coordJournal, error) {
 	if err = readCoord(filepath.Join(c.dir, "decisions"), &log); err != nil {
 		return fail()
 	}
-	if log.Version != 1 || log.Next == 0 || log.Next >= 1<<63 || (c.foundation || c.services) && log.Next >= 1<<61 || uint64(len(log.Closed)) != min(log.Next-1, uint64(maxCoordReceipts)) {
+	if log.Version != 1 || log.Next == 0 || log.Next >= 1<<63 || c.foundation && log.Next >= 1<<60 || c.services && log.Next >= 1<<61 || uint64(len(log.Closed)) != min(log.Next-1, uint64(maxCoordReceipts)) {
 		return fail()
 	}
 	for i, r := range log.Closed {
 		seq := log.Next - uint64(len(log.Closed)-i)
-		if !privilegedagent.ValidRestoreID(r.ID) || r.ID[:16] != c.prefix(seq) || !validRevision(r.Revision) || !c.validOutcome(r.Outcome) || !c.validRequestDigest(r.RequestDigest) {
+		if !privilegedagent.ValidRestoreID(r.ID) || r.ID[:16] != c.prefix(seq) || !validRevision(r.Revision) || !c.validOutcome(r.Outcome) || !c.validRequestDigest(r.RequestDigest) || (r.File != nil) != c.file || c.file && !r.File.validReceipt() {
 			return fail()
 		}
 	}
@@ -169,7 +172,7 @@ func (c rehearsal) readLog(owners []string) (coordLog, *coordJournal, error) {
 	if !slices.Equal(j.Undo, back) {
 		return fail()
 	}
-	if !c.validMode(j) || (j.ID[:16] != c.prefix(log.Next) && !(j.closed() && log.contains(j))) {
+	if (j.File != nil) != c.file || c.file && !j.File.valid() || !c.validMode(j) || (j.ID[:16] != c.prefix(log.Next) && !(j.closed() && log.contains(j))) {
 		return fail()
 	}
 	switch j.Stage {
@@ -193,7 +196,7 @@ func (c rehearsal) readLog(owners []string) (coordLog, *coordJournal, error) {
 }
 
 func (l coordLog) contains(j coordJournal) bool {
-	return len(l.Closed) > 0 && l.Closed[len(l.Closed)-1] == j.receipt()
+	return len(l.Closed) > 0 && reflect.DeepEqual(l.Closed[len(l.Closed)-1], j.receipt())
 }
 
 func (c rehearsal) work() string { return filepath.Join(c.dir, "scratch") }

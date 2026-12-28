@@ -142,5 +142,12 @@ func projectOwners(m *network.StaticWANManager, services bool) Response {
 	if err != nil {
 		return Response{Error: "network_source_unavailable"}
 	}
-	return Response{Status: "ok", ConfirmedNetwork: result, BackupConfigs: configs}
+	var epoch string
+	if services {
+		epoch, err = FileEpoch()
+		if err != nil {
+			return Response{Error: "network_source_unavailable"}
+		}
+	}
+	return Response{Status: "ok", ConfirmedNetwork: result, BackupConfigs: configs, FileEpoch: epoch}
 }

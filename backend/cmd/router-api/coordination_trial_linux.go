@@ -48,6 +48,8 @@ func trialNow() (string, int64, error) {
 func (c rehearsal) prefix(next uint64) string {
 	if c.services {
 		next |= 7 << 61
+	} else if c.file {
+		next |= 13 << 60
 	} else if c.foundation {
 		next |= 3 << 62
 	} else if c.trial != nil {
@@ -62,6 +64,10 @@ func (j coordJournal) closed() bool {
 
 func (j coordJournal) receipt() coordReceipt {
 	r := coordReceipt{ID: j.ID, Revision: j.Revision, RequestDigest: j.RequestDigest}
+	if j.File != nil {
+		d := j.File
+		r.File = &fileDecision{Key: d.Key, Classes: d.Classes, Reason: d.Reason, Deadline: d.Deadline}
+	}
 	if j.Stage != "cancelling" {
 		r.Outcome = j.Stage
 	}

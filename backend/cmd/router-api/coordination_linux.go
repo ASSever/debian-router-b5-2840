@@ -36,6 +36,7 @@ type rehearsal struct {
 	trial              *trialSystem
 	foundation         bool
 	services           bool
+	file               bool
 }
 
 type coordRequest struct{ action, id, revision string }
@@ -67,11 +68,17 @@ func validRevision(s string) bool {
 }
 
 func runRehearsal(args []string, out io.Writer) error {
+	if len(args) == 1 && args[0] == "file-worker" {
+		return runFileWorker(os.Stdin, out)
+	}
 	if len(args) > 0 && args[0] == "services" {
 		return runServices(args[1:], os.Stdin, out)
 	}
 	if len(args) > 0 && args[0] == "foundation" {
-		return runFoundation(args[1:], os.Stdin, out)
+		return runFoundation(foundationCoordinator(), args[1:], os.Stdin, out)
+	}
+	if len(args) == 3 && args[0] == "file" && (args[1] == "status" || args[1] == "cancel" || args[1] == "recover") {
+		return runFoundation(fileCoordinator(), args[1:], os.Stdin, out)
 	}
 	trial := len(args) > 0 && args[0] == "trial"
 	if trial {
@@ -201,6 +208,9 @@ func (c rehearsal) run(ctx context.Context, req coordRequest) (coordReply, error
 		if initial.Services {
 			_, err := serviceCoordinator().servicesLocked(ctx, req, serviceInput{})
 			return coordReply{Stage: "startup"}, err
+		}
+		if initial.File != nil {
+			return coordReply{Stage: "startup"}, fileCoordinator().startupFoundation(ctx)
 		}
 		if initial.Foundation {
 			return coordReply{Stage: "startup"}, foundationCoordinator().startupFoundation(ctx)

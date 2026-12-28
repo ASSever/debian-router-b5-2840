@@ -39,12 +39,17 @@ func readConfigurationSources(ctx context.Context) (configurationSources, error)
 	if err != nil || response.Status != "ok" || response.Error != "" || response.ConfirmedNetwork == nil || response.BackupConfigs == nil {
 		return configurationSources{}, errInvalidArchive
 	}
-	files, err := withAPIReferences(*response.BackupConfigs)
+	return joinConfigurationSources(*response.ConfirmedNetwork, *response.BackupConfigs, response.FileEpoch)
+}
+func joinConfigurationSources(confirmed network.ConfirmedNetwork, configs []agent.BackupConfig, epoch string) (configurationSources, error) {
+	files, err := withAPIReferences(configs)
 	if err != nil {
 		return configurationSources{}, err
 	}
 	slices.SortFunc(files, func(a, b agent.BackupConfig) int { return strings.Compare(a.Name, b.Name) })
-	confirmed := *response.ConfirmedNetwork
+	if epoch != "" {
+		confirmed.Generation = fmt.Sprintf("%x", sha256.Sum256([]byte(confirmed.Generation+epoch)))
+	}
 	confirmed.Observed = network.NetworkObservation{}
 	return configurationSources{confirmed, files}, nil
 }
@@ -165,6 +170,11 @@ func collectConfiguration(ctx context.Context, db *sql.DB, read readSources) (co
 		return empty, err
 	}
 	defer release()
+	return collectLockedConfiguration(ctx, db, read)
+}
+
+func collectLockedConfiguration(ctx context.Context, db *sql.DB, read readSources) (configurationBase, error) {
+	var empty configurationBase
 	if _, err := os.Lstat(filepath.Join(proxyStateDirectory(), restoreJournalName)); !errors.Is(err, os.ErrNotExist) {
 		return empty, errSnapshotBusy
 	}

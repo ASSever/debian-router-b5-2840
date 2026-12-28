@@ -5,6 +5,26 @@ import (
 	"syscall"
 )
 
+// Outside the API's id-mapped mount, require the private directory,
+// single link, 0600 and matching dynamic UID and GID of the schedule.
+func snapshotSchedule(dir string) (archiveSchedule, error) {
+	if os.Geteuid() != 0 || dir != factoryState {
+		return loadSchedule(dir)
+	}
+	v, err := serviceFile("schedule")
+	if err != nil {
+		return archiveSchedule{}, err
+	}
+	if !v.Exists {
+		return archiveSchedule{Revision: "initial", Hours: 24, Keep: 7, MiB: 128}, nil
+	}
+	var s archiveSchedule
+	if strictServiceJSON(v.Data, &s) != nil || s.Revision == "" || !s.valid() {
+		return s, errInvalidArchive
+	}
+	return s, nil
+}
+
 func ownedArchive(st os.FileInfo) bool { return privateFile(st, uint32(os.Geteuid())) }
 func ownedArchiveDir(st os.FileInfo) bool {
 	return st.Mode() == os.ModeDir|0700 && st.Sys().(*syscall.Stat_t).Uid == uint32(os.Geteuid())

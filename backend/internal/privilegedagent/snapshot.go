@@ -124,15 +124,19 @@ func captureConfiguration() ([]BackupConfig, error) {
 }
 
 func readConfiguration(ctx context.Context) ([]BackupConfig, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	return readConfigurationWith(ctx, exe)
+}
+
+func readConfigurationWith(ctx context.Context, exe string) ([]BackupConfig, error) {
 	start, err := profileLinks()
 	if err != nil {
 		return nil, err
 	}
 	files, err := readBackupConfigs("/")
-	if err != nil {
-		return nil, err
-	}
-	exe, err := os.Executable()
 	if err != nil {
 		return nil, err
 	}

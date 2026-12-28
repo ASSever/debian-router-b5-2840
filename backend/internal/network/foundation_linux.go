@@ -78,6 +78,15 @@ func (m *StaticWANManager) FoundationAccess(ctx context.Context) error {
 // The outer coordinator holds both locks. Keep the compatibility checks of
 // the interactive owners, including the prohibition on bridging routed IPv6.
 func (m *StaticWANManager) PrepareFoundation(ctx context.Context, c ConfirmedNetwork, b RoleBinding, next ConfirmedNetwork, linked bool) (Foundation, error) {
+	return m.prepareFoundation(ctx, c, b, next, linked, false)
+}
+
+// A services-only operation checks the same management and traffic guards
+// without writing any network profiles or publishing a network revision.
+func (m *StaticWANManager) ObserveFoundation(ctx context.Context, c ConfirmedNetwork, b RoleBinding) (Foundation, error) {
+	return m.prepareFoundation(ctx, c, b, c, true, true)
+}
+func (m *StaticWANManager) prepareFoundation(ctx context.Context, c ConfirmedNetwork, b RoleBinding, next ConfirmedNetwork, linked, observe bool) (Foundation, error) {
 	wan, lan := next.Static, next.LAN
 	var f Foundation
 	live, err := FoundationPorts()
@@ -171,7 +180,7 @@ func (m *StaticWANManager) PrepareFoundation(ctx context.Context, c ConfirmedNet
 			return f, err
 		}
 	}
-	if !f.changesWAN() && !f.changesLAN() && len(f.Profiles) == 0 {
+	if observe != (!f.changesWAN() && !f.changesLAN() && len(f.Profiles) == 0) {
 		return f, ErrFoundation
 	}
 	f.Access, err = m.profileSnapshot(f.LAN.Bridge, f.Forwarding)

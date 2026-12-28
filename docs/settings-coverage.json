@@ -594,8 +594,11 @@
     "excluded": "pending restore, rehearsal, decisions or permit",
     "positive": "compare restore journal to worker verdict",
     "negative": "exclude pending restore or permit",
-    "fields": ["restore.commit_id", "preparation.stage", "preparation.revision", "preparation.order", "preparation.undo", "preparation.hashes", "preparation.decisions", "trial.original", "trial.boot", "trial.start_us", "trial.deadline_us", "trial.outcome", "foundation.binding", "foundation.base_revision", "foundation.old_profiles", "foundation.candidate", "foundation.fence", "foundation.arp_source", "foundation.reexport", "foundation.linked_profiles", "foundation.profile_access", "foundation.client_verified"],
+    "fields": ["restore.commit_id", "preparation.stage", "preparation.revision", "preparation.order", "preparation.undo", "preparation.hashes", "preparation.decisions", "trial.original", "trial.boot", "trial.start_us", "trial.deadline_us", "trial.outcome", "foundation.binding", "foundation.base_revision", "foundation.old_profiles", "foundation.candidate", "foundation.fence", "foundation.arp_source", "foundation.reexport", "foundation.linked_profiles", "foundation.profile_access", "foundation.client_verified", "file.request_digest", "file.connection_digest", "file.classes", "file.reason", "file.services", "file.gateways", "file.expiry", "file.deadline"],
     "types": {
+      "router-api.fileForm": ["client_verified", "confirm", "document", "format", "id", "password", "proof"],
+      "privilegedagent.FileCommand": ["action", "base", "connection", "document", "expires", "gateway", "id", "key"],
+      "privilegedagent.FileStatus": ["classes", "deadline", "gateway", "id", "previous_gateway", "reason", "revision", "server_time", "stage", "verified"],
       "privilegedagent.RestoreRequest": ["configs", "expected", "id", "plan"],
       "router-api.serviceInterval": ["id", "interval_seconds"],
       "router-api.serviceRetention": ["hours", "keep", "mib"],
@@ -612,11 +615,14 @@
       "vpn.Transfer": ["client_config", "server_key"]
     },
     "http": {
+      "POST /api/config/apply": "a.configurationOperation",
+      "POST /api/config/confirm": "a.configurationOperation",
+      "POST /api/config/cancel": "a.configurationOperation",
       "POST /api/backup/preview": "a.auditConfigAction(\"preview\", \"backup\", a.restoreDownload)",
       "POST /api/backup/restore": "a.auditConfigAction(\"restore\", \"backup\", a.restoreDownload)"
     },
-    "agent": ["restore-apply", "restore-finalize", "restore-rollback"],
-    "file": ["/var/lib/debian-router-transfer/selection", "/var/lib/debian-router-transfer/<id>.age", "/var/lib/debian-router-agent/restore-journal.json", "/var/lib/debian-router-agent/restore-network", "/var/lib/debian-router-b5-2840/restore-pending.json", "/var/lib/debian-router-coordinator.pending", "/var/lib/debian-router-coordinator/decisions", "/var/lib/debian-router-coordinator/scratch/<owner>", "/var/lib/debian-router-trial/decisions", "/var/lib/debian-router-trial/scratch/<owner>", "/var/lib/debian-router-trial/value", "/var/lib/debian-router-services/decisions", "/var/lib/debian-router-services/scratch/services", "/var/lib/debian-router-foundation/decisions", "/var/lib/debian-router-foundation/scratch/foundation", "/etc/systemd/system/debian-router-trial-<id>.timer", "/etc/systemd/system/debian-router-trial-<id>.service", "/etc/systemd/system/multi-user.target.wants/debian-router-trial-<id>.service"],
+    "agent": ["configuration-file", "restore-apply", "restore-finalize", "restore-rollback"],
+    "file": ["/var/lib/debian-router-transfer/selection", "/var/lib/debian-router-transfer/<id>.age", "/var/lib/debian-router-agent/restore-journal.json", "/var/lib/debian-router-agent/restore-network", "/var/lib/debian-router-b5-2840/restore-pending.json", "/var/lib/debian-router-coordinator.pending", "/var/lib/debian-router-coordinator/decisions", "/var/lib/debian-router-coordinator/scratch/<owner>", "/var/lib/debian-router-trial/decisions", "/var/lib/debian-router-trial/scratch/<owner>", "/var/lib/debian-router-trial/value", "/var/lib/debian-router-services/decisions", "/var/lib/debian-router-services/scratch/services", "/var/lib/debian-router-foundation/decisions", "/var/lib/debian-router-foundation/scratch/foundation", "/var/lib/debian-router-operations/decisions", "/var/lib/debian-router-operations/scratch/foundation", "/etc/systemd/system/debian-router-trial-<id>.timer", "/etc/systemd/system/debian-router-trial-<id>.service", "/etc/systemd/system/multi-user.target.wants/debian-router-trial-<id>.service"],
     "unit": ["debian-router-trial-<id>.timer", "debian-router-trial-<id>.service"],
     "cli": ["restore-worker", "router-api transfer", "router-api config-rehearsal"],
     "writer": ["database.CommitSelectiveRestore", "database.ReadRestoreSettings", "database.WriteRestoredSettings", "privilegedagent.SaveRestoreJSON", "privilegedagent.WriteRestoreFile", "privilegedagent.WriteOwnedFile", "router-api.servicePart.move", "privilegedagent.applyConfigRestore", "privilegedagent.consumeRestorePermit", "privilegedagent.restoreConfigOperation", "privilegedagent.validateConfigRestore", "privilegedagent.writeRestoreGeneration", "router-api.launchFactory", "router-api.recoverRestore", "router-api.installTrialUnits", "router-api.publishTrialUnit", "router-api.rehearsal.beginFoundation", "router-api.rehearsal.beginServices", "router-api.rehearsal.finish", "router-api.rehearsal.setFixture", "router-api.removeTrialUnits", "router-api.rehearsal.capture", "router-api.rehearsal.discard", "router-api.rehearsal.initStore", "router-api.rehearsalDB", "router-api.writeCoordImage", "router-api.resetWithBackup", "router-api.transferStore.publish"],
@@ -1145,7 +1151,7 @@
     "negative": "exclude transient request and command arguments",
     "fields": ["command"],
     "types": {
-      "privilegedagent.Request": ["ddns_change", "dns_config", "firewall_rules", "firewall_zone_revision", "interface", "journal", "lan_config", "lan_confirm_dhcp_disabled", "lan_destination", "lan_revision", "lan_segment_plan", "monitor_change", "mqtt_change", "operation", "pppoe_config", "pppoe_leave", "pppoe_revision", "proxy_profile", "reservation_batch", "reservation_change", "reservation_commit", "reservation_id", "restore", "role_change", "route_lookup", "routing_config", "serial", "service_change", "sqm", "static_wan_config", "static_wan_revision", "system_change", "transaction_id", "update", "vpn", "wan_dhcp_action", "wan_line_config", "wan_provider", "zapret"]
+      "privilegedagent.Request": ["ddns_change", "dns_config", "file", "firewall_rules", "firewall_zone_revision", "interface", "journal", "lan_config", "lan_confirm_dhcp_disabled", "lan_destination", "lan_revision", "lan_segment_plan", "monitor_change", "mqtt_change", "operation", "pppoe_config", "pppoe_leave", "pppoe_revision", "proxy_profile", "reservation_batch", "reservation_change", "reservation_commit", "reservation_id", "restore", "role_change", "route_lookup", "routing_config", "serial", "service_change", "sqm", "static_wan_config", "static_wan_revision", "system_change", "transaction_id", "update", "vpn", "wan_dhcp_action", "wan_line_config", "wan_provider", "zapret"]
     },
     "cli": ["request"],
     "writer": ["managed.Save", "managed.Serve", "privilegedagent.optionalOperation"],

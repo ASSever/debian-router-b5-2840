@@ -20,6 +20,7 @@ import (
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/network"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/portable"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/privilegedagent"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/proxy"
 )
 
 const foundationDurationUS = int64(120 * time.Second / time.Microsecond)
@@ -53,6 +54,7 @@ type foundationPreview struct {
 type foundationImage struct {
 	Plan          network.Foundation
 	Before, After string
+	Services      *serviceImage `json:",omitempty"`
 }
 
 func foundationRead(in io.Reader, limit int64, value any) error {
@@ -251,7 +253,7 @@ func (c rehearsal) planFoundation(ctx context.Context, m *network.StaticWANManag
 	if err != nil {
 		return nil, publicFoundationError(err)
 	}
-	image := foundationImage{f, digestJSON(before), digestJSON(doc.Canonical())}
+	image := foundationImage{Plan: f, Before: digestJSON(before), After: digestJSON(doc.Canonical())}
 	if data, err := json.Marshal(image); err != nil || len(data) > maxCoordImage {
 		return nil, errCoordSpace
 	}
@@ -262,7 +264,7 @@ func (c rehearsal) planFoundation(ctx context.Context, m *network.StaticWANManag
 	if req.revision != revision || req.id[:16] != prefix {
 		return nil, errCoordBusy
 	}
-	return c.beginFoundation(ctx, m, req, log, image)
+	return c.beginFoundation(ctx, m, req, log, image, nil)
 }
 
 func publicFoundationError(err error) error {
@@ -274,7 +276,7 @@ func publicFoundationError(err error) error {
 	return errors.New("unsupported foundation or dependency conflict")
 }
 
-func (c rehearsal) beginFoundation(ctx context.Context, m *network.StaticWANManager, req coordRequest, log coordLog, image foundationImage) (any, error) {
+func (c rehearsal) beginFoundation(ctx context.Context, m *network.StaticWANManager, req coordRequest, log coordLog, image foundationImage, file *fileDecision) (any, error) {
 	if !c.free(filepath.Dir(c.active)) || c.initStore() != nil || !c.free(c.dir) {
 		return nil, errCoordSpace
 	}
@@ -282,7 +284,7 @@ func (c rehearsal) beginFoundation(ctx context.Context, m *network.StaticWANMana
 	if err != nil || c.trial.available(req.id) != nil {
 		return nil, errCoordRecovery
 	}
-	j := &coordJournal{Version: 1, ID: req.id, Revision: req.revision, Stage: "preparing", Order: []string{"foundation"}, Undo: []string{"foundation"}, OriginBoot: boot, Foundation: true, BaseRevision: image.Plan.Revision}
+	j := &coordJournal{File: file, Version: 1, ID: req.id, Revision: req.revision, Stage: "preparing", Order: []string{"foundation"}, Undo: []string{"foundation"}, OriginBoot: boot, Foundation: true, BaseRevision: image.Plan.Revision}
 	if saveCoord(c.active, j) != nil {
 		return nil, errCoordRecovery
 	}
@@ -299,18 +301,27 @@ func (c rehearsal) beginFoundation(ctx context.Context, m *network.StaticWANMana
 		return nil, errCoordRecovery
 	}
 	j.Window = &trialWindow{boot, now, now + foundationDurationUS}
+	if j.File != nil {
+		j.File.Deadline = time.Now().UTC().Add(time.Duration(foundationDurationUS) * time.Microsecond)
+	}
 	if c.persistStage(j, "arming") != nil || c.trial.arm(*j) != nil || c.trial.ready(*j) != nil {
 		return nil, errCoordRecovery
 	}
 	// Re-observe after unit registration. No owner writes until the timer,
 	// independent access and the target generation have all been rechecked.
-	if c.verifyFoundation(ctx, m, image, false) != nil || m.FoundationAccess(ctx) != nil || c.trial.ready(*j) != nil || c.trial.remaining(j.Window) < 60_000_000 {
+	if c.verifyConfiguration(ctx, m, image, false) != nil || m.FoundationAccess(ctx) != nil || c.trial.ready(*j) != nil || c.trial.remaining(j.Window) < 60_000_000 {
 		return nil, errCoordRecovery
+	}
+	if j.File != nil && time.Now().Unix() >= j.File.Expires {
+		return nil, errFileStale
 	}
 	if c.persistStage(j, "applying") != nil {
 		return nil, errCoordRecovery
 	}
-	if err = c.moveFoundation(ctx, m, j, image, false); err != nil {
+	if err = c.moveConfiguration(ctx, m, j, image, false); err != nil {
+		if j.File != nil {
+			j.File.Reason = "apply_failed"
+		}
 		recovery, done := context.WithTimeout(context.Background(), 45*time.Second)
 		defer done()
 		if _, restoreErr := c.decideFoundation(recovery, m, log, j, "cancel", foundationProof{}); restoreErr != nil {
@@ -331,7 +342,7 @@ func (c rehearsal) readFoundationImage(j *coordJournal) (foundationImage, error)
 		return f, errCoordRecovery
 	}
 	data, err := readCoordBytes(filepath.Join(c.work(), "foundation"), maxCoordImage)
-	if err != nil || len(j.Hashes) != 1 || fmt.Sprintf("%x", sha256.Sum256(data)) != j.Hashes[0] || json.Unmarshal(data, &f) != nil || f.Plan.Revision != j.BaseRevision || !validRevision(f.Before) || !validRevision(f.After) {
+	if err != nil || len(j.Hashes) != 1 || fmt.Sprintf("%x", sha256.Sum256(data)) != j.Hashes[0] || json.Unmarshal(data, &f) != nil || f.Plan.Revision != j.BaseRevision || !validRevision(f.Before) || !validRevision(f.After) || f.Services != nil && (j.File == nil || !f.Services.valid(j.ID[:16])) {
 		return f, errCoordRecovery
 	}
 	return f, nil
@@ -408,7 +419,7 @@ func publicFenceResult(err error) error {
 func (c rehearsal) decideFoundation(ctx context.Context, m *network.StaticWANManager, log coordLog, j *coordJournal, action string, proof foundationProof) (coordReply, error) {
 	var empty coordReply
 	if j.closed() {
-		if j.Stage == "confirmed" && m.PublishFoundation(j.ID, j.BaseRevision) != nil {
+		if j.Stage == "confirmed" && j.publishNetwork() && m.PublishFoundation(j.ID, j.BaseRevision) != nil {
 			return empty, errCoordRecovery
 		}
 		return c.finish(log, j)
@@ -430,11 +441,23 @@ func (c rehearsal) decideFoundation(ctx context.Context, m *network.StaticWANMan
 		if j.Stage != "waiting" {
 			return empty, errCoordBusy
 		}
-		if (!f.Plan.Linked || proof.ClientVerified) && proof.TrustedHTTPS && proof.Gateway == foundationGateway(f.Plan.NextLAN) && m.FoundationAccess(ctx) == nil && c.verifyFoundation(ctx, m, f, true) == nil && c.trial.ready(*j) == nil && c.trial.remaining(j.Window) > 0 {
-			if c.persistStage(j, "confirmed") != nil || m.PublishFoundation(j.ID, j.BaseRevision) != nil {
+		if (!f.Plan.Linked || proof.ClientVerified) && proof.TrustedHTTPS && proof.Gateway == foundationGateway(f.Plan.NextLAN) && m.FoundationAccess(ctx) == nil && c.verifyConfiguration(ctx, m, f, true) == nil && c.trial.ready(*j) == nil && c.trial.remaining(j.Window) > 0 {
+			if c.persistStage(j, "confirmed") != nil || j.publishNetwork() && m.PublishFoundation(j.ID, j.BaseRevision) != nil {
 				return empty, errCoordRecovery
 			}
 			return c.finish(log, j)
+		}
+	}
+	if j.File != nil && j.File.Reason == "" {
+		switch {
+		case c.trial.remaining(j.Window) <= 0:
+			j.File.Reason = "expired"
+		case action == "cancel":
+			j.File.Reason = "cancelled"
+		case action == "confirm":
+			j.File.Reason = "verification_failed"
+		default:
+			j.File.Reason = "interrupted"
 		}
 	}
 	// The arming stage has no possible owner write. From applying onwards
@@ -443,7 +466,7 @@ func (c rehearsal) decideFoundation(ctx context.Context, m *network.StaticWANMan
 		if j.Stage != "reverting" && c.persistStage(j, "reverting") != nil {
 			return empty, errCoordRecovery
 		}
-		if err = c.moveFoundation(ctx, m, j, f, true); err != nil {
+		if err = c.moveConfiguration(ctx, m, j, f, true); err != nil {
 			return empty, err
 		}
 	}
@@ -464,6 +487,9 @@ func (c rehearsal) foundationLocked(ctx context.Context, req coordRequest, in fo
 		return nil, errCoordRecovery
 	}
 	if j != nil && (req.action == "inspect" || req.action == "startup" || j.ID == req.id) {
+		if j.File != nil && (req.action == "confirm" || req.action == "apply") {
+			return nil, errCoordBusy
+		}
 		if req.action == "apply" && j.Revision != req.revision {
 			return nil, errCoordBusy
 		}
@@ -475,7 +501,7 @@ func (c rehearsal) foundationLocked(ctx context.Context, req coordRequest, in fo
 			if err != nil {
 				return nil, errCoordRecovery
 			}
-			if boot == j.OriginBoot && !j.closed() && (j.Window == nil || c.trial.remaining(j.Window) > 0) {
+			if boot == j.OriginBoot && !j.closed() && (j.File == nil || j.Stage == "waiting") && (j.Window == nil || c.trial.remaining(j.Window) > 0) {
 				return j.reply(), nil
 			}
 			req.action = "recover"
@@ -487,8 +513,14 @@ func (c rehearsal) foundationLocked(ctx context.Context, req coordRequest, in fo
 		var reply coordReply
 		var result error
 		err = m.WithFoundationRecovery(func() error {
-			reply, result = c.decideFoundation(ctx, m, log, j, req.action, proof)
-			return result
+			decide := func() error {
+				reply, result = c.decideFoundation(ctx, m, log, j, req.action, proof)
+				return result
+			}
+			if j.File != nil {
+				return proxy.WithGenerationWrite(decide)
+			}
+			return decide()
 		})
 		if err != nil && result == nil {
 			return nil, errCoordBusy
@@ -524,7 +556,7 @@ func (c rehearsal) foundationLocked(ctx context.Context, req coordRequest, in fo
 	return reply, err
 }
 
-func runFoundation(args []string, in io.Reader, out io.Writer) error {
+func runFoundation(c rehearsal, args []string, in io.Reader, out io.Writer) error {
 	if os.Geteuid() != 0 {
 		return errors.New("network foundation requires root")
 	}
@@ -551,7 +583,6 @@ func runFoundation(args []string, in io.Reader, out io.Writer) error {
 	if req.action == "confirm" && foundationRead(in, 512, &proof) != nil {
 		return errCoordInput
 	}
-	c := foundationCoordinator()
 	unlock, err := lockStateMode(c.state, true, true)
 	if err != nil {
 		return errCoordBusy

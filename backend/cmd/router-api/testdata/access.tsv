@@ -10,6 +10,7 @@ GET	/api/config/desired	admin
 GET	/api/config/draft-projection	admin
 GET	/api/config/export	admin
 GET	/api/config/network-projection	admin
+GET	/api/config/operation	admin
 GET	/api/containers	admin
 GET	/api/dashboard	admin
 GET	/api/dashboard/history	admin
@@ -62,7 +63,10 @@ POST	/api/backup	admin
 POST	/api/backup/encrypted	admin
 POST	/api/backup/preview	admin
 POST	/api/backup/restore	admin
+POST	/api/config/apply	admin
+POST	/api/config/cancel	admin
 POST	/api/config/compare	admin
+POST	/api/config/confirm	admin
 POST	/api/config/desired/rollback	admin
 POST	/api/config/plan	admin
 POST	/api/config/validate	admin
