@@ -8,6 +8,7 @@ import (
 	"os"
 )
 
+func snapshotSchedule(dir string) (archiveSchedule, error)      { return loadSchedule(dir) }
 func ownedArchive(st os.FileInfo) bool                          { return st.Mode() == 0600 }
 func ownedArchiveDir(st os.FileInfo) bool                       { return st.Mode() == os.ModeDir|0700 }
 func ownedCredential(os.FileInfo) bool                          { return false }

@@ -34,6 +34,7 @@ const (
 
 // Request is the only message accepted by the privileged agent.
 type Request struct {
+	File                 *FileCommand                         `json:"file,omitempty"`
 	Serial               *SerialProbe                         `json:"serial,omitempty"`
 	Update               *UpdateChange                        `json:"update,omitempty"`
 	SystemChange         *SystemChange                        `json:"system_change,omitempty"`
@@ -78,6 +79,8 @@ type Request struct {
 
 // Response carries operation-specific data. BackupConfigs can contain private credentials.
 type Response struct {
+	FileStatus           *FileStatus                            `json:"file_status,omitempty"`
+	FileEpoch            string                                 `json:"file_epoch,omitempty"`
 	ConfirmedNetwork     *networkinventory.ConfirmedNetwork     `json:"confirmed_network,omitempty"`
 	Serial               *SerialReport                          `json:"serial,omitempty"`
 	Update               *UpdateStatus                          `json:"update,omitempty"`
@@ -383,7 +386,11 @@ func sendRequest(ctx context.Context, socketPath string, request Request) (Respo
 		stop := context.AfterFunc(ctx, func() { connection.Close() })
 		defer stop()
 	}
-	if err := connection.SetDeadline(time.Now().Add(connectionTimeout)); err != nil {
+	timeout := connectionTimeout
+	if request.File != nil {
+		timeout = 50 * time.Second
+	}
+	if err := connection.SetDeadline(time.Now().Add(timeout)); err != nil {
 		return empty, fmt.Errorf("set privileged agent deadline: %w", err)
 	}
 
@@ -512,6 +519,11 @@ func handleConnectionWithAllOperations(
 	request, err := decodeRequest(connection)
 	if err != nil {
 		writeResponse(connection, Response{Error: "invalid_request"})
+		return
+	}
+	if request.Operation == "configuration-file" {
+		_ = connection.SetDeadline(time.Now().Add(50 * time.Second))
+		writeResponse(connection, runFileCommand(*request.File))
 		return
 	}
 	if request.Operation == "network-projection" || request.Operation == "configuration-sources" {
@@ -1158,7 +1170,10 @@ func decodeRequest(reader io.Reader) (Request, error) {
 		request.ReservationBatch != nil && request.Operation != "reservation-preview" {
 		return Request{}, errors.New("unexpected reservation batch")
 	}
-	if request.Operation == "reservation-commit" || request.Operation == "reservation-result" {
+	if request.File != nil && request.Operation != "configuration-file" {
+		return Request{}, errors.New("unexpected file command")
+	}
+	if request.Operation == "configuration-file" || request.Operation == "reservation-commit" || request.Operation == "reservation-result" {
 		// These are machine-generated messages. Require exactly the fields
 		// encoded by the typed client, without aliases, duplicates or nulls.
 		raw := jsontext.Value(payload)
@@ -1170,6 +1185,11 @@ func decodeRequest(reader io.Reader) (Request, error) {
 	}
 	limit := maxRequestBytes
 	switch request.Operation {
+	case "configuration-file":
+		if request.File == nil || request != (Request{Operation: request.Operation, File: request.File}) || !request.File.Valid() {
+			return Request{}, errors.New("invalid file command")
+		}
+		limit = (2 << 20) + 2048
 	case "reservation-commit":
 		c := request.ReservationCommit
 		if c == nil || request != (Request{Operation: request.Operation, ReservationCommit: c}) || c.CheckShape() != nil {

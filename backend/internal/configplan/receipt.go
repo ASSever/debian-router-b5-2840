@@ -12,8 +12,15 @@ import (
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/portable"
 )
 
-// A file receipt is valid only for preview. It has no application path,
-// shares no wire format with a draft plan and expires without stored state.
+// FileReadback is deliberately separate from preview receipts. It can
+// only be issued after rereading the operation on the new LAN endpoint.
+func (p *Planner) FileReadback(session, id, gateway string) string {
+	mac := hmac.New(sha256.New, p.key[:])
+	_ = json.NewEncoder(mac).Encode([]string{"b5.configuration.readback.v1", session, id, gateway})
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+// A file receipt alone grants no permission to apply a configuration.
 type FilePreview struct {
 	Comparison
 	Mode      string    `json:"mode"`

@@ -78,7 +78,7 @@ func certificateRecord(raw []byte, source string) (archivedCertificate, error) {
 }
 
 func apiReferences(root *os.Root, dir string) ([]agent.BackupConfig, error) {
-	schedule, err := loadSchedule(dir)
+	schedule, err := snapshotSchedule(dir)
 	if err != nil {
 		return nil, err
 	}
