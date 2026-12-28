@@ -337,7 +337,7 @@ func (c rehearsal) moveFoundation(ctx context.Context, m *network.StaticWANManag
 	// DHCP and IPv6 can become ready at different times after a boot.
 	// Keep the fence and retry the owner's readback, not the profile writes.
 	for attempt := 0; ; attempt++ {
-		err := m.SettleFoundation(ctx, f.Plan, undo)
+		err := m.SettleFoundation(ctx, j.ID, f.Plan, undo)
 		if err != nil {
 			err = errors.New("uplink or routing not ready")
 		} else {

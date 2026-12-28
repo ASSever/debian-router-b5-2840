@@ -62,11 +62,11 @@ def run(*args):
     return p.stdout.strip()
 
 
-def call(*args, body=None, reject=False, prefix=()):
+def call(*args, body=None, reject=False, prefix=(), retry_busy=False):
     for _ in range(20):
         p = sp.run([*prefix, *PREFIX, *args], input=json.dumps(body).encode() if body else b"",
                    capture_output=True, timeout=100)
-        if p.returncode != 75 or (reject and args[0] == "apply" and not prefix):
+        if p.returncode != 75 or (reject and args[0] == "apply" and not prefix and not retry_busy):
             break
         time.sleep(0.25)
     if reject:
@@ -199,6 +199,71 @@ def subnet(request):
     return target
 
 
+def wan_transition(first):
+    # Watch only the disposable uplink's ARP sender addresses. A neighbour
+    # lookup right after networkd drops the lease reproduces the race.
+    watcher = """
+import socket, sys
+s = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(0x0806))
+s.bind(("peer", 0))
+s.settimeout(0.1)
+print("ready", flush=True)
+import select
+seen = bad = 0
+while not select.select([sys.stdin], [], [], 0)[0]:
+    try:
+        frame = s.recv(64)
+    except TimeoutError:
+        continue
+    if len(frame) < 42 or frame[6:12] != bytes.fromhex(sys.argv[1]):
+        continue
+    sender = socket.inet_ntoa(frame[28:32])
+    bad += sender not in ("0.0.0.0", "100.76.10.100")
+    seen += sender == "100.76.10.100" and frame[20:22] == bytes((0, 1))
+print(seen, bad, flush=True)
+"""
+    mac = Path("/sys/class/net/enp1s0/address").read_text().strip().replace(":", "")
+    peer = ["ip", "netns", "exec", "stage67-wan", "python3", "-I", "-c", watcher, mac]
+    with sp.Popen(peer, stdin=sp.PIPE, stdout=sp.PIPE) as capture:
+        try:
+            assert capture.stdout.readline().strip() == b"ready"
+            with sp.Popen(["ip", "-4", "monitor", "address", "dev", "enp1s0"], stdout=sp.PIPE) as events:
+                try:
+                    with sp.Popen(["sh", "-ec", 'read -r event; case "$event" in Deleted*) ;; *) exit 1;; esac; '
+                                   'ip neigh add 100.76.10.1 dev enp1s0 use 2>/dev/null || '
+                                   'ip neigh change 100.76.10.1 dev enp1s0 use'], stdin=events.stdout) as kick:
+                        try:
+                            key = start(first)
+                            assert kick.wait(timeout=2) == 0
+                        finally:
+                            if kick.poll() is None:
+                                kick.kill()
+                finally:
+                    events.terminate()
+            probe()
+        finally:
+            result = capture.communicate(input=b"stop", timeout=5)[0]
+    assert capture.returncode == 0
+    observed, foreign = map(int, result.split())
+    assert observed > 0 and not foreign, (observed, foreign)
+    print("PASS external WAN ARP sources", observed, foreign)
+    return key
+
+
+def absent_gateway(base):
+    target = static(base)
+    target["candidate"]["sections"]["wan"]["static"]["gateway"] = "100.76.10.254"
+    pre = call("preview", body=target)
+    key = pre["id_prefix"] + secrets.token_hex(8)
+    before = WAN.read_bytes()
+    rejection = call("apply", key, pre["revision"], body=target, reject=True, retry_busy=True)
+    assert b"uplink or routing not ready" in rejection, rejection[:100]
+    clean(key, base, "rolled-back")
+    assert before == WAN.read_bytes()
+    probe()
+    print("PASS unavailable gateway rolled back before waiting")
+
+
 def cycle(base):
     probe()
     bad = copy.deepcopy(base)
@@ -214,8 +279,7 @@ def cycle(base):
     call("apply", pre["id_prefix"] + secrets.token_hex(8), "0" * 64, body=static(base), reject=True)
     assert not ACTIVE.exists() and current() == base
     first = static(base)
-    key = start(first)
-    probe()
+    key = wan_transition(first)
     confirm(key, first)
     both = subnet(base)
     key = start(both)
@@ -327,6 +391,7 @@ def readonly_units():
 
 
 def faults(base):
+    absent_gateway(base)
     before = (WAN.read_bytes(), LAN.read_bytes())
     both = subnet(static(base))
     original_mode = LAN.stat().st_mode & 0o7777
@@ -367,6 +432,9 @@ def faults(base):
         raise AssertionError("no interruption reached")
     assert WAN.read_bytes() != before[0] and LAN.read_bytes() == before[1]
     assert call("status", key)["stage"] == "applying"
+    tables = run("nft", "list", "tables").splitlines()
+    for family in ("arp", "inet"):
+        assert f"table {family} debian_router_move_{key}".encode() in tables
     call("cancel", key)
     clean(key, base, "rolled-back")
     assert before == (WAN.read_bytes(), LAN.read_bytes())

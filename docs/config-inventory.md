@@ -127,6 +127,7 @@
 | nft | `inet:debian_router_lan` | managed | Агент LAN, доступ к DHCP/DNS и management LAN | — |
 | nft | `inet:debian_router_edge` | managed | Агент firewall, WAN ACL и IPv4 NAT | — |
 | nft | `inet:debian_router_management` | managed | management_guard.py, базовый запрет управления с недоверенного входа | — |
+| nft | `arp:debian_router_move_<id>` | managed | Владелец сети, временный контроль ARP на WAN до готовности шлюза | — |
 | nft | `inet:debian_router_move_<id>` | managed | Владелец сети, временная блокировка транзита на управляемых портах | — |
 | nft | `inet:debian_router_vlan_guard` | managed | Агент LAN, временное ограждение на время транзакции VLAN | — |
 | nft | `inet:router_traffic` | managed | Агент counters, отдельные таблица и накопление | — |
