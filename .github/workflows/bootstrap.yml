@@ -19,6 +19,7 @@ jobs:
         run: |
           python3 -m unittest discover -s tests -p test_config_inventory.py
           python3 -m unittest discover -s tests -p test_settings_coverage.py
+          python3 -m unittest discover -s tests -p test_portability_matrix.py
       - name: Check Ethernet observations and numbered delivery windows
         run: |
           python3 -m unittest discover -s tests -p test_physical_links.py
