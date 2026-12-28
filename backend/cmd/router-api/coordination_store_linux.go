@@ -20,19 +20,22 @@ const maxCoordReceipts = 64
 // A pending record is authoritative until the terminal receipt and
 // cleanup have both reached disk. No paths or commands are deserialized.
 type coordJournal struct {
+	RequestDigest       string `json:",omitempty"`
 	Version             int
 	ID, Revision, Stage string
 	Order, Undo         []string
 	Hashes              []string
 	OriginBoot          string       `json:",omitempty"`
 	Original            *bool        `json:",omitempty"`
+	Services            bool         `json:",omitempty"`
 	Foundation          bool         `json:",omitempty"`
 	BaseRevision        uint64       `json:",omitempty"`
 	Window              *trialWindow `json:",omitempty"`
 }
 type coordReceipt struct {
-	ID, Revision string
-	Outcome      string `json:",omitempty"`
+	ID, Revision  string
+	RequestDigest string `json:",omitempty"`
+	Outcome       string `json:",omitempty"`
 }
 type coordLog struct {
 	Version int
@@ -141,12 +144,12 @@ func (c rehearsal) readLog(owners []string) (coordLog, *coordJournal, error) {
 	if err = readCoord(filepath.Join(c.dir, "decisions"), &log); err != nil {
 		return fail()
 	}
-	if log.Version != 1 || log.Next == 0 || log.Next >= 1<<63 || c.foundation && log.Next >= 1<<62 || uint64(len(log.Closed)) != min(log.Next-1, uint64(maxCoordReceipts)) {
+	if log.Version != 1 || log.Next == 0 || log.Next >= 1<<63 || (c.foundation || c.services) && log.Next >= 1<<61 || uint64(len(log.Closed)) != min(log.Next-1, uint64(maxCoordReceipts)) {
 		return fail()
 	}
 	for i, r := range log.Closed {
 		seq := log.Next - uint64(len(log.Closed)-i)
-		if !privilegedagent.ValidRestoreID(r.ID) || r.ID[:16] != c.prefix(seq) || !validRevision(r.Revision) || !c.validOutcome(r.Outcome) {
+		if !privilegedagent.ValidRestoreID(r.ID) || r.ID[:16] != c.prefix(seq) || !validRevision(r.Revision) || !c.validOutcome(r.Outcome) || !c.validRequestDigest(r.RequestDigest) {
 			return fail()
 		}
 	}

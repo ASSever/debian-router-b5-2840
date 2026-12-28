@@ -131,6 +131,16 @@
 | `sections.services.wifi.channel` | integer | да | Канал 1–233 |
 | `sections.services.wifi.security` | string | да | wpa2 или wpa3 |
 | `sections.services.wifi.wired` | boolean | да | Проводное подключение |
+| `sections.services.sqm_preset` | object | нет | Сохранённая очередь без автоматического запуска |
+| `sections.services.sqm_preset.clients` | array | нет | ограничения клиентов |
+| `sections.services.sqm_preset.clients[].mac` | string | да | MAC клиента |
+| `sections.services.sqm_preset.clients[].up_kbit` | integer | да | исходящий предел в кбит/с |
+| `sections.services.sqm_preset.clients[].down_kbit` | integer | да | входящий предел в кбит/с |
+| `sections.services.sqm_preset.clients[].priority` | string | да | приоритет |
+| `sections.services.sqm_preset.mode` | string | да | cake или fq_codel |
+| `sections.services.sqm_preset.up_kbit` | integer | да | 256–2500000 кбит/с |
+| `sections.services.sqm_preset.down_kbit` | integer | да | 256–2500000 кбит/с |
+| `sections.services.sqm_preset.overhead` | integer | да | 0–128 байт |
 | `sections.services.sqm` | object | нет | Сохранённая в работе очередь |
 | `sections.services.sqm.clients` | array | нет | ограничения клиентов |
 | `sections.services.sqm.clients[].mac` | string | да | MAC клиента |

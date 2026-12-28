@@ -22,7 +22,7 @@ import (
 // These are reference data, never paths that the legacy restore worker can write.
 var referenceFiles = []string{"reference/roles.json", "reference/system.json", "reference/wireguard.json", "reference/ddns.json", "reference/mqtt.json", "reference/monitor.json"}
 
-var serviceReferences = []string{"reference/services.json", "reference/sqm.json", "reference/wifi.json", "reference/schedule.json", "reference/tls.json"}
+var serviceReferences = []string{"reference/services.json", "reference/sqm.json", "reference/sqm-preset.json", "reference/wifi.json", "reference/schedule.json", "reference/tls.json"}
 
 func IsTransferReference(name string) bool {
 	switch name {

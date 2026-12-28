@@ -46,7 +46,9 @@ func trialNow() (string, int64, error) {
 }
 
 func (c rehearsal) prefix(next uint64) string {
-	if c.foundation {
+	if c.services {
+		next |= 7 << 61
+	} else if c.foundation {
 		next |= 3 << 62
 	} else if c.trial != nil {
 		next |= 1 << 63
@@ -59,7 +61,7 @@ func (j coordJournal) closed() bool {
 }
 
 func (j coordJournal) receipt() coordReceipt {
-	r := coordReceipt{ID: j.ID, Revision: j.Revision}
+	r := coordReceipt{ID: j.ID, Revision: j.Revision, RequestDigest: j.RequestDigest}
 	if j.Stage != "cancelling" {
 		r.Outcome = j.Stage
 	}
@@ -78,12 +80,18 @@ func (c rehearsal) validOutcome(outcome string) bool {
 	return outcome == "" || c.trial != nil && (outcome == "confirmed" || outcome == "rolled-back")
 }
 
+func (c rehearsal) validRequestDigest(d string) bool {
+	return c.services && validRevision(d) || !c.services && d == ""
+}
 func (c rehearsal) validMode(j coordJournal) bool {
+	if !c.validRequestDigest(j.RequestDigest) {
+		return false
+	}
 	duration := trialDurationUS
-	if c.foundation {
+	if c.foundation || c.services {
 		duration = foundationDurationUS
 	}
-	if j.Foundation != c.foundation || !j.Foundation && j.BaseRevision != 0 || (j.Original != nil) != (c.trial != nil && !c.foundation) || (j.OriginBoot != "" || c.trial != nil) && !bootPattern.MatchString(j.OriginBoot) {
+	if j.Services != c.services || j.Foundation != c.foundation || !j.Foundation && j.BaseRevision != 0 || (j.Original != nil) != (c.trial != nil && !c.foundation && !c.services) || (j.OriginBoot != "" || c.trial != nil) && !bootPattern.MatchString(j.OriginBoot) {
 		return false
 	}
 	switch j.Stage {

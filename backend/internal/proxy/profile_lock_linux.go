@@ -30,7 +30,15 @@ func WithPreparationRead(read func() error) error {
 	return withProfileRead(ProfileStatePath, true, read)
 }
 
+// WithGenerationWrite takes the existing lock exclusively and never
+// creates a missing generation during preflight.
+func WithGenerationWrite(write func() error) error {
+	return withProfileLock(ProfileStatePath, true, unix.LOCK_EX, write)
+}
 func withProfileRead(root string, requireLock bool, read func() error) error {
+	return withProfileLock(root, requireLock, unix.LOCK_SH, read)
+}
+func withProfileLock(root string, requireLock bool, mode int, read func() error) error {
 	dir, err := os.Lstat(root)
 	if errors.Is(err, os.ErrNotExist) && !requireLock {
 		if err := read(); err != nil {
@@ -50,7 +58,7 @@ func withProfileRead(root string, requireLock bool, read func() error) error {
 	if err == nil {
 		defer f.Close()
 		lock, err = f.Stat()
-		if err != nil || !lock.Mode().IsRegular() || unix.Flock(int(f.Fd()), unix.LOCK_SH|unix.LOCK_NB) != nil {
+		if err != nil || !lock.Mode().IsRegular() || unix.Flock(int(f.Fd()), mode|unix.LOCK_NB) != nil {
 			return ErrProfileUnavailable
 		}
 	} else if requireLock || !errors.Is(err, os.ErrNotExist) {

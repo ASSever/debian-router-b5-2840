@@ -103,6 +103,14 @@ func additionalReferences(ctx context.Context, root *os.Root, links generations)
 		return nil, err
 	}
 	out := []BackupConfig{{"reference/services.json", services}}
+	if raw, err := ReadBackupFile(root, sqm.PresetPath[1:], 128<<10); err == nil {
+		if _, err = sqm.ParsePreset(raw); err != nil {
+			return nil, ErrGenerationChanged
+		}
+		out = append(out, BackupConfig{"reference/sqm-preset.json", raw})
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
 	for _, item := range []struct{ name, path string }{
 		{"sqm", "run/debian-router-sqm/state.json"}, {"wifi", "run/debian-router-wifi-ap/state.json"},
 	} {

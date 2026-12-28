@@ -88,6 +88,8 @@ func fileClass(name string) string {
 		return "wan.pppoe"
 	case "reference/credentials.json":
 		return "backup"
+	case "reference/sqm-preset.json":
+		return "sqm"
 	case "reference/roles.json":
 		return "roles"
 	case "reference/system.json":

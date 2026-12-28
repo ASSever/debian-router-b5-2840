@@ -179,6 +179,27 @@ func registry(ctx context.Context) []RegistryEntry {
 	raw, _ := exec.CommandContext(ctx, "/usr/bin/systemctl", append(args, serviceUnits()...)...).Output()
 	return parseRegistry(string(raw), stockMonitor())
 }
+
+// ConfigurationRegistry is read-only. The caller owns the installer
+// lock and keeps boot policy distinct from live process state.
+func ConfigurationRegistry(ctx context.Context) []RegistryEntry { return registry(ctx) }
+
+// SetMonitorBoot runs with the installation lock already held. Never pass
+// --now, restart a process or dispatch a command with an imported name.
+func SetMonitorBoot(ctx context.Context, mode string) error {
+	before := monitorEntry(ctx)
+	if len(before.Actions) == 0 || (mode != "enabled" && mode != "disabled") {
+		return ErrGenerationChanged
+	}
+	if before.Enabled == mode {
+		return nil
+	}
+	action := strings.TrimSuffix(mode, "d")
+	if controlMonitor(ctx, action) != nil || !serviceResult(before, monitorEntry(ctx), action) {
+		return ErrGenerationChanged
+	}
+	return nil
+}
 func monitorEntry(ctx context.Context) RegistryEntry {
 	for _, e := range registry(ctx) {
 		if e.ID == "monitor" {

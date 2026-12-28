@@ -500,6 +500,12 @@ func validateNetworkRestore(data []byte, selector, iface string) error {
 
 var restoreZapretHost = regexp.MustCompile(`^\^?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
+func CheckZapretGeneration(profile, hosts []byte) error {
+	if !validZapHosts(strings.Fields(string(hosts))) {
+		return ErrGenerationChanged
+	}
+	return validateZapretRestore(profile, hosts)
+}
 func validateZapretRestore(profile, hosts []byte) error {
 	if string(profile) != "alt11\n" && string(profile) != "alt11-tcp\n" {
 		return errors.New("invalid Zapret profile")

@@ -75,7 +75,7 @@ def writers(pkg, source):
         r'\b(?:os\.(?:Rename|WriteFile|Remove(?:All)?|Symlink|Mkdir(?:All)?|Create(?:Temp)?|'
         r'Chmod|Chown|Link|Truncate|OpenFile)|\w+\.root\.(?:Rename|Remove|OpenFile)|'
         r'\w+\.Chown|managed\.Save|writeAtomicFile|writeJSONFile|'
-        r'removeRegularFile|WriteRestoreFile|\w+\.(?:Exec|ExecContext))\('
+        r'removeRegularFile|WriteRestoreFile|WriteOwnedFile|\w+\.(?:Exec|ExecContext))\('
     )
     for match in functions.finditer(source):
         if writes.search(match[0]):
