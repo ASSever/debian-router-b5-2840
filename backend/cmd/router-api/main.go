@@ -21,6 +21,12 @@ import (
 const listenAddress = "127.0.0.1:8081"
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "config-rehearsal" {
+		if err := runRehearsal(os.Args[2:], os.Stdout); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "transfer" {
 		if err := runTransfer(os.Args[2:], os.Stdin); err != nil {
 			if errors.Is(err, errDecisionUnknown) {
@@ -102,7 +108,8 @@ func main() {
 		return
 	}
 	recovery, finishRecovery := context.WithTimeout(context.Background(), 45*time.Second)
-	release, err := stateBarrier(false)
+	// Startup must still allow login and completion of an existing restore.
+	release, err := lockState(proxyStateDirectory(), false)
 	if err != nil {
 		log.Fatal("snapshot in progress")
 	}

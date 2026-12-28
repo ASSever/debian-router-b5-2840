@@ -199,6 +199,11 @@ func (a *api) checkSchedule(ctx context.Context) {
 	defer a.writes.Unlock()
 	a.scheduler.Lock()
 	defer a.scheduler.Unlock()
+	release, err := stateBarrier(true)
+	if err != nil {
+		return
+	}
+	defer release()
 	root := proxyStateDirectory()
 	state, files, err := inspectSchedule(root)
 	s := state.Config
@@ -230,11 +235,6 @@ func (a *api) checkSchedule(ctx context.Context) {
 		a.recordAttempt(true, nil, "quota")
 		return
 	}
-	release, err := stateBarrier(true)
-	if err != nil {
-		return
-	}
-	defer release()
 	if _, err = os.Lstat(filepath.Join(root, restoreJournalName)); !errors.Is(err, os.ErrNotExist) {
 		a.scheduler.failed = true
 		a.recordAttempt(true, nil, "busy")

@@ -157,6 +157,10 @@ fi
 
 upgrade_state=/var/lib/debian-router-upgrade
 require_idle() {
+    if [ -e /var/lib/debian-router-coordinator.pending ] || [ -L /var/lib/debian-router-coordinator.pending ]; then
+        echo 'Finish configuration recovery with the current release first.' >&2
+        exit 7
+    fi
     if [ -e "$upgrade_state/pending" ] || [ -L "$upgrade_state" ]; then
         echo 'Upgrade recovery incomplete. Further changes blocked.' >&2
         exit 7

@@ -20,6 +20,8 @@ import (
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/privilegedagent"
 )
 
+var errCoordinatorPending = errors.New("configuration recovery pending")
+
 const restoreRoute = "/api/backup/restore"
 const restoreJournalName = "restore-pending.json"
 const restoreSubscription = "proxy-subscription.json"
@@ -73,7 +75,18 @@ func guardRestoreWithLock(handler http.Handler, writes *sync.RWMutex) http.Handl
 			}
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			unlock, err := stateBarrier(r.URL.Path == previewRoute || r.URL.Path == encryptedRoute || r.URL.Path == "/api/backup" || r.URL.Path == restoreRoute)
+			var unlock func()
+			var err error
+			// Session entry and exit never grant permission to edit configuration.
+			if r.Method == http.MethodPost && r.URL.Path == "/api/auth/login" || r.Method == http.MethodDelete && r.URL.Path == "/api/auth/session" {
+				unlock, err = lockState(proxyStateDirectory(), false)
+			} else {
+				unlock, err = stateBarrier(r.URL.Path == previewRoute || r.URL.Path == encryptedRoute || r.URL.Path == "/api/backup" || r.URL.Path == restoreRoute)
+			}
+			if errors.Is(err, errCoordinatorPending) {
+				writeJSON(w, http.StatusConflict, map[string]string{"error": "configuration_recovery_pending"})
+				return
+			}
 			if err != nil {
 				writeJSON(w, http.StatusConflict, map[string]string{"error": "snapshot_busy"})
 				return

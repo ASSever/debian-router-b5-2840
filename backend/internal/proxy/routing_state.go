@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/coordgate"
 )
 
 const ProxyService = "debian-router-sing-box.service"
@@ -134,6 +136,9 @@ func (m *ProfileManager) Apply(ctx context.Context, change ProfileChange) error 
 	defer unlock()
 	if err := m.recover(ctx); err != nil {
 		return err
+	}
+	if coordgate.Blocked() {
+		return ErrProfileUnavailable
 	}
 	previous, err := m.activeGeneration()
 	if err != nil {

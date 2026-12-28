@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/coordgate"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/ddns"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/monitor"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/mqtt"
@@ -107,6 +108,9 @@ func RestoreWorker(operation string, input io.Reader, output io.Writer) error {
 	var changed bool
 	err = manager.WithStableBackupConfig(func() error {
 		if operation == "restore-apply" {
+			if coordgate.Blocked() {
+				return errors.New("configuration recovery pending")
+			}
 			if err := authorizeRestore(request); err != nil {
 				return err
 			}

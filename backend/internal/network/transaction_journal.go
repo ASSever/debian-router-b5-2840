@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/coordgate"
 )
 
 type transactionStage string
@@ -137,7 +139,7 @@ func beginTransactionJournal(state, id, kind string, deadline time.Time) (*trans
 
 // requireStableNetwork must run under wan.lock when used to authorize writes.
 func requireStableNetwork(state string) error {
-	if restoredNetworkHeld(filepath.Dir(state)) {
+	if coordgate.Blocked() || restoredNetworkHeld(filepath.Dir(state)) {
 		return ErrStaticWANPending
 	}
 	held, err := (&StaticWANManager{statePath: state}).RoleLANHeld()
