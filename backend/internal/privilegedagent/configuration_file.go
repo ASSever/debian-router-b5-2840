@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 )
 
@@ -138,6 +139,25 @@ func FileEpoch() (string, error) {
 		return "", err
 	}
 	return fmt.Sprintf("%x", sha256.Sum256(raw)), nil
+}
+
+// ReadUnconfiguredTarget is exclusively for a read-only readiness report
+// before first LAN setup. It must not be used as evidence of a live network.
+func ReadUnconfiguredTarget(ctx context.Context) ([]BackupConfig, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	inputs, err := configurationInputs(ctx, filepath.Join(filepath.Dir(exe), "router-agent"))
+	if err != nil || ValidateNetworkBackup(inputs) != nil {
+		return nil, ErrGenerationChanged
+	}
+	for _, input := range inputs {
+		if strings.HasPrefix(input.Name, "etc/systemd/network/") && input.Name != "etc/systemd/network/10-wan.network" {
+			return nil, ErrGenerationChanged
+		}
+	}
+	return inputs, nil
 }
 
 // The caller holds all owner locks and runs from the installed API

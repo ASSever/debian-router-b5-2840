@@ -131,7 +131,7 @@ func runTransfer(args []string, src io.Reader) error {
 	}
 	mode := args[0]
 	switch mode {
-	case "export", "receive", "verify", "check", "rollback", "revoke":
+	case "export", "receive", "verify", "check", "rollback", "revoke", "plan", "plan-selected", "ports":
 	default:
 		return errInvalidArchive
 	}
@@ -146,7 +146,7 @@ func runTransfer(args []string, src io.Reader) error {
 		return errSnapshotBusy
 	}
 	var input []byte
-	if mode == "receive" || mode == "check" {
+	if mode == "receive" || mode == "check" || mode == "plan" || mode == "plan-selected" {
 		var err error
 		input, err = io.ReadAll(io.LimitReader(src, maxSealedBytes+1))
 		if err != nil || len(input) == 0 || len(input) > maxSealedBytes {
@@ -172,6 +172,9 @@ func runTransfer(args []string, src io.Reader) error {
 	pass, err := transferCredential("transfer.admin")
 	if err != nil || transferAuthorized(ctx, db, pass) != nil {
 		return errInvalidArchive
+	}
+	if mode == "ports" {
+		return cleanPortOptions()
 	}
 	store, err := openStore(transferDir)
 	if err != nil {
@@ -209,6 +212,9 @@ func runTransfer(args []string, src io.Reader) error {
 	key, err := transferCredential("transfer.identity")
 	if err != nil {
 		return err
+	}
+	if mode == "plan" || mode == "plan-selected" {
+		return inspectCleanTarget(ctx, db, store, input, key, approved, mode == "plan-selected")
 	}
 	id, err := age.ParseX25519Identity(key)
 	if err != nil {

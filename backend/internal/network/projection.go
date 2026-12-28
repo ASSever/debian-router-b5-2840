@@ -101,13 +101,33 @@ func configuredLinks(files map[string][]byte, names roles.Resolver) (ConfirmedNe
 	switch c.Mode {
 	case "dhcp", "static":
 	case "pppoe":
-		ref, err := ReadPPPoEReference(files[stateDir+"pppoe-active/options"], names.WAN)
+		var ref PPPoEReference
+		if raw, ok := files["reference/pppoe.json"]; ok {
+			// Only validated offline profile sets may contain this reference.
+			err = json.Unmarshal(raw, &ref)
+		} else {
+			ref, err = ReadPPPoEReference(files[stateDir+"pppoe-active/options"], names.WAN)
+		}
 		if err != nil {
 			return c, errProfileSet
 		}
 		c.PPP = &ref
 	default:
 		return c, errProfileSet
+	}
+	return c, nil
+}
+
+// ArchivedNetwork projects generated source files without consulting the
+// target's leases, processes or active interface names.
+func ArchivedNetwork(files map[string][]byte) (ConfirmedNetwork, error) {
+	names, err := roles.ParseSnapshot(files["reference/roles.json"])
+	if err != nil || ValidateProfileSet(files, false) != nil {
+		return ConfirmedNetwork{}, errProfileSet
+	}
+	c, err := configuredLinks(files, names)
+	if err != nil || c.owners(files) != nil {
+		return ConfirmedNetwork{}, errProfileSet
 	}
 	return c, nil
 }
