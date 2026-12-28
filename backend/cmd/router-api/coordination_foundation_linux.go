@@ -25,13 +25,16 @@ import (
 const foundationDurationUS = int64(120 * time.Second / time.Microsecond)
 
 type foundationInput struct {
-	Ports        network.RoleBinding `json:"ports"`
-	Candidate    json.RawMessage     `json:"candidate"`
-	RemoveBridge bool                `json:"remove_bridge,omitempty"`
+	Ports           network.RoleBinding `json:"ports"`
+	Candidate       json.RawMessage     `json:"candidate"`
+	RemoveBridge    bool                `json:"remove_bridge,omitempty"`
+	Linked          bool                `json:"apply_linked,omitempty"`
+	ReplaceProfiles bool                `json:"replace_profiles,omitempty"`
 }
 type foundationProof struct {
-	Gateway      string `json:"gateway"`
-	TrustedHTTPS bool   `json:"trusted_https"`
+	Gateway        string `json:"gateway"`
+	TrustedHTTPS   bool   `json:"trusted_https"`
+	ClientVerified bool   `json:"client_verified,omitempty"`
 }
 type foundationView struct {
 	Stage   string          `json:"stage"`
@@ -65,7 +68,18 @@ func foundationRead(in io.Reader, limit int64, value any) error {
 	}
 	switch value.(type) {
 	case *foundationInput:
-		if fields["ports"] == nil || fields["candidate"] == nil || len(fields) != 2 && !(len(fields) == 3 && fields["remove_bridge"] != nil) {
+		for key, raw := range fields {
+			switch key {
+			case "ports", "candidate":
+			case "remove_bridge", "apply_linked", "replace_profiles":
+				if bytes.Equal(raw, []byte("null")) {
+					return errCoordInput
+				}
+			default:
+				return errCoordInput
+			}
+		}
+		if fields["ports"] == nil || fields["candidate"] == nil {
 			return errCoordInput
 		}
 		var ids map[string]json.RawMessage
@@ -77,11 +91,8 @@ func foundationRead(in io.Reader, limit int64, value any) error {
 				return errCoordInput
 			}
 		}
-		if bytes.Equal(fields["remove_bridge"], []byte("null")) {
-			return errCoordInput
-		}
 	case *foundationProof:
-		if len(fields) != 2 || fields["gateway"] == nil || fields["trusted_https"] == nil {
+		if (len(fields) != 2 && !(len(fields) == 3 && fields["client_verified"] != nil)) || fields["gateway"] == nil || fields["trusted_https"] == nil || bytes.Equal(fields["client_verified"], []byte("null")) {
 			return errCoordInput
 		}
 	default:
@@ -106,7 +117,10 @@ func foundationTarget(c network.ConfirmedNetwork, doc portable.Document, refs ma
 	if s.WAN == nil || s.LAN == nil || s.Network == nil || s.WAN.Mode == "pppoe" {
 		return c, errCoordInput
 	}
-	next := c
+	next, err := doc.LinkedOwners(c)
+	if err != nil {
+		return c, errCoordInput
+	}
 	next.Mode, next.Static = s.WAN.Mode, nil
 	if w := s.WAN.Static; w != nil {
 		next.Static = &network.StaticWANConfig{Address: w.Address, Gateway: w.Gateway, DNS: w.DNS}
@@ -139,7 +153,7 @@ func foundationTarget(c network.ConfirmedNetwork, doc portable.Document, refs ma
 		next.LAN.Bridge = &b
 	}
 	// Equality of the complete canonical document catches hidden removals,
-	// extra sections, changed reservations and all unsupported link modes.
+	// extra sections, noncanonical identities and unsupported link modes.
 	check, _, err := portable.Applied(next)
 	if err != nil || digestJSON(check) != digestJSON(doc.Canonical()) {
 		return c, errCoordInput
@@ -172,12 +186,15 @@ func (c rehearsal) planFoundation(ctx context.Context, m *network.StaticWANManag
 		}
 		return foundationView{"idle", prefix, foundationInput{Ports: b, Candidate: data}}, nil
 	}
+	if in.ReplaceProfiles && !in.Linked {
+		return nil, errCoordInput
+	}
 	if b != in.Ports {
 		if req.action != "preview" && req.action != "exchange" {
 			return nil, network.ErrRoleDeviceChanged
 		}
 		original, err := portable.Decode(in.Candidate)
-		if err != nil || in.RemoveBridge || digestJSON(original.Canonical()) != digestJSON(before) {
+		if err != nil || in.RemoveBridge || in.Linked || digestJSON(original.Canonical()) != digestJSON(before) {
 			return nil, errCoordInput
 		}
 		rev, tx, err := m.ExchangeFoundation(ctx, in.Ports, req.revision)
@@ -197,32 +214,48 @@ func (c rehearsal) planFoundation(ctx context.Context, m *network.StaticWANManag
 	if err != nil {
 		return nil, errCoordInput
 	}
+	requested := doc
+	if in.Linked {
+		doc, err = doc.ResolveLinked(before, in.ReplaceProfiles)
+		if err != nil {
+			return nil, errCoordInput
+		}
+	}
 	next, err := foundationTarget(*current, doc, refs, in.RemoveBridge)
 	if err != nil {
 		return nil, err
 	}
-	diff, err := configplan.Compare(before, doc)
+	diff, err := configplan.Compare(before, requested)
 	if err != nil {
 		return nil, errCoordInput
 	}
 	if in.RemoveBridge {
 		diff.Rows = append(diff.Rows, configplan.Difference{Action: "delete", Path: "sections.network.bridge", Impact: configplan.Impact{Owner: "lan", Requires: []string{"ports", "wan"}}})
 	}
-	order, err := diff.PreparationOrder(map[string]bool{"ports": true, "wan": true, "provider": true})
+	order, err := diff.PreparationOrder(map[string]bool{"ports": true, "wan": true, "lan": true, "provider": true})
 	if err != nil || len(order) == 0 {
 		return nil, errCoordInput
 	}
 	for _, owner := range order {
-		if owner != "wan" && owner != "lan" {
+		switch owner {
+		case "wan", "lan":
+		case "dns", "reservations", "firewall", "routing":
+			if !in.Linked {
+				return nil, errCoordInput
+			}
+		default:
 			return nil, errCoordInput
 		}
 	}
-	f, err := m.PrepareFoundation(ctx, *current, b, next.Static, next.LAN)
+	f, err := m.PrepareFoundation(ctx, *current, b, next, in.Linked)
 	if err != nil {
 		return nil, publicFoundationError(err)
 	}
 	image := foundationImage{f, digestJSON(before), digestJSON(doc.Canonical())}
-	revision := digestJSON([]any{"foundation-v1", prefix, current.Generation, order, image})
+	if data, err := json.Marshal(image); err != nil || len(data) > maxCoordImage {
+		return nil, errCoordSpace
+	}
+	revision := digestJSON([]any{"foundation-v2", prefix, current.Generation, order, in.ReplaceProfiles, requested.Canonical(), image})
 	if req.action == "preview" {
 		return foundationPreview{"preview", revision, prefix, order, foundationGateway(f.NextLAN), foundationGateway(f.LAN), "https://" + network.LANHostname + ":" + network.LANPort + "/"}, nil
 	}
@@ -324,7 +357,10 @@ func (c rehearsal) verifyFoundation(ctx context.Context, m *network.StaticWANMan
 	if err = m.CheckFoundationAccess(f.Plan, after); err != nil {
 		return err
 	}
-	return m.CheckFoundation(ctx, *current)
+	if err = m.CheckFoundation(ctx, *current); err != nil {
+		return err
+	}
+	return m.CheckLinked(ctx, f.Plan, *current, after)
 }
 
 func (c rehearsal) moveFoundation(ctx context.Context, m *network.StaticWANManager, j *coordJournal, f foundationImage, undo bool) error {
@@ -394,7 +430,7 @@ func (c rehearsal) decideFoundation(ctx context.Context, m *network.StaticWANMan
 		if j.Stage != "waiting" {
 			return empty, errCoordBusy
 		}
-		if proof.TrustedHTTPS && proof.Gateway == foundationGateway(f.Plan.NextLAN) && m.FoundationAccess(ctx) == nil && c.verifyFoundation(ctx, m, f, true) == nil && c.trial.ready(*j) == nil && c.trial.remaining(j.Window) > 0 {
+		if (!f.Plan.Linked || proof.ClientVerified) && proof.TrustedHTTPS && proof.Gateway == foundationGateway(f.Plan.NextLAN) && m.FoundationAccess(ctx) == nil && c.verifyFoundation(ctx, m, f, true) == nil && c.trial.ready(*j) == nil && c.trial.remaining(j.Window) > 0 {
 			if c.persistStage(j, "confirmed") != nil || m.PublishFoundation(j.ID, j.BaseRevision) != nil {
 				return empty, errCoordRecovery
 			}
@@ -444,7 +480,7 @@ func (c rehearsal) foundationLocked(ctx context.Context, req coordRequest, in fo
 			}
 			req.action = "recover"
 		}
-		m, err := network.NewStaticWANManager()
+		m, err := network.NewFoundationManager()
 		if err != nil {
 			return nil, errCoordRecovery
 		}
@@ -478,7 +514,7 @@ func (c rehearsal) foundationLocked(ctx context.Context, req coordRequest, in fo
 	}
 	var reply any
 	err = c.withOwners(req.action == "apply" || req.action == "exchange", func(_ *network.NetworkTransaction) error {
-		m, err := network.NewStaticWANManager()
+		m, err := network.NewFoundationManager()
 		if err != nil {
 			return errCoordRecovery
 		}

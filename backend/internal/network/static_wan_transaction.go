@@ -725,6 +725,12 @@ func writeJSONFile(path string, value any) error {
 }
 
 func writeAtomicFile(path string, data []byte, mode os.FileMode) error {
+	return writeAtomicGroup(path, data, mode, -1)
+}
+
+// The linked executor also runs from a recovery unit with a different
+// primary group. Publish with the verified group already on the inode.
+func writeAtomicGroup(path string, data []byte, mode os.FileMode, group int) error {
 	directory := filepath.Dir(path)
 	temporary, err := os.CreateTemp(directory, ".router-wan-*")
 	if err != nil {
@@ -735,6 +741,12 @@ func writeAtomicFile(path string, data []byte, mode os.FileMode) error {
 	if err := inheritJournalGroup(temporary, path); err != nil {
 		_ = temporary.Close()
 		return err
+	}
+	if group >= 0 && group != os.Getegid() {
+		if err = temporary.Chown(-1, group); err != nil {
+			_ = temporary.Close()
+			return err
+		}
 	}
 	if err := temporary.Chmod(mode.Perm()); err != nil {
 		_ = temporary.Close()

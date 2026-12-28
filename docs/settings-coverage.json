@@ -355,7 +355,7 @@
     },
     "agent": ["routing-apply", "routing-status"],
     "file": ["/etc/systemd/network/10-wan.network.d/50-router-ipv6.conf", "/etc/systemd/network/20-lan.network.d/50-router-ipv6.conf", "/var/lib/debian-router-agent/installed-routes-4.json", "/var/lib/debian-router-agent/installed-routes-6.json", "/var/lib/debian-router-agent/ipv6-runtime.json", "/var/lib/debian-router-agent/ipv6-subnets.json", "/var/lib/debian-router-agent/pbr-runtime.json", "/var/lib/debian-router-agent/routing.json"],
-    "writer": ["network.StaticWANManager.ApplyRouting", "network.StaticWANManager.enableIPv6Forwarding", "network.StaticWANManager.loadSubnetPlan", "network.StaticWANManager.restoreRouting", "network.StaticWANManager.staticInventory", "network.StaticWANManager.syncAutoIPv6", "network.StaticWANManager.syncIPv6Mode", "network.StaticWANManager.syncPathSlot", "network.StaticWANManager.syncPaths", "network.StaticWANManager.syncStaticRoutes", "network.syncIPv6File"],
+    "writer": ["network.StaticWANManager.ApplyRouting", "network.StaticWANManager.enableIPv6Forwarding", "network.StaticWANManager.loadSubnetPlan", "network.StaticWANManager.restoreRouting", "network.StaticWANManager.readStaticInventory", "network.StaticWANManager.syncAutoIPv6", "network.StaticWANManager.syncIPv6Mode", "network.StaticWANManager.syncPathSlot", "network.StaticWANManager.syncPaths", "network.StaticWANManager.syncStaticRoutes", "network.syncIPv6File"],
     "editable": true
   },
   {
@@ -413,7 +413,7 @@
     "agent": ["network-projection", "network-transaction-status"],
     "file": ["/var/lib/debian-router-agent/network-transaction.json", "/var/lib/debian-router-agent/wan-static", "/var/lib/debian-router-agent/wan-static/<id>/backup.json", "/var/lib/debian-router-agent/wan-static/<id>/transaction.json", "/var/lib/debian-router-agent/wan.lock"],
     "unit": ["debian-router-wan-static-<id>.service", "debian-router-wan-static-<id>.timer"],
-    "writer": ["network.StaticWANManager.ensureStateDirectory", "network.inheritJournalGroup", "network.profileFile", "network.removeRegularFile", "network.removeTransactionSnapshot", "network.transactionJournal.set", "network.withFileLock", "network.withFileLockMode", "network.writeAtomicFile", "network.writeJSONFile", "network.writeSecureFile"],
+    "writer": ["network.StaticWANManager.ensureStateDirectory", "network.StaticWANManager.installLinked", "network.inheritJournalGroup", "network.profileFile", "network.removeRegularFile", "network.removeTransactionSnapshot", "network.transactionJournal.set", "network.withFileLock", "network.withFileLockMode", "network.writeAtomicFile", "network.writeAtomicGroup", "network.writeJSONFile", "network.writeSecureFile"],
     "editable": false
   },
   {
@@ -594,11 +594,11 @@
     "excluded": "pending restore, rehearsal, decisions or permit",
     "positive": "compare restore journal to worker verdict",
     "negative": "exclude pending restore or permit",
-    "fields": ["restore.commit_id", "preparation.stage", "preparation.revision", "preparation.order", "preparation.undo", "preparation.hashes", "preparation.decisions", "trial.original", "trial.boot", "trial.start_us", "trial.deadline_us", "trial.outcome", "foundation.binding", "foundation.base_revision", "foundation.old_profiles", "foundation.candidate", "foundation.fence", "foundation.arp_source", "foundation.reexport"],
+    "fields": ["restore.commit_id", "preparation.stage", "preparation.revision", "preparation.order", "preparation.undo", "preparation.hashes", "preparation.decisions", "trial.original", "trial.boot", "trial.start_us", "trial.deadline_us", "trial.outcome", "foundation.binding", "foundation.base_revision", "foundation.old_profiles", "foundation.candidate", "foundation.fence", "foundation.arp_source", "foundation.reexport", "foundation.linked_profiles", "foundation.profile_access", "foundation.client_verified"],
     "types": {
       "privilegedagent.RestoreRequest": ["configs", "expected", "id", "plan"],
-      "router-api.foundationInput": ["candidate", "ports", "remove_bridge"],
-      "router-api.foundationProof": ["gateway", "trusted_https"],
+      "router-api.foundationInput": ["apply_linked", "candidate", "ports", "remove_bridge", "replace_profiles"],
+      "router-api.foundationProof": ["client_verified", "gateway", "trusted_https"],
       "router-api.foundationView": ["id_prefix", "request", "stage"],
       "router-api.foundationPreview": ["gateway", "id_prefix", "owners", "panel", "return_gateway", "revision", "stage"],
       "router-api.coordReply": ["deadline_us", "fixture", "id", "id_prefix", "owners", "revision", "stage"],

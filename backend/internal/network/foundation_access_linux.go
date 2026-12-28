@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -157,6 +158,14 @@ func (m *StaticWANManager) matchProfileAccess(meta map[string]profileAccess, lan
 			continue
 		}
 		if _, err = profileFile(path, group, &previous, repair); err != nil {
+			// A direct-only policy has no alternate gateway slots. The routing
+			// owner must remove its runtime file when the last one disappears.
+			if name == "pbr-runtime.json" && errors.Is(err, os.ErrNotExist) {
+				r, readErr := m.readRouting()
+				if readErr == nil && !slices.ContainsFunc(r.Paths, func(p PathPolicy) bool { return p.Path == "alternate" }) {
+					continue
+				}
+			}
 			return err
 		}
 	}

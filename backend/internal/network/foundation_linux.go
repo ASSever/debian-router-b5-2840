@@ -23,6 +23,8 @@ import (
 // Foundation is private recovery material, never a request. Only the owner
 // constructs profile bytes. The coordinator stores these before arming.
 type Foundation struct {
+	Linked           bool                     `json:",omitempty"`
+	Profiles         []linkedProfile          `json:",omitempty"`
 	Access           map[string]profileAccess `json:",omitempty"`
 	Binding          RoleBinding
 	Revision         uint64
@@ -75,7 +77,8 @@ func (m *StaticWANManager) FoundationAccess(ctx context.Context) error {
 
 // The outer coordinator holds both locks. Keep the compatibility checks of
 // the interactive owners, including the prohibition on bridging routed IPv6.
-func (m *StaticWANManager) PrepareFoundation(ctx context.Context, c ConfirmedNetwork, b RoleBinding, wan *StaticWANConfig, lan LANConfig) (Foundation, error) {
+func (m *StaticWANManager) PrepareFoundation(ctx context.Context, c ConfirmedNetwork, b RoleBinding, next ConfirmedNetwork, linked bool) (Foundation, error) {
+	wan, lan := next.Static, next.LAN
 	var f Foundation
 	live, err := FoundationPorts()
 	if err != nil || live != b || c.Roles != roles.Active() {
@@ -99,7 +102,12 @@ func (m *StaticWANManager) PrepareFoundation(ctx context.Context, c ConfirmedNet
 	if err != nil {
 		return f, err
 	}
-	preview, err := m.planLAN(ctx, normalized)
+	next.LAN = normalized
+	f.Linked = linked
+	if !linked && !sameLinkedOwners(c, next) {
+		return f, ErrFoundation
+	}
+	preview, err := m.planLANWithOwners(ctx, normalized, &next)
 	if err != nil {
 		return f, err
 	}
@@ -153,12 +161,17 @@ func (m *StaticWANManager) PrepareFoundation(ctx context.Context, c ConfirmedNet
 					return f, ErrStaticWANOverlap
 				}
 			}
-			if ValidateRoutingPreview(normalized, c.Routing, []string{wan.Address}) != nil {
+			if ValidateRoutingPreview(normalized, next.Routing, []string{wan.Address}) != nil {
 				return f, ErrRoutingGateway
 			}
 		}
 	}
-	if !f.changesWAN() && !f.changesLAN() {
+	if linked {
+		if err = m.prepareLinked(ctx, &f, c, next); err != nil {
+			return f, err
+		}
+	}
+	if !f.changesWAN() && !f.changesLAN() && len(f.Profiles) == 0 {
 		return f, ErrFoundation
 	}
 	f.Access, err = m.profileSnapshot(f.LAN.Bridge, f.Forwarding)
@@ -336,8 +349,18 @@ func (m *StaticWANManager) InstallFoundation(ctx context.Context, f Foundation, 
 			return err
 		}
 	}
+	if f.Linked {
+		if err = m.installLinked(ctx, f, undo); err != nil {
+			return err
+		}
+	}
 	if f.changesLAN() {
 		if err = m.installLANProfile(ctx, &prev, next, f.LANMode); err != nil {
+			return err
+		}
+	}
+	if !f.changesLAN() && f.restartLAN() {
+		if err = m.syncLAN(ctx, &next, false); err != nil {
 			return err
 		}
 	}
@@ -370,6 +393,17 @@ func (m *StaticWANManager) SettleFoundation(ctx context.Context, id string, f Fo
 	if state != nil {
 		if err = m.installFirewallRules(ctx, lan); err != nil {
 			return err
+		}
+		if f.Linked {
+			routing, err := m.routingConfig(lan)
+			if err != nil {
+				return err
+			}
+			if len(routing.Paths) == 0 {
+				if err = m.syncPaths(ctx, nil, "", true); err != nil {
+					return err
+				}
+			}
 		}
 		if err = m.syncFirewallRoute(ctx, state); err != nil {
 			return err
