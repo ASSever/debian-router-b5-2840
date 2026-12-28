@@ -157,7 +157,7 @@ password "synthetic-marker"
 	for name, value := range tests {
 		configs = append(configs, agent.BackupConfig{Name: name, Data: []byte(value)})
 	}
-	read := func() restoreArchive {
+	read := func(checkMatrix bool) restoreArchive {
 		var raw bytes.Buffer
 		if err := captureSnapshot(t.Context(), db, &raw, time.Now(), true, func(context.Context) ([]agent.BackupConfig, error) { return configs, nil }); err != nil {
 			t.Fatal(err)
@@ -165,6 +165,9 @@ password "synthetic-marker"
 		a, err := parseRestoreArchive(t.Context(), raw.Bytes(), "")
 		if err != nil {
 			t.Fatal(err)
+		}
+		if checkMatrix {
+			checkSnapshotMatrix(t, raw.Bytes(), a)
 		}
 		for path, value := range tests {
 			switch path {
@@ -188,7 +191,7 @@ password "synthetic-marker"
 		}
 		return a
 	}
-	first := read()
+	first := read(true)
 	if len(first.profiles) != 1 || first.profiles[0].Name != "unit-12" || len(first.format.Coverage) != 36 {
 		t.Fatal("coverage")
 	}
@@ -200,7 +203,7 @@ password "synthetic-marker"
 			t.Fatal("inconsistent evidence", row.ID)
 		}
 	}
-	next := read()
+	next := read(false)
 	if !reflect.DeepEqual(first.format.Coverage, next.format.Coverage) || first.format.Revision != next.format.Revision {
 		t.Fatal("unstable inventory")
 	}
@@ -210,7 +213,7 @@ password "synthetic-marker"
 			configs[i].Data = []byte(tests[configs[i].Name])
 		}
 	}
-	changed := read()
+	changed := read(false)
 	if first.format.APIGeneration != changed.format.APIGeneration || first.format.AgentGeneration == changed.format.AgentGeneration || first.format.Revision == changed.format.Revision {
 		t.Fatal("incorrect source generation")
 	}

@@ -73,6 +73,73 @@ class ReleaseTests(unittest.TestCase):
         self.assertLess(source.index('gh api --method POST'), source.index('gh release create'))
         self.assertIn('--verify-tag --target "$GITHUB_SHA"', source)
 
+    def test_deferred_hardware_window(self):
+        from scripts import release_policy as p
+
+        def example(number):
+            rows = []
+            for n in range(1, 221):
+                status = "verified" if n < number else "b5-pending" if n == number else "planned"
+                criterion = "Result"
+                if n == 184:
+                    status = "b5-pending"
+                    criterion = f"{p.DEFERRAL} [Отчёт](#report-184)."
+                rows.append(f"| {n:02d} | {status} | Task | {criterion} |")
+            rows += ['<a id="report-184"></a>', "**Публикация.** "
+                     f"[tag](/releases/tag/{p.BASE_TAG}) `{p.BASE_SOURCE}` `{p.BASE_ARCHIVE}`"]
+            return "\n".join(rows)
+
+        for number in range(185, 195):
+            journal = example(number)
+            self.assertEqual(p.next_step(journal)[1][0], "184")
+            self.assertEqual(p.release_step(journal), number)
+            planned = journal.replace(f"| {number} | b5-pending", f"| {number} | planned")
+            self.assertEqual(p.deferred_candidate(planned)[:2], (str(number), "planned"))
+            with self.assertRaises(ValueError):
+                p.release_step(planned)
+
+        finished = example(195).replace("| 195 | b5-pending", "| 195 | planned")
+        self.assertIsNone(p.deferred_candidate(finished))
+        with self.assertRaises(ValueError):
+            p.release_step(finished)
+        accepted = example(195).replace("| 184 | b5-pending", "| 184 | verified")
+        self.assertEqual(p.release_step(accepted), 195)
+
+        current = example(190)
+        for before, after in (
+            ("| 107 | verified", "| 107 | b5-pending"), ("| 183 | verified", "| 183 | planned"),
+            ("| 184 | b5-pending", "| 184 | planned"), ("| 189 | verified", "| 189 | planned"),
+            ("| 191 | planned", "| 191 | b5-pending"), ("| 192 | planned", "| 192 | verified"),
+            ("| 220 | planned", "| 220 | b5-pending"), ("| 220 |", "missing"),
+            ("| 186 |", "| 187 |"), ("| 190 | b5-pending", "| 190 | pending"),
+            (p.DEFERRAL, ""), (p.DEFERRAL, p.DEFERRAL * 2), ("#report-184", "#report-185"),
+            (p.BASE_TAG, "v1.1.0-rc.38"), (p.BASE_ARCHIVE, "bad"), (p.BASE_SOURCE, "bad"),
+        ):
+            with self.subTest(before=before, after=after), self.assertRaises(ValueError):
+                p.release_step(current.replace(before, after))
+        for outside in (195, 220):
+            with self.assertRaises(ValueError):
+                p.release_step(example(outside))
+
+        source = "c" * 40
+        tags = {p.BASE_TAG: p.BASE_SOURCE}
+        env = dict(GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_REF="refs/heads/main",
+                   GITHUB_WORKFLOW_REF=p.WORKFLOW, GITHUB_SHA=source, REVIEWED=source,
+                   CANDIDATE="1.1.0-rc.40", ACCEPTED="")
+        step = p.release_step(example(185), tags)
+        for invalid in ({}, {p.BASE_TAG: source}):
+            with self.assertRaises(ValueError):
+                p.release_step(example(185), invalid)
+        self.assertEqual(p.validate_request(env, source, step, tags), "")
+        with self.assertRaises(ValueError):
+            p.validate_request(env | dict(CANDIDATE=p.CYCLE, ACCEPTED="b" * 64), source, step, tags)
+        installer = Path("install.sh").read_bytes()
+        notes = Path(p.NOTES).read_text()
+        version, actual = re.fullmatch(r"# Debian Router (\S+) · Шаг (\d+)", notes.splitlines()[0]).groups()
+        for v, n in [(version, int(actual) + 1), ("1.1.0-rc.99999", int(actual))]:
+            with self.assertRaises(ValueError):
+                p.validate_notes(v, n, notes, installer, Path("README.md").read_text())
+
     def test_release_channel(self):
         from scripts.release_policy import WORKFLOW, validate_request
 

@@ -60,7 +60,17 @@ def inputs():
     docs["lan"] = pre.protected(x.PRIVATE / "lan.crt")
     data = pre.protected(D / "snapshot.age")
     assert hashlib.sha256(data).hexdigest() == docs["sha256"].decode().strip()
-    pair = pre.invoke("ports", {"admin": docs["admin"]})
+    # This observation has no write authority. A missing report does not
+    # identify the cause. Never retry a mutation or a differing port map.
+    for attempt in range(4):
+        try:
+            pair = pre.invoke("ports", {"admin": docs["admin"]})
+            break
+        except RuntimeError as err:
+            if attempt == 3 or x.ACTIVE.exists() or err.args != ("ports", 1, "no-report"):
+                raise
+            print("No port report, retrying observation", flush=True)
+            time.sleep(1)
     for role, suffix in (("wan", "11"), ("lan", "13")):
         actual = Path("/sys/class/net", pair[role], "address").read_text().strip()
         assert actual == "52:54:00:64:00:" + suffix
@@ -210,7 +220,7 @@ def negative(client, docs, data):
 
 
 def previous_refused():
-    # Test the preceding release's installer, never its recovery worker.
+    # Probe the last accepted pre-transfer installer, never its recovery worker.
     version = "1.1.0-rc.38"
     kit = Path("dist", version).resolve()
     installer = kit / "install.sh"
@@ -219,7 +229,7 @@ def previous_refused():
     pending = x.ACTIVE.read_bytes()
     before = x.CURRENT.resolve()
     installed = (x.CURRENT / "VERSION").read_text().strip()
-    assert installed in (version, "1.1.0-rc.39")
+    assert installed in (version, "1.1.0-rc.39", "1.1.0-rc.40")
 
     def refused(candidate, code, reason):
         directory = Path("dist", candidate).resolve()

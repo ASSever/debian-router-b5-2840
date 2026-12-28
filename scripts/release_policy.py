@@ -9,7 +9,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / ".agents/skills/roadmap-step/scripts"))
-from next_step import next_step
+from next_step import STEP_ROW, next_step
 
 
 CYCLE = "1.1.0"
@@ -27,8 +27,46 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def release_step(journal):
+DEFERRAL = "По решению владельца только аппаратная приёмка 184 отложена на время шагов 185–194."
+BASE_TAG = "v1.1.0-rc.39"
+BASE_SOURCE = "9d3eaa9b4cad6ccb161ae1a9cf015b5afea05ff3"
+BASE_ARCHIVE = "8482706db2db37069d93b99158f99af10bf5409e3bf9d4c19c6f87ff4f52fd1f"
+
+
+def deferred_candidate(journal):
+    """Read the fixed 185–194 window. Never change the global queue."""
+    _, first = next_step(journal)
+    require(first and first[:2] == ("184", "b5-pending"), "Expected only step 184 deferred")
+    require(journal.count(DEFERRAL) == 1 and DEFERRAL in first[3] and "(#report-184)" in first[3],
+            "Missing or ambiguous hardware deferral")
+    anchor = '<a id="report-184"></a>'
+    require(journal.count(anchor) == 1, "Missing or duplicate report for step 184")
+    report = journal.split(anchor)[1].split('<a id="report-', 1)[0].split("\n## ", 1)[0]
+    evidence = [line for line in report.splitlines() if line.startswith("**Публикация.**")]
+    require(len(evidence) == 1 and all(item in evidence[0] for item in (
+        f"/releases/tag/{BASE_TAG})", f"`{BASE_SOURCE}`", f"`{BASE_ARCHIVE}`")),
+        "Unverified reference for the deferred release")
+
+    rows = [tuple(cell.strip() for cell in m.groups()) for line in journal.splitlines()
+            if (m := STEP_ROW.fullmatch(line))]
+    require(len(rows) == 220, "Incomplete roadmap")
+    # next_step already checked every number, status and the verified prefix.
+    current = None
+    for number, status, title, criterion in rows[184:]:
+        if current is None and int(number) <= 194:
+            if status != "verified":
+                current = (number, status, title, criterion)
+        else:
+            require(status == "planned", "Another candidate or out-of-order acceptance")
+    return current
+
+
+def release_step(journal, tags=None):
     _, pending = next_step(journal)
+    if re.search(r"^\|\s*184\s*\|\s*b5-pending\s*\|", journal, re.M):
+        pending = deferred_candidate(journal)
+        if tags is not None:
+            require(tags.get(BASE_TAG) == BASE_SOURCE, "Missing or moved deferred release tag")
     require(pending and pending[1] == "b5-pending", "Expected a merged step awaiting acceptance")
     step = int(pending[0])
     require(149 <= step <= 220, "Step outside the release cycle")
@@ -81,12 +119,12 @@ def validate_promotion(journal, previous, source, digest, candidate_journal, cha
 def main():
     env = os.environ
     journal = (ROOT / JOURNAL).read_text(encoding="utf-8")
-    step = release_step(journal)
     refs = git("ls-remote", "--refs", "--tags", "origin", f"refs/tags/v{CYCLE}*")
     tags = {}
     for line in refs.splitlines():
         sha, ref = line.split()
         tags[ref.removeprefix("refs/tags/")] = sha
+    step = release_step(journal, tags)
     head = git("rev-parse", "HEAD")
     previous = validate_request(env, head, step, tags)
     version = env["CANDIDATE"]
