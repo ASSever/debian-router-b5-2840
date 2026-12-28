@@ -128,6 +128,10 @@ func (m *StaticWANManager) dnsmasqPID(ctx context.Context) (string, error) {
 }
 
 func (m *StaticWANManager) reservationService(ctx context.Context, lan LANConfig) (string, error) {
+	return m.lanServiceSockets(ctx, lan, true)
+}
+
+func (m *StaticWANManager) lanServiceSockets(ctx context.Context, lan LANConfig, wantDHCP bool) (string, error) {
 	pid, err := m.dnsmasqPID(ctx)
 	if err != nil {
 		return "", err
@@ -152,7 +156,7 @@ func (m *StaticWANManager) reservationService(ctx context.Context, lan LANConfig
 			server = server || fields[0] == "udp" && fields[1] == "UNCONN"
 		}
 	}
-	if !udp || !tcp || !server {
+	if !udp || !tcp || server != wantDHCP {
 		return "", ErrReservationsUnavailable
 	}
 	return pid, nil

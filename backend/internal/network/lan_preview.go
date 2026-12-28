@@ -100,6 +100,12 @@ func (m *StaticWANManager) PreviewLAN(ctx context.Context, config LANConfig) (LA
 // planLAN is shared by preview and apply. Apply repeats every dependency
 // check under the write lock before arming rollback or writing a profile.
 func (m *StaticWANManager) planLAN(ctx context.Context, config LANConfig) (LANPreview, error) {
+	return m.planLANWithOwners(ctx, config, nil)
+}
+
+// Under the coordinator lock, validate the prospective owner values
+// instead of applying old client addresses to the new subnet.
+func (m *StaticWANManager) planLANWithOwners(ctx context.Context, config LANConfig, next *ConfirmedNetwork) (LANPreview, error) {
 	device := roles.Active().LAN
 	preview := LANPreview{Interface: device, Candidate: config, Endpoint: lanEndpoint(config), Blocked: []LANImpact{}}
 	if _, err := net.InterfaceByName(device); err != nil {
@@ -150,6 +156,9 @@ func (m *StaticWANManager) planLAN(ctx context.Context, config LANConfig) (LANPr
 	routing, err := m.readRouting()
 	if err != nil {
 		return preview, err
+	}
+	if next != nil {
+		reservations, dns, rules, routing = next.Reservations, next.DNS, next.Rules, next.Routing
 	}
 	if (routing.IPv6 != nil || routing.IPv6Auto || len(routing.Paths) > 0 || routing.Backup != nil) && !sameLANBridge(bridgeOf(preview.Current), config.Bridge) {
 		return preview, ErrLANBridgeConflict

@@ -66,6 +66,11 @@ func (m *StaticWANManager) installedPath(family string) string {
 // Adopt only an exact match to the previous saved configuration, before
 // replacing it. An empty inventory is significant after migration.
 func (m *StaticWANManager) staticInventory(family string, current []firewallRoute) ([]installedStatic, error) {
+	return m.readStaticInventory(family, current, true)
+}
+
+// A comparison must never adopt an old route or write its inventory.
+func (m *StaticWANManager) readStaticInventory(family string, current []firewallRoute, adopt bool) ([]installedStatic, error) {
 	path := m.installedPath(family)
 	data, exists, _, err := readStaticWANFile(path)
 	if err != nil {
@@ -94,6 +99,9 @@ func (m *StaticWANManager) staticInventory(family string, current []firewallRout
 			}
 		}
 	}
+	if !adopt {
+		return owned, nil
+	}
 	return owned, writeJSONFile(path, owned)
 }
 
@@ -109,7 +117,7 @@ func (m *StaticWANManager) checkStaticConflicts(ctx context.Context, config Rout
 		if err != nil {
 			return err
 		}
-		owned, err := m.staticInventory(family, routes)
+		owned, err := m.readStaticInventory(family, routes, false)
 		if err != nil {
 			return err
 		}

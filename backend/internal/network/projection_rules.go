@@ -10,6 +10,10 @@ import (
 // volatile handles and counters. A structural match is not a packet test
 // and is deliberately not labelled as full rule equivalence.
 func observedChains(rendered, live []byte) bool {
+	return observedPolicy(rendered, live, true, false)
+}
+
+func observedPolicy(rendered, live []byte, edge, routerOnly bool) bool {
 	var table struct {
 		Objects []struct {
 			Chain *struct {
@@ -56,5 +60,11 @@ func observedChains(rendered, live []byte) bool {
 			}
 		}
 	}
-	return hooks["input"] == "input" && hooks["forward"] == "forward" && hooks["postrouting"] == "postrouting" && masquerade && maps.Equal(want, got)
+	if hooks["input"] != "input" || !maps.Equal(want, got) {
+		return false
+	}
+	if !edge {
+		return !routerOnly || hooks["forward"] == "forward"
+	}
+	return hooks["forward"] == "forward" && hooks["postrouting"] == "postrouting" && masquerade
 }

@@ -12,6 +12,14 @@ import (
 	"time"
 )
 
+func renderReservations(final []DHCPReservation) []byte {
+	var buf bytes.Buffer
+	for _, e := range final {
+		buf.WriteString(e.MAC + "," + e.Address + "\n")
+	}
+	return buf.Bytes()
+}
+
 // All operations below, including retries, run under wan.lock. Lease
 // issuance is independent, so re-sample before and after the switch.
 type reservationWriter struct {
@@ -108,11 +116,7 @@ func (w reservationWriter) commit(ctx context.Context, c ReservationCommit) (Res
 		}
 		return result, nil
 	}
-	var buf bytes.Buffer
-	for _, e := range final {
-		buf.WriteString(e.MAC + "," + e.Address + "\n")
-	}
-	data := buf.Bytes()
+	data := renderReservations(final)
 	log.Pending = &reservationUndo{ID: c.ID, RequestHash: hash, Before: before, Base: c.Revision, Mode: info.Mode(), CandidateHash: reservationHash(data)}
 	for _, tmp := range []string{w.stagePath(c.ID), w.testPath(c.ID)} {
 		if _, err := os.Lstat(tmp); !os.IsNotExist(err) {

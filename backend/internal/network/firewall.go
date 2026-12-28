@@ -303,16 +303,21 @@ func (m *StaticWANManager) firewallContent(ctx context.Context, lan LANConfig) (
 	if err != nil {
 		return nil, err
 	}
+	routing, err := m.routingConfig(lan)
+	if err != nil {
+		return nil, err
+	}
+	return m.firewallFor(ctx, lan, rules, routing)
+}
+
+func (m *StaticWANManager) firewallFor(ctx context.Context, lan LANConfig, rules FirewallRules, routing RoutingConfig) ([]byte, error) {
+	var err error
 	var ingress firewallIngress
 	if len(rules.Forwards) != 0 {
 		ingress, err = m.forwardIngress(ctx)
 		if err != nil {
 			return nil, err
 		}
-	}
-	routing, err := m.routingConfig(lan)
-	if err != nil {
-		return nil, err
 	}
 	state, err := m.readFirewall()
 	if err != nil {

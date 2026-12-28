@@ -89,7 +89,7 @@
 | file | `/var/lib/debian-router-trial/decisions` | managed | Координатор, отдельные квитанции испытания таймера | — |
 | file | `/var/lib/debian-router-trial/scratch/<owner>` | managed | Координатор, проверяемые снимки испытания | — |
 | file | `/var/lib/debian-router-foundation/decisions` | managed | Координатор, последние решения по сетевым профилям | — |
-| file | `/var/lib/debian-router-foundation/scratch/foundation` | managed | Координатор, закрытые исходные профили и кандидат | — |
+| file | `/var/lib/debian-router-foundation/scratch/foundation` | managed | Координатор, закрытые исходные и конечные профили сети, доступ, присутствие и байты зависимых файлов | — |
 | file | `/var/lib/debian-router-trial/value` | managed | Координатор, фиксированный тестовый файл | — |
 | file | `/etc/systemd/system/debian-router-trial-<id>.timer` | managed | Координатор, одноразовый таймер | — |
 | file | `/etc/systemd/system/debian-router-trial-<id>.service` | managed | Координатор, возврат на сроке или при загрузке | — |

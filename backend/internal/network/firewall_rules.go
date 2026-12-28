@@ -385,25 +385,7 @@ func (m *StaticWANManager) ApplyFirewallRules(ctx context.Context, requested Fir
 					return err
 				}
 				routing.IPv6 = m.firewallIPv6(ctx, routing)
-				counters, err := m.firewallCounters(ctx, rules)
-				if err != nil {
-					return err
-				}
-				if _, err := m.installedDeviceStates(ctx, *lan, rules.Devices, counters); err != nil {
-					return err
-				}
-				for _, rule := range rules.Forwards {
-					_, installed := counters[forwardCounter(rule)]
-					if installed != rule.active() {
-						return ErrFirewallUnavailable
-					}
-				}
-				for index, rule := range rules.Policy {
-					_, installed := counters[policyCounter(index)]
-					if installed != activePolicy(rule, routing.IPv6) {
-						return ErrFirewallUnavailable
-					}
-				}
+				return m.checkInstalledRules(ctx, *lan, rules, routing)
 			}
 			return nil
 		})
@@ -451,4 +433,27 @@ func (m *StaticWANManager) restoreFirewallRules(ctx context.Context, directory s
 		return ErrFirewallUnavailable
 	}
 	return m.installFirewallRules(ctx, *lan)
+}
+
+func (m *StaticWANManager) checkInstalledRules(ctx context.Context, lan LANConfig, rules FirewallRules, routing RoutingConfig) error {
+	counters, err := m.firewallCounters(ctx, rules)
+	if err != nil {
+		return err
+	}
+	if _, err := m.installedDeviceStates(ctx, lan, rules.Devices, counters); err != nil {
+		return err
+	}
+	for _, rule := range rules.Forwards {
+		_, installed := counters[forwardCounter(rule)]
+		if installed != rule.active() {
+			return ErrFirewallUnavailable
+		}
+	}
+	for index, rule := range rules.Policy {
+		_, installed := counters[policyCounter(index)]
+		if installed != activePolicy(rule, routing.IPv6) {
+			return ErrFirewallUnavailable
+		}
+	}
+	return nil
 }
