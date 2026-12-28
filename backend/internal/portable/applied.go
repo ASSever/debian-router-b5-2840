@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
-	"strings"
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/desiredstate"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/network"
@@ -114,7 +113,7 @@ func Applied(c network.ConfirmedNetwork) (Document, map[string]string, error) {
 	}
 	n.Reservations = Collection[Reservation]{Mode: "merge", Items: []Reservation{}}
 	for _, r := range c.Reservations {
-		n.Reservations.Items = append(n.Reservations.Items, Reservation{"host-" + strings.ReplaceAll(r.MAC, ":", ""), r.MAC, r.Address})
+		n.Reservations.Items = append(n.Reservations.Items, Reservation{network.ReservationID(r.MAC), r.MAC, r.Address})
 	}
 	s := c.DNS
 	n.DNS = LocalDNS{Primary: s.Primary, Backup: s.Backup, RouterOnly: s.RouterOnly, Records: s.Records, Resolver: s.Resolver}

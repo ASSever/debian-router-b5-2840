@@ -253,8 +253,12 @@ func (m *StaticWANManager) checkReservationBinding(ctx context.Context, config L
 	if err != nil || neighbors.Interface != LANDevice() || neighbors.Truncated {
 		return ErrReservationsUnavailable
 	}
+	return reservationNeighborBinding(change, confirmed, neighbors.Entries)
+}
+
+func reservationNeighborBinding(change ReservationChange, confirmed bool, neighbors []LANNeighbor) error {
 	mac := normalizeReservationMAC(change.Reservation.MAC)
-	for _, entry := range neighbors.Entries {
+	for _, entry := range neighbors {
 		if entry.Address != change.ObservedAddress || entry.State != "REACHABLE" {
 			continue
 		}

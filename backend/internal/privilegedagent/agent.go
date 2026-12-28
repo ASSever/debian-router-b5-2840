@@ -57,6 +57,7 @@ type Request struct {
 	FirewallRules        *networkinventory.FirewallRules      `json:"firewall_rules,omitempty"`
 	FirewallZoneRevision *int                                 `json:"firewall_zone_revision,omitempty"`
 	DNSConfig            *networkinventory.LANDNSConfig       `json:"dns_config,omitempty"`
+	ReservationBatch     *networkinventory.ReservationBatch   `json:"reservation_batch,omitempty"`
 	ReservationChange    *networkinventory.ReservationChange  `json:"reservation_change,omitempty"`
 	LANSegmentPlan       *networkinventory.LANSegmentPlan     `json:"lan_segment_plan,omitempty"`
 	LANConfig            *networkinventory.LANConfig          `json:"lan_config,omitempty"`
@@ -106,6 +107,7 @@ type Response struct {
 	RuleSettings         *networkinventory.FirewallRulesStatus  `json:"firewall_rules,omitempty"`
 	Firewall             *networkinventory.FirewallStatus       `json:"firewall,omitempty"`
 	DNSStatus            *networkinventory.LANDNSStatus         `json:"dns_status,omitempty"`
+	ReservationPreview   *networkinventory.ReservationPreview   `json:"reservation_preview,omitempty"`
 	Reservations         *networkinventory.DHCPReservations     `json:"reservations,omitempty"`
 	LANSegments          *networkinventory.LANSegmentInventory  `json:"lan_segments,omitempty"`
 	DHCPLeases           *networkinventory.LANDHCPLeases        `json:"dhcp_leases,omitempty"`
@@ -403,6 +405,9 @@ func sendRequest(ctx context.Context, socketPath string, request Request) (Respo
 	}
 	if request.Operation == "monitor-status" || request.Operation == "routing-status" || request.Operation == "traffic-status" || request.Operation == "device-traffic" {
 		responseLimit = 1 << 20
+	}
+	if request.Operation == "reservation-preview" {
+		responseLimit = 128 << 10
 	}
 	if request.Operation == "lan-dhcp-leases" {
 		responseLimit = networkinventory.LANDHCPLeaseResponseLimit
@@ -747,7 +752,7 @@ func handleConnectionWithAllOperations(
 		}
 		writeResponse(connection, Response{ProxyProfile: &profile})
 		return
-	case "sqm-change", "sqm-status", "lan-status", "lan-preview", "lan-apply", "lan-confirm", "lan-segments", "lan-segment-plan", "lan-dhcp-leases", "reservation-list", "reservation-change", "lan-dns-status", "lan-dns-save", "lan-dns-clear",
+	case "sqm-change", "sqm-status", "lan-status", "lan-preview", "lan-apply", "lan-confirm", "lan-segments", "lan-segment-plan", "lan-dhcp-leases", "reservation-list", "reservation-preview", "reservation-change", "lan-dns-status", "lan-dns-save", "lan-dns-clear",
 		"firewall-status", "firewall-apply", "firewall-rules-status", "firewall-rules-apply", "routing-status", "routing-apply", "traffic-status":
 		if request.Interface != "" || request.StaticWANConfig != nil || request.PPPoEConfig != nil || request.WANLineConfig != nil ||
 			(request.Operation == "lan-apply" || request.Operation == "lan-preview") != (request.LANConfig != nil) ||
@@ -1144,8 +1149,17 @@ func decodeRequest(reader io.Reader) (Request, error) {
 	if request.Operation == "" {
 		return Request{}, errors.New("request operation is empty")
 	}
+	if request.ReservationBatch != nil && request.Operation != "reservation-preview" {
+		return Request{}, errors.New("unexpected reservation batch")
+	}
 	limit := maxRequestBytes
 	switch request.Operation {
+	case "reservation-preview":
+		batch := request.ReservationBatch
+		if batch == nil || request != (Request{Operation: "reservation-preview", ReservationBatch: batch}) || batch.CheckShape() != nil {
+			return Request{}, errors.New("invalid reservation preview")
+		}
+		limit = 256 << 10
 	case "serial-list", "serial-loopback":
 		limit = 256
 	case "restore-apply":
@@ -1291,6 +1305,15 @@ func handleLANRequest(ctx context.Context, manager *networkinventory.StaticWANMa
 		return dnsChangeResponse(manager.ApplyLANDNS(ctx, *request.DNSConfig))
 	case "lan-dns-clear":
 		return dnsChangeResponse(manager.ClearLANDNSCache(ctx))
+	case "reservation-preview":
+		preview, err := manager.PreviewReservations(ctx, *request.ReservationBatch)
+		switch {
+		case errors.Is(err, networkinventory.ErrStaticWANPending), errors.Is(err, networkinventory.ErrReservationChanged):
+			return Response{Error: "reservation_changed"}
+		case err != nil:
+			return Response{Error: "reservations_unavailable"}
+		}
+		return Response{ReservationPreview: &preview}
 	case "reservation-list":
 		result, err := manager.ListDHCPReservations()
 		if err != nil {
