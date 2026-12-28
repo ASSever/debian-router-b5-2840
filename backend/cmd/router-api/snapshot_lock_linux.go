@@ -19,6 +19,12 @@ func stateBarrier(exclusive bool) (func(), error) {
 }
 
 func lockState(path string, exclusive bool) (func(), error) {
+	return lockStateMode(path, exclusive, true)
+}
+
+// Only boot recovery waits for the current writer. Other requests use
+// nonblocking admission. The boot service also has a systemd timeout.
+func lockStateMode(path string, exclusive, nonblocking bool) (func(), error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -27,7 +33,10 @@ func lockState(path string, exclusive bool) (func(), error) {
 	if exclusive {
 		mode = syscall.LOCK_EX
 	}
-	if err = syscall.Flock(int(f.Fd()), mode|syscall.LOCK_NB); err != nil {
+	if nonblocking {
+		mode |= syscall.LOCK_NB
+	}
+	if err = syscall.Flock(int(f.Fd()), mode); err != nil {
 		f.Close()
 		return nil, errSnapshotBusy
 	}

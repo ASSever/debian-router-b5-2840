@@ -83,6 +83,17 @@
 | file | `/etc/ppp/peers` | external | Администратор pppd | — |
 | file | `/etc/sing-box/config.json` | external | Внешняя установка sing-box | — |
 | file | `/etc/iproute2/rt_tables` | external | Debian или администратор | — |
+| file | `/var/lib/debian-router-coordinator.pending` | managed | Координатор, запрет записи до завершения подготовки или возврата | — |
+| file | `/var/lib/debian-router-coordinator/decisions` | managed | Координатор, локальные квитанции подготовки | — |
+| file | `/var/lib/debian-router-coordinator/scratch/<owner>` | managed | Координатор, снимки подготовки | — |
+| file | `/var/lib/debian-router-trial/decisions` | managed | Координатор, отдельные квитанции испытания таймера | — |
+| file | `/var/lib/debian-router-trial/scratch/<owner>` | managed | Координатор, проверяемые снимки испытания | — |
+| file | `/var/lib/debian-router-trial/value` | managed | Координатор, фиксированный тестовый файл | — |
+| file | `/etc/systemd/system/debian-router-trial-<id>.timer` | managed | Координатор, одноразовый таймер | — |
+| file | `/etc/systemd/system/debian-router-trial-<id>.service` | managed | Координатор, возврат на сроке или при загрузке | — |
+| link | `/etc/systemd/system/multi-user.target.wants/debian-router-trial-<id>.service` | managed | Координатор, только пока журнал активен | — |
+| unit | `debian-router-trial-<id>.timer` | managed | Координатор, проверка фактического срока через systemd | — |
+| unit | `debian-router-trial-<id>.service` | managed | Координатор, внешний обработчик без сетевого доступа | — |
 | unit | `debian-router-api.service` | managed | install.sh, приложение | — |
 | unit | `debian-router-agent.service` | managed | install.sh, привилегированный агент | — |
 | unit | `debian-router-management.service` | managed | upgrade_guard.py, проверка входа до WAN | — |

@@ -24,8 +24,14 @@ type coordJournal struct {
 	ID, Revision, Stage string
 	Order, Undo         []string
 	Hashes              []string
+	OriginBoot          string       `json:",omitempty"`
+	Original            *bool        `json:",omitempty"`
+	Window              *trialWindow `json:",omitempty"`
 }
-type coordReceipt struct{ ID, Revision string }
+type coordReceipt struct {
+	ID, Revision string
+	Outcome      string `json:",omitempty"`
+}
 type coordLog struct {
 	Version int
 	Next    uint64
@@ -37,7 +43,11 @@ type coordEnvelope struct {
 }
 
 func (j coordJournal) reply() coordReply {
-	return coordReply{Stage: j.Stage, ID: j.ID, Revision: j.Revision, Owners: j.Order}
+	r := coordReply{Stage: j.Stage, ID: j.ID, Revision: j.Revision, Owners: j.Order}
+	if j.Window != nil {
+		r.DeadlineUS = j.Window.DeadlineUS
+	}
+	return r
 }
 
 func digestJSON(value any) string {
@@ -129,12 +139,12 @@ func (c rehearsal) readLog(owners []string) (coordLog, *coordJournal, error) {
 	if err = readCoord(filepath.Join(c.dir, "decisions"), &log); err != nil {
 		return fail()
 	}
-	if log.Version != 1 || log.Next == 0 || log.Next == ^uint64(0) || uint64(len(log.Closed)) != min(log.Next-1, uint64(maxCoordReceipts)) {
+	if log.Version != 1 || log.Next == 0 || log.Next >= 1<<63 || uint64(len(log.Closed)) != min(log.Next-1, uint64(maxCoordReceipts)) {
 		return fail()
 	}
 	for i, r := range log.Closed {
 		seq := log.Next - uint64(len(log.Closed)-i)
-		if !privilegedagent.ValidRestoreID(r.ID) || r.ID[:16] != fmt.Sprintf("%016x", seq) || !validRevision(r.Revision) {
+		if !privilegedagent.ValidRestoreID(r.ID) || r.ID[:16] != c.prefix(seq) || !validRevision(r.Revision) || !c.validOutcome(r.Outcome) {
 			return fail()
 		}
 	}
@@ -154,7 +164,7 @@ func (c rehearsal) readLog(owners []string) (coordLog, *coordJournal, error) {
 	if !slices.Equal(j.Undo, back) {
 		return fail()
 	}
-	if j.ID[:16] != fmt.Sprintf("%016x", log.Next) && !(j.Stage == "cancelling" && log.contains(j)) {
+	if !c.validMode(j) || (j.ID[:16] != c.prefix(log.Next) && !(j.closed() && log.contains(j))) {
 		return fail()
 	}
 	switch j.Stage {
@@ -162,7 +172,7 @@ func (c rehearsal) readLog(owners []string) (coordLog, *coordJournal, error) {
 		if len(j.Hashes) != 0 {
 			return fail()
 		}
-	case "prepared":
+	case "prepared", "arming", "applying", "waiting", "reverting", "confirmed", "rolled-back":
 		if len(j.Hashes) != len(owners) {
 			return fail()
 		}
@@ -178,7 +188,7 @@ func (c rehearsal) readLog(owners []string) (coordLog, *coordJournal, error) {
 }
 
 func (l coordLog) contains(j coordJournal) bool {
-	return len(l.Closed) > 0 && l.Closed[len(l.Closed)-1] == (coordReceipt{j.ID, j.Revision})
+	return len(l.Closed) > 0 && l.Closed[len(l.Closed)-1] == j.receipt()
 }
 
 func (c rehearsal) work() string { return filepath.Join(c.dir, "scratch") }
@@ -258,12 +268,20 @@ func (c rehearsal) cancel(log coordLog, j *coordJournal) (coordReply, error) {
 			return empty, errCoordRecovery
 		}
 	}
+	return c.finish(log, j)
+}
+
+func (c rehearsal) finish(log coordLog, j *coordJournal) (coordReply, error) {
+	var empty coordReply
+	if !j.closed() {
+		return empty, errCoordRecovery
+	}
 	if c.discard(j) != nil {
 		return empty, errCoordRecovery
 	}
 	if !log.contains(*j) {
 		log.Next++
-		log.Closed = append(log.Closed, coordReceipt{j.ID, j.Revision})
+		log.Closed = append(log.Closed, j.receipt())
 		if len(log.Closed) > maxCoordReceipts {
 			log.Closed = log.Closed[1:]
 		}
@@ -271,8 +289,11 @@ func (c rehearsal) cancel(log coordLog, j *coordJournal) (coordReply, error) {
 			return empty, errCoordRecovery
 		}
 	}
+	if j.Window != nil && c.trial.disarm(*j) != nil {
+		return empty, errCoordRecovery
+	}
 	if privilegedagent.WriteRestoreFile(c.active, privilegedagent.RestoreFile{}) != nil {
 		return empty, errCoordRecovery
 	}
-	return coordReply{Stage: "cancelled", ID: j.ID, Revision: j.Revision}, nil
+	return j.receipt().reply(), nil
 }

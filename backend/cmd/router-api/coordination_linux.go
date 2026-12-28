@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -21,8 +20,7 @@ import (
 )
 
 var (
-	errCoordBusy     = errors.New("configuration busy or revision changed")
-	errCoordRecovery = errors.New("configuration recovery required")
+	errCoordRecovery = errors.New("configuration recovery required: keep the journal, see docs/network-rollback.md")
 	errCoordInput    = errors.New("expected inspect, prepare ID REVISION, status ID or cancel ID")
 	errCoordSpace    = errors.New("insufficient preparation space")
 	errCoordSnapshot = errors.New("preparation failed, check the operation ID")
@@ -35,15 +33,18 @@ type rehearsal struct {
 	withOwners         func(bool, func(*network.NetworkTransaction) error) error
 	free               func(string) bool
 	checkpoint         func(string) error
+	trial              *trialSystem
 }
 
 type coordRequest struct{ action, id, revision string }
 type coordReply struct {
-	Stage    string   `json:"stage"`
-	ID       string   `json:"id,omitempty"`
-	Revision string   `json:"revision"`
-	Prefix   string   `json:"id_prefix,omitempty"`
-	Owners   []string `json:"owners,omitempty"`
+	Stage      string   `json:"stage"`
+	ID         string   `json:"id,omitempty"`
+	Revision   string   `json:"revision"`
+	Prefix     string   `json:"id_prefix,omitempty"`
+	Owners     []string `json:"owners,omitempty"`
+	DeadlineUS int64    `json:"deadline_us,omitempty"`
+	Fixture    *bool    `json:"fixture,omitempty"`
 }
 
 func parseRehearsal(args []string) (coordRequest, error) {
@@ -64,7 +65,20 @@ func validRevision(s string) bool {
 }
 
 func runRehearsal(args []string, out io.Writer) error {
+	trial := len(args) > 0 && args[0] == "trial"
+	if trial {
+		args = args[1:]
+	}
 	req, err := parseRehearsal(args)
+	if !trial && len(args) == 1 && args[0] == "startup" {
+		req, err = coordRequest{action: "startup"}, nil
+	}
+	if trial && len(args) == 2 && privilegedagent.ValidRestoreID(args[1]) {
+		switch args[0] {
+		case "arm", "confirm", "recover":
+			req, err = coordRequest{action: args[0], id: args[1]}, nil
+		}
+	}
 	if err != nil {
 		return err
 	}
@@ -75,6 +89,10 @@ func runRehearsal(args []string, out io.Writer) error {
 		state: factoryState, dir: "/var/lib/debian-router-coordinator",
 		active: coordgate.Pending, free: roomForRehearsal,
 		withOwners: rehearsalOwners, checkpoint: func(string) error { return nil },
+	}
+	if trial {
+		c.dir = "/var/lib/debian-router-trial"
+		c.trial = newTrialSystem()
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -151,11 +169,25 @@ func rehearsalGraph() (configplan.Comparison, []string, error) {
 
 func (c rehearsal) run(ctx context.Context, req coordRequest) (coordReply, error) {
 	var reply coordReply
-	unlock, err := lockState(c.state, true)
+	unlock, err := lockStateMode(c.state, true, req.action != "startup")
 	if err != nil {
 		return reply, errCoordBusy
 	}
 	defer unlock()
+	// The boot check is also installed on the agent startup path. It
+	// covers a crash before the ID-specific service was registered.
+	if req.action == "startup" {
+		var initial coordJournal
+		if err := readCoord(c.active, &initial); errors.Is(err, os.ErrNotExist) {
+			return coordReply{Stage: "idle"}, nil
+		} else if err != nil || !bootPattern.MatchString(initial.OriginBoot) {
+			return reply, errCoordRecovery
+		}
+		if initial.Original != nil {
+			c.dir = "/var/lib/debian-router-trial"
+			c.trial = newTrialSystem()
+		}
+	}
 	plan, owners, err := rehearsalGraph()
 	if err != nil {
 		return reply, err
@@ -164,9 +196,31 @@ func (c rehearsal) run(ctx context.Context, req coordRequest) (coordReply, error
 	if err != nil {
 		return reply, errCoordRecovery
 	}
+	if req.action == "startup" {
+		if pending == nil {
+			return reply, errCoordRecovery
+		}
+		boot, err := network.CurrentRestoreBoot()
+		if err != nil || !bootPattern.MatchString(boot) {
+			return reply, errCoordRecovery
+		}
+		if pending.Window != nil {
+			if pending.OriginBoot == boot && !pending.closed() && c.trial.remaining(pending.Window) > 0 {
+				return pending.reply(), nil
+			}
+			return c.runTrial(ctx, log, pending, "recover")
+		}
+		if pending.OriginBoot != boot || pending.Stage == "cancelling" {
+			return c.cancel(log, pending)
+		}
+		return pending.reply(), nil
+	}
 	if pending != nil && (req.action == "inspect" || pending.ID == req.id) {
 		if req.action == "prepare" && req.revision != pending.Revision {
 			return reply, errCoordBusy
+		}
+		if pending.Window != nil || req.action == "arm" || req.action == "confirm" || req.action == "recover" {
+			return c.runTrial(ctx, log, pending, req.action)
 		}
 		if req.action == "cancel" {
 			return c.cancel(log, pending)
@@ -181,7 +235,7 @@ func (c rehearsal) run(ctx context.Context, req coordRequest) (coordReply, error
 			if req.action == "prepare" && prior.Revision != req.revision {
 				return reply, errCoordBusy
 			}
-			return coordReply{ID: req.id, Stage: "cancelled", Revision: prior.Revision}, nil
+			return prior.reply(), nil
 		}
 	}
 	if pending != nil {
@@ -194,15 +248,24 @@ func (c rehearsal) run(ctx context.Context, req coordRequest) (coordReply, error
 		return reply, errCoordBusy
 	}
 	err = c.withOwners(req.action == "prepare", func(j *network.NetworkTransaction) error {
-		prefix := fmt.Sprintf("%016x", log.Next)
+		prefix := c.prefix(log.Next)
+		var value *bool
+		if c.trial != nil {
+			current, err := c.fixture()
+			if err != nil {
+				return errCoordRecovery
+			}
+			value = &current
+		}
 		revision := digestJSON(struct {
-			Domain string
-			Base   *network.NetworkTransaction
-			Plan   configplan.Comparison
-			Prefix string
-		}{"rehearsal-v1", j, plan, prefix})
+			Domain  string
+			Base    *network.NetworkTransaction
+			Plan    configplan.Comparison
+			Prefix  string
+			Fixture *bool `json:",omitempty"`
+		}{"rehearsal-v1", j, plan, prefix, value})
 		if req.action == "inspect" {
-			reply = coordReply{Stage: "idle", Prefix: prefix, Revision: revision, Owners: owners}
+			reply = coordReply{Stage: "idle", Prefix: prefix, Revision: revision, Owners: owners, Fixture: value}
 			return nil
 		}
 		if len(req.id) != 32 || req.revision != revision || req.id[:16] != prefix {
@@ -219,7 +282,11 @@ func (c rehearsal) run(ctx context.Context, req coordRequest) (coordReply, error
 		}
 		undo := slices.Clone(owners)
 		slices.Reverse(undo)
-		journal := &coordJournal{Version: 1, ID: req.id, Revision: revision, Stage: "preparing", Order: owners, Undo: undo}
+		boot, err := network.CurrentRestoreBoot()
+		if err != nil || !bootPattern.MatchString(boot) {
+			return errCoordRecovery
+		}
+		journal := &coordJournal{Version: 1, ID: req.id, Revision: revision, Stage: "preparing", Order: owners, Undo: undo, Original: value, OriginBoot: boot}
 		if err := c.checkpoint("before"); err != nil {
 			return errCoordSnapshot
 		}
