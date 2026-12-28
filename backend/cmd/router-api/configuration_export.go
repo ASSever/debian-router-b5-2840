@@ -139,6 +139,11 @@ func editableConfiguration(src configurationSources, panel panelSource) (portabl
 	if (files[pppReference] != nil) != (src.network.PPP != nil) {
 		return empty, errInvalidArchive
 	}
+	return completeConfiguration(doc, files, names, panel)
+}
+
+func completeConfiguration(doc portable.Document, files configurationFiles, names roles.Resolver, panel panelSource) (portable.Document, error) {
+	var empty portable.Document
 	services, err := projectServices(files, names, panel.policy)
 	if err != nil {
 		return empty, err

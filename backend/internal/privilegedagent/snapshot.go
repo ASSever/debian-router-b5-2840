@@ -132,6 +132,17 @@ func readConfiguration(ctx context.Context) ([]BackupConfig, error) {
 }
 
 func readConfigurationWith(ctx context.Context, exe string) ([]BackupConfig, error) {
+	files, err := configurationInputs(ctx, exe)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateLiveBackup(ctx, files); err != nil {
+		return nil, err
+	}
+	return files, nil
+}
+
+func configurationInputs(ctx context.Context, exe string) ([]BackupConfig, error) {
 	start, err := profileLinks()
 	if err != nil {
 		return nil, err
@@ -199,9 +210,6 @@ func readConfigurationWith(ctx context.Context, exe string) ([]BackupConfig, err
 	files = append(files, refs...)
 	if last, err := profileLinks(); err != nil || start != last {
 		return nil, ErrGenerationChanged
-	}
-	if err := validateLiveBackup(ctx, files); err != nil {
-		return nil, err
 	}
 	return files, nil
 }

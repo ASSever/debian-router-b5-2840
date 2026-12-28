@@ -51,7 +51,7 @@ jobs:
         run: go test -race ./cmd/router-api -run 'Test(PasswordLimiter|LoginThrottle|PasswordChangeBetweenVerification)'
       - name: Check snapshot consistency and concurrent writes
         working-directory: backend
-        run: go test -race ./cmd/router-api ./internal/privilegedagent ./internal/vpn -run 'Test(Snapshot|NetworkBackup|VPNClient)'
+        run: go test -race ./cmd/router-api ./internal/privilegedagent ./internal/vpn -run 'Test(Clean|Snapshot|NetworkBackup|VPNClient)'
       - name: Check desired configuration revision races
         working-directory: backend
         run: go test -race ./internal/desiredstate ./cmd/router-api -run 'Test(ConfigurationComparison|ConfigurationValidation|ConfigurationFormatSelection|RevisionAndLegacyCompatibility|DesiredHTTPRevisionContract|AuditedRevisionCompetingRollbacks|ConfigurationAuditRollbackAndRedaction)'
