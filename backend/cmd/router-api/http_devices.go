@@ -36,8 +36,11 @@ func collectDeviceRegistry(ctx context.Context, registry *devices.Registry) {
 			// Profiles use the physical LAN role as their stable zone.
 			source.Neighbors.Interface = source.Zone
 		}
-		if err := registry.Observe(sample, source, time.Now()); err != nil && ctx.Err() == nil {
-			log.Print("device registry could not record observations")
+		if unlock, err := stateBarrier(false); err == nil {
+			if err := registry.Observe(sample, source, time.Now()); err != nil && ctx.Err() == nil {
+				log.Print("device registry could not record observations")
+			}
+			unlock()
 		}
 		cancel()
 		select {

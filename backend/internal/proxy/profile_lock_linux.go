@@ -20,8 +20,19 @@ func WithSnapshotRead(read func() error) error {
 }
 
 func withSnapshotRead(root string, read func() error) error {
+	return withProfileRead(root, false, read)
+}
+
+// WithPreparationRead requires an existing locked generation before
+// publishing any durable intent. Post-facto checks alone cannot fence the
+// very first profile writer.
+func WithPreparationRead(read func() error) error {
+	return withProfileRead(ProfileStatePath, true, read)
+}
+
+func withProfileRead(root string, requireLock bool, read func() error) error {
 	dir, err := os.Lstat(root)
-	if errors.Is(err, os.ErrNotExist) {
+	if errors.Is(err, os.ErrNotExist) && !requireLock {
 		if err := read(); err != nil {
 			return err
 		}
@@ -42,8 +53,13 @@ func withSnapshotRead(root string, read func() error) error {
 		if err != nil || !lock.Mode().IsRegular() || unix.Flock(int(f.Fd()), unix.LOCK_SH|unix.LOCK_NB) != nil {
 			return ErrProfileUnavailable
 		}
-	} else if !errors.Is(err, os.ErrNotExist) {
+	} else if requireLock || !errors.Is(err, os.ErrNotExist) {
 		return ErrProfileUnavailable
+	}
+	if requireLock {
+		if _, err := os.Lstat(filepath.Join(root, "pending")); !errors.Is(err, os.ErrNotExist) {
+			return ErrProfileUnavailable
+		}
 	}
 	if err := read(); err != nil {
 		return err

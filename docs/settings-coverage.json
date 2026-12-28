@@ -591,12 +591,13 @@
     "write": "no configuration import",
     "undo": "retain local state, never import",
     "migration": "local only",
-    "excluded": "pending restore or permit",
+    "excluded": "pending restore, rehearsal, decisions or permit",
     "positive": "compare restore journal to worker verdict",
     "negative": "exclude pending restore or permit",
-    "fields": ["restore.commit_id"],
+    "fields": ["restore.commit_id", "preparation.stage", "preparation.revision", "preparation.order", "preparation.undo", "preparation.hashes", "preparation.decisions"],
     "types": {
       "privilegedagent.RestoreRequest": ["configs", "expected", "id", "plan"],
+      "router-api.coordReply": ["id", "id_prefix", "owners", "revision", "stage"],
       "router-api.ownerMaterial": ["ddns", "mqtt", "pppoe", "subscription", "wireguard"],
       "router-api.transferEnvelope": ["material", "recipient", "snapshot", "version"],
       "router-api.vaultDecision": ["current", "denied", "previous", "recipient", "revoked"],
@@ -607,9 +608,9 @@
       "POST /api/backup/restore": "a.auditConfigAction(\"restore\", \"backup\", a.restoreDownload)"
     },
     "agent": ["restore-apply", "restore-finalize", "restore-rollback"],
-    "file": ["/var/lib/debian-router-transfer/selection", "/var/lib/debian-router-transfer/<id>.age", "/var/lib/debian-router-agent/restore-journal.json", "/var/lib/debian-router-agent/restore-network", "/var/lib/debian-router-b5-2840/restore-pending.json"],
-    "cli": ["restore-worker", "router-api transfer"],
-    "writer": ["database.CommitSelectiveRestore", "database.ReadRestoreSettings", "database.WriteRestoredSettings", "privilegedagent.SaveRestoreJSON", "privilegedagent.WriteRestoreFile", "privilegedagent.applyConfigRestore", "privilegedagent.consumeRestorePermit", "privilegedagent.restoreConfigOperation", "privilegedagent.validateConfigRestore", "privilegedagent.writeRestoreGeneration", "router-api.launchFactory", "router-api.recoverRestore", "router-api.resetWithBackup", "router-api.transferStore.publish"],
+    "file": ["/var/lib/debian-router-transfer/selection", "/var/lib/debian-router-transfer/<id>.age", "/var/lib/debian-router-agent/restore-journal.json", "/var/lib/debian-router-agent/restore-network", "/var/lib/debian-router-b5-2840/restore-pending.json", "/var/lib/debian-router-coordinator.pending", "/var/lib/debian-router-coordinator/decisions", "/var/lib/debian-router-coordinator/scratch/<owner>"],
+    "cli": ["restore-worker", "router-api transfer", "router-api config-rehearsal"],
+    "writer": ["database.CommitSelectiveRestore", "database.ReadRestoreSettings", "database.WriteRestoredSettings", "privilegedagent.SaveRestoreJSON", "privilegedagent.WriteRestoreFile", "privilegedagent.applyConfigRestore", "privilegedagent.consumeRestorePermit", "privilegedagent.restoreConfigOperation", "privilegedagent.validateConfigRestore", "privilegedagent.writeRestoreGeneration", "router-api.launchFactory", "router-api.recoverRestore", "router-api.rehearsal.cancel", "router-api.rehearsal.capture", "router-api.rehearsal.discard", "router-api.rehearsal.initStore", "router-api.rehearsalDB", "router-api.writeCoordImage", "router-api.resetWithBackup", "router-api.transferStore.publish"],
     "editable": false
   },
   {
@@ -674,7 +675,7 @@
     "file": ["/etc/debian-router-sing-box.json", "/var/lib/debian-router-agent/proxy-routing", "/var/lib/debian-router-agent/proxy-routing/<generation>/config.json", "/var/lib/debian-router-agent/proxy-routing/<generation>/profile.json", "/var/lib/debian-router-agent/proxy-routing/active", "/var/lib/debian-router-agent/proxy-routing/pending"],
     "unit": ["debian-router-sing-box.service"],
     "cli": ["transparent", "proxy-ready"],
-    "writer": ["network.Transparent", "network.tunPlan.coordinate", "network.tunPlan.serve", "proxy.ProfileManager.apply", "proxy.ProfileManager.clearPending", "proxy.ProfileManager.restore", "proxy.ProfileManager.switchActive", "proxy.lockFile", "proxy.withSnapshotRead", "proxy.writeProfileFile"],
+    "writer": ["network.Transparent", "network.tunPlan.coordinate", "network.tunPlan.serve", "proxy.ProfileManager.apply", "proxy.ProfileManager.clearPending", "proxy.ProfileManager.restore", "proxy.ProfileManager.switchActive", "proxy.lockFile", "proxy.withProfileRead", "proxy.writeProfileFile"],
     "editable": true
   },
   {

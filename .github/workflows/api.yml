@@ -60,7 +60,7 @@ jobs:
         run: go test -race ./internal/configplan
       - name: Check transaction recovery and timer races
         working-directory: backend
-        run: go test -race ./internal/network ./internal/privilegedagent ./cmd/router-api -run 'Test(Journal|Reservation)'
+        run: go test -race ./internal/network ./internal/privilegedagent ./internal/proxy ./cmd/router-api -run 'Test(Journal|Reservation|Coordinator)'
       - name: Check serial cancellation and terminal recovery
         working-directory: backend
         run: go test -race ./internal/serial ./internal/privilegedagent -run 'Test(Serial|BoundedProbe|ExchangeWithTerminalPeer)'

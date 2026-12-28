@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/coordgate"
 )
 
 var errRecoverySuperseded = errors.New("proxy_profile_superseded")
@@ -193,7 +195,7 @@ func (r *Recovery) promote(ctx context.Context, s recoverySnapshot, line int) er
 	}
 	defer release()
 	current, err := m.activeGeneration()
-	if err != nil || current != s.generation {
+	if err != nil || current != s.generation || coordgate.Blocked() {
 		return errRecoverySuperseded
 	}
 	if _, err := os.Stat(filepath.Join(m.root, "pending")); !errors.Is(err, os.ErrNotExist) {

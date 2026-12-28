@@ -3,4 +3,5 @@
 package main
 
 // Non-Linux builds support only the in-process HTTP tests.
-func stateBarrier(bool) (func(), error) { return func() {}, nil }
+func lockState(string, bool) (func(), error) { return func() {}, nil }
+func stateBarrier(bool) (func(), error)      { return func() {}, nil }
