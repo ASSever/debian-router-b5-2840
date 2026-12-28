@@ -477,8 +477,19 @@ func (m *StaticWANManager) enableForwarding(ctx context.Context, state *firewall
 	if err != nil {
 		return err
 	}
+	// A coordinator can restore a profile during boot, before the agent's
+	// maintenance loop. Reset old interface indices before the first sysctl
+	// and persist this boot's original values in the same owner snapshot.
+	boot, err := currentBoot()
+	if err != nil || boot == "" {
+		return ErrFirewallUnavailable
+	}
 	var settings []string
-	changed := false
+	changed := state.Boot != boot
+	if changed {
+		state.Boot = boot
+		state.Interfaces = map[string]forwardingSnapshot{}
+	}
 	for _, name := range names {
 		if name == "" {
 			continue
@@ -906,17 +917,6 @@ func (m *StaticWANManager) MaintainFirewall(ctx context.Context) {
 			}
 			if !exists || !bytes.Equal(content, applied) {
 				if err := m.applyFirewallContent(task, content); err != nil {
-					return err
-				}
-			}
-			boot, err := currentBoot()
-			if err != nil {
-				return err
-			}
-			if state.Boot != boot {
-				state.Boot = boot
-				state.Interfaces = map[string]forwardingSnapshot{}
-				if err := writeJSONFile(m.firewallPath(), state); err != nil {
 					return err
 				}
 			}

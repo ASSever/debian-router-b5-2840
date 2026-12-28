@@ -281,30 +281,36 @@ func (m *StaticWANManager) ApplyLAN(ctx context.Context, config LANConfig, revis
 			}
 		}
 		transaction, err = m.startTransaction(ctx, staticWANRecord{LAN: &config}, m.lanPath(), func() error {
-			previous := bridgeOf(preview.Current)
-			vlanChanged := vlanPlan(previous) != nil || vlanPlan(config.Bridge) != nil
-			if !sameLANBridge(previous, config.Bridge) {
-				if err := m.fenceVLANTransition(ctx, previous, config.Bridge); err != nil {
-					return err
-				}
-				if err := m.prepareLANDeviceChange(ctx, preview.Current, &config); err != nil {
-					return err
-				}
-			}
-			if err := writeAtomicFile(m.lanPath(), renderLANNetwork(config), 0644); err != nil {
-				return err
-			}
-			if !sameLANBridge(previous, config.Bridge) {
-				if err := m.reconfigureBridge(ctx, previous, config.Bridge); err != nil {
-					return err
-				}
-				return m.syncLANAndFirewall(ctx, &config, vlanChanged)
-			}
-			return m.syncLAN(ctx, &config, preview.Current == nil || preview.Current.Address != config.Address)
+			return m.installLANProfile(ctx, preview.Current, config, 0644)
 		})
 		return err
 	})
 	return transaction, err
+}
+
+// installLANProfile is the shared owner operation. The caller has already
+// validated dependencies and armed its one independent recovery decision.
+func (m *StaticWANManager) installLANProfile(ctx context.Context, current *LANConfig, config LANConfig, mode os.FileMode) error {
+	previous := bridgeOf(current)
+	vlanChanged := vlanPlan(previous) != nil || vlanPlan(config.Bridge) != nil
+	if !sameLANBridge(previous, config.Bridge) {
+		if err := m.fenceVLANTransition(ctx, previous, config.Bridge); err != nil {
+			return err
+		}
+		if err := m.prepareLANDeviceChange(ctx, current, &config); err != nil {
+			return err
+		}
+	}
+	if err := writeAtomicFile(m.lanPath(), renderLANNetwork(config), mode); err != nil {
+		return err
+	}
+	if !sameLANBridge(previous, config.Bridge) {
+		if err := m.reconfigureBridge(ctx, previous, config.Bridge); err != nil {
+			return err
+		}
+		return m.syncLANAndFirewall(ctx, &config, vlanChanged)
+	}
+	return m.syncLAN(ctx, &config, current == nil || current.Address != config.Address)
 }
 
 func (m *StaticWANManager) LANStatus(ctx context.Context) (LANStatus, error) {

@@ -33,14 +33,15 @@ type RoleState struct {
 }
 
 type roleChangeRecord struct {
-	Plan     RolePlan
-	Boot     string
-	WAN      []byte
-	LAN      []byte
-	WANMode  os.FileMode
-	LANMode  os.FileMode
-	Firewall bool
-	MQTT     bool
+	Foundation bool `json:",omitempty"`
+	Plan       RolePlan
+	Boot       string
+	WAN        []byte
+	LAN        []byte
+	WANMode    os.FileMode
+	LANMode    os.FileMode
+	Firewall   bool
+	MQTT       bool
 }
 
 func roleRevision(j *transactionJournal) uint64 {
@@ -177,45 +178,55 @@ func (m *StaticWANManager) ApplyRoles(ctx context.Context, binding RoleBinding, 
 		if err != nil {
 			return err
 		}
-		for _, name := range []string{binding.WAN, binding.LAN} {
-			carrier := readCarrier(filepath.Join(sysfsInterfacesDirectory, name, "carrier"))
-			if carrier == nil || *carrier {
-				return ErrRoleCables
-			}
-		}
-		if err := m.managementGuard(ctx, "verify-access"); err != nil {
-			return err
-		}
 		id, err := newStaticWANTransactionID()
 		if err != nil {
 			return err
 		}
-		path := m.roleChangePath(id)
-		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-			return err
-		}
-		if err := writeJSONFile(path, record); err != nil {
-			return err
-		}
-		deadline := m.now().Add(roleChangeWindow).UTC().Truncate(time.Second).Add(time.Second)
-		j, err := beginTransactionJournal(m.statePath, id, "roles", deadline)
-		if err != nil {
-			return errors.Join(err, removeRegularFile(path))
-		}
-		if err := m.scheduleRoleWorker(ctx, id, "rollback", roleTimerPrefix+id,
-			"--on-calendar="+deadline.Format("2006-01-02 15:04:05 UTC")); err != nil {
-			return errors.Join(err, m.finishRoleChange(ctx, j, rolledBack))
-		}
-		if err := m.managementGuard(ctx, "transition"); err != nil {
-			return errors.Join(err, m.finishRoleChange(ctx, j, rolledBack))
-		}
-		if err := m.scheduleRoleWorker(ctx, id, "apply", "debian-router-roles-apply-"+id, "--on-active=1s"); err != nil {
-			return errors.Join(err, m.finishRoleChange(ctx, j, rolledBack))
-		}
-		reply = StaticWANTransaction{ID: id, ExpiresAt: deadline}
-		return nil
+		return m.startRolePlan(ctx, record, id, &reply)
 	})
 	return reply, err
+}
+
+// startRolePlan owns the only decision when the two physical ports trade
+// roles. No coordinator timer is nested around the cable isolation timer.
+func (m *StaticWANManager) startRolePlan(ctx context.Context, record roleChangeRecord, id string, reply *StaticWANTransaction) error {
+	binding := record.Plan.Binding
+	for _, name := range []string{binding.WAN, binding.LAN} {
+		carrier := readCarrier(filepath.Join(sysfsInterfacesDirectory, name, "carrier"))
+		if carrier == nil || *carrier {
+			return ErrRoleCables
+		}
+	}
+	if err := m.managementGuard(ctx, "verify-access"); err != nil {
+		return err
+	}
+	if !validStaticWANTransactionID(id) {
+		return ErrStaticWANTransaction
+	}
+	path := m.roleChangePath(id)
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	if err := writeJSONFile(path, record); err != nil {
+		return err
+	}
+	deadline := m.now().Add(roleChangeWindow).UTC().Truncate(time.Second).Add(time.Second)
+	j, err := beginTransactionJournal(m.statePath, id, "roles", deadline)
+	if err != nil {
+		return errors.Join(err, removeRegularFile(path))
+	}
+	if err := m.scheduleRoleWorker(ctx, id, "rollback", roleTimerPrefix+id,
+		"--on-calendar="+deadline.Format("2006-01-02 15:04:05 UTC")); err != nil {
+		return errors.Join(err, m.finishRoleChange(ctx, j, rolledBack))
+	}
+	if err := m.managementGuard(ctx, "transition"); err != nil {
+		return errors.Join(err, m.finishRoleChange(ctx, j, rolledBack))
+	}
+	if err := m.scheduleRoleWorker(ctx, id, "apply", "debian-router-roles-apply-"+id, "--on-active=1s"); err != nil {
+		return errors.Join(err, m.finishRoleChange(ctx, j, rolledBack))
+	}
+	*reply = StaticWANTransaction{ID: id, ExpiresAt: deadline}
+	return nil
 }
 
 func (m *StaticWANManager) scheduleRoleWorker(ctx context.Context, id, operation, unit, schedule string) error {
@@ -497,6 +508,12 @@ func (m *StaticWANManager) ConfirmRoles(ctx context.Context, id string) error {
 		lan, err := m.readStatus(assignment.LAN)
 		if err != nil || len(lan.Addresses) == 0 {
 			return ErrRoleReadback
+		}
+		if record.Foundation {
+			cfg, err := ManagedLAN(m.lanPath())
+			if err != nil || cfg == nil || !m.lanMatches(ctx, *cfg, lanEndpoint(*cfg).Gateway) || !m.wanModeMatches(ctx, staticWANRecord{DHCP: true, VerifyWANMode: true}) {
+				return ErrRoleReadback
+			}
 		}
 		if record.Firewall {
 			state, err := m.readFirewall()

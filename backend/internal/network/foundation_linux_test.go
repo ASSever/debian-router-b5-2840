@@ -1,0 +1,84 @@
+package network
+
+import (
+	"context"
+	"errors"
+	"net"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
+)
+
+func TestCoordinatorFoundationMapping(t *testing.T) {
+	names := roles.Resolver{WAN: "a", LAN: "b", Management: "c"}
+	links := []Interface{
+		{Name: "a", Hardware: &InterfaceHardware{Presence: "present", PhysicalWAN: true, DeviceID: "first"}},
+		{Name: "b", Hardware: &InterfaceHardware{Presence: "present", PhysicalWAN: true, DeviceID: "second"}},
+		{Name: "c", Hardware: &InterfaceHardware{Presence: "present"}},
+	}
+	if _, err := foundationPorts(names, links); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := foundationPorts(names, links[:2]); !errors.Is(err, ErrRoleDeviceChanged) {
+		t.Fatal("missing management")
+	}
+	links[1].Hardware.DeviceID = "first"
+	if _, err := foundationPorts(names, links); !errors.Is(err, ErrRoleDeviceChanged) {
+		t.Fatal("ambiguous device")
+	}
+	links[1].Hardware.DeviceID = "second"
+	links[1].Hardware.PhysicalWAN = false
+	if _, err := foundationPorts(names, links); !errors.Is(err, ErrRoleDeviceChanged) {
+		t.Fatal("foreign device")
+	}
+}
+
+func TestCoordinatorFoundationDecision(t *testing.T) {
+	m := &StaticWANManager{statePath: filepath.Join(t.TempDir(), "wan-static"), now: time.Now}
+	id := strings.Repeat("a", 32)
+	for range 2 {
+		if err := m.PublishFoundation(id, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	j, err := readTransactionJournal(m.statePath)
+	if err != nil || j.Stage != confirmed || roleRevision(j) != 1 {
+		t.Fatal(j, err)
+	}
+	if m.PublishFoundation(strings.Repeat("b", 32), 0) == nil || m.PublishFoundation("../invalid", 1) == nil {
+		t.Fatal("stale or invalid")
+	}
+}
+
+func TestCoordinatorFoundationBootSnapshot(t *testing.T) {
+	link, err := net.InterfaceByName("lo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := &StaticWANManager{statePath: filepath.Join(t.TempDir(), "wan-static")}
+	value, err := readInterfaceSetting("lo", "forwarding")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := "1"
+	if value == "1" {
+		old = "0"
+	}
+	state := &firewallState{Boot: "previous", Interfaces: map[string]forwardingSnapshot{"lo": {Index: link.Index, Forwarding: old}}}
+	// A fake runner verifies that the new baseline is durable before sysctl.
+	check := func() {
+		boot, err := currentBoot()
+		saved, readErr := m.readFirewall()
+		if err != nil || readErr != nil || saved == nil || saved.Boot != boot || saved.Interfaces["lo"].Forwarding != value {
+			t.Fatal("lost original flags")
+		}
+	}
+	m.run = func(context.Context, string, ...string) (string, error) { check(); return "", nil }
+	if err = m.enableForwarding(t.Context(), state, "lo"); err != nil {
+		t.Fatal(err)
+	}
+	check()
+}
