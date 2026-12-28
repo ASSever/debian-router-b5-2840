@@ -413,7 +413,7 @@
     "agent": ["network-projection", "network-transaction-status"],
     "file": ["/var/lib/debian-router-agent/network-transaction.json", "/var/lib/debian-router-agent/wan-static", "/var/lib/debian-router-agent/wan-static/<id>/backup.json", "/var/lib/debian-router-agent/wan-static/<id>/transaction.json", "/var/lib/debian-router-agent/wan.lock"],
     "unit": ["debian-router-wan-static-<id>.service", "debian-router-wan-static-<id>.timer"],
-    "writer": ["network.StaticWANManager.ensureStateDirectory", "network.removeRegularFile", "network.removeTransactionSnapshot", "network.transactionJournal.set", "network.withFileLock", "network.withFileLockMode", "network.writeAtomicFile", "network.writeJSONFile", "network.writeSecureFile"],
+    "writer": ["network.StaticWANManager.ensureStateDirectory", "network.inheritJournalGroup", "network.profileFile", "network.removeRegularFile", "network.removeTransactionSnapshot", "network.transactionJournal.set", "network.withFileLock", "network.withFileLockMode", "network.writeAtomicFile", "network.writeJSONFile", "network.writeSecureFile"],
     "editable": false
   },
   {

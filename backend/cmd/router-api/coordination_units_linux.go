@@ -93,6 +93,7 @@ RestartSec=2s
 TimeoutStartSec=45s
 ExecStart=` + recoveryCommand(j) + "\n"
 	if j.Foundation {
+		service = strings.Replace(service, "User=root", "User=root\nSupplementaryGroups=debian-router-agent", 1)
 		service = strings.Replace(service, "After=local-fs.target", "After=local-fs.target systemd-networkd.service debian-router-management.service", 1)
 		service = strings.Replace(service, "ReadWritePaths=/var/lib /etc/systemd/system", "ReadWritePaths=/var/lib /etc/systemd/system /etc/systemd/network /run/lock", 1)
 		service = strings.Replace(service, "RestrictAddressFamilies=AF_UNIX", "RestrictAddressFamilies=AF_UNIX AF_NETLINK", 1)

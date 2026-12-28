@@ -23,6 +23,7 @@ import (
 // Foundation is private recovery material, never a request. Only the owner
 // constructs profile bytes. The coordinator stores these before arming.
 type Foundation struct {
+	Access           map[string]profileAccess `json:",omitempty"`
 	Binding          RoleBinding
 	Revision         uint64
 	WAN, NextWAN     []byte
@@ -152,6 +153,10 @@ func (m *StaticWANManager) PrepareFoundation(ctx context.Context, c ConfirmedNet
 		}
 	}
 	if !f.changesWAN() && !f.changesLAN() {
+		return f, ErrFoundation
+	}
+	f.Access, err = m.profileSnapshot(f.LAN.Bridge, f.Forwarding)
+	if err != nil {
 		return f, ErrFoundation
 	}
 	return f, nil
@@ -338,7 +343,10 @@ func (m *StaticWANManager) SettleFoundation(ctx context.Context, f Foundation, u
 			return err
 		}
 	}
-	return m.syncWANForwarders(ctx)
+	if err = m.syncWANForwarders(ctx); err != nil {
+		return err
+	}
+	return m.matchProfileAccess(f.Access, lan.Bridge, f.Forwarding, true)
 }
 
 // Announce an already validated LAN address after a change of L2
@@ -385,6 +393,10 @@ func (m *StaticWANManager) ExchangeFoundation(ctx context.Context, b RoleBinding
 	routing, rerr := m.readRouting()
 	if err != nil || lan == nil || mode != "dhcp" || record.Firewall || rerr != nil || routing.IPv6 != nil || routing.IPv6Auto || len(routing.Paths) != 0 || len(routing.Routes) != 0 {
 		return "", empty, ErrRoleExternalProfile
+	}
+	record.Access, err = m.profileSnapshot(nil, false)
+	if err != nil {
+		return "", empty, ErrFoundation
 	}
 	data, err := json.Marshal([]any{"foundation-exchange-v1", record, j})
 	if err != nil {

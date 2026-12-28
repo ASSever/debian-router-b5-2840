@@ -61,7 +61,7 @@ func TestCoordinatorFoundationWindow(t *testing.T) {
 		t.Fatal("cross-mode read")
 	}
 	service, _ := trialUnitText(j)
-	for _, part := range []string{"config-rehearsal foundation recover " + j.ID, "systemd-tmpfiles", "AF_UNIX AF_NETLINK", "Before=debian-router-agent.service debian-router-api.service"} {
+	for _, part := range []string{"config-rehearsal foundation recover " + j.ID, "systemd-tmpfiles", "SupplementaryGroups=debian-router-agent", "AF_UNIX AF_NETLINK", "Before=debian-router-agent.service debian-router-api.service"} {
 		if !strings.Contains(service, part) {
 			t.Fatal(part)
 		}
