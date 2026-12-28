@@ -43,7 +43,7 @@ import ZapretPanel from "./ZapretPanel";
 import ProxySubscriptionPanel from "./ProxySubscriptionPanel";
 import AdministratorSession from "./AdministratorSession";
 import AuthProvider from "./AuthProvider";
-import NetworkTransactionProvider from "./NetworkTransactionProvider";
+import ConfigurationOperationProvider from "./ConfigurationOperationProvider";
 import ConfigAuditPanel from "./ConfigAuditPanel";
 import { apiFetch } from "./api";
 import { useApi, useAuth, type Access } from "./auth";
@@ -421,7 +421,11 @@ function RouterApp() {
           </p>
         </div>
 
-        <NetworkTransactionProvider key={sessionKey} authorized={authorized}>
+        <ConfigurationOperationProvider
+          key={sessionKey}
+          authorized={authorized}
+          system={path === "/system"}
+        >
           <ReservationsProvider active={authorized && path === "/devices"}>
             <DraftGuard>
               <RouteRequests key={path}>
@@ -565,7 +569,7 @@ function RouterApp() {
               </RouteRequests>
             </DraftGuard>
           </ReservationsProvider>
-        </NetworkTransactionProvider>
+        </ConfigurationOperationProvider>
       </main>
 
       <footer className="page-footer">

@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useApi } from "./auth";
 import { useLocale } from "./locale";
+import ApplySettings from "./ApplySettings";
 import ConfigurationDiff from "./ConfigurationDiff";
 import {
   downloadSettings,
@@ -258,6 +259,15 @@ function InspectSettings() {
                   "Schema 1 verified. No settings were changed. Supply private credentials separately for a transfer.",
                 )}
               </p>
+              {file && format && (
+                <ApplySettings
+                  key={outcome.plan.receipt}
+                  review={outcome}
+                  file={file}
+                  format={format}
+                  clear={() => select()}
+                />
+              )}
             </>
           )}
         </div>
@@ -271,6 +281,7 @@ export default function ConfigurationFiles() {
   const title = useId();
   return (
     <section
+      id="settings-file"
       className="status-card management-card settings-files"
       aria-labelledby={title}
     >

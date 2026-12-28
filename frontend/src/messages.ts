@@ -1,5 +1,82 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "The check expired. Review the current settings again.":
+    "Проверка устарела. Снова сравните файл с настройками роутера.",
+  "Check the administrator password and sign in again.":
+    "Проверьте пароль администратора и войдите снова.",
+  "Check the latest operation and your LAN connection before trying again.":
+    "Перед повтором проверьте последнюю операцию и подключение к LAN.",
+  "This change cannot be applied. Check the file and the management connection.":
+    "Изменение неприменимо. Проверьте файл и подключение для управления.",
+  "Too many attempts. Wait and try again.":
+    "Слишком много попыток. Подождите и повторите.",
+  "Preparing the settings…": "Подготовка настроек…",
+  "Ready to start the change.": "Подготовка завершена.",
+  "Setting up automatic rollback…": "Настройка автоматического возврата…",
+  "Applying the settings…": "Применение настроек…",
+  "Check the router before confirming.":
+    "Перед подтверждением проверьте работу роутера.",
+  "Restoring the previous settings…": "Возврат к прежним настройкам…",
+  "Checking the final state…": "Проверка итогового состояния…",
+  "The router confirmed the file settings.":
+    "Роутер подтвердил настройки из файла.",
+  "The router restored the previous settings.":
+    "Роутер восстановил прежние настройки.",
+  "The operation was cancelled before applying the settings.":
+    "Операция отменена до применения настроек.",
+  "The response was lost. Check the latest operation ID and export the settings before trying again.":
+    "Ответ потерян. Перед повтором сверьте ID последней операции и выгрузите настройки.",
+  "The latest ID differs from the saved ID. Verify the result before continuing.":
+    "Последний ID отличается от сохранённого. Сверьте результат перед продолжением.",
+  "Settings file operation": "Операция с файлом настроек",
+  "Sending one request. Wait for the router to report the result.":
+    "Запрос отправляется один раз. Дождитесь ответа роутера.",
+  "Cannot read the operation. Check your connection and sign in again if needed.":
+    "Не удалось получить состояние операции. Проверьте подключение и при необходимости войдите снова.",
+  "No settings file operation was found.":
+    "Операций с файлом настроек не найдено.",
+  "Refresh operation": "Обновить состояние операции",
+  "The confirmation period expired.": "Время подтверждения истекло.",
+  "An administrator requested rollback.": "Администратор запросил возврат.",
+  "The operation was interrupted.": "Операция прервалась.",
+  "Preparation failed.": "Подготовка не удалась.",
+  "The settings could not be applied.": "Не удалось применить настройки.",
+  "The router could not verify the settings.":
+    "Роутер не смог проверить настройки.",
+  "Saved operation": "Сохранённая операция",
+  "Latest operation": "Последняя операция",
+  "LAN gateway": "Шлюз LAN",
+  "Gateway after rollback": "Шлюз после возврата",
+  "Renew the lease if the address changed. Check DNS and the certificate, then sign in again over LAN.":
+    "Если адрес изменился, обновите аренду. Проверьте DNS и сертификат, затем войдите снова через LAN.",
+  "Open the trusted panel": "Открыть панель по доверенному адресу",
+  "If access fails, use the independent connection to cancel or wait for rollback. Reconnect at the previous gateway and check the result.":
+    "При потере доступа отмените изменения через резервное подключение или дождитесь возврата. Подключитесь через прежний шлюз и проверьте результат.",
+  "Confirmation requires a verified new LAN connection. You can still cancel.":
+    "Для подтверждения нужно новое проверенное подключение через LAN. Отмена доступна.",
+  "I checked access, DHCP, DNS and permitted and blocked traffic.":
+    "Я проверил доступ, DHCP, DNS, разрешённый и запрещённый трафик.",
+  "Password for this decision": "Пароль для подтверждения или отмены",
+  "Confirm file settings": "Подтвердить настройки из файла",
+  "Cancel and restore settings": "Отменить и вернуть настройки",
+  "Items to remove": "Будут удалены",
+  "Services that may stop or lose automatic startup":
+    "Службы, которые могут остановиться или потерять автозапуск",
+  "The router cannot apply this plan. Check service dependencies and independent access.":
+    "Роутер не может применить план. Проверьте зависимости служб и резервный доступ.",
+  "Recheck the comparison before applying these changes.":
+    "Перед применением повторите сравнение.",
+  "Apply this comparison": "Применение проверенных изменений",
+  "Save the current export and keep independent access. You have up to 120 seconds to verify and confirm. Without confirmation the router restores the previous settings.":
+    "Сохраните исходный файл и оставьте резервный доступ. На проверку и подтверждение отводится до 120 секунд. Без подтверждения роутер вернёт прежние настройки.",
+  "Prepare the new LAN connection and check the certificate before sending.":
+    "До отправки подготовьте новое подключение к LAN и проверьте сертификат.",
+  "Check the operation and network status before applying.":
+    "Перед применением проверьте состояние операции и сети.",
+  "I reviewed all changes, including removals and possible interruptions.":
+    "Я проверил все изменения, включая удаления и возможные перерывы в работе.",
+  "Password to apply the file": "Пароль для применения файла",
+  "Apply settings file": "Применить файл настроек",
   "Reloading or leaving this page clears the operation ID. Keep it until the result is known.":
     "При обновлении страницы или переходе в другой раздел ID операции исчезнет. Сохраните его до проверки результата.",
   "Add row": "Добавить строку",

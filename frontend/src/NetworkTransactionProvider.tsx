@@ -1,3 +1,5 @@
+import { useOperation } from "./configurationOperation";
+import { remainingTime, stale } from "./transactionClock";
 import { visibleInterval } from "./visibleInterval";
 import {
   useCallback,
@@ -31,17 +33,12 @@ type Status = {
 function remaining(status: Status, now: number) {
   const snapshot = status.snapshot;
   if (snapshot?.transaction?.stage !== "pending") return 0;
-  const duration =
-    Date.parse(snapshot.transaction.deadline) -
-    Date.parse(snapshot.server_time);
-  return Math.max(0, duration - Math.max(0, now - status.sampledAt));
-}
-
-// Some platforms pause the monotonic clock during sleep. Wall time can
-// invalidate a sample, but can never add to or subtract from its countdown.
-function stale(sample: Pick<Status, "sampledAt" | "wallTime">, now: number) {
-  const age = now - sample.sampledAt;
-  return age >= 6000 || Math.abs(Date.now() - sample.wallTime - age) > 1500;
+  return remainingTime(
+    status,
+    snapshot.transaction.deadline,
+    snapshot.server_time,
+    now,
+  );
 }
 
 export default function NetworkTransactionProvider({
@@ -52,6 +49,7 @@ export default function NetworkTransactionProvider({
   authorized: boolean;
 }) {
   const api = useApi();
+  const file = useOperation();
   const [status, setStatus] = useState<Status | null>(null);
   const inFlight = useRef<AbortController | null>(null);
 
@@ -162,6 +160,7 @@ export default function NetworkTransactionProvider({
         active,
         blocked:
           !authorized ||
+          !!file?.active ||
           !status?.snapshot ||
           status.state !== "current" ||
           active,
