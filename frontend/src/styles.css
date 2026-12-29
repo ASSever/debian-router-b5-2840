@@ -1039,3 +1039,31 @@ h2 {
   flex-wrap: wrap;
   gap: 0.6rem;
 }
+
+.vpn-controls {
+  margin-block-start: 1.5rem;
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid var(--color-line);
+}
+.vpn-summary {
+  display: grid;
+  gap: var(--space-2);
+  background: var(--color-inset);
+  padding: var(--space-4);
+  border-radius: var(--radius-control);
+}
+.vpn-panel .vpn-actions {
+  align-items: end;
+  margin-block: 0.75rem;
+}
+.vpn-panel button,
+.vpn-panel select,
+.vpn-panel form {
+  max-width: 100%;
+  min-width: 0;
+  white-space: normal;
+}
+.vpn-panel [data-action="client-unprotect"],
+.vpn-panel [data-action="client-fallback"] {
+  border: 2px solid currentColor;
+}

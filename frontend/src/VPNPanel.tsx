@@ -1,49 +1,11 @@
 import DraftForm from "./DraftForm";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ApiError, jsonBody, requireOK } from "./api";
+import { jsonBody, requireOK } from "./api";
 import { useApi } from "./auth";
 import { useLocale } from "./locale";
 
-type LinkState = { active: boolean; stale: boolean; revision: string };
-type Counters = { rx: number; tx: number };
-type Peer = Counters & {
-  name: string;
-  allowed_ip: string;
-  zone: string;
-  target: string;
-  handshake_unix: number;
-  exportable: boolean;
-};
-type Panel = {
-  server: LinkState & {
-    kernel: boolean;
-    wireguard_tools: boolean;
-    server?: { address: string; endpoint: string };
-    peers: Peer[];
-  };
-  client: LinkState &
-    Counters & {
-      handshake_age_seconds: number | null;
-      profile?: {
-        endpoint: string;
-        allowed_ips: string;
-        dns: string;
-        tunnel4: string;
-        tunnel6: string;
-        selected: { mac: string; ipv4: string; ipv6: string; mode: string };
-      };
-    };
-};
-
-function failure(e: unknown) {
-  if (e instanceof ApiError) {
-    if (e.status === 409) return "Profile changed. Reload VPN status.";
-    if (e.status === 403) return "Authorization failed. Confirm again.";
-    if (e.status === 429) return "Too many attempts. Try later.";
-    if (e.status === 400) return "Check the addresses, name and profile.";
-  }
-  return "VPN unavailable. Reload before editing.";
-}
+import VPNControls from "./VPNControls";
+import { failure, type LinkState, type Panel } from "./vpn";
 
 export default function VPNPanel() {
   const api = useApi();
@@ -56,6 +18,10 @@ export default function VPNPanel() {
   const [visible, show] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const password = useRef<HTMLInputElement>(null);
+  const alert = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (error) alert.current?.focus();
+  }, [error]);
   const transfer = useRef<AbortController | null>(null);
   const timer = useRef<number>(0);
   function clearSecret() {
@@ -173,15 +139,20 @@ export default function VPNPanel() {
   const state = (v: LinkState) =>
     t(v.stale ? "Needs review" : v.active ? "Running" : "Stopped");
   const server = data?.server,
-    client = data?.client,
-    p = client?.profile;
-  const locked = busy || server?.active || server?.stale;
+    client = data?.client;
+  const locked =
+    busy ||
+    data?.restricted ||
+    server?.active ||
+    server?.stale ||
+    client?.active ||
+    client?.stale;
   return (
     <section className="static-wan-card vpn-panel" aria-labelledby="vpn-title">
       <h2 id="vpn-title">WireGuard</h2>
       <p>
         {t(
-          "Activation and client import require the local console. Editing is available while stopped.",
+          "Reload to check the current state. Stop the active role before editing.",
         )}
       </p>
       <button
@@ -193,7 +164,11 @@ export default function VPNPanel() {
         {t("Reload VPN status")}
       </button>
       {busy && <p role="status">{t("Checking VPN…")}</p>}
-      {error && <p role="alert">{t(error)}</p>}
+      {error && (
+        <p role="alert" ref={alert} tabIndex={-1}>
+          {t(error)}
+        </p>
+      )}
       {server && client && (
         <>
           <h3>
@@ -305,7 +280,9 @@ export default function VPNPanel() {
               </p>
               <div className="vpn-actions">
                 <button
-                  disabled={busy || server.stale || !peer.exportable}
+                  disabled={
+                    busy || data?.restricted || server.stale || !peer.exportable
+                  }
                   onClick={() => {
                     clearSecret();
                     setRemove("");
@@ -382,29 +359,18 @@ export default function VPNPanel() {
               <button onClick={clearSecret}>{t("Close export")}</button>
             </fieldset>
           )}
-          <h3>
-            {t("Outgoing tunnel")} · {state(client)}
-          </h3>
-          {!p ? (
-            <p>{t("No outbound profile.")}</p>
-          ) : (
-            <>
-              <p>
-                {p.endpoint} · {p.tunnel4} · {p.tunnel6} · DNS {p.dns}
-              </p>
-              <p>
-                PBR 24160 · {p.selected.mac} · {p.selected.ipv4} ·{" "}
-                {p.selected.ipv6} → {p.allowed_ips} · {p.selected.mode}
-              </p>
-              <p>
-                Handshake ·{" "}
-                {client.handshake_age_seconds === null
-                  ? "—"
-                  : client.handshake_age_seconds + " s"}{" "}
-                · RX {client.rx} B · TX {client.tx} B
-              </p>
-              <p>{t("DNS probe is a separate console action.")}</p>
-            </>
+          {data?.startup && (
+            <VPNControls
+              data={data}
+              busy={busy}
+              setBusy={setBusy}
+              begin={() => {
+                clearSecret();
+                setRemove("");
+              }}
+              update={setData}
+              error={setError}
+            />
           )}
         </>
       )}
