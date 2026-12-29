@@ -130,8 +130,8 @@ func (c clientState) status(a roles.Resolver) ClientStatus {
 		return st
 	}
 	d, e := device(clientName)
-	_, keys, _ := parseClient(c.Config, c.Profile.Selected)
-	if e != nil || len(d.Peers) != 1 || d.PublicKey != keys.local.PublicKey() || d.Peers[0].PublicKey != keys.remote || d.FirewallMark != 0 {
+	p, keys, err := parseClient(c.Config, c.Profile.Selected)
+	if err != nil || p != c.Profile || !p.runnable(keys) || e != nil || len(d.Peers) != 1 || d.PublicKey != keys.local.PublicKey() || d.Peers[0].PublicKey != keys.remote || d.FirewallMark != 0 {
 		return st
 	}
 	peer := d.Peers[0]
@@ -192,6 +192,10 @@ func (c clientState) probeRule() []string {
 	return []string{"pref", "24161", "from", c.Profile.Tunnel4.String(), "lookup", clientID}
 }
 func (c clientState) start(a roles.Resolver) (result error) {
+	p, keys, err := parseClient(c.Config, c.Profile.Selected)
+	if err != nil || p != c.Profile || !p.runnable(keys) {
+		return invalid
+	}
 	if e := c.preflight(a); e != nil {
 		return e
 	}
@@ -221,8 +225,6 @@ func (c clientState) start(a roles.Resolver) (result error) {
 		return e
 	}
 	installed = true
-	p := c.Profile
-	_, keys, _ := parseClient(c.Config, p.Selected)
 	interval := time.Duration(p.Keepalive) * time.Second
 	peer := wgtypes.PeerConfig{PublicKey: keys.remote, Endpoint: net.UDPAddrFromAddrPort(p.Endpoint), PersistentKeepaliveInterval: &interval, ReplaceAllowedIPs: true}
 	for _, cidr := range []string{"0.0.0.0/0", "::/0"} {

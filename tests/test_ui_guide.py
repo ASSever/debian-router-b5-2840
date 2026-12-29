@@ -20,7 +20,9 @@ class GuideTests(unittest.TestCase):
         app = (ROOT / "frontend/src/App.tsx").read_text(encoding="utf-8")
         guide = (ROOT / "docs/ui-navigation.md").read_text(encoding="utf-8")
         paths = re.findall(r'\{ path: "(/[^"]*)", title:', app)
-        documented = re.findall(r"^\| `(/[^\x60]*)` \|", guide, re.M)
+        # The polling reference below the route map repeats paths by design.
+        route_map = guide.split("\n## ", 1)[0]
+        documented = re.findall(r"^\| `(/[^\x60]*)` \|", route_map, re.M)
         self.assertIn("/system", paths)
         self.assertCountEqual(documented, paths)
 

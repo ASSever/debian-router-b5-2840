@@ -13,6 +13,7 @@ from tun_lab import run, ns, spawn
 from wireguard_lab import backup_check, call
 
 CLIENT6 = "2001:db8:64:1::100"
+CONTROL6 = "2001:db8:64:1::101"
 TARGETS = ["198.51.100.108", "2001:db8:99::108"]
 INSIDE = ["10.77.0.2", "fd77::2"]
 ROOT = Path("/var/lib/debian-router-agent/vpn-client")
@@ -83,12 +84,15 @@ def check():
         ns(other,"ip","link","set","control","up")
         ns(other,"ip","addr","add",t.CONTROL+"/24","dev","control")
         ns(other,"ip","route","add","default","via","192.0.2.1")
+        ns(other, "ip", "-6", "addr", "add", CONTROL6+"/64", "dev", "control", "nodad")
+        ns(other, "ip", "-6", "route", "add", "default", "via", "2001:db8:64:1::1")
         for addr in TARGETS:
             cidr = addr+("/128" if ":" in addr else "/32")
             ns(t.WAN, "ip", "addr", "add", cidr, "dev", "lo")
             stack.callback(ns, t.WAN, "ip", "addr", "del", cidr, "dev", "lo")
             for proto in ["tcp", "udp"]:
-                spawn(stack, t.WAN, sys.executable, t.LAB, "echo", addr, proto, "9108")
+                for port in ("9108", "9109"):
+                    spawn(stack, t.WAN, sys.executable, t.LAB, "echo", addr, proto, port)
         config, secrets = setup(stack)
         resolver = spawn(stack, t.WAN, sys.executable, __file__, "dns")
         time.sleep(.6)
@@ -98,7 +102,10 @@ def check():
                 for proto in ["tcp", "udp"]:
                     got = t.packet(src, dst, proto, 9108)
                     assert got == want, (src, dst, proto, got, want)
-            assert t.packet(t.CONTROL, TARGETS[0], "tcp", 9108) == t.DIRECT
+            # Keep control packets off the selected client's WAN leak counter.
+            for src, dst, want in zip([t.CONTROL, CONTROL6], TARGETS, [t.DIRECT, CONTROL6]):
+                for proto in ["tcp", "udp"]:
+                    assert ns(other, sys.executable, t.LAB, "probe", dst, proto, "9109", src) == want
             assert run("ip", "route", "show", "default") == default
 
         try:
@@ -136,7 +143,7 @@ def check():
             ns(t.WAN, "ip", "link", "set", "lab108", "down")
             assert change("probe")["probe"] == "failed"
             change("fallback", reject=True)
-            assert t.packet(t.CLIENT, TARGETS[0], "udp", 9108) == "blocked"
+            traffic(["blocked", "blocked"])
             vpn_start = time.monotonic()
             ns(t.WAN, "ip", "link", "set", "lab108", "up")
             ns(t.WAN, "ip", "addr", "replace", "fd77::1/64", "dev", "lab108", "nodad")

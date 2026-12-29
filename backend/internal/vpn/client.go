@@ -8,12 +8,9 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
-	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 )
 
 const clientRoot = "/var/lib/debian-router-agent/vpn-client"
@@ -50,82 +47,7 @@ type ClientStatus struct {
 	TX           int64          `json:"tx"`
 	Probe        string         `json:"probe"`
 }
-type credentials struct{ local, remote wgtypes.Key }
 
-func parseClient(body string, sel Selection) (p ClientProfile, keys credentials, err error) {
-	err = invalid
-	mac, e := net.ParseMAC(sel.MAC)
-	if e != nil || len(mac) != 6 || mac.String() != sel.MAC || mac[0]&1 != 0 || sel.MAC == "00:00:00:00:00:00" || !ipv4(sel.IPv4) || !global6(sel.IPv6) || (sel.Mode != "kill" && sel.Mode != "fallback") || len(body) > 4096 {
-		return
-	}
-	fields := map[string]string{}
-	allowed := map[string]int{"Address": 1, "PrivateKey": 1, "DNS": 1, "Endpoint": 2, "PublicKey": 2, "AllowedIPs": 2, "PersistentKeepalive": 2}
-	section := 0
-	for _, line := range strings.Split(body, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		if section == 0 && line == "[Interface]" {
-			section = 1
-			continue
-		}
-		if section == 1 && line == "[Peer]" {
-			section = 2
-			continue
-		}
-		k, v, ok := strings.Cut(line, "=")
-		k, v = strings.TrimSpace(k), strings.TrimSpace(v)
-		if !ok || section == 0 || allowed[k] != section || fields[k] != "" || v == "" {
-			return
-		}
-		fields[k] = v
-	}
-	if len(fields) != len(allowed) {
-		return
-	}
-	keys.local, e = privateKey(fields["PrivateKey"])
-	if e != nil || !validKey(fields["PublicKey"]) {
-		return
-	}
-	keys.remote, _ = wgtypes.ParseKey(fields["PublicKey"])
-	if keys.local.PublicKey() == keys.remote {
-		return
-	}
-	p.Selected = sel
-	p.Keepalive, e = strconv.Atoi(fields["PersistentKeepalive"])
-	if e != nil || p.Keepalive < 10 || p.Keepalive > 120 {
-		return
-	}
-	p.Endpoint, e = netip.ParseAddrPort(fields["Endpoint"])
-	if e != nil || !ipv4(p.Endpoint.Addr()) || p.Endpoint.Port() == 0 {
-		return
-	}
-	p.DNS, e = netip.ParseAddr(fields["DNS"])
-	if e != nil || !ipv4(p.DNS) || p.DNS == p.Endpoint.Addr() || p.DNS == sel.IPv4 {
-		return
-	}
-	parsePair := func(v string) (netip.Prefix, netip.Prefix) {
-		a, b, _ := strings.Cut(v, ",")
-		x, _ := netip.ParsePrefix(strings.TrimSpace(a))
-		y, _ := netip.ParsePrefix(strings.TrimSpace(b))
-		if x.Addr().Is6() {
-			return y, x
-		}
-		return x, y
-	}
-	a, b := parsePair(fields["Address"])
-	p.Tunnel4, p.Tunnel6 = a.Addr(), b.Addr()
-	if a.Bits() != 32 || b.Bits() != 128 || !ipv4(p.Tunnel4) || !global6(p.Tunnel6) || p.Tunnel4 == p.DNS || p.Tunnel4 == p.Endpoint.Addr() || p.Tunnel4 == sel.IPv4 || p.Tunnel6 == sel.IPv6 {
-		return
-	}
-	a, b = parsePair(fields["AllowedIPs"])
-	if a.String() != "0.0.0.0/0" || b.String() != "::/0" {
-		return
-	}
-	p.Allowed = "0.0.0.0/0, ::/0"
-	return p, keys, nil
-}
 func global6(a netip.Addr) bool {
 	return a.Is6() && !a.Is4In6() && a.Zone() == "" && a.IsGlobalUnicast()
 }
@@ -184,9 +106,16 @@ func executeClient(r Request, a roles.Resolver) ([]byte, error) {
 		if st.Active || r.Selection == nil || r != (Request{Action: r.Action, Revision: r.Revision, Config: r.Config, Selection: r.Selection}) {
 			return nil, invalid
 		}
-		p, _, e := parseClient(r.Config, *r.Selection)
+		p, keys, e := parseClient(r.Config, *r.Selection)
 		if e != nil {
 			return nil, e
+		}
+		// A full replacement must never discard an existing PSK by omission.
+		if c.Config != "" {
+			_, current, err := parseClient(c.Config, c.Profile.Selected)
+			if err != nil || (current.hasPSK() && current.psk != keys.psk) {
+				return nil, conflict
+			}
 		}
 		next := clientState{Profile: p, Config: r.Config, Previous: c.Revision, Revision: fmt.Sprintf("%x", []byte(rand.Text())[:16])}
 		data, e := json.Marshal(next)

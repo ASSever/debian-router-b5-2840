@@ -293,6 +293,9 @@ func Run(input io.Reader, out io.Writer, a roles.Resolver) error {
 	return err
 }
 func Execute(r Request, a roles.Resolver) ([]byte, error) {
+	if r.Action == "client-check" {
+		return checkClient(r)
+	}
 	lock, err := os.OpenFile("/run/lock/debian-router-install.lock", os.O_RDONLY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return nil, stale
