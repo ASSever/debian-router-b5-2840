@@ -147,11 +147,6 @@ func (p ClientProfile) Valid() bool {
 	return p.invalidField() == "" && p.validSelection()
 }
 
-// The current runtime always installs both defaults and a DNS probe rule.
-func (p ClientProfile) runnable() bool {
-	return p.Valid() && p.Tunnel6.IsValid() && p.DNS.IsValid() && p.Keepalive != 0
-}
-
 func parseProfile(body string) (ClientProfile, credentials, error) {
 	f, err := profileFields(body)
 	if err != nil {
@@ -249,8 +244,9 @@ func checkClient(r Request) ([]byte, error) {
 		}
 	}
 	return json.Marshal(struct {
-		Profile       ClientProfile `json:"profile"`
-		PSK           bool          `json:"preshared_key_set"`
-		RuntimeFormat bool          `json:"runtime_format"`
-	}{p, k.hasPSK(), p.runnable()})
+		Profile          ClientProfile `json:"profile"`
+		PSK              bool          `json:"preshared_key_set"`
+		RuntimeFormat    bool          `json:"runtime_format"`
+		ResolverRequired bool          `json:"resolver_required"`
+	}{p, k.hasPSK(), p.Valid(), !p.DNS.IsValid() && p.Selected.Mode == "kill"})
 }

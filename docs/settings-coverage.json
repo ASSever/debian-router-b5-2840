@@ -716,7 +716,7 @@
       "vpn.Peer": ["allowed_ip", "name", "public_key", "target", "zone"],
       "vpn.Selection": ["ipv4", "ipv6", "mac", "mode"],
       "vpn.ClientProfile": ["allowed_ips", "dns", "endpoint", "keepalive", "selected", "tunnel4", "tunnel6"],
-      "vpn.Request": ["action", "config", "confirm_secret", "name", "peer", "preshared_key", "private_key", "psk_action", "revision", "selection", "server"],
+      "vpn.Request": ["action", "config", "confirm_secret", "name", "peer", "preshared_key", "private_key", "psk_action", "resolver", "revision", "selection", "server"],
       "router-api.vpnForm": ["confirm_secret", "format", "name", "password", "peer", "revision", "server", "ticket"]
     },
     "http": {

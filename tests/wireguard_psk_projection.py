@@ -26,7 +26,10 @@ def main():
     hidden = [psk, private.encode()]
     start = int(time.time())
     initial = status()
-    first = change("import", config=profile(private, public), selection=DUAL)
+    cfg = profile(private, public)
+    if "--ipv4" in sys.argv[1:]:
+        cfg = cfg.replace(", fd77::2/128", "").replace(", ::/0", "").replace("DNS = 10.77.0.1\n", "")
+    first = change("import", config=cfg, selection=DUAL)
     rev = first["revision"]
     old = ROOT / rev
     # The writer uses the existing immutable file + atomic active link.
@@ -71,7 +74,7 @@ def main():
     backup_check(hidden)
     assert fingerprint() == before
     print("PASS PSK presence only, telemetry, JSON/YAML, backup, permissions, no read mutation")
-    if sys.argv[1:] == ["--browser"]:
+    if "--browser" in sys.argv[1:]:
         print("Ready for browser", flush=True)
         assert input() == "done"
     assert change("rollback") == first
