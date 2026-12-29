@@ -11,6 +11,8 @@ BASE_SHA = "e40fafbd4f3b064d276504c0f85252071a5ba84e2e6688f484f9b73fe9814af5"
 # New field ID -> two distinct, executable compatibility tests. Keep the
 # initial contract intact so regenerating documentation alone never suffices.
 EXTENSIONS = {
+    **{"owner proxy.network.managedGrant." + name: ("TestBeforeManagedProxy", "TestWithManagedProxy")
+       for name in ("domain", "fingerprint", "generation", "lan", "policy", "revision", "source", "wan")},
     **{"owner vpn.router-api.vpnReceipt." + name: ("TestBeforeVPNReceipt", "TestWithVPNReceipt")
        for name in ("action", "confirm", "confirm_direct", "password", "revision", "ticket")},
     **{"owner vpn.vpn.startupPolicy." + name: ("TestBeforeLocalVPNStartup", "TestWithLocalVPNStartup")
