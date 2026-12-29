@@ -1,0 +1,68 @@
+.path-editor,
+.path-editor :is(fieldset, select, input, section, div, label) {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
+}
+.path-editor fieldset {
+  margin: 0;
+  padding: 0.9rem;
+  border: 1px solid var(--color-border, #a5b4c4);
+  border-radius: 0.65rem;
+  display: grid;
+  gap: 0.7rem;
+}
+.path-editor :is(fieldset, div, p):focus {
+  outline: 3px solid currentColor;
+  outline-offset: 3px;
+  scroll-margin-block: 5rem;
+}
+.path-editor :is(.path-fields, .path-groups) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.85rem;
+}
+.path-editor label:not(.path-check) {
+  display: grid;
+  gap: 0.35rem;
+}
+.path-editor :is(select, input:not([type="checkbox"])) {
+  width: 100%;
+  padding: 0.55rem;
+  font: inherit;
+}
+.path-editor .path-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  margin-block: 0.6rem;
+}
+.path-editor input[type="checkbox"] {
+  flex-shrink: 0;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0.15rem 0;
+}
+.path-editor :is(.path-explanation, .path-observed) {
+  border-inline-start: 0.25rem solid var(--color-muted, #68839c);
+  padding-inline-start: 1rem;
+}
+.path-editor :is(legend, h4) {
+  font-weight: 650;
+}
+.path-editor :is(.path-copy, .path-review) {
+  margin-block: 1rem;
+}
+.path-editor :is(dd, code) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-inline-start: 0;
+}
+.path-editor button,
+.path-device button {
+  white-space: normal;
+  height: auto;
+  min-height: 2.6rem;
+  max-width: 100%;
+}

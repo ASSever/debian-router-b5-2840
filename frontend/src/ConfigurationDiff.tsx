@@ -67,7 +67,15 @@ function Value({ value }: { value: unknown }) {
   );
 }
 
-function Group({ owner, rows }: { owner: string; rows: Row[] }) {
+function Group({
+  owner,
+  rows,
+  after,
+}: {
+  owner: string;
+  rows: Row[];
+  after: string;
+}) {
   const { t } = useLocale();
   const [limit, setLimit] = useState(25);
   const label = (key: string) =>
@@ -94,7 +102,7 @@ function Group({ owner, rows }: { owner: string; rows: Row[] }) {
                 </dd>
               </div>
               <div>
-                <dt>{t("File value")}</dt>
+                <dt>{t(after)}</dt>
                 <dd>
                   <Value value={row.after} />
                 </dd>
@@ -135,7 +143,13 @@ function Group({ owner, rows }: { owner: string; rows: Row[] }) {
   );
 }
 
-export default function ConfigurationDiff({ plan }: { plan: Review }) {
+export default function ConfigurationDiff({
+  plan,
+  after = "File value",
+}: {
+  plan: Review;
+  after?: string;
+}) {
   const { t, number } = useLocale();
   const groups = new Map<string, Row[]>();
   for (const row of plan.rows) {
@@ -159,7 +173,7 @@ export default function ConfigurationDiff({ plan }: { plan: Review }) {
         </p>
       )}
       {Array.from(groups, ([owner, rows]) => (
-        <Group key={owner} owner={owner} rows={rows} />
+        <Group key={owner} owner={owner} rows={rows} after={after} />
       ))}
     </>
   );

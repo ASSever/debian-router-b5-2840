@@ -1,5 +1,83 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "No rule for this source.": "Для этого источника нет правил.",
+  "Find isolated rules for this device":
+    "Найти правила устройства в изолированном сегменте",
+  "Reading path rules…": "Чтение правил маршрутизации…",
+  "Source groups": "Группы источников",
+  "Available actions": "Доступные действия",
+  "Direct and block are available in this scope. VPN, Proxy and Zapret require other executors.":
+    "Здесь доступны прямой выход и блокировка. Для VPN, Proxy и Zapret нужны другие обработчики.",
+  "Named profiles below use the same direct exit. Remove their rules before deleting them.":
+    "Именованные профили используют один прямой выход. Перед удалением профиля удалите связанные правила.",
+  "Delete profile": "Удалить профиль",
+  "Add direct profile": "Добавить профиль прямого выхода",
+  "Rule order": "Порядок правил",
+  "Block always wins. Otherwise the first matching rule wins. Unmatched traffic is blocked.":
+    "Запрет имеет высший приоритет. В остальных случаях действует первое совпадение. Без совпадения трафик блокируется.",
+  "Sort by destination for viewing only":
+    "Сортировать по назначению только для просмотра",
+  "Turn off sorting to move rules. Priorities have not changed.":
+    "Для перемещения отключите сортировку. Приоритеты не изменились.",
+  Source: "Источник",
+  "All observed targets": "Все наблюдаемые назначения",
+  "Add rule": "Добавить правило",
+  "Explicit block": "Явный запрет",
+  "First applicable rule": "Первое подходящее правило",
+  "No matching rule": "Нет подходящего правила",
+  "DNS unknown or expired": "Нет действующего ответа DNS",
+  "Source unknown or expired": "Нет свежего подтверждения источника",
+  "Shared IP address": "Общий IP-адрес",
+  "Forecast for a new flow": "Прогноз для нового потока",
+  "Device and destination": "Устройство и назначение",
+  "Unknown. Refresh the source and DNS observations.":
+    "Результат неизвестен. Обновите наблюдения источника и DNS.",
+  "Overlap. These rules are shadowed for this flow":
+    "Для этого потока перекрыты правила",
+  "Some flows match multiple rules. Check precedence before applying.":
+    "Для части потоков подходят несколько правил. Проверьте приоритет до применения.",
+  "Path rule editor": "Редактор правил маршрутизации",
+  "Only the isolated agent session is editable. Closing the session drops its permissions. Device settings stay unchanged.":
+    "Редактируется только изолированный сеанс агента. После его закрытия разрешения снимаются. Постоянные настройки устройства сохраняются.",
+  "Read path rules": "Прочитать правила",
+  "Discard copy": "Отменить правки",
+  "Discard the copy to reload.": "Для повторного чтения отмените правки.",
+  "Start the isolated path editor on the router before reading rules.":
+    "Перед чтением запустите на роутере изолированный сеанс редактора.",
+  "Last read only. The current generation is unknown.":
+    "Показана последняя копия. Текущее поколение неизвестно.",
+  "Applied generation": "Применённое поколение",
+  "Scope counters at the last read": "Счётчики сегмента при последнем чтении",
+  Allowed: "Разрешено",
+  Blocked: "Заблокировано",
+  "Counters include all clients and do not prove delivery.":
+    "Счётчики суммируют пакеты всех клиентов. Доставку нужно проверять отдельно.",
+  "First permission expires": "Первое разрешение истекает",
+  "Expired. Verify traffic again.": "Срок истёк. Проверьте трафик повторно.",
+  "The kernel generation was read back. Verify the receiver separately.":
+    "Поколение проверено в ядре. Отдельно проверьте получение трафика.",
+  "Device cards": "Карточки устройств",
+  "Editable copy": "Редактируемая копия",
+  "Clear the copy": "Очистить копию",
+  "Forecast and compare": "Показать прогноз и изменения",
+  "Review the edited copy to refresh the forecast.":
+    "Для обновления прогноза проверьте изменённую копию.",
+  "Proposed value": "Предлагаемое значение",
+  "Expired or missing evidence. Read the observations and review again.":
+    "Данные отсутствуют или устарели. Обновите наблюдения и повторите проверку.",
+  "I checked the impact on all group members.":
+    "Я проверил влияние на всех участников групп.",
+  "Replace this session’s rules and profiles with the reviewed copy.":
+    "Заменить правила и профили сеанса проверенной копией.",
+  "Apply reviewed rules": "Применить проверенные правила",
+  "Isolated agent unavailable. No route has been verified.":
+    "Агент изолированного сегмента недоступен. Маршрут не подтверждён.",
+  "The session changed. Read the rules again before editing.":
+    "Сеанс изменился. Перед редактированием заново прочитайте правила.",
+  "Check the groups, source, destination and action profile.":
+    "Проверьте группы, источник, назначение и профиль действия.",
+  "Rule link expired. Read the current rules.":
+    "Ссылка на правило устарела. Прочитайте текущие правила.",
   "The check expired. Review the current settings again.":
     "Проверка устарела. Снова сравните файл с настройками роутера.",
   "Check the administrator password and sign in again.":

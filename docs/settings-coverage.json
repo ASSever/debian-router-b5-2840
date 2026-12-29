@@ -1110,7 +1110,7 @@
   },
   {
     "id": "diagnostics",
-    "cli": ["path-domain-batch", "path-pair-batch", "path-simulate", "path-source-batch", "router-api measurement-lab"],
+    "cli": ["path-domain-batch", "path-editor", "path-pair-batch", "path-simulate", "path-source-batch", "router-api measurement-lab"],
     "owner": "router-api.diagnostics",
     "desired": "bounded diagnostics request",
     "applied": "temporary measurement",
@@ -1119,17 +1119,20 @@
     "portability": "excluded",
     "privacy": "private",
     "read": "diagnostic-report",
-    "write": "no configuration import",
-    "undo": "retain local state, never import",
-    "migration": "local only",
-    "excluded": "captured packets",
+    "write": "review and confirm the isolated editor generation, no configuration import",
+    "undo": "apply empty policy, wait for tuple expiry, destroy the isolated scope",
+    "migration": "no retained session grants, old and new portable files exclude the live policy",
+    "excluded": "captured packets and isolated live editor generation",
     "positive": "compare temporary measurement to diagnostic-report",
     "negative": "exclude captured packets",
     "fields": ["capture"],
     "types": {
       "privilegedagent.SerialProbe": ["confirmed", "port"],
       "privilegedagent.JournalQuery": ["cursor", "limit", "minutes", "priority", "unit"],
-      "network.RouteLookup": ["destination", "source"]
+      "network.RouteLookup": ["destination", "source"],
+      "pathpolicy.EditorPolicy": ["aliases", "groups", "rules"],
+      "pathpolicy.EditorRule": ["destination", "id", "profile", "protocol", "source"],
+      "pathpolicy.SourceGroup": ["id", "members", "name"]
     },
     "http": {
       "POST /api/diagnostics/journal": "a.journal",
@@ -1137,12 +1140,14 @@
       "POST /api/diagnostics/pcap": "a.auditConfigAction(\"download\", \"diagnostics\", a.captureFile)",
       "POST /api/diagnostics/probe": "a.auditConfigAction(\"probe\", \"diagnostics\", a.interactive)",
       "POST /api/diagnostics/rs232": "a.auditConfigAction(\"loopback\", \"diagnostics\", a.serialDiagnostics)",
+      "POST /api/network/path/editor": "a.editPath",
+      "PUT /api/network/path/editor": "a.auditConfigAction(\"save\", \"routing\", a.editPath)",
       "POST /api/network/path/simulate": "a.simulatePath",
       "POST /api/network/wan/diagnostic": "a.wanDiagnostic"
     },
     "agent": ["diagnostic-report", "journal-page", "serial-list", "serial-loopback", "status", "wan-probe-state", "wan-status"],
     "file": ["/etc/debian-router-diagnostics.json"],
-    "writer": ["router-api.captureSlot.put", "router-api.serveLab"],
+    "writer": ["pathpolicy.RunEditor", "router-api.captureSlot.put", "router-api.serveLab"],
     "editable": false
   },
   {

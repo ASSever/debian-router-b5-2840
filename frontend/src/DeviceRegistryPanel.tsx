@@ -5,6 +5,7 @@ import { useApi } from "./auth";
 import { useLocale } from "./locale";
 import { useReservations, lookup } from "./dhcpReservations";
 import DeviceReservationForm from "./DeviceReservationForm";
+import { DevicePaths } from "./PathEditor";
 
 type Settings = {
   name: string;
@@ -413,6 +414,7 @@ export default function DeviceRegistryPanel() {
               {t("Edit device profile")}
             </button>
           )}
+          <DevicePaths key={deviceKey(selected)} device={deviceKey(selected)} />
           <DeviceReservationForm
             key={reservations?.zone + "/" + deviceKey(selected)}
             zone={selected.zone}
