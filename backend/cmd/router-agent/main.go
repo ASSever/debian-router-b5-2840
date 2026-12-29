@@ -30,6 +30,9 @@ func main() {
 }
 
 func run(arguments []string) error {
+	if len(arguments) == 1 && arguments[0] == "path-editor" {
+		return pathpolicy.RunEditor()
+	}
 	if len(arguments) == 1 && arguments[0] == "path-pair-batch" {
 		s, err := pathpolicy.DecodeSnapshot(os.Stdin)
 		if err != nil {

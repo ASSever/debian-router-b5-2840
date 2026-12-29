@@ -157,6 +157,8 @@ func TestRouteAccessContract(t *testing.T) {
 		{"POST", "/api/proxy/subscription/batch", 400},
 		{"PUT", "/api/proxy/profile", 400},
 		{"POST", "/api/network/path/simulate", 400},
+		{"POST", "/api/network/path/editor", 400},
+		{"PUT", "/api/network/path/editor", 400},
 		{"POST", "/api/vpn/check", 400},
 		{"POST", "/api/vpn/prepare", 400},
 		{"POST", "/api/vpn/apply", 400},

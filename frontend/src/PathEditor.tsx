@@ -1,0 +1,773 @@
+import { useEffect, useRef, useState } from "react";
+import { useLocale } from "./locale";
+import { useApi } from "./auth";
+import { different, useUnsaved } from "./drafts";
+import { visibleInterval } from "./visibleInterval";
+import ConfigurationDiff from "./ConfigurationDiff";
+import {
+  applies,
+  empty,
+  exchange,
+  invalid,
+  nextId,
+  offline,
+  preview,
+  stale,
+  type Policy,
+  type Rule,
+  type View,
+} from "./pathDraft";
+import "./pathEditor.css";
+
+function labelRule(id: string) {
+  return "path-rule-" + id;
+}
+
+function Links({ device, policy }: { device: string; policy: Policy }) {
+  const { t } = useLocale();
+  const rules = policy.rules.filter((r) => applies(policy, r, device));
+  if (!rules.length) return <span>{t("No rule for this source.")}</span>;
+  return (
+    <ul>
+      {rules.map((r) => (
+        <li key={r.id}>
+          <a href={"/routing#" + labelRule(r.id)}>
+            {r.id} · {r.destination} · {r.protocol.toUpperCase()}
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function DevicePaths({ device }: { device: string }) {
+  const api = useApi();
+  const { t } = useLocale();
+  const [view, setView] = useState<View>();
+  const [failed, setFailed] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const ref = useRef<AbortController | null>(null);
+  useEffect(() => () => ref.current?.abort(), []);
+  async function read() {
+    const c = new AbortController();
+    ref.current = c;
+    setView(undefined);
+    setFailed(false);
+    setLoading(true);
+    try {
+      const next = await exchange(api, c.signal, { mode: "read" });
+      if (!c.signal.aborted) setView(next);
+    } catch {
+      if (!c.signal.aborted) setFailed(true);
+    } finally {
+      if (!c.signal.aborted) setLoading(false);
+    }
+  }
+  return (
+    <div className="path-device">
+      <button type="button" disabled={loading} onClick={read}>
+        {t("Find isolated rules for this device")}
+      </button>
+      {loading && <p role="status">{t("Reading path rules…")}</p>}
+      {failed && <p role="alert">{t(offline)}</p>}
+      {view && <Links device={device} policy={view.policy} />}
+    </div>
+  );
+}
+
+function PolicyFields({
+  policy,
+  view,
+  onChange,
+}: {
+  policy: Policy;
+  view: View;
+  onChange: (p: Policy) => void;
+}) {
+  const { t } = useLocale();
+  const [sorted, sort] = useState(false);
+  const { groups, aliases, rules } = policy;
+  const ordered = sorted
+    ? [...rules].sort(
+        (a, b) =>
+          a.destination.localeCompare(b.destination) ||
+          a.id.localeCompare(b.id),
+      )
+    : rules;
+  function focus(id: string) {
+    requestAnimationFrame(() => document.getElementById(id)?.focus());
+  }
+  function move(i: number, by: number) {
+    const next = rules.slice();
+    const [rule] = next.splice(i, 1);
+    next.splice(i + by, 0, rule);
+    onChange({ ...policy, rules: next });
+    focus(labelRule(rule.id));
+  }
+  function patch(rule: Rule, change: Partial<Rule>) {
+    onChange({
+      ...policy,
+      rules: rules.map((x) => (x === rule ? { ...x, ...change } : x)),
+    });
+  }
+  function addRule() {
+    const id = nextId(rules, "r");
+    onChange({
+      ...policy,
+      rules: [
+        ...rules,
+        {
+          id,
+          source: "device:" + view.devices[0],
+          destination: view.destinations[0],
+          protocol: "any",
+          profile: "block",
+        },
+      ],
+    });
+    focus(labelRule(id));
+  }
+  return (
+    <>
+      <h4>{t("Source groups")}</h4>
+      <div className="path-groups">
+        {groups.map((g) => (
+          <fieldset key={g.id} data-group={g.id}>
+            <legend>{g.id}</legend>
+            <label>
+              {t("Group name")}
+              <input
+                id={"path-" + g.id}
+                value={g.name}
+                maxLength={64}
+                onChange={(event) =>
+                  onChange({
+                    ...policy,
+                    groups: groups.map((x) =>
+                      g === x ? { ...x, name: event.target.value } : x,
+                    ),
+                  })
+                }
+              />
+            </label>
+            {view.devices.map((key) => (
+              <label key={key} className="path-check">
+                <input
+                  type="checkbox"
+                  checked={g.members.includes(key)}
+                  onChange={(event) =>
+                    onChange({
+                      ...policy,
+                      groups: groups.map((x) =>
+                        x !== g
+                          ? x
+                          : {
+                              ...x,
+                              members: event.target.checked
+                                ? [...g.members, key]
+                                : g.members.filter((k) => k !== key),
+                            },
+                      ),
+                    })
+                  }
+                />
+                <bdi>{key}</bdi>
+              </label>
+            ))}
+            <button
+              type="button"
+              disabled={rules.some((r) => r.source === "group:" + g.id)}
+              onClick={() =>
+                onChange({ ...policy, groups: groups.filter((x) => x !== g) })
+              }
+            >
+              {t("Remove group")}
+            </button>
+          </fieldset>
+        ))}
+      </div>
+      <div className="static-wan-actions">
+        <button
+          type="button"
+          data-add-group=""
+          disabled={groups.length >= 8}
+          onClick={() => {
+            const id = nextId(groups, "g");
+            onChange({
+              ...policy,
+              groups: [...groups, { id, name: id, members: [] }],
+            });
+            focus("path-" + id);
+          }}
+        >
+          {t("Add group")}
+        </button>
+      </div>
+      <h4>{t("Available actions")}</h4>
+      <p>
+        {t(
+          "Direct and block are available in this scope. VPN, Proxy and Zapret require other executors.",
+        )}
+      </p>
+      <p>
+        {t(
+          "Named profiles below use the same direct exit. Remove their rules before deleting them.",
+        )}
+      </p>
+      {aliases.map((alias) => (
+        <p key={alias}>
+          {alias} ·{" "}
+          <button
+            type="button"
+            data-remove-profile={alias}
+            disabled={rules.some((r) => r.profile === alias)}
+            onClick={() =>
+              onChange({
+                ...policy,
+                aliases: aliases.filter((x) => x !== alias),
+              })
+            }
+          >
+            {t("Delete profile")}
+          </button>
+        </p>
+      ))}
+      <button
+        type="button"
+        data-add-profile=""
+        disabled={aliases.length >= 8}
+        onClick={() =>
+          onChange({
+            ...policy,
+            aliases: [
+              ...aliases,
+              nextId(
+                aliases.map((id) => ({ id })),
+                "direct-",
+              ),
+            ],
+          })
+        }
+      >
+        {t("Add direct profile")}
+      </button>
+      <h4>{t("Rule order")}</h4>
+      <p>
+        {t(
+          "Block always wins. Otherwise the first matching rule wins. Unmatched traffic is blocked.",
+        )}
+      </p>
+      <label className="path-check">
+        <input
+          type="checkbox"
+          data-sort=""
+          checked={sorted}
+          onChange={(event) => sort(event.target.checked)}
+        />
+        {t("Sort by destination for viewing only")}
+      </label>
+      {sorted && (
+        <p role="status">
+          {t("Turn off sorting to move rules. Priorities have not changed.")}
+        </p>
+      )}
+      {!rules.length && <p>{t("No routing policies configured.")}</p>}
+      {ordered.map((rule) => {
+        const i = rules.indexOf(rule);
+        return (
+          <fieldset
+            key={rule.id}
+            data-rule={rule.id}
+            id={labelRule(rule.id)}
+            tabIndex={-1}
+          >
+            <legend>
+              #{i + 1} · {rule.id}
+            </legend>
+            <div className="path-fields">
+              <label>
+                {t("Source")}
+                <select
+                  name="source"
+                  value={rule.source}
+                  onChange={(event) =>
+                    patch(rule, { source: event.target.value })
+                  }
+                >
+                  {groups.map((g) => (
+                    <option key={g.id} value={"group:" + g.id}>
+                      {g.id} · {g.name}
+                    </option>
+                  ))}
+                  {view.devices.map((key) => (
+                    <option key={key} value={"device:" + key}>
+                      {key}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {t("Destination")}
+                <select
+                  name="destination"
+                  value={rule.destination}
+                  onChange={(event) =>
+                    patch(rule, { destination: event.target.value })
+                  }
+                >
+                  <option value="*">{t("All observed targets")}</option>
+                  {view.destinations.map((d) => (
+                    <option key={d}>{d}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {t("Protocol")}
+                <select
+                  name="protocol"
+                  value={rule.protocol}
+                  onChange={(event) =>
+                    patch(rule, { protocol: event.target.value })
+                  }
+                >
+                  <option value="any">TCP + UDP</option>
+                  <option value="tcp">TCP</option>
+                  <option value="udp">UDP</option>
+                </select>
+              </label>
+              <label>
+                {t("Action")}
+                <select
+                  name="profile"
+                  value={rule.profile}
+                  onChange={(event) =>
+                    patch(rule, { profile: event.target.value })
+                  }
+                >
+                  <option value="block">{t("Block traffic")}</option>
+                  <option value="direct">{t("Direct route")}</option>
+                  {aliases.map((a) => (
+                    <option key={a}>{a}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="static-wan-actions">
+              <button
+                type="button"
+                data-up=""
+                disabled={sorted || i === 0}
+                onClick={() => move(i, -1)}
+              >
+                {t("Move up")}
+              </button>
+              <button
+                type="button"
+                data-down=""
+                disabled={sorted || i === rules.length - 1}
+                onClick={() => move(i, 1)}
+              >
+                {t("Move down")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onChange({
+                    ...policy,
+                    rules: rules.filter((x) => x !== rule),
+                  });
+                  focus("path-add");
+                }}
+              >
+                {t("Remove rule")}
+              </button>
+            </div>
+          </fieldset>
+        );
+      })}
+      <button
+        id="path-add"
+        type="button"
+        disabled={rules.length >= 24}
+        onClick={addRule}
+      >
+        {t("Add rule")}
+      </button>
+    </>
+  );
+}
+
+function Explanation({ view, now }: { view: View; now: number }) {
+  const { t, language } = useLocale();
+  const [index, select] = useState(0);
+  const flow = view.forecast[index] ?? view.forecast[0];
+  const expired = !flow.until || flow.until <= now;
+  const shadowed = flow.matches.filter((id) => id !== flow.rule);
+  const reason: Record<string, string> = {
+    deny: "Explicit block",
+    selected: "First applicable rule",
+    no_match: "No matching rule",
+    unknown_destination: "DNS unknown or expired",
+    unknown_source: "Source unknown or expired",
+    ambiguous_destination: "Shared IP address",
+  };
+  return (
+    <section className="path-explanation">
+      <h4>{t("Forecast for a new flow")}</h4>
+      <label>
+        {t("Device and destination")}
+        <select
+          data-flow=""
+          value={index}
+          onChange={(e) => select(Number(e.target.value))}
+        >
+          {view.forecast.map((f, i) => (
+            <option key={i} value={i}>
+              {f.source} · {f.packet.source} → {f.packet.destination} ·{" "}
+              {f.packet.protocol.toUpperCase()}/{f.packet.port}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p>
+        <bdi>{flow.source}</bdi> · {flow.packet.source} →{" "}
+        {flow.packet.destination} · {flow.packet.protocol.toUpperCase()}/
+        {flow.packet.port}
+      </p>
+      <p
+        role="status"
+        data-choice={expired ? "unknown" : (flow.rule ?? "none")}
+      >
+        {expired ? (
+          t("Unknown. Refresh the source and DNS observations.")
+        ) : (
+          <>
+            <strong>
+              {flow.rule ?? "—"} ·{" "}
+              {t(flow.path === "direct" ? "Direct route" : "Block traffic")}
+            </strong>{" "}
+            · {t(reason[flow.reason] ?? "Unavailable")}
+          </>
+        )}
+      </p>
+      {flow.domain && (
+        <p data-dns={expired ? "expired" : flow.domain.state}>
+          DNS ·{" "}
+          {expired
+            ? t("DNS unknown or expired")
+            : flow.domain.chain?.join(" → ")}{" "}
+          {flow.domain.until &&
+            !expired &&
+            new Date(flow.domain.until * 1000).toLocaleTimeString(language)}
+        </p>
+      )}
+      {!expired && shadowed.length > 0 && (
+        <p className="settings-risk" data-shadow="">
+          {t("Overlap. These rules are shadowed for this flow")} ·{" "}
+          {shadowed.join(", ")}
+        </p>
+      )}
+      {view.forecast.some((f) => f.matches.length > 1) && (
+        <p>
+          {t(
+            "Some flows match multiple rules. Check precedence before applying.",
+          )}
+        </p>
+      )}
+    </section>
+  );
+}
+
+export default function PathEditor() {
+  const { t, language } = useLocale();
+  const api = useApi();
+  const [base, setBase] = useState<View>();
+  const [draft, setDraft] = useState<Policy>(empty);
+  const [review, setReview] = useState<View>();
+  const [confirmed, confirm] = useState(false);
+  const [shared, agree] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [clock, tick] = useState(() => Date.now());
+  const control = useRef<AbortController | null>(null);
+  const reader = useRef<HTMLButtonElement>(null);
+  const alert = useRef<HTMLParagraphElement>(null);
+  const report = useRef<HTMLDivElement>(null);
+  const dirty = !!base && different(draft, base.policy);
+  useUnsaved(dirty);
+  const live = review ?? base;
+  const now = live
+    ? live.at + Math.max(0, Math.ceil((clock - live.started) / 1000))
+    : 0;
+  function edit(policy: Policy) {
+    setDraft(policy);
+    setReview(undefined);
+    confirm(false);
+    agree(false);
+    setSaved(false);
+  }
+  async function request(mode: "read" | "review" | "apply") {
+    control.current?.abort();
+    const c = new AbortController();
+    control.current = c;
+    setBusy(true);
+    setError("");
+    setSaved(false);
+    try {
+      const next = await exchange(
+        api,
+        c.signal,
+        mode === "read"
+          ? { mode }
+          : {
+              mode,
+              revision: base?.revision,
+              policy: draft,
+              ...(mode === "apply"
+                ? {
+                    confirm: confirmed,
+                    receipt: review?.receipt,
+                    ...(shared ? { shared: true } : {}),
+                  }
+                : {}),
+            },
+      );
+      if (c.signal.aborted) return;
+      tick(Date.now());
+      if (mode === "review") {
+        setReview(next);
+        confirm(false);
+        agree(false);
+      } else {
+        setBase(next);
+        edit(next.policy);
+        setSaved(mode === "apply");
+      }
+      requestAnimationFrame(() => {
+        if (c.signal.aborted) return;
+        const target =
+          mode === "read" && location.hash.startsWith("#path-rule-")
+            ? document.getElementById(location.hash.slice(1))
+            : null;
+        (target ?? report.current)?.focus();
+      });
+    } catch (err) {
+      if (c.signal.aborted) return;
+      setReview(undefined);
+      confirm(false);
+      agree(false);
+      const msg = err instanceof Error ? err.message : "";
+      setError([stale, invalid].includes(msg) ? msg : offline);
+      requestAnimationFrame(() => alert.current?.focus());
+    } finally {
+      if (!c.signal.aborted) setBusy(false);
+    }
+  }
+  useEffect(() => {
+    if (!base) return;
+    function refresh() {
+      tick(Date.now());
+    }
+    const stop = visibleInterval(refresh, 1000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [base]);
+  useEffect(() => {
+    const id = location.hash.slice(1);
+    function readLink() {
+      if (!document.hidden && /^path-rule-[a-z][a-z0-9_-]{0,62}$/.test(id)) {
+        reader.current?.click();
+        document.removeEventListener("visibilitychange", readLink);
+      }
+    }
+    document.addEventListener("visibilitychange", readLink);
+    const frame = requestAnimationFrame(readLink);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("visibilitychange", readLink);
+      control.current?.abort();
+    };
+  }, []);
+  const unavailable = !!error && error !== invalid;
+  const canApply = review?.receipt && review.expires && now < review.expires;
+  return (
+    <section
+      className="static-wan-form path-editor"
+      aria-label={t("Path rule editor")}
+    >
+      <h3>{t("Path rule editor")}</h3>
+      <p>
+        {t(
+          "Only the isolated agent session is editable. Closing the session drops its permissions. Device settings stay unchanged.",
+        )}
+      </p>
+      <div className="static-wan-actions">
+        <button
+          type="button"
+          className="refresh-button"
+          ref={reader}
+          data-read=""
+          disabled={busy || dirty}
+          onClick={() => request("read")}
+        >
+          {t("Read path rules")}
+        </button>
+        {dirty && base && (
+          <button
+            type="button"
+            data-discard=""
+            disabled={busy}
+            onClick={() => edit(base.policy)}
+          >
+            {t("Discard copy")}
+          </button>
+        )}
+      </div>
+      {busy && <p role="status">{t("Reading path rules…")}</p>}
+      {error && (
+        <p ref={alert} tabIndex={-1} role="alert">
+          {t(error)} {dirty && t("Discard the copy to reload.")}
+        </p>
+      )}
+      {!base && (
+        <p>
+          {t(
+            "Start the isolated path editor on the router before reading rules.",
+          )}
+        </p>
+      )}
+      {base && live && (
+        <>
+          {unavailable && (
+            <p>{t("Last read only. The current generation is unknown.")}</p>
+          )}
+          {!unavailable && (
+            <section
+              className="path-observed"
+              data-generation={base.generation}
+            >
+              <h4>
+                {t("Applied generation")} · {base.generation}
+              </h4>
+              <p>
+                {t("Scope counters at the last read")} ·{" "}
+                {new Date(live.at * 1000).toLocaleTimeString(language)} ·{" "}
+                {t("Allowed")} {live.allowed} · {t("Blocked")} {live.denied}
+              </p>
+              <p>
+                {t("Counters include all clients and do not prove delivery.")}
+              </p>
+              {base.deadline > 0 && (
+                <p data-deadline={base.deadline <= now ? "expired" : "active"}>
+                  {t("First permission expires")} ·{" "}
+                  {new Date(base.deadline * 1000).toLocaleTimeString(language)}{" "}
+                  {base.deadline <= now && t("Expired. Verify traffic again.")}
+                </p>
+              )}
+              {saved && (
+                <p role="status">
+                  {t(
+                    "The kernel generation was read back. Verify the receiver separately.",
+                  )}
+                </p>
+              )}
+              <details>
+                <summary>{t("Device cards")}</summary>
+                {base.devices.map((device) => (
+                  <section key={device} data-device={device}>
+                    <h5>{device}</h5>
+                    <Links policy={base.policy} device={device} />
+                  </section>
+                ))}
+              </details>
+            </section>
+          )}
+          <fieldset className="path-copy" disabled={busy || unavailable}>
+            <legend>{t("Editable copy")}</legend>
+            <PolicyFields policy={draft} view={base} onChange={edit} />
+            <div className="static-wan-actions">
+              <button type="button" data-clear="" onClick={() => edit(empty)}>
+                {t("Clear the copy")}
+              </button>
+              <button
+                type="button"
+                className="primary-button"
+                data-review=""
+                onClick={() => request("review")}
+              >
+                {t("Forecast and compare")}
+              </button>
+            </div>
+          </fieldset>
+          <div ref={report} tabIndex={-1} className="path-review">
+            {!unavailable && (!dirty || review) && (
+              <Explanation view={live} now={now} />
+            )}
+            {dirty && !review && (
+              <p>{t("Review the edited copy to refresh the forecast.")}</p>
+            )}
+            {review && (
+              <>
+                <ConfigurationDiff
+                  plan={preview(base.policy, draft)}
+                  after="Proposed value"
+                />
+                {dirty &&
+                  (!canApply ? (
+                    <p role="alert">
+                      {t(
+                        "Expired or missing evidence. Read the observations and review again.",
+                      )}
+                    </p>
+                  ) : (
+                    <>
+                      {review.shared && (
+                        <label className="path-check">
+                          <input
+                            type="checkbox"
+                            data-shared=""
+                            disabled={busy}
+                            checked={shared}
+                            onChange={(e) => agree(e.target.checked)}
+                          />
+                          {t("I checked the impact on all group members.")}{" "}
+                          {base.devices.join(", ")}
+                        </label>
+                      )}
+                      <label className="path-check">
+                        <input
+                          type="checkbox"
+                          data-confirm=""
+                          disabled={busy}
+                          checked={confirmed}
+                          onChange={(e) => confirm(e.target.checked)}
+                        />
+                        {t(
+                          "Replace this session’s rules and profiles with the reviewed copy.",
+                        )}
+                      </label>
+                      <button
+                        type="button"
+                        data-apply=""
+                        className="primary-button"
+                        disabled={
+                          busy || !confirmed || (review.shared && !shared)
+                        }
+                        onClick={() => request("apply")}
+                      >
+                        {t("Apply reviewed rules")}
+                      </button>
+                    </>
+                  ))}
+              </>
+            )}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
