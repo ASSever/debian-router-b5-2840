@@ -77,7 +77,8 @@ def main():
     for cfg in text, keyed:
         view = call("check", config=cfg, selection=LAN)
         profile = view["profile"]
-        assert not view["runtime_format"] and view["preshared_key_set"] == (cfg == keyed)
+        assert view["runtime_format"] and view["resolver_required"]
+        assert view["preshared_key_set"] == (cfg == keyed)
         assert not profile["dns"] and not profile["keepalive"] and not profile["tunnel6"]
         assert profile["allowed_ips"] == "0.0.0.0/0" and not profile["selected"]["ipv6"]
     for raw, reason in [

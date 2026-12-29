@@ -163,7 +163,8 @@ def field_table(row):
             spec.update(privacy="restricted", editable=False)
             if spec["portability"] == "map":
                 spec["portability"] = "protected"
-        if key in LOCAL_ONLY or model in {"sqlite.sessions", "authsession.Change"}:
+        if key in LOCAL_ONLY or model in {"sqlite.sessions", "authsession.Change"} or (
+                model == "vpn.Request" and key == "resolver"):
             spec.update(portability="excluded", editable=False)
         if not spec["editable"]:
             spec["write"] = "no direct import"

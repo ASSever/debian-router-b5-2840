@@ -12,6 +12,7 @@ import sys
 import time
 from contextlib import ExitStack
 
+import wireguard_transport_lab
 from tun_lab import run, ns, spawn
 from transparent_lab import AGENT, LAB, WAN, LAN, DIRECT, CLIENT, CONTROL
 from wireguard_client_lab import CLIENT6, CONTROL6, INSIDE, TARGETS, ROOT, profile
@@ -239,6 +240,7 @@ add rule inet observe seen iifname "peer" meta l4proto { tcp, udp } th dport { 5
     assert "counter packets 0 bytes 0" not in ns(WAN, "nft", "list", "table", "inet", "observe")
     assert not Path("/sys/class/net/b5wgc").exists() and baseline_state == baseline()
     print("PASS previous pair restored, kernel drift detected, explicit removal, direct positive control, original routes")
+    wireguard_transport_lab.check(stack, agent, cfg, SELECTED, OTHER, traffic, baseline)
 
 
 def main():

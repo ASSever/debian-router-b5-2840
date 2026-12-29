@@ -4,11 +4,9 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
-	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
-	"time"
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 )
@@ -47,6 +45,9 @@ type ClientStatus struct {
 	RX           int64          `json:"rx"`
 	TX           int64          `json:"tx"`
 	Probe        string         `json:"probe"`
+	Resolver     netip.Addr     `json:"resolver"`
+	DNSSource    string         `json:"dns_source"`
+	IPv6Policy   string         `json:"ipv6_policy"`
 }
 
 func global6(a netip.Addr) bool {
@@ -126,13 +127,19 @@ func executeClient(r Request, a roles.Resolver) ([]byte, error) {
 			return nil, e
 		}
 	} else {
-		if r != (Request{Action: r.Action, Revision: r.Revision}) || c.Config == "" {
+		expected := Request{Action: r.Action, Revision: r.Revision}
+		if r.Action == "client-enable" {
+			expected.Resolver = r.Resolver
+		}
+		if r != expected || c.Config == "" {
 			return nil, invalid
 		}
 		switch r.Action {
 		case "client-enable":
 			if !st.Active {
-				e = c.start(a)
+				e = c.start(a, r.Resolver)
+			} else if r.Resolver != "" && (st.DNSSource != "selected" || r.Resolver != st.Resolver.String()) {
+				return nil, conflict
 			}
 		case "client-disable":
 			if st.Active || st.Stale {
@@ -149,7 +156,14 @@ func executeClient(r Request, a roles.Resolver) ([]byte, error) {
 			if !st.Active {
 				return nil, conflict
 			}
-			ok := c.probe()
+			if !st.Resolver.IsValid() {
+				if r.Action == "client-fallback" {
+					return nil, conflict
+				}
+				st.Probe = "not_configured"
+				return json.Marshal(st)
+			}
+			ok := probeDNS(c.Profile.Tunnel4, st.Resolver)
 			if r.Action == "client-probe" {
 				st = c.status(a)
 				st.Probe = "failed"
@@ -178,24 +192,4 @@ func executeClient(r Request, a roles.Resolver) ([]byte, error) {
 		return nil, stale
 	}
 	return json.Marshal(st)
-}
-
-// Query the configured resolver directly through the source-specific rule.
-// A handshake alone says nothing about reachability of the tunnel DNS.
-func (c clientState) probe() bool {
-	p := c.Profile
-	conn, e := net.DialUDP("udp4", net.UDPAddrFromAddrPort(netip.AddrPortFrom(p.Tunnel4, 0)), net.UDPAddrFromAddrPort(netip.AddrPortFrom(p.DNS, 53)))
-	if e != nil {
-		return false
-	}
-	defer conn.Close()
-	conn.SetDeadline(time.Now().Add(2500 * time.Millisecond))
-	q := []byte{0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1}
-	rand.Read(q[:2])
-	if _, e = conn.Write(q); e != nil {
-		return false
-	}
-	var b [2048]byte
-	n, e := conn.Read(b[:])
-	return e == nil && n >= 17 && b[0] == q[0] && b[1] == q[1] && b[2]&0x82 == 0x80 && b[3]&15 == 0 && b[4] == 0 && b[5] == 1 && string(b[12:17]) == string(q[12:])
 }

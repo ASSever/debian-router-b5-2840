@@ -48,6 +48,7 @@ type Request struct {
 	Confirm   bool       `json:"confirm_secret,omitempty"`
 	PSKAction string     `json:"psk_action,omitempty"`
 	PSK       string     `json:"preshared_key,omitempty"`
+	Resolver  string     `json:"resolver,omitempty"`
 }
 type state struct {
 	Revision string
@@ -309,7 +310,7 @@ func Execute(r Request, a roles.Resolver) ([]byte, error) {
 	if strings.HasPrefix(r.Action, "client-") {
 		return executeClient(r, a)
 	}
-	if r.Config != "" || r.Selection != nil || r.PSKAction != "" || r.PSK != "" {
+	if r.Config != "" || r.Selection != nil || r.PSKAction != "" || r.PSK != "" || r.Resolver != "" {
 		return nil, invalid
 	}
 	s, err := current(root)

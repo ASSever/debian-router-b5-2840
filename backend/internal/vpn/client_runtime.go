@@ -18,12 +18,16 @@ type family struct{ flag, proto, source, inside string }
 
 func (c clientState) families() []family {
 	p := c.Profile
-	return []family{{"-4", "ip", p.Selected.IPv4.String(), p.Tunnel4.String()}, {"-6", "ip6", p.Selected.IPv6.String(), p.Tunnel6.String()}}
+	out := []family{{"-4", "ip", p.Selected.IPv4.String(), p.Tunnel4.String()}}
+	if p.Tunnel6.IsValid() {
+		out = append(out, family{"-6", "ip6", p.Selected.IPv6.String(), p.Tunnel6.String()})
+	}
+	return out
 }
 func (f family) rule(lan string) []string {
 	return []string{"pref", clientID, "from", f.source, "iif", lan, "lookup", clientID}
 }
-func (c clientState) rules(a roles.Resolver) string {
+func (c clientState) rules(a roles.Resolver, resolver netip.Addr) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, `create table inet %[1]s
 add chain inet %[1]s owner_%[2]s
@@ -31,11 +35,16 @@ add chain inet %[1]s input { type filter hook input priority -12; policy accept;
 add chain inet %[1]s output { type filter hook output priority -12; policy accept; }
 add chain inet %[1]s transit { type filter hook forward priority -12; policy accept; }
 add chain inet %[1]s tunnel_nat { type nat hook postrouting priority srcnat - 1; policy accept; }
-add rule inet %[1]s input iifname "%[3]s" ip daddr %[4]s udp sport 53 ct state established counter return
+add rule inet %[1]s input iifname "%[3]s" ip daddr %[4]s meta l4proto { tcp, udp } th sport 53 ct state established counter return
 add rule inet %[1]s input iifname "%[3]s" counter drop
 add rule inet %[1]s output ip saddr %[4]s oifname != "%[3]s" counter drop
 add rule inet %[1]s input iifname "%[5]s" ether saddr %[6]s meta l4proto { tcp, udp } th dport { 53, 853 } counter drop
 `, clientTable, c.Revision, clientName, c.Profile.Tunnel4, a.LAN, c.Profile.Selected.MAC)
+	c.dnsRules(&b, a.LAN, resolver)
+	if !c.Profile.Tunnel6.IsValid() && c.Profile.Selected.IPv6.IsValid() {
+		fmt.Fprintf(&b, "add rule inet %s transit iifname %q ip6 saddr %s counter drop\n", clientTable, a.LAN, c.Profile.Selected.IPv6)
+		fmt.Fprintf(&b, "add rule inet %s input iifname %q ip6 saddr %s meta l4proto { tcp, udp } th dport { 53, 853 } counter drop\n", clientTable, a.LAN, c.Profile.Selected.IPv6)
+	}
 	for _, f := range c.families() {
 		src := fmt.Sprintf(`iifname "%s" %s saddr %s`, a.LAN, f.proto, f.source)
 		fmt.Fprintf(&b, "add rule inet %s input %s meta l4proto { tcp, udp } th dport { 53, 853 } counter drop\n", clientTable, src)
@@ -52,7 +61,7 @@ add rule inet %[1]s input iifname "%[5]s" ether saddr %[6]s meta l4proto { tcp, 
 	return b.String()
 }
 
-func (c clientState) preflight(a roles.Resolver) error {
+func (c clientState) preflight(a roles.Resolver, resolver netip.Addr) error {
 	p := c.Profile
 	if !roles.ValidInterfaceName(a.LAN) || !roles.ValidInterfaceName(a.WAN) || a.LAN == a.WAN || a.Management == a.LAN || a.Management == a.WAN {
 		return conflict
@@ -74,7 +83,21 @@ func (c clientState) preflight(a roles.Resolver) error {
 	if e != nil {
 		return conflict
 	}
+	for _, prefix := range lan {
+		if prefix.Contains(p.Endpoint.Addr()) || prefix.Contains(resolver) || prefix.Contains(p.Tunnel4) || prefix.Contains(p.Tunnel6) {
+			return conflict
+		}
+	}
+	if resolver.IsValid() {
+		path, err := command(nil, ip, "-4", "route", "get", resolver.String())
+		if err != nil || strings.HasPrefix(path, "local ") || strings.Contains(path, " dev lo ") {
+			return conflict
+		}
+	}
 	for _, addr := range []netip.Addr{p.Selected.IPv4, p.Selected.IPv6} {
+		if !addr.IsValid() {
+			continue
+		}
 		connected := false
 		for _, prefix := range lan {
 			if prefix.Contains(addr) && prefix.Addr() != addr && prefix.Masked().Addr() != addr {
@@ -120,6 +143,15 @@ func (c clientState) status(a roles.Resolver) ClientStatus {
 	if c.Config != "" {
 		st.Profile = &c.Profile
 		st.PSKSet = keys.hasPSK()
+		st.IPv6Policy = "blocked"
+		if p.Tunnel6.IsValid() {
+			st.IPv6Policy = "tunnel"
+		}
+		st.Resolver = p.DNS
+		st.DNSSource = "none"
+		if p.DNS.IsValid() {
+			st.DNSSource = "profile"
+		}
 	}
 	link, linkErr := net.InterfaceByName(clientName)
 	tables, e := command(nil, nft, "list", "tables")
@@ -132,18 +164,18 @@ func (c clientState) status(a roles.Resolver) ClientStatus {
 		return st
 	}
 	d, e := device(clientName)
-	if err != nil || p != c.Profile || !p.runnable() || e != nil || len(d.Peers) != 1 || d.PublicKey != keys.local.PublicKey() || d.Peers[0].PublicKey != keys.remote || d.FirewallMark != 0 {
+	if err != nil || p != c.Profile || !p.Valid() || e != nil || len(d.Peers) != 1 || d.PublicKey != keys.local.PublicKey() || d.Peers[0].PublicKey != keys.remote || d.FirewallMark != 0 {
 		return st
 	}
 	peer := d.Peers[0]
-	if peer.PresharedKey != keys.psk || len(peer.AllowedIPs) != 2 {
+	if peer.PresharedKey != keys.psk || len(peer.AllowedIPs) != len(c.families()) {
 		return st
 	}
 	seen := map[string]bool{}
 	for _, prefix := range peer.AllowedIPs {
 		seen[prefix.String()] = true
 	}
-	if !seen["0.0.0.0/0"] || !seen["::/0"] {
+	if !seen[default4] || seen["::/0"] != p.Tunnel6.IsValid() {
 		return st
 	}
 	addrs, addrErr := networks(clientName)
@@ -152,17 +184,20 @@ func (c clientState) status(a roles.Resolver) ClientStatus {
 	}
 	assigned := map[string]bool{}
 	for _, prefix := range addrs {
+		if prefix.Addr().Is6() && !p.Tunnel6.IsValid() && prefix.Addr().IsGlobalUnicast() {
+			return st
+		}
 		assigned[prefix.String()] = true
 	}
-	if !assigned[c.Profile.Tunnel4.String()+"/32"] || !assigned[c.Profile.Tunnel6.String()+"/128"] {
+	if !assigned[c.Profile.Tunnel4.String()+"/32"] || p.Tunnel6.IsValid() && !assigned[p.Tunnel6.String()+"/128"] {
 		return st
 	}
 	if peer.Endpoint == nil || peer.Endpoint.String() != c.Profile.Endpoint.String() || peer.PersistentKeepaliveInterval != time.Duration(c.Profile.Keepalive)*time.Second {
 		return st
 	}
-	body, e := command(nil, nft, "-s", "list", "table", "inet", clientTable)
+	body, e := command(nil, nft, "-nn", "-s", "list", "table", "inet", clientTable)
 	refs, h := handles(c.tag())
-	if e != nil || !strings.Contains(body, "chain owner_"+c.Revision) || h != nil || len(refs) != 4 {
+	if e != nil || !strings.Contains(body, "chain owner_"+c.Revision) || h != nil || len(refs) != 2*len(c.families()) {
 		return st
 	}
 	for _, f := range c.families() {
@@ -175,8 +210,16 @@ func (c clientState) status(a roles.Resolver) ClientStatus {
 			return st
 		}
 	}
+	resolver, err := p.liveResolver(body, a.LAN)
+	if err != nil {
+		return st
+	}
+	if resolver.IsValid() && !p.DNS.IsValid() {
+		st.DNSSource = "selected"
+		st.Resolver = resolver
+	}
 	rs, e := command(nil, ip, "-4", "rule", "show", "pref", "24161")
-	if e != nil || !strings.Contains(rs, "from "+c.Profile.Tunnel4.String()+" lookup "+clientID) {
+	if e != nil || resolver.IsValid() != strings.Contains(rs, "from "+c.Profile.Tunnel4.String()+" lookup "+clientID) {
 		return st
 	}
 	st.Active, st.Stale = true, false
@@ -192,12 +235,16 @@ func (c clientState) status(a roles.Resolver) ClientStatus {
 func (c clientState) probeRule() []string {
 	return []string{"pref", "24161", "from", c.Profile.Tunnel4.String(), "lookup", clientID}
 }
-func (c clientState) start(a roles.Resolver) (result error) {
+func (c clientState) start(a roles.Resolver, choice string) (result error) {
 	p, keys, err := parseClient(c.Config, c.Profile.Selected)
-	if err != nil || p != c.Profile || !p.runnable() {
+	if err != nil || p != c.Profile || !p.Valid() {
 		return invalid
 	}
-	if e := c.preflight(a); e != nil {
+	resolver, err := p.resolveDNS(choice)
+	if err != nil {
+		return err
+	}
+	if e := c.preflight(a, resolver); e != nil {
 		return e
 	}
 	if _, e := command(nil, ip, "link", "add", clientName, "type", "wireguard"); e != nil {
@@ -222,7 +269,7 @@ func (c clientState) start(a roles.Resolver) (result error) {
 	if _, e := command(nil, ip, "link", "set", clientName, "alias", c.tag()); e != nil {
 		return e
 	}
-	if e := batch(c.rules(a)); e != nil {
+	if e := batch(c.rules(a, resolver)); e != nil {
 		return e
 	}
 	installed = true
@@ -231,23 +278,24 @@ func (c clientState) start(a roles.Resolver) (result error) {
 	if keys.hasPSK() {
 		peer.PresharedKey = &keys.psk
 	}
-	for _, cidr := range []string{"0.0.0.0/0", "::/0"} {
+	for _, cidr := range strings.Split(p.Allowed, ", ") {
 		_, prefix, _ := net.ParseCIDR(cidr)
 		peer.AllowedIPs = append(peer.AllowedIPs, *prefix)
 	}
 	if e := setDevice(clientName, wgtypes.Config{PrivateKey: &keys.local, ReplacePeers: true, Peers: []wgtypes.PeerConfig{peer}}); e != nil {
 		return e
 	}
-	for _, addr := range []string{p.Tunnel4.String() + "/32", p.Tunnel6.String() + "/128"} {
-		args := []string{"address", "add", addr, "dev", clientName}
-		if strings.Contains(addr, ":") {
+	for _, family := range c.families() {
+		addr := netip.MustParseAddr(family.inside)
+		args := []string{"address", "add", netip.PrefixFrom(addr, addr.BitLen()).String(), "dev", clientName}
+		path := "ipv4/conf/b5wgc/forwarding"
+		if addr.Is6() {
 			args = append(args, "nodad")
+			path = "ipv6/conf/b5wgc/forwarding"
 		}
 		if _, e := command(nil, ip, args...); e != nil {
 			return e
 		}
-	}
-	for _, path := range []string{"ipv4/conf/b5wgc/forwarding", "ipv6/conf/b5wgc/forwarding"} {
 		if e := os.WriteFile("/proc/sys/net/"+path, []byte("1\n"), 0); e != nil {
 			return e
 		}
@@ -270,10 +318,12 @@ func (c clientState) start(a roles.Resolver) (result error) {
 			return e
 		}
 	}
-	if e := addRule("-4", c.probeRule()); e != nil {
-		return e
+	if resolver.IsValid() {
+		if e := addRule("-4", c.probeRule()); e != nil {
+			return e
+		}
 	}
-	if !c.status(a).Active {
+	if st := c.status(a); !st.Active || st.Resolver != resolver {
 		return stale
 	}
 	return nil

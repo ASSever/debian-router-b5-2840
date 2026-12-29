@@ -56,3 +56,31 @@ func TestClientWithPSKEdit(t *testing.T) {
 		}
 	}
 }
+
+func TestClientBeforeSessionResolver(t *testing.T) {
+	// Older client-enable messages omit vpn.vpn.Request.resolver.
+	r, err := vpn.Decode(bytes.NewBufferString(`{"action":"client-enable","revision":"initial"}`))
+	if err != nil || r.Resolver != "" || r.Action != "client-enable" {
+		t.Fatal("old enable")
+	}
+	encoded, err := json.Marshal(r)
+	if err != nil || bytes.Contains(encoded, []byte("resolver")) {
+		t.Fatal("implicit choice")
+	}
+}
+
+func TestClientWithSessionResolver(t *testing.T) {
+	// vpn.vpn.Request.resolver is a CLI choice for a single activation.
+	r, err := vpn.Decode(bytes.NewBufferString(`{"action":"client-enable","revision":"initial","resolver":"10.77.0.53"}`))
+	if err != nil || r.Resolver != "10.77.0.53" || vpn.ValidPanelRequest(r) {
+		t.Fatal("session resolver")
+	}
+	r.Action, r.Name, r.Confirm = "export", "sample", true
+	if vpn.ValidPanelRequest(r) {
+		t.Fatal("panel accepted a CLI field")
+	}
+	r.Action = "client-check"
+	if data, err := vpn.Execute(r, roles.Resolver{}); err == nil || len(data) > 0 {
+		t.Fatal("preview accepted session options")
+	}
+}
