@@ -280,36 +280,16 @@ func ReplayReserves(p ReservePolicy, events []ReserveEvent) (ReserveTrace, error
 	if !p.validate() || len(events) < 1 || len(events) > 128 {
 		return ReserveTrace{}, invalidReserve
 	}
-	m := reserveMachine{policy: p, selected: noPath}
-	m.reset()
+	m, _ := NewReserveCursor(p)
 	trace := ReserveTrace{Policy: p, History: []ReserveTransition{}}
 	for _, e := range events {
-		if !m.validateEvent(e) {
-			return ReserveTrace{}, invalidReserve
-		}
 		old := m.selected
-		status := "ignored"
-		switch {
-		case e.Generation != p.Generation:
-			status = "old_generation"
-		case e.Seq <= m.seq:
-			status = "duplicate"
-		case e.At < m.now:
-			status = "old_time"
-		default:
-			m.seq, m.now = e.Seq, e.At
-			m.selected, status = m.advance(e)
-			if old != m.selected {
-				m.changed = m.now
-				trace.History = append(trace.History, ReserveTransition{e.Seq, m.now, old, m.selected, status})
-			}
+		f, err := m.Step(e)
+		if err != nil {
+			return ReserveTrace{}, err
 		}
-		f := ReserveFrame{Seq: e.Seq, At: m.now, Selected: m.selected, Pin: m.pin, Until: m.until, Status: status}
-		if m.selected != noPath {
-			f.FreshUntil = m.evidence[m.selected].positive + p.TTL
-			if m.pin != "" {
-				f.FreshUntil = min(f.FreshUntil, m.until)
-			}
+		if old != f.Selected {
+			trace.History = append(trace.History, ReserveTransition{e.Seq, m.now, old, f.Selected, f.Status})
 		}
 		trace.Frames = append(trace.Frames, f)
 	}
@@ -332,4 +312,48 @@ func SimulateReserves(in io.Reader) (ReserveTrace, error) {
 		return ReserveTrace{}, invalidReserve
 	}
 	return ReplayReserves(input.Policy, input.Events)
+}
+
+// ReserveCursor consumes the same events as ReplayReserves in constant space.
+// The owner serializes calls and replaces the cursor on configuration changes.
+type ReserveCursor struct{ reserveMachine }
+
+func NewReserveCursor(p ReservePolicy) (*ReserveCursor, error) {
+	if !p.validate() {
+		return nil, invalidReserve
+	}
+	p.Order = append([]ReserveTarget(nil), p.Order...)
+	m := &ReserveCursor{reserveMachine{policy: p, selected: noPath}}
+	m.reset()
+	return m, nil
+}
+
+func (m *ReserveCursor) Step(e ReserveEvent) (ReserveFrame, error) {
+	if !m.validateEvent(e) {
+		return ReserveFrame{}, invalidReserve
+	}
+	old := m.selected
+	status := "ignored"
+	switch {
+	case e.Generation != m.policy.Generation:
+		status = "old_generation"
+	case e.Seq <= m.seq:
+		status = "duplicate"
+	case e.At < m.now:
+		status = "old_time"
+	default:
+		m.seq, m.now = e.Seq, e.At
+		m.selected, status = m.advance(e)
+		if old != m.selected {
+			m.changed = m.now
+		}
+	}
+	f := ReserveFrame{Seq: e.Seq, At: m.now, Selected: m.selected, Pin: m.pin, Until: m.until, Status: status}
+	if m.selected != noPath {
+		f.FreshUntil = m.evidence[m.selected].positive + m.policy.TTL
+		if m.pin != "" {
+			f.FreshUntil = min(f.FreshUntil, m.until)
+		}
+	}
+	return f, nil
 }
