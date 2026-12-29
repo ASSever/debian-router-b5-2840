@@ -324,7 +324,15 @@ func TestSnapshotTransferStore(t *testing.T) {
 	a := transferSample(t, db, id, files, m)
 	again := transferSample(t, db, id, files, m)
 	files2, m2 := transferFixture(t)
+	psk, err := wgtypes.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m2.WireGuard.ClientConfig += "\nPresharedKey = " + psk.String()
 	b := transferSample(t, db, id, files2, m2)
+	if bytes.Contains(b, []byte(psk.String())) {
+		t.Fatal("PSK outside protected transfer")
+	}
 	t.Run("shared revocation", func(t *testing.T) {
 		v, _ := testStore(t)
 		for _, data := range [][]byte{a, again} {

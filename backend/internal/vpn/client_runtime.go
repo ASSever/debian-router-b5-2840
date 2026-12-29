@@ -116,8 +116,10 @@ func (c clientState) preflight(a roles.Resolver) error {
 
 func (c clientState) status(a roles.Resolver) ClientStatus {
 	st := ClientStatus{Revision: c.Revision, Probe: "not_run"}
+	p, keys, err := parseClient(c.Config, c.Profile.Selected)
 	if c.Config != "" {
 		st.Profile = &c.Profile
+		st.PSKSet = keys.hasPSK()
 	}
 	link, linkErr := net.InterfaceByName(clientName)
 	tables, e := command(nil, nft, "list", "tables")
@@ -130,12 +132,11 @@ func (c clientState) status(a roles.Resolver) ClientStatus {
 		return st
 	}
 	d, e := device(clientName)
-	p, keys, err := parseClient(c.Config, c.Profile.Selected)
-	if err != nil || p != c.Profile || !p.runnable(keys) || e != nil || len(d.Peers) != 1 || d.PublicKey != keys.local.PublicKey() || d.Peers[0].PublicKey != keys.remote || d.FirewallMark != 0 {
+	if err != nil || p != c.Profile || !p.runnable() || e != nil || len(d.Peers) != 1 || d.PublicKey != keys.local.PublicKey() || d.Peers[0].PublicKey != keys.remote || d.FirewallMark != 0 {
 		return st
 	}
 	peer := d.Peers[0]
-	if len(peer.AllowedIPs) != 2 {
+	if peer.PresharedKey != keys.psk || len(peer.AllowedIPs) != 2 {
 		return st
 	}
 	seen := map[string]bool{}
@@ -193,7 +194,7 @@ func (c clientState) probeRule() []string {
 }
 func (c clientState) start(a roles.Resolver) (result error) {
 	p, keys, err := parseClient(c.Config, c.Profile.Selected)
-	if err != nil || p != c.Profile || !p.runnable(keys) {
+	if err != nil || p != c.Profile || !p.runnable() {
 		return invalid
 	}
 	if e := c.preflight(a); e != nil {
@@ -227,6 +228,9 @@ func (c clientState) start(a roles.Resolver) (result error) {
 	installed = true
 	interval := time.Duration(p.Keepalive) * time.Second
 	peer := wgtypes.PeerConfig{PublicKey: keys.remote, Endpoint: net.UDPAddrFromAddrPort(p.Endpoint), PersistentKeepaliveInterval: &interval, ReplaceAllowedIPs: true}
+	if keys.hasPSK() {
+		peer.PresharedKey = &keys.psk
+	}
 	for _, cidr := range []string{"0.0.0.0/0", "::/0"} {
 		_, prefix, _ := net.ParseCIDR(cidr)
 		peer.AllowedIPs = append(peer.AllowedIPs, *prefix)

@@ -46,14 +46,14 @@ func TestVPNClientProfileCorpus(t *testing.T) {
 		{"peer with PSK", withPSK, s, false, true, false},
 		{"IPv4 with dual LAN", raw, dual, false, false, false},
 		{"old pair", old, dual, true, false, true},
-		{"old with PSK", old + "\nPresharedKey=" + psk.String(), dual, true, true, false},
+		{"old with PSK", old + "\nPresharedKey=" + psk.String(), dual, true, true, true},
 		{"no keepalive", strings.Split(old, "\nPersistentKeepalive")[0], dual, true, false, false},
 		{"no DNS", strings.Replace(old, "DNS = 10.77.0.1\n", "", 1), dual, true, false, false},
 		{"CRLF", strings.ReplaceAll("# test\n"+old, "\n", "\r\n"), dual, true, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p, k, err := parseClient(tc.body, tc.sel)
-			if err != nil || !p.Valid() || p.Tunnel6.IsValid() != tc.v6 || p.runnable(k) != tc.ready || (k.psk == psk) != tc.shared {
+			if err != nil || !p.Valid() || p.Tunnel6.IsValid() != tc.v6 || p.runnable() != tc.ready || (k.psk == psk) != tc.shared {
 				t.Fatal("profile contract", err)
 			}
 			if !tc.v6 && (p.Keepalive != 0 || p.DNS.IsValid() || p.Allowed != default4) {

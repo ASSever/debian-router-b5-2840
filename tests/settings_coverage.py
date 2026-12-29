@@ -139,11 +139,11 @@ LOCAL_ONLY = {
     "revision", "legacy_revision", "last_refresh", "next_refresh", "report", "failure",
     "failures", "ticket", "last_success", "last_seen", "first_seen", "confirmed",
     "expected_zone", "if_match", "observed_address", "previous_address", "previous_mac",
-    "action", "confirm_secret", "keep_password", "internal", "ready", "test",
+    "action", "psk_action", "confirm_secret", "keep_password", "internal", "ready", "test",
     "wan_device_id", "lan_device_id", "device_id", "ca_file", "expires_at", "token_hash",
     "boot", "interfaces", "zone_revision", "baseline", "admin.password_hash", "admin.must_change", "admin.session.*", "created_at", "digest",
 }
-SENSITIVE = re.compile(r'password|token|credential|private_key|secret|url|ticket|session|recipient')
+SENSITIVE = re.compile(r'password|token|credential|private_key|preshared_key|secret|url|ticket|session|recipient')
 
 
 def field_table(row):

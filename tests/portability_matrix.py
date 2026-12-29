@@ -10,7 +10,10 @@ BASE_SHA = "e40fafbd4f3b064d276504c0f85252071a5ba84e2e6688f484f9b73fe9814af5"
 
 # New field ID -> two distinct, executable compatibility tests. Keep the
 # initial contract intact so regenerating documentation alone never suffices.
-EXTENSIONS = {}
+EXTENSIONS = {
+    "owner vpn.vpn.Request.preshared_key": ("TestClientBeforePSKEdit", "TestClientWithPSKEdit"),
+    "owner vpn.vpn.Request.psk_action": ("TestClientBeforePSKEdit", "TestClientWithPSKEdit"),
+}
 
 
 def baseline():

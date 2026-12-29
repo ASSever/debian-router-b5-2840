@@ -16,7 +16,7 @@ func ValidPanelRequest(r Request) bool {
 	if r == (Request{Action: "status"}) {
 		return true
 	}
-	if r.Secret != "" || r.Config != "" || r.Selection != nil {
+	if r.Secret != "" || r.Config != "" || r.Selection != nil || r.PSKAction != "" || r.PSK != "" {
 		return false
 	}
 	rev := strings.TrimSuffix(r.Revision, "-active")

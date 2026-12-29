@@ -16,6 +16,7 @@ import (
 	"filippo.io/age"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/admin"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/database"
+	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 )
 
 var transferProgram = flag.String("transfer-program", "", "absolute path, requires empty private tmpfs mounts")
@@ -73,6 +74,11 @@ func TestSnapshotTransferInstalled(t *testing.T) {
 	id, _ := age.GenerateX25519Identity()
 	other, _ := age.GenerateX25519Identity()
 	files, material := transferFixture(t)
+	psk, err := wgtypes.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	material.WireGuard.ClientConfig += "\nPresharedKey = " + psk.String()
 	a := transferSample(t, db, id, files, material)
 	next, material2 := transferFixture(t)
 	b := transferSample(t, db, id, next, material2)
