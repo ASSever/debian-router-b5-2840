@@ -30,6 +30,18 @@ func main() {
 }
 
 func run(arguments []string) error {
+	if len(arguments) == 1 && arguments[0] == "path-pair-batch" {
+		s, err := pathpolicy.DecodeSnapshot(os.Stdin)
+		if err != nil {
+			return err
+		}
+		batch, err := network.SeparateBatch(s)
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Print(batch)
+		return err
+	}
 	if len(arguments) == 1 && (arguments[0] == "path-source-batch" || arguments[0] == "path-domain-batch") {
 		s, err := pathpolicy.DecodeSnapshot(os.Stdin)
 		if err != nil {

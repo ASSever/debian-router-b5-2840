@@ -193,7 +193,11 @@ func (s Snapshot) resolve() (map[string]Profile, string) {
 		}
 		targets[p.ID] = t
 	}
-	if engines["wireguard"] && (engines["tun"] || engines["legacy-tcp"] || engines["scoped"]) ||
+	if s.Pair != nil {
+		if why := s.validatePair(byID); why != "" {
+			return nil, why
+		}
+	} else if engines["wireguard"] && (engines["tun"] || engines["legacy-tcp"] || engines["scoped"]) ||
 		engines["legacy-tcp"] && engines["tun"] || engines["scoped"] && !engines["tun"] {
 		return nil, "incompatible_engines"
 	}

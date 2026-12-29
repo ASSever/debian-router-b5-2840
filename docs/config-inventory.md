@@ -157,7 +157,10 @@
 | nft | `inet:b5_transparent` | conditional | router-agent transparent, включая карту решений для новых потоков | — |
 | unit | `b5-path-zapret.service` | conditional | Временный обработчик очереди во время сеанса paths | — |
 | lock | `/run/b5-transparent.lock` | conditional | Временная политика transparent | — |
-| mark | `0x10000000` | conditional | TUN и пробы группы, только meta mark | — |
+| nft | `inet:b5_pair` | conditional | Только выделенный классификатор, транзакция path-pair-batch с маркером поколения | — |
+| mark | `0x20000000` | conditional | Только классификатор, meta и ct для отдельного выхода WG через 24160 | — |
+| mark | `0x80000000` | conditional | Только классификатор, meta и ct для отдельного прямого выхода через main | — |
+| mark | `0x10000000` | conditional | TUN и пробы группы используют meta mark. В отдельном классификаторе meta и ct выбирают выход Proxy через 24170 | — |
 | route-table | `ipv4:24170` | conditional | TUN, на время сеанса | — |
 | route-table | `ipv6:24170` | conditional | TUN, режим dual | — |
 | rule | `ipv4:24170` | conditional | TUN, на время сеанса | — |

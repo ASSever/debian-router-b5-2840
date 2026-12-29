@@ -1109,7 +1109,7 @@
   },
   {
     "id": "diagnostics",
-    "cli": ["path-domain-batch", "path-simulate", "path-source-batch", "router-api measurement-lab"],
+    "cli": ["path-domain-batch", "path-pair-batch", "path-simulate", "path-source-batch", "router-api measurement-lab"],
     "owner": "router-api.diagnostics",
     "desired": "bounded diagnostics request",
     "applied": "temporary measurement",
