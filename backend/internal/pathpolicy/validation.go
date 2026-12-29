@@ -164,7 +164,7 @@ func (s Snapshot) resolve() (map[string]Profile, string) {
 				return nil, "unsupported_engine"
 			}
 		case Assisted:
-			if p.Engine != "scoped" {
+			if p.Engine != "scoped" && p.Engine != "alt11" && p.Engine != "alt11-tcp" {
 				return nil, "unsupported_engine"
 			}
 		case WireGuard:
@@ -192,6 +192,26 @@ func (s Snapshot) resolve() (map[string]Profile, string) {
 			}
 		}
 		targets[p.ID] = t
+	}
+	if engines["alt11"] || engines["alt11-tcp"] {
+		if engines["alt11"] && engines["alt11-tcp"] || engines["wireguard"] || engines["legacy-tcp"] ||
+			engines["tun"] || engines["scoped"] || s.Pair != nil || len(s.Occupied) != 0 {
+			return nil, "incompatible_engines"
+		}
+		var first *Rule
+		for i, r := range s.Rules {
+			t := targets[r.Profile]
+			if t.Kind != Assisted {
+				continue
+			}
+			if r.Zone != "lan" || !validMAC(r.MAC) || !address(r.Source) || !address(r.Destination) ||
+				!netip.MustParseAddr(r.Source).Is4() || !netip.MustParseAddr(r.Destination).Is4() ||
+				!netip.MustParseAddr(r.Source).IsGlobalUnicast() || !netip.MustParseAddr(r.Destination).IsGlobalUnicast() ||
+				r.Source == r.Destination || r.Profile != t.ID || first != nil && (r.Source != first.Source || r.MAC != first.MAC || r.Destination != first.Destination) {
+				return nil, "unsupported_scope"
+			}
+			first = &s.Rules[i]
+		}
 	}
 	if s.Pair != nil {
 		if why := s.validatePair(byID); why != "" {

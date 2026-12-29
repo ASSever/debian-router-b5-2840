@@ -211,31 +211,40 @@ func zapPackets(raw string, a roles.Resolver) (uint64, bool) {
 	return packets, pair && found
 }
 
-func readZapret(a roles.Resolver) (ZapretStatus, error) {
+func zapGeneration(a roles.Resolver) (ZapretStatus, string, error) {
 	s := ZapretStatus{LAN: a.LAN, WAN: a.WAN, Profile: "alt11", Exceptions: []string{}}
 	invalid := errors.New("zapret_state")
 	link := filepath.Join(zapRoot, "current")
 	gen, err := os.Readlink(link)
 	if err == nil {
 		if filepath.Dir(gen) != zapRoot || !zapretBackupGeneration.MatchString(filepath.Base(gen)) {
-			return s, invalid
+			return s, "", invalid
 		}
 		raw, e := os.ReadFile(filepath.Join(gen, "profile"))
 		if e != nil {
-			return s, invalid
+			return s, "", invalid
 		}
 		hosts, e := os.ReadFile(filepath.Join(gen, "exclude-hosts.txt"))
 		if e != nil || validateZapretRestore(raw, hosts) != nil {
-			return s, invalid
+			return s, "", invalid
 		}
 		s.Profile = strings.TrimSpace(string(raw))
 		s.Exceptions = append(s.Exceptions, strings.Fields(string(hosts))...)
 		if !validZapHosts(s.Exceptions) {
-			return s, invalid
+			return s, "", invalid
 		}
 	} else if !os.IsNotExist(err) {
-		return s, invalid
+		return s, "", invalid
 	}
+	return s, gen, nil
+}
+
+func readZapret(a roles.Resolver) (ZapretStatus, error) {
+	s, gen, err := zapGeneration(a)
+	if err != nil {
+		return s, err
+	}
+	invalid := errors.New("zapret_state")
 	props, e := zapRead("/usr/bin/systemctl", "show", zapUnit, "-p", "Environment", "-p", "ActiveState", "-p", "UnitFileState", "-p", "LoadState")
 	if e != nil {
 		return s, invalid

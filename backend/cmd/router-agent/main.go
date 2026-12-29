@@ -139,6 +139,11 @@ func run(arguments []string) error {
 	if len(arguments) == 1 && arguments[0] == "vpn-worker" {
 		return privilegedagent.VPNWorker(os.Stdin, os.Stdout, assignment)
 	}
+	if len(arguments) > 0 && arguments[0] == "zapret-path" {
+		ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
+		defer cancel()
+		return privilegedagent.ZapretPath(ctx, arguments[1:], os.Stdin, assignment)
+	}
 	if len(arguments) == 1 && arguments[0] == "zapret-worker" {
 		return privilegedagent.ZapretWorker(os.Stdin, os.Stdout, assignment)
 	}
