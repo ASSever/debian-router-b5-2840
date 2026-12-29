@@ -3,6 +3,7 @@ package vpn
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -300,14 +301,27 @@ func Execute(r Request, a roles.Resolver) ([]byte, error) {
 	if r.Action == "client-check" {
 		return checkClient(r)
 	}
+	lock, err := installLock()
+	if err != nil {
+		return nil, err
+	}
+	defer lock.Close()
+	return executeLocked(context.Background(), r, a)
+}
+
+func installLock() (*os.File, error) {
 	lock, err := os.OpenFile("/run/lock/debian-router-install.lock", os.O_RDONLY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return nil, stale
 	}
-	defer lock.Close()
 	if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
+		lock.Close()
 		return nil, errors.New("vpn_busy")
 	}
+	return lock, nil
+}
+
+func executeLocked(ctx context.Context, r Request, a roles.Resolver) ([]byte, error) {
 	// Freeze generation and activation changes while a boot grant exists.
 	// Reads, explicit stops and probes never grant permission to start.
 	switch r.Action {
@@ -318,7 +332,7 @@ func Execute(r Request, a roles.Resolver) ([]byte, error) {
 		}
 	}
 	if strings.HasPrefix(r.Action, "client-") {
-		return executeClient(r, a)
+		return executeClient(ctx, r, a)
 	}
 	if r.Config != "" || r.Selection != nil || r.PSKAction != "" || r.PSK != "" || r.Resolver != "" || r.ConfirmDirect {
 		return nil, invalid
@@ -355,7 +369,7 @@ func Execute(r Request, a roles.Resolver) ([]byte, error) {
 			}
 		}
 		if r.Action == "enable" && !status.Active {
-			if err = s.start(a); err != nil {
+			if err = s.start(ctx, a); err != nil {
 				return nil, err
 			}
 		} else if r.Action == "disable" && (status.Active || status.Stale) {
@@ -393,8 +407,8 @@ func Execute(r Request, a roles.Resolver) ([]byte, error) {
 			if err = s.stop(); err != nil {
 				return nil, err
 			}
-			if err = next.start(a); err != nil {
-				if s.start(a) != nil {
+			if err = next.start(ctx, a); err != nil {
+				if s.start(context.Background(), a) != nil {
 					return nil, errors.New("vpn_restore_failed")
 				}
 				return nil, err
@@ -402,7 +416,7 @@ func Execute(r Request, a roles.Resolver) ([]byte, error) {
 		}
 		if err = publish(root, next.Revision); err != nil {
 			if status.Active {
-				if next.stop() != nil || s.start(a) != nil {
+				if next.stop() != nil || s.start(context.Background(), a) != nil {
 					return nil, errors.New("vpn_restore_failed")
 				}
 			}

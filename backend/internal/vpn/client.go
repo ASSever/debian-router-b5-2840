@@ -1,6 +1,7 @@
 package vpn
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
@@ -94,7 +95,7 @@ func currentClient() (clientState, error) {
 }
 func (c clientState) tag() string { return clientTable + "_" + c.Revision }
 
-func executeClient(r Request, a roles.Resolver) ([]byte, error) {
+func executeClient(ctx context.Context, r Request, a roles.Resolver) ([]byte, error) {
 	if r.Action != "client-status" {
 		lock, err := lockGuard(true)
 		if err != nil {
@@ -155,7 +156,7 @@ func executeClient(r Request, a roles.Resolver) ([]byte, error) {
 		switch r.Action {
 		case "client-enable":
 			if !st.Active {
-				e = c.start(a, r.Resolver)
+				e = c.start(ctx, a, r.Resolver)
 			} else if r.Resolver != "" && (st.DNSSource != "selected" || r.Resolver != st.Resolver.String()) {
 				return nil, conflict
 			}

@@ -54,6 +54,7 @@ type auditedResponse struct {
 	status        int
 	authorized    bool
 	sessionAction string
+	vpnAction     string
 }
 
 func (result *auditedResponse) Unwrap() http.ResponseWriter { return result.ResponseWriter }
@@ -75,6 +76,9 @@ func (a *api) auditConfigAction(action, object string, handler http.HandlerFunc)
 		handler(result, r.WithContext(context.WithValue(r.Context(), configAuditKey{}, result)))
 		if !result.authorized {
 			return
+		}
+		if object == "vpn" && result.vpnAction != "" {
+			event.Action = result.vpnAction
 		}
 		if object == "sessions" && result.sessionAction != "" {
 			event.Action = result.sessionAction

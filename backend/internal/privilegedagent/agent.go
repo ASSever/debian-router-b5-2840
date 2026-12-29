@@ -388,7 +388,7 @@ func sendRequest(ctx context.Context, socketPath string, request Request) (Respo
 		defer stop()
 	}
 	timeout := connectionTimeout
-	if request.File != nil {
+	if request.File != nil || request.Operation == "vpn-control" {
 		timeout = 50 * time.Second
 	}
 	if err := connection.SetDeadline(time.Now().Add(timeout)); err != nil {
@@ -409,7 +409,7 @@ func sendRequest(ctx context.Context, socketPath string, request Request) (Respo
 	if request.Operation == "lan-dns-status" || request.Operation == "lan-segments" {
 		responseLimit = networkinventory.DNSWireLimit
 	}
-	if request.Operation == "vpn-panel" {
+	if request.Operation == "vpn-panel" || request.Operation == "vpn-control" {
 		responseLimit = 65536
 	}
 	if request.Operation == "firewall-rules-status" {
@@ -615,7 +615,10 @@ func handleConnectionWithAllOperations(
 		writeResponse(connection, monitorRequest(change))
 		return
 	}
-	if request.Operation == "vpn-panel" || request.VPN != nil {
+	if request.Operation == "vpn-panel" || request.Operation == "vpn-control" || request.VPN != nil {
+		if request.Operation == "vpn-control" {
+			_ = connection.SetDeadline(time.Now().Add(50 * time.Second))
+		}
 		writeResponse(connection, handleVPN(request))
 		return
 	}
@@ -1174,14 +1177,14 @@ func decodeRequest(reader io.Reader) (Request, error) {
 	if request.File != nil && request.Operation != "configuration-file" {
 		return Request{}, errors.New("unexpected file command")
 	}
-	if request.Operation == "configuration-file" || request.Operation == "reservation-commit" || request.Operation == "reservation-result" {
+	if request.Operation == "vpn-control" || request.Operation == "configuration-file" || request.Operation == "reservation-commit" || request.Operation == "reservation-result" {
 		// These are machine-generated messages. Require exactly the fields
 		// encoded by the typed client, without aliases, duplicates or nulls.
 		raw := jsontext.Value(payload)
 		encoded, err := json.Marshal(request)
 		expected := jsontext.Value(encoded)
 		if err != nil || raw.Canonicalize() != nil || expected.Canonicalize() != nil || !bytes.Equal(raw, expected) {
-			return Request{}, errors.New("invalid reservation request")
+			return Request{}, errors.New("invalid typed request")
 		}
 	}
 	limit := maxRequestBytes

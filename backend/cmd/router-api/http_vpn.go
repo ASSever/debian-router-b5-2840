@@ -62,13 +62,20 @@ type vpnForm struct {
 	Confirm  bool        `json:"confirm_secret,omitempty"`
 }
 
+func vpnHeaders(w http.ResponseWriter) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Pragma", "no-cache")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+}
 func (a *api) vpnPanel(action string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Pragma", "no-cache")
-		w.Header().Set("Referrer-Policy", "no-referrer")
+		vpnHeaders(w)
 		req := vpn.Request{Action: action}
 		if action == "status" {
+			if r.URL.RawQuery != "" || r.Header.Get("Origin") != "" && !sameOrigin(r) {
+				vpnError(w, 403, "vpn_denied")
+				return
+			}
 			if !a.authorizeAdministrator(w, r) {
 				return
 			}
@@ -135,6 +142,8 @@ func (a *api) vpnPanel(action string) http.HandlerFunc {
 			switch resp.Error {
 			case "vpn_invalid":
 				vpnError(w, 400, resp.Error)
+			case "vpn_restricted":
+				vpnError(w, 403, resp.Error)
 			case "vpn_changed":
 				vpnError(w, 409, resp.Error)
 			default:

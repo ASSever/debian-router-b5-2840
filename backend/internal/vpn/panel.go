@@ -1,17 +1,26 @@
 package vpn
 
 import (
-	"encoding/json"
-	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
+	"context"
+	"errors"
 	"strings"
+	"time"
+
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 )
 
 type Panel struct {
-	Server Status       `json:"server"`
-	Client ClientStatus `json:"client"`
+	Server      Status        `json:"server"`
+	Client      ClientStatus  `json:"client"`
+	Startup     startupReport `json:"startup"`
+	Revision    string        `json:"revision"`
+	ObservedAt  time.Time     `json:"observed_at"`
+	Restricted  bool          `json:"restricted"`
+	BlockReason string        `json:"block_reason,omitempty"`
 }
 
-// Only the CLI can touch live networking, supply keys or import a tunnel.
+// The original server editor cannot activate a tunnel or supply keys.
+// Live operations have a separate, revision-bound worker contract.
 func ValidPanelRequest(r Request) bool {
 	if r == (Request{Action: "status"}) {
 		return true
@@ -41,27 +50,60 @@ func ValidPanelRequest(r Request) bool {
 	return false
 }
 
-func RunPanel(r Request, a roles.Resolver) (*Panel, []byte, string) {
+func RunPanel(r Request, a roles.Resolver, stable maintenance) (*Panel, []byte, string) {
 	if !ValidPanelRequest(r) {
 		return nil, nil, "vpn_invalid"
 	}
-	data, err := Execute(r, a)
-	if err != nil {
-		switch err {
-		case stale, conflict:
-			return nil, nil, "vpn_changed"
-		case invalid:
-			return nil, nil, "vpn_invalid"
+	if r.Action == "configure" || r.Action == "add" || r.Action == "revoke" {
+		var panel *Panel
+		code := "vpn_changed"
+		err := stable(func() error {
+			if restricted() {
+				code = "vpn_restricted"
+				return conflict
+			}
+			s, e := current(root)
+			if e != nil || s.status().Active {
+				return conflict
+			}
+			if _, e = executeLocked(context.Background(), r, a); e != nil {
+				code = panelError(e)
+				return e
+			}
+			panel, e = observe(a)
+			code = panelError(e)
+			return e
+		})
+		if err != nil {
+			return nil, nil, code
 		}
-		return nil, nil, "vpn_unavailable"
+		return panel, nil, ""
 	}
-	if r.Action == "export" || r.Action == "qr" {
+	lock, err := installLock()
+	if err != nil {
+		return nil, nil, panelError(err)
+	}
+	defer lock.Close()
+	if r.Action != "status" {
+		data, err := executeLocked(context.Background(), r, a)
+		if err != nil {
+			return nil, nil, panelError(err)
+		}
 		return nil, data, ""
 	}
-	var panel Panel
-	client, err := Execute(Request{Action: "client-status"}, a)
-	if err != nil || json.Unmarshal(data, &panel.Server) != nil || json.Unmarshal(client, &panel.Client) != nil {
-		return nil, nil, "vpn_unavailable"
+	panel, err := observe(a)
+	return panel, nil, panelError(err)
+}
+
+func panelError(err error) string {
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, conflict), errors.Is(err, stale):
+		return "vpn_changed"
+	case errors.Is(err, invalid):
+		return "vpn_invalid"
+	default:
+		return "vpn_unavailable"
 	}
-	return &panel, nil, ""
 }

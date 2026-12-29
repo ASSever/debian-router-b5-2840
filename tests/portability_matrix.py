@@ -11,6 +11,8 @@ BASE_SHA = "e40fafbd4f3b064d276504c0f85252071a5ba84e2e6688f484f9b73fe9814af5"
 # New field ID -> two distinct, executable compatibility tests. Keep the
 # initial contract intact so regenerating documentation alone never suffices.
 EXTENSIONS = {
+    **{"owner vpn.router-api.vpnReceipt." + name: ("TestBeforeVPNReceipt", "TestWithVPNReceipt")
+       for name in ("action", "confirm", "confirm_direct", "password", "revision", "ticket")},
     **{"owner vpn.vpn.startupPolicy." + name: ("TestBeforeLocalVPNStartup", "TestWithLocalVPNStartup")
        for name in ("digest", "generation", "ports", "resolver", "role", "strict", "token")},
     "owner vpn.vpn.bootPolicy.client": ("TestClientBeforeBootGuard", "TestClientWithBootGuard"),
