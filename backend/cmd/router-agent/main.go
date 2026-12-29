@@ -30,12 +30,16 @@ func main() {
 }
 
 func run(arguments []string) error {
-	if len(arguments) == 1 && arguments[0] == "path-source-batch" {
+	if len(arguments) == 1 && (arguments[0] == "path-source-batch" || arguments[0] == "path-domain-batch") {
 		s, err := pathpolicy.DecodeSnapshot(os.Stdin)
 		if err != nil {
 			return err
 		}
-		batch, err := s.SourceBatch(time.Now().Unix())
+		render := s.SourceBatch
+		if arguments[0] == "path-domain-batch" {
+			render = s.DomainBatch
+		}
+		batch, err := render(time.Now().Unix())
 		if err != nil {
 			return err
 		}
