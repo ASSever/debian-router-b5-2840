@@ -84,3 +84,31 @@ func TestClientWithSessionResolver(t *testing.T) {
 		t.Fatal("preview accepted session options")
 	}
 }
+
+func TestClientBeforeDirectConfirmation(t *testing.T) {
+	// Older client-disable commands did not carry vpn.vpn.Request.confirm_direct.
+	r, err := vpn.Decode(bytes.NewBufferString(`{"action":"client-disable","revision":"current"}`))
+	if err != nil || r.ConfirmDirect || r.Action != "client-disable" {
+		t.Fatal("old disable")
+	}
+	encoded, err := json.Marshal(r)
+	if err != nil || bytes.Contains(encoded, []byte("confirm_direct")) {
+		t.Fatal("implicit direct consent")
+	}
+}
+
+func TestClientWithDirectConfirmation(t *testing.T) {
+	// vpn.vpn.Request.confirm_direct authorizes only an explicit CLI decision.
+	r, err := vpn.Decode(bytes.NewBufferString(`{"action":"client-unprotect","revision":"current","confirm_direct":true}`))
+	if err != nil || !r.ConfirmDirect || r.Confirm || vpn.ValidPanelRequest(r) {
+		t.Fatal("confirmation boundary")
+	}
+	r.Action, r.Name, r.Revision, r.Confirm = "export", "sample", "initial", true
+	if vpn.ValidPanelRequest(r) {
+		t.Fatal("confirmation accepted in panel")
+	}
+	r.Action = "client-check"
+	if data, err := vpn.Execute(r, roles.Resolver{}); err == nil || len(data) > 0 {
+		t.Fatal("preview accepted confirmation")
+	}
+}

@@ -155,28 +155,53 @@ def check():
             print("VPN reconnect seconds", round(time.monotonic() - vpn_start, 3))
             assert time.monotonic() - vpn_start < 60
             print("PASS 108 resolver outage, peer outage, explicit reconnect")
-            ns(t.WAN,"nft","-f","-",data="""create table inet leak108
-add chain inet leak108 count_in { type filter hook prerouting priority -200; policy accept; }
-add rule inet leak108 count_in iifname "peer" meta l4proto udp udp dport { 53, 9108 } counter
+            # Observe the synthetic service ports and profile DNS separately.
+            # The router itself can query its WAN gateway even when idle.
+            ns(t.WAN, "nft", "-f", "-", data=f"""create table inet leak108
+add chain inet leak108 count_in {{ type filter hook prerouting priority -200; policy accept; }}
+add rule inet leak108 count_in iifname "peer" ip daddr {TARGETS[0]} meta l4proto {{ tcp, udp }} th dport 9108 counter
+add rule inet leak108 count_in iifname "peer" ip6 daddr {TARGETS[1]} meta l4proto {{ tcp, udp }} th dport 9108 counter
+add rule inet leak108 count_in iifname "peer" ip daddr 10.77.0.1 meta l4proto {{ tcp, udp }} th dport 53 counter
 """)
-            stack.callback(ns,t.WAN,"nft","delete","table","inet","leak108")
+            stack.callback(ns, t.WAN, "nft", "delete", "table", "inet", "leak108")
+
+            def assert_direct(expected):
+                ns(t.LAN, sys.executable, "-c",
+                   "import socket; socket.socket(type=socket.SOCK_DGRAM).sendto("
+                   "bytes.fromhex('0100010000010000000000000000020001'), ('10.77.0.1',53))")
+                time.sleep(.15)
+                rows = json.loads(ns(t.WAN, "nft", "-j", "list", "table", "inet", "leak108"))["nftables"]
+                counts = [expr["counter"]["packets"] for row in rows
+                          for expr in row.get("rule", {}).get("expr", []) if "counter" in expr]
+                assert len(counts) == 3 and all((n > 0) == expected for n in counts), counts
+                print("WAN direct IPv4, IPv6, profile DNS", counts)
+
             run("ip", "-4", "route", "del", "default", "table", "24160", "dev", "b5wgc")
             assert status()["stale"]
             assert t.packet(t.CLIENT, TARGETS[0], "udp", 9108) == "blocked"
             run("ip", "link", "set", "b5wgc", "down")
             assert status()["stale"]
             traffic(["blocked", "blocked"])
-            assert "counter packets 0 bytes 0" in ns(t.WAN,"nft","list","table","inet","leak108")
-            change("disable")
+            assert_direct(False)
+            assert change("disable")["kill_switch"] == "blocked"
+            traffic(["blocked", "blocked"])
+            assert_direct(False)
+            assert change("enable")["active"]
+            assert change("probe")["probe"] == "ok"
+            traffic(INSIDE)
+            assert change("disable")["kill_switch"] == "blocked"
+            change("unprotect", reject=True)
+            assert change("unprotect", confirm_direct=True)["kill_switch"] == "off"
             traffic(direct)
-            assert "counter packets 0 bytes 0" not in ns(t.WAN,"nft","list","table","inet","leak108")
-            print("PASS 108 WAN leak counter zero on lost route and link, positive control after disable")
+            assert_direct(True)
+            print("PASS 108 WAN leak counter zero on lost route and link, positive control after separate release")
             change("import", config=config, selection=dict(sel, mode="fallback"))
             change("enable")
-            change("fallback", reject=True)
+            change("fallback", confirm_direct=True, reject=True)
             resolver.terminate()
             resolver.wait(4)
-            assert not change("fallback")["active"]
+            change("fallback", reject=True)
+            assert not change("fallback", confirm_direct=True)["active"]
             traffic(direct)
             assert change("rollback")["revision"] == first["revision"]
             change("enable")
@@ -187,7 +212,12 @@ add rule inet leak108 count_in iifname "peer" meta l4proto udp udp dport { 53, 9
                 time.sleep(.25)
             assert status()["stale"]
             assert t.packet(t.CLIENT, TARGETS[0], "udp", 9108) == "blocked"
-            change("disable")
+            assert change("disable")["kill_switch"] == "blocked"
+            traffic(["blocked", "blocked"])
+            assert change("enable")["active"]
+            traffic(INSIDE)
+            assert change("disable")["kill_switch"] == "blocked"
+            assert change("unprotect", confirm_direct=True)["kill_switch"] == "off"
             traffic(direct)
             assert [run("ip", f, "rule") for f in ("-4", "-6")] == base
             assert Path("/etc/resolv.conf").read_bytes() == resolv
@@ -199,7 +229,8 @@ add rule inet leak108 count_in iifname "peer" meta l4proto udp udp dport { 53, 9
         finally:
             if status()["active"] or status()["stale"]:
                 change("disable")
-            if ROOT.exists():
+            # A failed run keeps the deny and its owner for isolated recovery.
+            if ROOT.exists() and status()["kill_switch"] == "off":
                 assert not ROOT.is_symlink() and ROOT.stat().st_uid == 0
                 ROOT.rename(Path("/root")/("vpn-108-"+str(os.getpid())))
 

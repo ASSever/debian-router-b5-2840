@@ -37,18 +37,19 @@ type Peer struct {
 	Public  string       `json:"public_key,omitempty"`
 }
 type Request struct {
-	Action    string     `json:"action"`
-	Config    string     `json:"config,omitempty"`
-	Selection *Selection `json:"selection,omitempty"`
-	Revision  string     `json:"revision,omitempty"`
-	Server    *Server    `json:"server,omitempty"`
-	Peer      *Peer      `json:"peer,omitempty"`
-	Name      string     `json:"name,omitempty"`
-	Secret    string     `json:"private_key,omitempty"`
-	Confirm   bool       `json:"confirm_secret,omitempty"`
-	PSKAction string     `json:"psk_action,omitempty"`
-	PSK       string     `json:"preshared_key,omitempty"`
-	Resolver  string     `json:"resolver,omitempty"`
+	ConfirmDirect bool       `json:"confirm_direct,omitempty"`
+	Action        string     `json:"action"`
+	Config        string     `json:"config,omitempty"`
+	Selection     *Selection `json:"selection,omitempty"`
+	Revision      string     `json:"revision,omitempty"`
+	Server        *Server    `json:"server,omitempty"`
+	Peer          *Peer      `json:"peer,omitempty"`
+	Name          string     `json:"name,omitempty"`
+	Secret        string     `json:"private_key,omitempty"`
+	Confirm       bool       `json:"confirm_secret,omitempty"`
+	PSKAction     string     `json:"psk_action,omitempty"`
+	PSK           string     `json:"preshared_key,omitempty"`
+	Resolver      string     `json:"resolver,omitempty"`
 }
 type state struct {
 	Revision string
@@ -310,7 +311,7 @@ func Execute(r Request, a roles.Resolver) ([]byte, error) {
 	if strings.HasPrefix(r.Action, "client-") {
 		return executeClient(r, a)
 	}
-	if r.Config != "" || r.Selection != nil || r.PSKAction != "" || r.PSK != "" || r.Resolver != "" {
+	if r.Config != "" || r.Selection != nil || r.PSKAction != "" || r.PSK != "" || r.Resolver != "" || r.ConfirmDirect {
 		return nil, invalid
 	}
 	s, err := current(root)

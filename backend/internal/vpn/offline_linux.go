@@ -4,6 +4,7 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strings"
 )
 
 // CheckOfflinePair only selects already provisioned generations of
@@ -27,6 +28,12 @@ func CheckOfflinePair(client bool, from, to string) error {
 		b, err := loadClient(to)
 		if err != nil {
 			return invalid
+		}
+		if a.Profile.Selected != b.Profile.Selected {
+			tables, err := command(nil, nft, "list", "tables")
+			if err != nil || strings.Contains(tables, "table inet "+guardTable+"\n") {
+				return conflict
+			}
 		}
 		_, left, err := parseClient(a.Config, a.Profile.Selected)
 		if err != nil {

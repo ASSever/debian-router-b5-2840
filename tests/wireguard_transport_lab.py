@@ -4,11 +4,12 @@ from pathlib import Path
 import re
 import selectors
 import socket
+import subprocess as sp
 import struct
 import sys
 import time
 
-from transparent_lab import LAN, WAN, DIRECT, LAB, CLIENT
+from transparent_lab import LAN, WAN, DIRECT, LAB, CLIENT, CONTROL
 from tun_lab import run, ns, spawn
 from wireguard_client_lab import TARGETS, INSIDE
 
@@ -96,6 +97,7 @@ def counters(space):
 def observe():
     ns(WAN, "nft", "-f", "-", data="""create table inet streams
 add chain inet streams seen { type filter hook prerouting priority -200; policy accept; }
+add rule inet streams seen iifname "peer" tcp dport 9114 counter comment "existing"
 add rule inet streams seen iifname "peer" udp dport 9110 counter comment "plain4"
 add rule inet streams seen iifname "peer" udp dport 9112 counter comment "plain6"
 add rule inet streams seen iifname "peer" udp dport 9111 counter comment "control4"
@@ -147,6 +149,119 @@ def selected_by_name():
         assert ns(LAN, sys.executable, "-B", LAB, "probe", dst, proto, "9108", CLIENT) == INSIDE[0]
 
 
+def serve_connection():
+    with socket.socket() as server:
+        server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        server.bind((TARGETS[0], 9114))
+        server.listen()
+        conn, peer = server.accept()
+        with conn:
+            assert peer[0] == DIRECT
+            while data := conn.recv(32):
+                conn.sendall(data)
+
+
+def connection():
+    with socket.create_connection((TARGETS[0], 9114), 3) as sock:
+        sock.sendall(b"before")
+        assert sock.recv(6) == b"before"
+        print("established", flush=True)
+        assert input() == "check"
+        sock.sendall(b"after")
+        sock.settimeout(.75)
+        try:
+            sock.recv(5)
+        except TimeoutError:
+            print("blocked", flush=True)
+            return
+        raise AssertionError("existing connection still usable")
+
+
+def existing_connection(stack, agent):
+    server = spawn(stack, WAN, sys.executable, "-B", __file__, "tcp", "server")
+    time.sleep(.3)
+    with sp.Popen(["ip", "netns", "exec", LAN, sys.executable, "-B", __file__, "tcp", "client"],
+                  text=True, stdin=sp.PIPE, stdout=sp.PIPE) as client:
+        assert client.stdout.readline().strip() == "established"
+        time.sleep(.2)
+        direct = counters(WAN)["existing"]
+        assert direct > 0
+        guard = agent("protect")
+        assert guard["kill_switch"] == "blocked" and not guard["active"]
+        assert agent("protect") == guard
+        client.stdin.write("check\n")
+        client.stdin.flush()
+        assert client.stdout.readline().strip() == "blocked"
+        assert client.wait(4) == 0 and server.poll() is None
+        assert counters(WAN)["existing"] == direct
+        print("PASS established direct TCP stopped before tunnel creation")
+        return guard
+
+
+def address_change(other, original):
+    # Keep both streams running. Replace the IPv4 source used by new sockets
+    # and add an IPv6 that has never been in the selected address list.
+    changed = "192.0.2.117"
+    added = "2001:db8:64:1::117"
+    ns(LAN, "ip", "addr", "add", changed + "/24", "dev", "peer")
+    ns(LAN, "ip", "route", "replace", "default", "via", "192.0.2.1", "src", changed)
+    ns(LAN, "ip", "addr", "add", added + "/64", "dev", "peer", "nodad")
+    ns(LAN, "ip", "-6", "route", "replace", "default", "via", "2001:db8:64:1::1", "src", added)
+    for src, dst in zip((changed, added), TARGETS):
+        assert "src " + src in ns(LAN, "ip", "route", "get", dst)
+        for proto in ("tcp", "udp"):
+            assert ns(LAN, sys.executable, "-B", LAB, "probe", dst, proto, "9108", src) == "blocked"
+    assert lookup(LAN, RESOLVER) == "blocked" and lookup(other, CONTROL_DNS) == TARGETS[0]
+    for dst in ("192.0.2.1", "2001:db8:64:1::1", CONTROL):
+        ns(LAN, "ping", "-n", "-c", "1", "-W", "2", dst)
+    ns(LAN, "ip", "route", "replace", "default", "via", "192.0.2.1", "src", CLIENT)
+    ns(LAN, "ip", "-6", "route", "replace", "default", "via", "2001:db8:64:1::1",
+       "src", original["ipv6"])
+    ns(LAN, "ip", "addr", "del", added + "/64", "dev", "peer")
+    ns(LAN, "ip", "addr", "del", changed + "/24", "dev", "peer")
+    print("PASS changed IPv4, extra IPv6, direct DNS denied, local LAN and router still reachable")
+
+
+def outage(stack, children, agent, after, edge, selection, other, traffic):
+    run("ip", "link", "set", "b5wgc", "down")
+    assert agent("status")["stale"]
+    after = sample(children, after, "link_down")
+    # Replace the entire owner's edge table in one transaction during failure.
+    run("nft", "-f", "-", data="destroy table inet debian_router_edge\n" + edge + "\n")
+    assert agent("status")["stale"]
+    after = sample(children, after, "edge_rebuilt")
+    held = agent("disable")
+    assert held["kill_switch"] == "blocked" and not held["active"] and not held["stale"]
+    assert agent("disable") == held and not Path("/sys/class/net/b5wgc").exists()
+    agent("fallback", confirm_direct=True, reject=True)
+    agent("unprotect", reject=True)
+    agent("unprotect", confirm_secret=True, reject=True)
+    agent("rollback", reject=True)
+    agent("edit", selection=dict(selection, mode="fallback"), psk_action="keep", reject=True)
+    assert agent("status") == held
+    address_change(other, selection)
+    traffic(["blocked", "blocked"])
+    sample(children, after, "stopped")
+    # Do not release the guard while recovering the peer and DNS.
+    ns(WAN, "ip", "link", "set", "remote", "up")
+    ns(WAN, "ip", "addr", "replace", "fd77::1/64", "dev", "remote", "nodad")
+    server = spawn(stack, WAN, sys.executable, "-B", __file__, "serve", RESOLVER)
+    time.sleep(.4)
+    start = time.monotonic()
+    assert agent("enable", resolver=RESOLVER)["kill_switch"] == "tunnel_only"
+    assert agent("probe")["probe"] == "ok" and server.poll() is None
+    selected_by_name()
+    seconds = time.monotonic() - start
+    assert seconds < 60
+    traffic([INSIDE[0], "blocked"])
+    sample(children, {**counters(LAN), **counters(WAN)}, "up")
+    agent("unprotect", confirm_direct=True, reject=True)
+    assert agent("disable")["kill_switch"] == "blocked"
+    agent("unprotect", confirm_direct=True, revision=held["revision"], reject=True)
+    sample(children, {**counters(LAN), **counters(WAN)}, "stopped_again")
+    print("PASS fresh protected TCP/UDP and DNS after outage, seconds", round(seconds, 3))
+
+
 def check(stack, agent, cfg, selection, other, traffic, baseline):
     direct = baseline()
     previous = agent("status")
@@ -179,7 +294,8 @@ def check(stack, agent, cfg, selection, other, traffic, baseline):
     assert agent("probe")["probe"] == "ok"
     traffic([INSIDE[0], "blocked"])
     assert lookup(other, CONTROL_DNS) == TARGETS[0]
-    agent("disable")
+    assert agent("disable")["kill_switch"] == "blocked"
+    agent("unprotect", confirm_direct=True)
     assert agent("rollback") == previous and direct == baseline()
     print("PASS IPv4 with profile DNS, no keepalive, IPv6 blocked, direct control")
 
@@ -197,6 +313,10 @@ def check(stack, agent, cfg, selection, other, traffic, baseline):
     for choice in ("", "192.0.2.1", "192.0.2.88", DIRECT, "100.76.10.1", "127.0.0.1", "fd77::1"):
         agent("enable", resolver=choice, reject=True)
         assert agent("status") == profile and direct == baseline()
+    guard = existing_connection(stack, agent)
+    assert agent("status") == guard
+    agent("enable", reject=True)
+    assert agent("status") == guard
     state = agent("enable", resolver=RESOLVER)
     assert state["active"] and state["resolver"] == RESOLVER and state["dns_source"] == "selected"
     assert state["ipv6_policy"] == "blocked" and not state["profile"]["dns"]
@@ -228,15 +348,13 @@ def check(stack, agent, cfg, selection, other, traffic, baseline):
         traffic(["blocked", "blocked"])
         after = sample(children, mark, "peer_down")
         assert after["outer"] > mark["outer"]
-        run("ip", "link", "set", "b5wgc", "down")
-        assert agent("status")["stale"]
-        sample(children, after, "link_down")
+        outage(stack, children, agent, after, direct[-1], selection, other, traffic)
     assert ordinary.poll() is None and lookup(other, CONTROL_DNS) == TARGETS[0]
     end = counters(WAN)
     for key in ("plain4", "plain6", "other_direct", "other_direct6"):
         assert before[key] == end[key], key
-    # The only selected sources have stopped. Explicitly end the test session.
-    agent("disable")
+    # Permission applies solely to this isolated client after verified recovery.
+    assert agent("unprotect", confirm_direct=True)["kill_switch"] == "off"
     assert agent("status") == profile
     assert agent("rollback") == previous and direct == baseline()
     assert not Path("/sys/class/net/b5wgc").exists()
@@ -250,6 +368,8 @@ if __name__ == "__main__":
         serve(arg)
     elif action == "resolve":
         resolve(arg)
+    elif action == "tcp":
+        serve_connection() if arg == "server" else connection()
     elif action == "stream":
         stream(int(arg))
     else:
