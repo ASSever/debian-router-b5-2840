@@ -88,6 +88,12 @@ func recoveryCLI(args []string, input io.Reader) error {
 			return err
 		}
 		return out.Encode(s)
+	case args[0] == "simulate" && len(args) == 2 && args[1] == "ids":
+		trace, err := pathpolicy.SimulateReserves(input)
+		if err != nil {
+			return err
+		}
+		return out.Encode(trace)
 	case args[0] == "simulate" && len(args) == 1:
 		var v struct {
 			Policy  pathpolicy.Recovery `json:"policy"`

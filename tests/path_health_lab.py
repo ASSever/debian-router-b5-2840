@@ -194,9 +194,10 @@ def run_round(plan, mode, failures, ids):
         detail.append(str(r["started_ms"]) + "/" + str(r["duration_ms"]))
     assert not seen
     print("PASS probes", mode, generation, 20-len(failures), "/20", " ".join(detail), flush=True)
+    return last
 
 
-def exercise(stack):
+def setup(stack):
     roles = pair.wg.sandbox()
     pair.wg.topology(roles)
     pair.topology(stack, roles)
@@ -212,6 +213,12 @@ def exercise(stack):
                 clients=[dict(mac=mac, source=ips, exit=out)
                          for (mac, ips), out in zip(pair.CLIENTS.values(), pair.EGRESS.values())])
     print("PASS destinations and exits", pair.X, pair.EGRESS)
+    return plan, servers, lambda: pair.rollback(client, proc, stop, release, case["pair"]["generation"])
+
+
+def exercise(stack):
+    plan, servers, cleanup = setup(stack)
+    case = plan["snapshot"]
     denied(plan, [pair.AGENT, "path-health"], "health_owner_changed")
     denied(dict(plan, target=["127.0.0.1", pair.X[1]]))
     denied(dict(plan, rogue=True))
@@ -251,7 +258,7 @@ def exercise(stack):
     assert pair.outside()[1] > 0
     assert all(server.poll() is None for server in servers.values())
     print("PASS 134 receiver records + 6 to stopped server, no clear WG probes, no background connections")
-    pair.rollback(client, proc, stop, release, case["pair"]["generation"])
+    cleanup()
 
 
 if __name__ == "__main__":
