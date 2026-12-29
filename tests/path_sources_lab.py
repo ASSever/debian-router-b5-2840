@@ -116,7 +116,7 @@ def dhcp(stack, client, mac, requested):
     return proc, pair
 
 
-def observe(zone, mac, pair):
+def observe(zone, mac, pair, *, leased=True):
     records = []
     for ip in pair:
         run("ip", "neigh", "flush", "to", ip, "dev", zone)
@@ -125,7 +125,7 @@ def observe(zone, mac, pair):
         assert item["lladdr"] == mac and "REACHABLE" in item["state"], (ip, item)
         seen = int(time.time())
         origin, end = ("ndp" if ":" in ip else "arp"), seen + 50
-        if zone == "blue" and ":" not in ip:
+        if leased and zone == "blue" and ":" not in ip:
             assigned, end = leases()[mac]
             assert assigned == ip and end > seen
             origin = "reserved-dhcp" if mac == B else "dhcp"
@@ -179,11 +179,11 @@ def apply(snap, interrupt=False):
     assert installed() == [m["generation"]]
 
 
-def counter(name):
+def counter(name, table="b5_sources"):
     if name == "arrived":
         raw = ns("server", "nft", "-j", "list", "counter", "inet", "witness", name)
     else:
-        raw = run("nft", "-j", "list", "counter", "inet", "b5_sources", name)
+        raw = run("nft", "-j", "list", "counter", "inet", table, name)
     return next(row["counter"]["packets"] for row in json.loads(raw)["nftables"] if "counter" in row)
 
 
@@ -199,9 +199,9 @@ def probe(ip, proto, src):
             print("blocked")
 
 
-def check(snap, client, mac, pair, allowed, reason, compare=True):
-    before = [counter(key) for key in ("accepted", "denied", "arrived")]
-    for src, dst in zip(pair, TARGET, strict=True):
+def check(snap, client, mac, pair, allowed, reason, compare=True, targets=TARGET, table="b5_sources"):
+    before = [counter(key, table) for key in ("accepted", "denied", "arrived")]
+    for src, dst in zip(pair, targets, strict=True):
         for proto in ("tcp", "udp"):
             snap["packet"].update(source=src, mac=mac, destination=dst, protocol=proto)
             if compare:
@@ -210,7 +210,7 @@ def check(snap, client, mac, pair, allowed, reason, compare=True):
                 assert result["path"] == ("direct" if allowed else "block")
             value = ns(client, sys.executable, "-B", __file__, "probe", dst, proto, src)
             assert value == (src if allowed else "blocked"), (client, proto, dst, value)
-    sent, dropped, received = [counter(key) - old for key, old in zip(("accepted", "denied", "arrived"), before)]
+    sent, dropped, received = [counter(key, table) - old for key, old in zip(("accepted", "denied", "arrived"), before)]
     assert (received, dropped) == ((4, 0) if allowed else (0, 4))
     assert sent >= 4 if allowed else sent == 0
     print("flows", client, int(time.time()), reason, "TCP/UDP v4+v6", received, "/4", "denied", dropped,

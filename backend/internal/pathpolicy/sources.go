@@ -207,9 +207,25 @@ func (v *SourceView) includes(source string) bool {
 // isolated owner supplies the default-deny hook and exact set types. Only
 // unconditional LAN direct/block decisions are representable by these sets.
 func (s Snapshot) SourceBatch(now int64) (string, error) {
+	return s.batch(now, false)
+}
+
+// DomainBatch adds the exact destination to each tuple and limits its
+// lifetime by the resolver evidence for that particular client.
+func (s Snapshot) DomainBatch(now int64) (string, error) {
+	return s.batch(now, true)
+}
+
+func (s Snapshot) batch(now int64, domains bool) (string, error) {
 	m := s.Sources
 	if m == nil || s.Packet.Zone != "lan" || m.At > now || now-m.At > 5 || len(s.Occupied) != 0 {
 		return "", fmt.Errorf("invalid_source_generation")
+	}
+	if (s.DNS != nil) != domains {
+		return "", fmt.Errorf("batch_type_mismatch")
+	}
+	if domains && (len(s.DNS.Targets) == 0 || len(s.DNS.Targets)*len(m.Observations) > 256) {
+		return "", fmt.Errorf("domain_batch_limit")
 	}
 	fresh := *m
 	fresh.At = now
@@ -218,18 +234,26 @@ func (s Snapshot) SourceBatch(now int64) (string, error) {
 	if reason != "" {
 		return "", fmt.Errorf("invalid_source_plan: %s", reason)
 	}
+	index, reason := s.indexDNS()
+	if reason != "" {
+		return "", fmt.Errorf("invalid_source_plan: %s", reason)
+	}
 	for _, r := range s.Rules {
 		kind := targets[r.Profile].Kind
-		if r.Zone != "lan" || r.Destination != "*" || r.Protocol != "any" || r.Port != 0 || kind != Direct && kind != Block {
+		if r.Zone != "lan" || !domains && r.Destination != "*" || r.Protocol != "any" || r.Port != 0 || kind != Direct && kind != Block {
 			return "", fmt.Errorf("unsupported_source_plan")
 		}
 	}
 	var b strings.Builder
-	b.WriteString("flush set inet b5_sources allow4\nflush set inet b5_sources allow6\n")
+	table := "b5_sources"
+	if domains {
+		table = "b5_domains"
+	}
+	fmt.Fprintf(&b, "flush set inet %s allow4\nflush set inet %s allow6\n", table, table)
 	// A late writer must fail the whole transaction, even if it already
 	// queued both flushes. The owner initializes the marker to zero.
-	fmt.Fprintf(&b, "delete element inet b5_sources generation { %d }\n", m.Generation-1)
-	fmt.Fprintf(&b, "add element inet b5_sources generation { %d }\n", m.Generation)
+	fmt.Fprintf(&b, "delete element inet %s generation { %d }\n", table, m.Generation-1)
+	fmt.Fprintf(&b, "add element inet %s generation { %d }\n", table, m.Generation)
 	live, _ := fresh.current()
 	for _, o := range m.Observations {
 		binding, ok := live[o.IP]
@@ -237,17 +261,37 @@ func (s Snapshot) SourceBatch(now int64) (string, error) {
 			continue
 		}
 		_, mac, _ := strings.Cut(o.Key, "/")
-		// Only the address family varies. Conditional destinations, ports and
-		// protocols were rejected above, so one representative packet suffices.
-		family, dest := "4", "198.51.100.1"
+		// Source-only plans have no destination conditions. One
+		// representative address per family suffices in that mode.
+		family, dests := "4", []string{"198.51.100.1"}
 		if strings.Contains(o.IP, ":") {
-			family, dest = "6", "2001:db8::1"
+			family, dests = "6", []string{"2001:db8::1"}
 		}
-		s.Packet = Packet{"lan", o.IP, mac, dest, "tcp", 1}
-		// Local delivery never reaches the owner's forward hook.
-		s.Local = nil
-		if d := s.Decide(); d.Valid && d.Path == Direct {
-			fmt.Fprintf(&b, "add element inet b5_sources allow%s { %q . %s . %s timeout %ds }\n", family, m.Ingress, mac, o.IP, binding.Until-now-1)
+		if domains {
+			dests = s.DNS.Targets
+		} else {
+			s.Local = nil
+		}
+		for _, dest := range dests {
+			if strings.Contains(o.IP, ":") != strings.Contains(dest, ":") {
+				continue
+			}
+			s.Packet = Packet{"lan", o.IP, mac, dest, "tcp", 1}
+			d := s.decide(targets, index)
+			if d.Path != Direct {
+				continue
+			}
+			until := binding.Until
+			tuple := o.IP
+			if domains {
+				tuple += " . " + dest
+				if d.Domain != nil {
+					until = min(until, d.Domain.Until)
+				}
+			}
+			if until-now > 1 {
+				fmt.Fprintf(&b, "add element inet %s allow%s { %q . %s . %s timeout %ds }\n", table, family, m.Ingress, mac, tuple, until-now-1)
+			}
 		}
 	}
 	return b.String(), nil

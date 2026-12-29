@@ -74,7 +74,7 @@ func (r Rule) valid() bool {
 		return false
 	}
 	v := r.Destination
-	return v == "*" || address(v) || prefix(v) || r.Zone == "explicit" && hostname(strings.TrimPrefix(v, "*."))
+	return v == "*" || address(v) || prefix(v) || r.Zone == "explicit" && hostname(strings.TrimPrefix(v, "*.")) || r.Zone == "lan" && domainPattern(v) != ""
 }
 
 // Resource represents an external claim. Executor reservations are added

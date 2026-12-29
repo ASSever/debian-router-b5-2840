@@ -7,7 +7,7 @@ LICENSES = {
     "BSD-3-Clause": """
         filippo.io/age filippo.io/hpke github.com/google/go-cmp github.com/google/uuid
         github.com/remyoudompheng/bigfft golang.org/x/crypto golang.org/x/net
-        golang.org/x/sync golang.org/x/sys golang.org/x/term modernc.org/libc
+        golang.org/x/sync golang.org/x/sys golang.org/x/term golang.org/x/text modernc.org/libc
         modernc.org/mathutil modernc.org/memory modernc.org/sqlite
     """,
     "BSD-2-Clause": "github.com/gorilla/websocket",

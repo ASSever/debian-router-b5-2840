@@ -19,16 +19,17 @@ const (
 // Snapshot describes one new flow. Callers supply observations, never commands,
 // credentials, or handles to live state. Simulation cannot commit a projection.
 type Snapshot struct {
-	Sources    *SourceMap `json:"sources,omitempty"`
-	Packet     Packet     `json:"packet"`
-	Local      []string   `json:"local"`
-	Forwarding bool       `json:"forwarding"`
-	Routes     []Route    `json:"routes"`
-	Plain      []string   `json:"plain,omitempty"`
-	Guards     []Guard    `json:"guards"`
-	Profiles   []Profile  `json:"profiles"`
-	Rules      []Rule     `json:"rules"`
-	Occupied   []Resource `json:"occupied"`
+	DNS        *DNSContext `json:"dns,omitempty"`
+	Sources    *SourceMap  `json:"sources,omitempty"`
+	Packet     Packet      `json:"packet"`
+	Local      []string    `json:"local"`
+	Forwarding bool        `json:"forwarding"`
+	Routes     []Route     `json:"routes"`
+	Plain      []string    `json:"plain,omitempty"`
+	Guards     []Guard     `json:"guards"`
+	Profiles   []Profile   `json:"profiles"`
+	Rules      []Rule      `json:"rules"`
+	Occupied   []Resource  `json:"occupied"`
 }
 
 type Packet struct {
@@ -81,6 +82,7 @@ type Candidate struct {
 }
 
 type Decision struct {
+	Domain     *DomainView `json:"domain,omitempty"`
 	Source     *SourceView `json:"source,omitempty"`
 	Valid      bool        `json:"valid"`
 	Path       Kind        `json:"path"`
@@ -299,7 +301,16 @@ func (s Snapshot) Decide() Decision {
 		d.Reason = reason
 		return d
 	}
-	d.Valid = true
+	index, reason := s.indexDNS()
+	if reason != "" {
+		d.Reason = reason
+		return d
+	}
+	return s.decide(targets, index)
+}
+
+func (s Snapshot) decide(targets map[string]Profile, index dnsIndex) Decision {
+	d := Decision{Valid: true, Path: Block, Candidates: []Candidate{}}
 	p := s.Packet
 	if s.Sources != nil && p.Zone == "lan" {
 		d.Source = s.Sources.preview(p)
@@ -311,6 +322,7 @@ func (s Snapshot) Decide() Decision {
 			rules[i].Source, rules[i].MAC = p.Source, p.MAC
 		}
 	}
+	domainReason := s.bindDomains(rules, targets, &d, index)
 	s.Rules = rules
 	slices.SortFunc(rules, func(a, b Rule) int { return int(a.Priority) - int(b.Priority) })
 	selected := -1
@@ -335,6 +347,8 @@ func (s Snapshot) Decide() Decision {
 		d.Path, d.Reason = Local, "local_delivery"
 	case d.Source != nil && d.Source.State != "observed":
 		d.Reason = d.Source.State
+	case domainReason != "":
+		d.Reason = domainReason
 	case selected < 0:
 		d.Reason = "no_match"
 	default:
