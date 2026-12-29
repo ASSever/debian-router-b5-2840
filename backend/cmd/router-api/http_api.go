@@ -257,6 +257,7 @@ func newAPIWithNetworkOperations(
 	mux.HandleFunc("POST /api/proxy/subscription/batch", a.batchChecks)
 	mux.HandleFunc("GET /api/proxy/subscription/batch", a.batchChecks)
 	mux.HandleFunc("POST /api/proxy/subscription/check", a.checkProxyServer)
+	mux.HandleFunc("POST /api/network/path/simulate", a.simulatePath)
 	mux.HandleFunc("GET /api/vpn/status", a.vpnPanel("status"))
 	for _, action := range []string{"check", "prepare", "cancel", "apply", "probe"} {
 		mux.HandleFunc("POST /api/vpn/"+action, a.auditConfigAction(action, "vpn", a.vpnControl(action)))

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/network"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/pathpolicy"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/privilegedagent"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/vpn"
@@ -29,6 +30,13 @@ func main() {
 }
 
 func run(arguments []string) error {
+	if len(arguments) == 1 && arguments[0] == "path-simulate" {
+		d, err := pathpolicy.Simulate(os.Stdin)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(d)
+	}
 	if len(arguments) == 2 && arguments[0] == "update-worker" {
 		return privilegedagent.RunUpdateWorker(arguments[1])
 	}

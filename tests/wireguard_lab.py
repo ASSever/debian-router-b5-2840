@@ -21,7 +21,16 @@ TWO = dict(name="two", allowed_ip="10.73.0.3/32", zone="wan", target="100.76.10.
 
 def call(action, *, reject=False, raw=False, **fields):
     data = json.dumps(dict(action=action, **fields)).encode()
-    reply = sp.run([AGENT, "vpn"], input=data, capture_output=True, timeout=16)
+    # A busy installation or client guard lock is reported before execution.
+    # Never accept contention as evidence of a negative case, or retry a
+    # failed operation, a timeout, or any result that already contains data.
+    for attempt in range(8):
+        reply = sp.run([AGENT, "vpn"], input=data, capture_output=True, timeout=16)
+        if not reply.returncode or reply.stdout or reply.stderr != b"vpn_busy\n":
+            break
+        if attempt == 7:
+            raise AssertionError((action, "persistent contention"))
+        time.sleep(.2)
     if reject:
         assert reply.returncode and not reply.stdout
         return
