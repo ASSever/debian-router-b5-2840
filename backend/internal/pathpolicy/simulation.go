@@ -19,6 +19,7 @@ const (
 // Snapshot describes one new flow. Callers supply observations, never commands,
 // credentials, or handles to live state. Simulation cannot commit a projection.
 type Snapshot struct {
+	Pair       *Pair       `json:"pair,omitempty"`
 	DNS        *DNSContext `json:"dns,omitempty"`
 	Sources    *SourceMap  `json:"sources,omitempty"`
 	Packet     Packet      `json:"packet"`
@@ -349,6 +350,8 @@ func (s Snapshot) decide(targets map[string]Profile, index dnsIndex) Decision {
 		d.Reason = d.Source.State
 	case domainReason != "":
 		d.Reason = domainReason
+	case s.Pair != nil && (p.Destination == s.Pair.VPN.Endpoint || p.Destination == s.Pair.Proxy.Endpoint):
+		d.Reason = "transport_endpoint"
 	case selected < 0:
 		d.Reason = "no_match"
 	default:
