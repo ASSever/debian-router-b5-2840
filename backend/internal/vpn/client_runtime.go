@@ -61,7 +61,7 @@ add rule inet %[1]s input iifname "%[5]s" ether saddr %[6]s meta l4proto { tcp, 
 	return b.String()
 }
 
-func (c clientState) preflight(a roles.Resolver, resolver netip.Addr) error {
+func (c clientState) checkScope(a roles.Resolver) error {
 	p := c.Profile
 	if !roles.ValidInterfaceName(a.LAN) || !roles.ValidInterfaceName(a.WAN) || a.LAN == a.WAN || a.Management == a.LAN || a.Management == a.WAN {
 		return conflict
@@ -75,6 +75,36 @@ func (c clientState) preflight(a roles.Resolver, resolver netip.Addr) error {
 			return conflict
 		}
 	}
+	iface, err := net.InterfaceByName(a.LAN)
+	if err != nil || len(iface.HardwareAddr) != 6 || iface.HardwareAddr.String() == p.Selected.MAC {
+		return conflict
+	}
+	lan, e := networks(a.LAN)
+	if e != nil {
+		return conflict
+	}
+	for _, addr := range []netip.Addr{p.Selected.IPv4, p.Selected.IPv6} {
+		if !addr.IsValid() {
+			continue
+		}
+		connected := false
+		for _, prefix := range lan {
+			if prefix.Contains(addr) && prefix.Addr() != addr && prefix.Masked().Addr() != addr {
+				connected = true
+			}
+		}
+		if !connected {
+			return conflict
+		}
+	}
+	return nil
+}
+
+func (c clientState) preflight(a roles.Resolver, resolver netip.Addr) error {
+	if err := c.checkScope(a); err != nil {
+		return err
+	}
+	p := c.Profile
 	path, e := command(nil, ip, "-4", "route", "get", p.Endpoint.Addr().String())
 	if e != nil || !strings.Contains(path, " dev "+a.WAN+" ") {
 		return conflict
@@ -91,20 +121,6 @@ func (c clientState) preflight(a roles.Resolver, resolver netip.Addr) error {
 	if resolver.IsValid() {
 		path, err := command(nil, ip, "-4", "route", "get", resolver.String())
 		if err != nil || strings.HasPrefix(path, "local ") || strings.Contains(path, " dev lo ") {
-			return conflict
-		}
-	}
-	for _, addr := range []netip.Addr{p.Selected.IPv4, p.Selected.IPv6} {
-		if !addr.IsValid() {
-			continue
-		}
-		connected := false
-		for _, prefix := range lan {
-			if prefix.Contains(addr) && prefix.Addr() != addr && prefix.Masked().Addr() != addr {
-				connected = true
-			}
-		}
-		if !connected {
 			return conflict
 		}
 	}
@@ -155,12 +171,30 @@ func (c clientState) status(a roles.Resolver) ClientStatus {
 	}
 	link, linkErr := net.InterfaceByName(clientName)
 	tables, e := command(nil, nft, "list", "tables")
+	g, guardErr := c.readGuard(a, tables)
+	st.KillSwitch = "off"
+	if e != nil || guardErr != nil {
+		st.KillSwitch = "unknown"
+		st.Stale = true
+		return st
+	}
+	if g.present() {
+		st.guard = g
+		st.KillSwitch = "blocked"
+		st.Revision += "-guard-" + g.nonce
+		if g.index != 0 {
+			st.KillSwitch = "tunnel_only"
+		}
+	}
 	present := strings.Contains(tables, "table inet "+clientTable+"\n")
-	if linkErr != nil && !present && e == nil {
+	if linkErr != nil && !present && g.index == 0 {
 		return st
 	}
 	st.Stale = true
 	if linkErr != nil || !present || link.Flags&net.FlagUp == 0 || !owns(clientName, c.tag()) || c.Config == "" {
+		return st
+	}
+	if p.Selected.Mode == "kill" && (!g.present() || g.index != link.Index) {
 		return st
 	}
 	d, e := device(clientName)
@@ -247,6 +281,10 @@ func (c clientState) start(a roles.Resolver, choice string) (result error) {
 	if e := c.preflight(a, resolver); e != nil {
 		return e
 	}
+	// Strict forwarding must be blocked before creating any tunnel object.
+	if err := c.closeGuard(a); err != nil {
+		return err
+	}
 	if _, e := command(nil, ip, "link", "add", clientName, "type", "wireguard"); e != nil {
 		return conflict
 	}
@@ -256,6 +294,7 @@ func (c clientState) start(a roles.Resolver, choice string) (result error) {
 		if result == nil {
 			return
 		}
+		result = errors.Join(result, c.closeGuard(a))
 		for i := len(undo) - 1; i >= 0; i-- {
 			_, err := command(nil, ip, undo[i]...)
 			result = errors.Join(result, err)
@@ -323,6 +362,23 @@ func (c clientState) start(a roles.Resolver, choice string) (result error) {
 			return e
 		}
 	}
+	if p.Selected.Mode == "kill" {
+		iface, err := net.InterfaceByName(clientName)
+		if err != nil {
+			return stale
+		}
+		tables, err := command(nil, nft, "list", "tables")
+		if err != nil {
+			return stale
+		}
+		g, err := c.readGuard(a, tables)
+		if err != nil {
+			return err
+		}
+		if _, err = c.setGuard(a, g, iface.Index); err != nil {
+			return err
+		}
+	}
 	if st := c.status(a); !st.Active || st.Resolver != resolver {
 		return stale
 	}
@@ -340,6 +396,9 @@ func (c clientState) removeRules() error {
 	return batch(strings.Join(refs, "") + "delete table inet " + clientTable + "\n")
 }
 func (c clientState) stop(a roles.Resolver) error {
+	if err := c.closeGuard(a); err != nil {
+		return err
+	}
 	body, e := command(nil, nft, "-s", "list", "table", "inet", clientTable)
 	if e != nil || !strings.Contains(body, "chain owner_"+c.Revision) {
 		return conflict

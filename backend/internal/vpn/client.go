@@ -36,6 +36,8 @@ type clientState struct {
 	Profile                    ClientProfile
 }
 type ClientStatus struct {
+	guard        clientGuard
+	KillSwitch   string         `json:"kill_switch"`
 	Revision     string         `json:"revision"`
 	Profile      *ClientProfile `json:"profile,omitempty"`
 	Active       bool           `json:"active"`
@@ -104,16 +106,22 @@ func executeClient(r Request, a roles.Resolver) ([]byte, error) {
 	if st.Revision != r.Revision {
 		return nil, conflict
 	}
-	if st.Stale && r.Action != "client-disable" {
+	if st.KillSwitch == "unknown" || st.Stale && r.Action != "client-disable" {
 		return nil, stale
 	}
 	if r.Action == "client-import" || r.Action == "client-edit" {
 		if st.Active {
 			return nil, invalid
 		}
+		// The live revision above includes the guard owner. The editor works
+		// on the underlying immutable generation only.
+		r.Revision = c.Revision
 		next, err := c.replacement(r)
 		if err != nil {
 			return nil, err
+		}
+		if st.guard.present() && next.Profile.Selected != c.Profile.Selected {
+			return nil, conflict
 		}
 		if r.Action == "client-edit" && next.Profile == c.Profile && next.Config == c.Config {
 			return json.Marshal(st)
@@ -131,6 +139,9 @@ func executeClient(r Request, a roles.Resolver) ([]byte, error) {
 		if r.Action == "client-enable" {
 			expected.Resolver = r.Resolver
 		}
+		if r.Action == "client-unprotect" || r.Action == "client-fallback" {
+			expected.ConfirmDirect = true
+		}
 		if r != expected || c.Config == "" {
 			return nil, invalid
 		}
@@ -141,6 +152,20 @@ func executeClient(r Request, a roles.Resolver) ([]byte, error) {
 			} else if r.Resolver != "" && (st.DNSSource != "selected" || r.Resolver != st.Resolver.String()) {
 				return nil, conflict
 			}
+		case "client-protect":
+			if st.Active || c.Profile.Selected.Mode != "kill" {
+				return nil, conflict
+			}
+			if !st.guard.present() {
+				if e = c.checkScope(a); e == nil {
+					_, e = c.setGuard(a, st.guard, 0)
+				}
+			}
+		case "client-unprotect":
+			if st.Active || !st.guard.present() || st.guard.index != 0 {
+				return nil, conflict
+			}
+			e = batch(st.guard.deleteRules())
 		case "client-disable":
 			if st.Active || st.Stale {
 				e = c.stop(a)
@@ -149,7 +174,11 @@ func executeClient(r Request, a roles.Resolver) ([]byte, error) {
 			if st.Active {
 				return nil, conflict
 			}
-			if _, e = loadClient(c.Previous); e == nil {
+			var old clientState
+			if old, e = loadClient(c.Previous); e == nil {
+				if st.guard.present() && old.Profile.Selected != c.Profile.Selected {
+					return nil, conflict
+				}
 				e = publish(clientRoot, c.Previous)
 			}
 		case "client-probe", "client-fallback":
@@ -188,7 +217,9 @@ func executeClient(r Request, a roles.Resolver) ([]byte, error) {
 		return nil, e
 	}
 	st = c.status(a)
-	if st.Stale || st.Active != (r.Action == "client-enable") {
+	if st.Stale || st.Active != (r.Action == "client-enable") ||
+		r.Action == "client-unprotect" && st.guard.present() ||
+		r.Action == "client-protect" && !st.guard.present() {
 		return nil, stale
 	}
 	return json.Marshal(st)

@@ -173,7 +173,13 @@ def test_pair(stack):
         state = agent("status")
         assert state["preshared_key_set"] == shared and state["active"] and not state["stale"]
         assert state["handshake_age_seconds"] is not None and state["rx"] and state["tx"]
-        assert not agent("disable")["active"]
+        stopped = agent("disable")
+        assert not stopped["active"]
+        if state["profile"]["selected"]["mode"] == "kill":
+            assert stopped["kill_switch"] == "blocked"
+            assert agent("unprotect", confirm_direct=True)["kill_switch"] == "off"
+        else:
+            assert stopped["kill_switch"] == "off"
 
     def rotate(value):
         return agent("edit", psk_action="set", preshared_key=value, confirm_secret=True)
@@ -215,7 +221,7 @@ add rule inet observe seen iifname "peer" meta l4proto { tcp, udp } th dport { 5
     assert wrong["preshared_key_set"] and wrong["handshake_age_seconds"] is None and not wrong["rx"]
     agent("edit", psk_action="remove", confirm_secret=True, reject=True)
     assert "counter packets 0 bytes 0" in ns(WAN, "nft", "list", "table", "inet", "observe")
-    agent("disable")
+    assert agent("disable")["kill_switch"] == "blocked"
     peer(new)
     verify(True)
     assert "counter packets 0 bytes 0" in ns(WAN, "nft", "list", "table", "inet", "observe")
