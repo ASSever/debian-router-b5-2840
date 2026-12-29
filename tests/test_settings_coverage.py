@@ -53,6 +53,14 @@ class SettingsCoverageTest(unittest.TestCase):
                         self.assertEqual(field["privacy"], "restricted")
                         self.assertFalse(field["editable"])
 
+    def test_vpn_startup_is_machine_local(self):
+        row = next(item for item in self.rows if item["id"] == "vpn")
+        fields = [f for f in coverage.field_table(row) if ".startupPolicy." in f["id"]]
+        self.assertEqual(len(fields), 7)
+        for field in fields:
+            self.assertFalse(field["editable"])
+            self.assertEqual((field["portability"], field["privacy"]), ("local", "restricted"))
+
     def test_vpn_boot_policy_is_machine_local(self):
         row = next(item for item in self.rows if item["id"] == "vpn")
         fields = [f for f in coverage.field_table(row) if ".bootPolicy." in f["id"]]

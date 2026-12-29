@@ -61,7 +61,9 @@ add rule inet %[1]s input iifname "%[5]s" ether saddr %[6]s meta l4proto { tcp, 
 	return b.String()
 }
 
-func (c clientState) checkScope(a roles.Resolver) error {
+func (c clientState) checkScope(a roles.Resolver) error { return c.checkClientScope(a, false) }
+
+func (c clientState) checkClientScope(a roles.Resolver, recovering bool) error {
 	p := c.Profile
 	if !roles.ValidInterfaceName(a.LAN) || !roles.ValidInterfaceName(a.WAN) || a.LAN == a.WAN || a.Management == a.LAN || a.Management == a.WAN {
 		return conflict
@@ -69,6 +71,11 @@ func (c clientState) checkScope(a roles.Resolver) error {
 	rules, e := command(nil, nft, "-s", "list", "ruleset")
 	if e != nil || !strings.Contains(rules, "table inet "+edge+" {") || !strings.Contains(rules, "iifname @wan_devices counter drop") {
 		return conflict
+	}
+	if recovering {
+		// The separate runtime inspection verifies this exact existing owner.
+		rules = strings.Replace(rules, "table inet "+clientTable+" {", "", 1)
+		rules = strings.ReplaceAll(rules, fmt.Sprintf("comment %q", c.tag()), "")
 	}
 	for _, part := range []string{"b5_transparent", "b5_vpn_", "b5_failover", "b5_zapret", "mark ", "flowtable ", " dnat to ", "jump zone_policy", "jump device_internet"} {
 		if strings.Contains(rules, part) {
@@ -153,7 +160,36 @@ func (c clientState) preflight(a roles.Resolver, resolver netip.Addr) error {
 	return nil
 }
 
-func (c clientState) status(a roles.Resolver) ClientStatus {
+func (c clientState) status(a roles.Resolver) ClientStatus { return c.inspectRuntime(a, nil) }
+
+// networkd may remove policy rules during a WAN reconfiguration.
+// Collect only missing entries. A duplicate or another owner at a
+// reserved priority makes the whole repair ineligible.
+type clientRepair struct {
+	edgeMissing bool
+	missing     [][]string
+}
+
+func (r *clientRepair) checkRule(flag string, args []string, want bool) bool {
+	output, err := command(nil, ip, flag, "rule", "show", "pref", args[1])
+	if err != nil {
+		return false
+	}
+	actual := strings.Join(strings.Fields(output), " ")
+	if actual != "" {
+		return want && actual == args[1]+": "+strings.Join(args[2:], " ")
+	}
+	if !want {
+		return true
+	}
+	if r == nil {
+		return false
+	}
+	r.missing = append(r.missing, append([]string{flag, "rule", "add"}, args...))
+	return true
+}
+
+func (c clientState) inspectRuntime(a roles.Resolver, repair *clientRepair) ClientStatus {
 	st := ClientStatus{Revision: c.Revision, Probe: "not_run"}
 	p, keys, err := parseClient(c.Config, c.Profile.Selected)
 	if c.Config != "" {
@@ -194,7 +230,7 @@ func (c clientState) status(a roles.Resolver) ClientStatus {
 	if linkErr != nil || !present || link.Flags&net.FlagUp == 0 || !owns(clientName, c.tag()) || c.Config == "" {
 		return st
 	}
-	if p.Selected.Mode == "kill" && (!g.present() || g.index != link.Index) {
+	if p.Selected.Mode == "kill" && (!g.present() || g.index != link.Index && !(repair != nil && g.index == 0)) {
 		return st
 	}
 	d, e := device(clientName)
@@ -231,12 +267,17 @@ func (c clientState) status(a roles.Resolver) ClientStatus {
 	}
 	body, e := command(nil, nft, "-nn", "-s", "list", "table", "inet", clientTable)
 	refs, h := handles(c.tag())
-	if e != nil || !strings.Contains(body, "chain owner_"+c.Revision) || h != nil || len(refs) != 2*len(c.families()) {
+	if e != nil || !strings.Contains(body, "chain owner_"+c.Revision) || h != nil {
 		return st
 	}
+	if len(refs) != 2*len(c.families()) {
+		if repair == nil || len(refs) != 0 {
+			return st
+		}
+		repair.edgeMissing = true
+	}
 	for _, f := range c.families() {
-		rs, e := command(nil, ip, f.flag, "rule", "show", "pref", clientID)
-		if e != nil || !strings.Contains(rs, "from "+f.source+" iif "+a.LAN+" lookup "+clientID) {
+		if !repair.checkRule(f.flag, f.rule(a.LAN), true) {
 			return st
 		}
 		rt, e := command(nil, ip, f.flag, "route", "show", "table", clientID)
@@ -252,8 +293,7 @@ func (c clientState) status(a roles.Resolver) ClientStatus {
 		st.DNSSource = "selected"
 		st.Resolver = resolver
 	}
-	rs, e := command(nil, ip, "-4", "rule", "show", "pref", "24161")
-	if e != nil || resolver.IsValid() != strings.Contains(rs, "from "+c.Profile.Tunnel4.String()+" lookup "+clientID) {
+	if !repair.checkRule("-4", c.probeRule(), resolver.IsValid()) {
 		return st
 	}
 	st.Active, st.Stale = true, false

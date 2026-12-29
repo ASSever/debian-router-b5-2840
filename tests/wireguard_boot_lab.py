@@ -162,6 +162,29 @@ def act(action):
         assert change("enable")["active"]
         assert run(AGENT, "vpn-guard", "verify") == "ready"
         event("tunnel-ready")
+    elif action in ("auto", "restore-auto", "restore-off"):
+        from wireguard_startup_lab import report, startup
+        if action == "auto":
+            token = report("once", "client")["revision"]
+            startup("client-auto", token, status()["revision"])
+        elif action == "restore-auto":
+            assert startup("status")["reason"] == "awaiting_start"
+            peer_up()
+        if action == "restore-off":
+            report("off", None, "restore")
+            assert run(AGENT, "vpn-guard", "verify") == "waiting"
+            assert not Path("/sys/class/net/b5wgc").exists()
+            assert "b5_vpn_client" not in run("nft", "-s", "list", "ruleset")
+            assert "24160" not in run("ip", "-4", "rule")+run("ip", "-6", "rule")
+            event("off-protected")
+        else:
+            report("auto", "client", "restore")
+            assert run(AGENT, "vpn-guard", "verify") == "ready"
+            idx = Path("/sys/class/net/b5wgc/ifindex").read_bytes()
+            report("auto", "client", "restore")
+            assert Path("/sys/class/net/b5wgc/ifindex").read_bytes() == idx
+            assert status()["kill_switch"] == "tunnel_only"
+            event("auto-ready")
     elif action == "probe":
         assert status()["active"] and change("probe")["probe"] == "ok"
         event("dns-ok")

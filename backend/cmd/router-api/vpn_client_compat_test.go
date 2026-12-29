@@ -3,12 +3,63 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/vpn"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 )
+
+func TestBeforeLocalVPNStartup(t *testing.T) {
+	// Legacy previews have no authority over these local fields.
+	for _, id := range []string{
+		"vpn.vpn.startupPolicy.digest",
+		"vpn.vpn.startupPolicy.generation",
+		"vpn.vpn.startupPolicy.ports",
+		"vpn.vpn.startupPolicy.resolver",
+		"vpn.vpn.startupPolicy.role",
+		"vpn.vpn.startupPolicy.strict",
+		"vpn.vpn.startupPolicy.token",
+	} {
+		t.Run(id, func(t *testing.T) {
+			_, m := transferFixture(t)
+			check := vpn.Request{Action: "client-check", Config: m.WireGuard.ClientConfig}
+			data, e := vpn.Execute(check, roles.Resolver{})
+			var preview map[string]any
+			if e != nil || json.Unmarshal(data, &preview) != nil || bytes.Contains(data, []byte("startup")) || bytes.Contains(data, []byte("auto")) {
+				t.Fatal("old preview acquired startup intent")
+			}
+			if _, found := preview[strings.TrimPrefix(id, "vpn.vpn.startupPolicy.")]; found && !strings.HasSuffix(id, ".resolver") {
+				t.Fatal("unexpected startup metadata")
+			}
+		})
+	}
+}
+
+func TestWithLocalVPNStartup(t *testing.T) {
+	_, m := transferFixture(t)
+	for _, id := range []string{
+		"vpn.vpn.startupPolicy.digest",
+		"vpn.vpn.startupPolicy.generation",
+		"vpn.vpn.startupPolicy.ports",
+		"vpn.vpn.startupPolicy.role",
+		"vpn.vpn.startupPolicy.strict",
+		"vpn.vpn.startupPolicy.token",
+		"startup", "auto",
+	} {
+		field := strings.TrimPrefix(id, "vpn.vpn.startupPolicy.")
+		raw, _ := json.Marshal(map[string]any{"action": "client-import", "config": m.WireGuard.ClientConfig, field: "client"})
+		if _, e := vpn.Decode(bytes.NewReader(raw)); e == nil {
+			t.Fatal("accepted startup intent", field)
+		}
+	}
+	// vpn.vpn.startupPolicy.resolver cannot be granted by the old CLI DNS field.
+	check := vpn.Request{Action: "client-check", Config: m.WireGuard.ClientConfig, Resolver: "192.0.2.9"}
+	if _, err := vpn.Execute(check, roles.Resolver{}); err == nil {
+		t.Fatal("portable preview accepted session DNS")
+	}
+}
 
 func TestClientBeforeBootGuard(t *testing.T) {
 	// Old imports lack both vpn.vpn.bootPolicy.lan and vpn.vpn.bootPolicy.client.

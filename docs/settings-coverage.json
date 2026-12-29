@@ -697,9 +697,9 @@
   {
     "id": "vpn",
     "owner": "vpn.Server",
-    "desired": "server, peers and clients",
+    "desired": "server, peers, clients and local startup choice",
     "applied": "selected generation",
-    "observed": "vpn-panel, kernel interface",
+    "observed": "vpn-panel, vpn-startup status, kernel interface",
     "dependency": "firewall",
     "portability": "protected",
     "privacy": "restricted",
@@ -714,6 +714,7 @@
     "types": {
       "vpn.Server": ["address", "endpoint"],
       "vpn.bootPolicy": ["client", "lan"],
+      "vpn.startupPolicy": ["digest", "generation", "ports", "resolver", "role", "strict", "token"],
       "vpn.Peer": ["allowed_ip", "name", "public_key", "target", "zone"],
       "vpn.Selection": ["ipv4", "ipv6", "mac", "mode"],
       "vpn.ClientProfile": ["allowed_ips", "dns", "endpoint", "keepalive", "selected", "tunnel4", "tunnel6"],
@@ -729,9 +730,9 @@
       "POST /api/vpn/revoke": "a.auditConfigAction(action, \"vpn\", a.vpnPanel(action))"
     },
     "agent": ["vpn-panel"],
-    "file": ["/var/lib/debian-router-agent/vpn", "/var/lib/debian-router-agent/vpn-client", "/var/lib/debian-router-agent/vpn-guard.json"],
-    "cli": ["vpn", "vpn-guard", "vpn-worker"],
-    "writer": ["vpn.Execute", "vpn.bootPolicy.commit", "vpn.bootPolicy.release", "vpn.lockGuard", "vpn.clientState.start", "vpn.clientState.tag", "vpn.publish", "vpn.stage", "vpn.state.start", "vpn.writeClosed"],
+    "file": ["/var/lib/debian-router-agent/vpn", "/var/lib/debian-router-agent/vpn-client", "/var/lib/debian-router-agent/vpn-guard.json", "/var/lib/debian-router-agent/vpn-startup.json"],
+    "cli": ["vpn", "vpn-guard", "vpn-startup", "vpn-worker"],
+    "writer": ["vpn.Execute", "vpn.bootPolicy.commit", "vpn.bootPolicy.release", "vpn.lockGuard", "vpn.clientState.start", "vpn.clientState.tag", "vpn.publish", "vpn.retireInvalid", "vpn.stage", "vpn.startupPolicy.save", "vpn.state.start", "vpn.writeClosed"],
     "editable": true
   },
   {

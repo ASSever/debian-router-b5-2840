@@ -77,6 +77,7 @@ type StaticWANManager struct {
 	run        commandRunner
 	readStatus func(string) (ActiveNetworkStatus, error)
 	traffic    trafficState
+	vpnRefresh chan struct{}
 }
 
 type commandRunner func(context.Context, string, ...string) (string, error)
@@ -97,6 +98,7 @@ func NewStaticWANManager() (*StaticWANManager, error) {
 		now:        time.Now,
 		run:        runCommand,
 		readStatus: ReadActiveNetworkStatus,
+		vpnRefresh: make(chan struct{}, 1),
 	}, nil
 }
 

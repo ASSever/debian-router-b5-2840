@@ -85,6 +85,13 @@ func run(arguments []string) error {
 	if err != nil {
 		return err
 	}
+	if len(arguments) > 0 && arguments[0] == "vpn-startup" {
+		manager, err := network.NewStaticWANManager()
+		if err != nil {
+			return err
+		}
+		return vpn.Startup(arguments[1:], os.Stdout, assignment, manager.WithSystemMaintenance)
+	}
 	if len(arguments) == 2 && arguments[0] == "vpn-guard" {
 		state, err := vpn.BootGuard(arguments[1], assignment)
 		fmt.Fprintln(os.Stdout, state)

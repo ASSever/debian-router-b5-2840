@@ -197,6 +197,7 @@ func Serve(ctx context.Context, socketPath string, allowedGID uint32) error {
 		log.Printf("restore proxy profile: %v", err)
 	}
 	go manager.MaintainFirewall(ctx)
+	go watchVPNStartup(ctx, manager.VPNRefresh())
 	trafficContext, stopTraffic := context.WithCancel(ctx)
 	trafficDone := make(chan struct{})
 	go func() {

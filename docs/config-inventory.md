@@ -139,6 +139,7 @@
 | file | `/var/lib/debian-router-agent/path-history.json` | conditional | Координатор временного сеанса, журнал последнего выбора, без авторизации на запуск | — |
 | socket | `unix:/var/lib/debian-router-agent/path-control.sock` | conditional | Только root, локальная смена параметров активного координатора | — |
 | file | `/var/lib/debian-router-agent/vpn` | conditional | Закрытые поколения серверного профиля и ключей WireGuard, вне обычного backup | — |
+| file | `/var/lib/debian-router-agent/vpn-startup.json` | conditional | Локальное подтверждение автозапуска WireGuard и ревизия отмены | — |
 | file | `/var/lib/debian-router-agent/vpn-guard.json` | conditional | Подтверждённый локальный запрет WireGuard без ключей | — |
 | lock | `/run/lock/debian-router-vpn-guard.lock` | conditional | Согласование раннего запуска с изменениями защиты | — |
 | nft | `inet b5_wireguard_hold` | conditional | Аварийный запрет пересылки при ошибке восстановления | — |

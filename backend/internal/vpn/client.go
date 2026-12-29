@@ -174,6 +174,9 @@ func executeClient(r Request, a roles.Resolver) ([]byte, error) {
 			}
 			e = (bootPolicy{a.LAN, c.Profile.Selected}).release(st.guard)
 		case "client-disable":
+			if e = cancelAuto("client"); e != nil {
+				return nil, e
+			}
 			if st.Active || st.Stale {
 				e = c.stop(a)
 			}
@@ -210,6 +213,9 @@ func executeClient(r Request, a roles.Resolver) ([]byte, error) {
 			}
 			if ok || c.Profile.Selected.Mode != "fallback" {
 				return nil, conflict
+			}
+			if e = cancelAuto("client"); e != nil {
+				return nil, e
 			}
 			e = c.stop(a)
 		default:
