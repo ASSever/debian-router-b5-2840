@@ -396,11 +396,15 @@ def exercise(stack):
     assert not clear and encrypted > 0
     print("PASS independent counters", visits(), "underlay clear/encrypted", clear, encrypted)
 
+    rollback(client, proc, stop, release, case["pair"]["generation"])
+
+
+def rollback(client, proc, stop, release, generation):
     # Rollback: stop forwarding first. Remove only the previous verified
     # classifier. Keep both shields while the independent VPN is tested.
     mid("sysctl", "-qw", "net.ipv4.ip_forward=0", "net.ipv6.conf.all.forwarding=0")
     assert mid("sysctl", "-n", "net.ipv4.ip_forward") == mid("sysctl", "-n", "net.ipv6.conf.all.forwarding") == "0"
-    owner, = re.findall(r"chain (pair_[0-9a-f]{64}_6) ", mid("nft", "list", "table", "inet", "b5_pair"))
+    owner, = re.findall(r"chain (pair_[0-9a-f]{64}_" + str(generation) + ") ", mid("nft", "list", "table", "inet", "b5_pair"))
     mid("nft", "-f", "-", data=f"delete chain inet b5_pair {owner}\ndelete table inet b5_pair\n")
     assert not mid("nft", "list", "tables")
     for af in ["-4", "-6"]:
