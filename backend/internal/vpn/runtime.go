@@ -59,12 +59,19 @@ func networks(dev string) ([]netip.Prefix, error) {
 	}
 	return out, nil
 }
+func serverRulesCompatible() bool {
+	rules, err := command(nil, nft, "-s", "list", "ruleset")
+	if err != nil || !strings.Contains(rules, "table inet "+edge+" {") || !strings.Contains(rules, "iifname @wan_devices counter drop") || strings.Contains(rules, "b5_vpn_client") || strings.Contains(rules, "b5_transparent") || strings.Contains(rules, "flowtable ") || strings.Contains(rules, "b5_failover") || strings.Contains(rules, "b5_zapret") || strings.Contains(rules, "mark ") || strings.Contains(rules, " dnat to ") {
+		return false
+	}
+	return true
+}
+
 func (s state) preflight(a roles.Resolver) error {
 	if !roles.ValidInterfaceName(a.WAN) || !roles.ValidInterfaceName(a.LAN) || a.WAN == a.LAN || a.WAN == a.Management || a.LAN == a.Management {
 		return conflict
 	}
-	rules, err := command(nil, nft, "-s", "list", "ruleset")
-	if err != nil || !strings.Contains(rules, "table inet "+edge+" {") || !strings.Contains(rules, "iifname @wan_devices counter drop") || strings.Contains(rules, "b5_vpn_client") || strings.Contains(rules, "b5_transparent") || strings.Contains(rules, "flowtable ") || strings.Contains(rules, "b5_failover") || strings.Contains(rules, "b5_zapret") || strings.Contains(rules, "mark ") || strings.Contains(rules, " dnat to ") {
+	if !serverRulesCompatible() {
 		return conflict
 	}
 	listeners, e := command(nil, "/usr/bin/ss", "-H", "-uan", "sport", "=", fmt.Sprint(s.Server.Endpoint.Port()))
@@ -205,7 +212,9 @@ func owns(name, tag string) bool {
 	data, err := os.ReadFile("/sys/class/net/" + name + "/ifalias")
 	return err == nil && strings.TrimSpace(string(data)) == tag
 }
-func (s state) status() Status {
+func (s state) status() Status { return s.inspectRuntime(false) }
+
+func (s state) inspectRuntime(edgeLost bool) Status {
 	st := Status{Server: s.Server, Revision: s.Revision, Peers: []Stats{}}
 	st.Kernel, st.Tools = available()
 	for _, p := range s.Peers {
@@ -233,7 +242,7 @@ func (s state) status() Status {
 	records, h := handles(s.tag())
 	d, e2 := device(serverName)
 	key, _ := wgtypes.ParseKey(s.Key)
-	if e != nil || !strings.Contains(rules, "chain owner_"+s.Revision) || h != nil || len(records) != 1+2*len(s.Peers) || e2 != nil || d.PublicKey != key.PublicKey() || d.ListenPort != int(s.Server.Endpoint.Port()) || len(d.Peers) != len(s.Peers) {
+	if e != nil || !strings.Contains(rules, "chain owner_"+s.Revision) || h != nil || !matchEdgeCount(len(records), 1+2*len(s.Peers), edgeLost) || e2 != nil || d.PublicKey != key.PublicKey() || d.ListenPort != int(s.Server.Endpoint.Port()) || len(d.Peers) != len(s.Peers) {
 		return st
 	}
 	for i, p := range s.Peers {

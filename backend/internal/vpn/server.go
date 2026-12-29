@@ -308,6 +308,15 @@ func Execute(r Request, a roles.Resolver) ([]byte, error) {
 	if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
 		return nil, errors.New("vpn_busy")
 	}
+	// Freeze generation and activation changes while a boot grant exists.
+	// Reads, explicit stops and probes never grant permission to start.
+	switch r.Action {
+	case "status", "client-status", "export", "qr", "client-probe", "disable", "client-disable", "client-fallback":
+	default:
+		if StartupPending() {
+			return nil, conflict
+		}
+	}
 	if strings.HasPrefix(r.Action, "client-") {
 		return executeClient(r, a)
 	}
@@ -339,6 +348,11 @@ func Execute(r Request, a roles.Resolver) ([]byte, error) {
 	case "enable", "disable":
 		if !simple || s.Server == nil {
 			return nil, invalid
+		}
+		if r.Action == "disable" {
+			if err = cancelAuto("server"); err != nil {
+				return nil, err
+			}
 		}
 		if r.Action == "enable" && !status.Active {
 			if err = s.start(a); err != nil {

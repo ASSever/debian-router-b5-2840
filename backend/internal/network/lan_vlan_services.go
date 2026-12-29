@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -17,7 +16,7 @@ import (
 
 func (m *StaticWANManager) validateVLANTransition(ctx context.Context, old, next *LANBridge, upstream []upstreamPrefix) error {
 	if !sameLANBridge(old, next) {
-		if _, err := os.Lstat(m.vpnGuardPath()); !os.IsNotExist(err) {
+		if m.vpnPortsReserved() {
 			return ErrLANVLANConflict
 		}
 	}
@@ -110,7 +109,7 @@ func (m *StaticWANManager) vlanRule(ctx context.Context, vid int) (bool, error) 
 
 func (m *StaticWANManager) syncVLANRules(ctx context.Context, b *LANBridge) error {
 	if vlanPlan(b) != nil {
-		if _, err := os.Lstat(m.vpnGuardPath()); !os.IsNotExist(err) {
+		if m.vpnPortsReserved() {
 			return ErrLANVLANConflict
 		}
 	}

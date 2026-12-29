@@ -208,6 +208,11 @@ func (p bootPolicy) restore(a roles.Resolver, tables string, apply bool) (string
 			return "error", stale
 		}
 		if !hasTable(tables, guardTable) {
+			// A missing grant never starts a VPN. A confirmed strict grant
+			// with a missing guard, however, requires quarantine.
+			if intent, e := readStartup(StartupPath); e != nil || intent.Strict {
+				return "error", stale
+			}
 			return "off", nil
 		}
 		// Upgrade from the kernel-only implementation. Adopt only an exact
@@ -218,6 +223,18 @@ func (p bootPolicy) restore(a roles.Resolver, tables string, apply bool) (string
 		}
 		p = bootPolicy{a.LAN, c.Profile.Selected}
 		if _, err = p.inspectLayout(tables, true); err != nil || p.commit(GuardPath) != nil {
+			return "error", stale
+		}
+	}
+	// A valid checksum alone does not bind this selector to the grant.
+	// An older file on the same LAN could protect a different device.
+	intent, readErr := readStartup(StartupPath)
+	if intent.Strict && (intent.Ports != a || !intent.matchesGuard(p)) {
+		return "error", stale
+	}
+	if readErr != nil {
+		c, e := currentClient()
+		if e != nil || c.Profile.Selected != p.Client {
 			return "error", stale
 		}
 	}

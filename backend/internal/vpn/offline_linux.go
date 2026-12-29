@@ -13,6 +13,9 @@ func CheckOfflinePair(client bool, from, to string) error {
 	if !id.MatchString(from) || !id.MatchString(to) || from == to {
 		return invalid
 	}
+	if StartupPending() {
+		return conflict
+	}
 	name := serverName
 	if client {
 		name = clientName

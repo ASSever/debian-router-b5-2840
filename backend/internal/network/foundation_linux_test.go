@@ -77,6 +77,25 @@ func TestBootGuardBeforeForwarding(t *testing.T) {
 	}
 }
 
+func TestStrictStartupWithoutGuardBlocksForwarding(t *testing.T) {
+	dir := t.TempDir()
+	m := &StaticWANManager{statePath: filepath.Join(dir, "wan-static"), executable: "/opt/debian-router-b5-2840/releases/example/router-agent"}
+	if err := os.WriteFile(filepath.Join(dir, "vpn-startup.json"), []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	m.run = func(_ context.Context, exe string, args ...string) (string, error) {
+		calls++
+		if exe != "/usr/bin/systemd-run" || !strings.HasSuffix(strings.Join(args, " "), m.executable+" vpn-guard apply") {
+			t.Fatal("attempt to enable forwarding without protection")
+		}
+		return "error\n", nil
+	}
+	if err := m.enableForwarding(t.Context(), &firewallState{}); !errors.Is(err, ErrFirewallUnavailable) || calls != 1 || !m.vpnPortsReserved() {
+		t.Fatal(err, calls)
+	}
+}
+
 func TestCoordinatorFoundationBootSnapshot(t *testing.T) {
 	link, err := net.InterfaceByName("lo")
 	if err != nil {

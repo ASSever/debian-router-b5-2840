@@ -368,6 +368,7 @@ func (m *StaticWANManager) applyFirewallContent(ctx context.Context, content []b
 	if err := m.lanNetAdmin(ctx, "/usr/sbin/nft", "-f", path); err != nil {
 		return err
 	}
+	m.notifyVPNRefresh()
 	return os.Rename(path, m.appliedFirewallPath())
 }
 
@@ -482,11 +483,18 @@ func (m *StaticWANManager) vpnGuardPath() string {
 	return filepath.Join(filepath.Dir(m.statePath), filepath.Base(vpn.GuardPath))
 }
 
+func (m *StaticWANManager) vpnPortsReserved() bool {
+	_, err := os.Lstat(m.vpnGuardPath())
+	return !os.IsNotExist(err) || vpn.StartupPendingAt(filepath.Dir(m.statePath))
+}
+
 // A coordinator may enable forwarding before the agent's maintenance
 // loop. Reconcile under CAP_NET_ADMIN in the same boot as the sysctl.
 func (m *StaticWANManager) ensureVPNGuard(ctx context.Context) error {
 	if _, err := os.Lstat(m.vpnGuardPath()); os.IsNotExist(err) {
-		return nil
+		if !vpn.StartupGuardRequired(filepath.Dir(m.statePath)) {
+			return nil
+		}
 	} else if err != nil {
 		return ErrFirewallUnavailable
 	}
@@ -563,6 +571,17 @@ func (m *StaticWANManager) enableForwarding(ctx context.Context, state *firewall
 	return m.lanNetAdmin(ctx, append([]string{"/usr/sbin/sysctl", "-q", "-w"}, settings...)...)
 }
 
+// VPNRefresh coalesces real firewall replacements and repairs of the
+// base routing rule. Steady-state polling must not restart a failed VPN.
+func (m *StaticWANManager) VPNRefresh() <-chan struct{} { return m.vpnRefresh }
+
+func (m *StaticWANManager) notifyVPNRefresh() {
+	select {
+	case m.vpnRefresh <- struct{}{}:
+	default:
+	}
+}
+
 func (m *StaticWANManager) syncFirewallRoute(ctx context.Context, state *firewallState) error {
 	route, err := m.preferredWAN(ctx)
 	if err != nil {
@@ -583,6 +602,7 @@ func (m *StaticWANManager) syncFirewallRoute(ctx context.Context, state *firewal
 			"iif", LANDevice(), "lookup", wanRouteTable); err != nil {
 			return err
 		}
+		m.notifyVPNRefresh()
 	}
 	if err := m.enableForwarding(ctx, state, LANDevice(), route.Device); err != nil {
 		return err
