@@ -111,6 +111,9 @@ func ipv6SnapshotMatches(name string, flags ipv6LinkFlags) bool {
 }
 
 func (m *StaticWANManager) enableIPv6Forwarding(ctx context.Context, state *ipv6Runtime) error {
+	if err := m.ensureVPNGuard(ctx); err != nil {
+		return err
+	}
 	all, err := readIPv6Flag("all", "forwarding")
 	if err != nil || all == "1" && state.Configured {
 		return err

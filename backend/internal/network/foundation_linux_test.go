@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -50,6 +51,29 @@ func TestCoordinatorFoundationDecision(t *testing.T) {
 	}
 	if m.PublishFoundation(strings.Repeat("b", 32), 0) == nil || m.PublishFoundation("../invalid", 1) == nil {
 		t.Fatal("stale or invalid")
+	}
+}
+
+func TestBootGuardBeforeForwarding(t *testing.T) {
+	m := &StaticWANManager{statePath: filepath.Join(t.TempDir(), "wan-static"), executable: "/opt/debian-router-b5-2840/releases/example/router-agent"}
+	if (&StaticWANManager{statePath: staticWANStatePath}).vpnGuardPath() != "/var/lib/debian-router-agent/vpn-guard.json" {
+		t.Fatal("guard root drift")
+	}
+	if err := os.WriteFile(m.vpnGuardPath(), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, state := range []string{"error", "off", "", "waiting", "ready"} {
+		called := false
+		m.run = func(_ context.Context, exe string, args ...string) (string, error) {
+			if exe != "/usr/bin/systemd-run" || !strings.HasSuffix(strings.Join(args, " "), m.executable+" vpn-guard apply") {
+				t.Fatal("unexpected privileged action")
+			}
+			called = true
+			return state + "\n", nil
+		}
+		if err := m.ensureVPNGuard(t.Context()); !called || (err == nil) != (state == "waiting" || state == "ready") {
+			t.Fatal(state, err)
+		}
 	}
 }
 

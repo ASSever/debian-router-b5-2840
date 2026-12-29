@@ -37,6 +37,17 @@ func TestStrictGuardOwnership(t *testing.T) {
 	if !strings.HasPrefix(g.deleteRules(), "delete chain inet "+guardTable+" "+g.owner()+"\n") {
 		t.Fatal("missing transaction precondition")
 	}
+	g.legacy = true
+	old := s.guardRules("lan0", g, "")
+	if _, err := s.inspectGuard("lan0", old); err == nil {
+		t.Fatal("old guard must migrate before use")
+	}
+	if got, err := s.inspectGuardLayout("lan0", old, true); err != nil || got != g {
+		t.Fatal("legacy guard not recognized")
+	}
+	if _, err := s.inspectGuardLayout("lan0", strings.Replace(old, "counter drop", "counter accept", 1), true); err == nil {
+		t.Fatal("migrated altered guard")
+	}
 	s.Mode = "fallback"
 	if _, err := s.inspectGuard("lan0", rules); err == nil {
 		t.Fatal("unauthorized policy")
@@ -47,7 +58,7 @@ func TestStrictGuardScope(t *testing.T) {
 	_, sel, _ := clientFixture(t)
 	g := clientGuard{nonce: strings.Repeat("b", 32)}
 	deny := sel.guardRules("lan0", g, "")
-	for _, want := range []string{"hook forward priority -20", "hook input priority -20", "ether saddr " + sel.MAC + " jump outbound", "ip saddr " + sel.IPv4.String() + " jump outbound", "ip daddr " + sel.IPv4.String() + " jump inbound", "udp sport 68 udp dport 67 return", "icmpv6 type { 128, 133, 135, 136 } return"} {
+	for _, want := range []string{"hook forward priority -20", "hook input priority -20", `icmp type 8 fib saddr oifname != "lan0" counter drop`, `icmpv6 type 128 fib saddr oifname != "lan0" counter drop`, `oifname != "lan0" ip daddr ` + sel.IPv4.String() + " counter drop", "ether saddr " + sel.MAC + " jump outbound", "ip saddr " + sel.IPv4.String() + " jump outbound", "ip daddr " + sel.IPv4.String() + " jump inbound", "udp sport 68 udp dport 67 return", "icmpv6 type { 128, 133, 135, 136 } return"} {
 		if !strings.Contains(deny, want) {
 			t.Errorf("missing %q", want)
 		}

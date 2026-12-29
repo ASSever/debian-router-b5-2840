@@ -17,8 +17,9 @@ import (
 const guardTable = "b5_wireguard_guard"
 
 type clientGuard struct {
-	nonce string
-	index int // 0 denies all forwarding. Otherwise bind to a specific kernel link.
+	nonce  string
+	legacy bool // Accepted only by the boot migrator, never by the client CLI.
+	index  int  // 0 denies all forwarding. Otherwise bind to a specific kernel link.
 }
 
 func (g clientGuard) present() bool { return g.nonce != "" }
@@ -68,6 +69,23 @@ func (s Selection) guardRules(lan string, g clientGuard, link string) string {
 		}
 		b.WriteString(" }\n")
 	}
+	// The LAN can receive queued packets before the connected route is
+	// published. Never echo their payload through the default route. Also
+	// check the final egress for known client addresses after the FIB lookup.
+	if !g.legacy {
+		fmt.Fprintf(&b, ` chain echo_path {
+  type filter hook input priority -21; policy accept;
+  iifname %[1]q icmp type 8 fib saddr oifname != %[1]q counter drop
+  iifname %[1]q icmpv6 type 128 fib saddr oifname != %[1]q counter drop
+ }
+ chain replies {
+  type filter hook postrouting priority -20; policy accept;
+`, lan)
+		for _, address := range sources[1:] {
+			fmt.Fprintf(&b, "  oifname != %q %s counter drop\n", lan, strings.Replace(address, "saddr", "daddr", 1))
+		}
+		b.WriteString(" }\n")
+	}
 	b.WriteString("}\n")
 	return b.String()
 }
@@ -77,6 +95,10 @@ var guardOwner = regexp.MustCompile(`\bchain owner_([0-9a-f]{32})_([0-9]{1,10}) 
 // Compare the entire stateless table, including priority, rule order and
 // verdicts. A matching name alone authorizes neither use nor removal.
 func (s Selection) inspectGuard(lan, body string) (clientGuard, error) {
+	return s.inspectGuardLayout(lan, body, false)
+}
+
+func (s Selection) inspectGuardLayout(lan, body string, legacy bool) (clientGuard, error) {
 	m := guardOwner.FindStringSubmatch(body)
 	if m == nil || s.Mode != "kill" || !roles.ValidInterfaceName(lan) {
 		return clientGuard{}, stale
@@ -85,7 +107,7 @@ func (s Selection) inspectGuard(lan, body string) (clientGuard, error) {
 	if err != nil {
 		return clientGuard{}, stale
 	}
-	g := clientGuard{nonce: m[1], index: int(n)}
+	g := clientGuard{nonce: m[1], index: int(n), legacy: legacy}
 	link := m[2]
 	if g.index != 0 {
 		// nft prints an existing ifindex by name even with numeric output.
@@ -104,14 +126,17 @@ func (s Selection) inspectGuard(lan, body string) (clientGuard, error) {
 }
 
 func (c clientState) readGuard(a roles.Resolver, tables string) (clientGuard, error) {
-	if !strings.Contains(tables, "table inet "+guardTable+"\n") {
-		return clientGuard{}, nil
-	}
-	body, err := command(nil, nft, "-nn", "-s", "-y", "list", "table", "inet", guardTable)
-	if err != nil || !c.Profile.Valid() {
+	p, err := readPolicy(GuardPath)
+	if err != nil || hasTable(tables, holdTable) {
 		return clientGuard{}, stale
 	}
-	return c.Profile.Selected.inspectGuard(a.LAN, body)
+	if !hasTable(tables, guardTable) && p == (bootPolicy{}) {
+		return clientGuard{}, nil
+	}
+	if !c.Profile.Valid() || p != (bootPolicy{a.LAN, c.Profile.Selected}) || !hasTable(tables, guardTable) {
+		return clientGuard{}, stale
+	}
+	return p.inspect(tables)
 }
 
 func (c clientState) setGuard(a roles.Resolver, prior clientGuard, index int) (clientGuard, error) {
@@ -121,13 +146,28 @@ func (c clientState) setGuard(a roles.Resolver, prior clientGuard, index int) (c
 	if index < 0 || index > 0 && (!prior.present() || !owns(clientName, c.tag())) {
 		return clientGuard{}, conflict
 	}
-	if prior.present() && prior.index == index {
+	p := bootPolicy{a.LAN, c.Profile.Selected}
+	if err := p.commit(GuardPath); err != nil {
+		return clientGuard{}, err
+	}
+	return p.replace(prior, index)
+}
+
+func (p bootPolicy) replace(prior clientGuard, index int) (clientGuard, error) {
+	if !p.valid() {
+		return clientGuard{}, invalid
+	}
+	if prior.present() && !prior.legacy && prior.index == index {
 		return prior, nil
 	}
 	g := clientGuard{nonce: fmt.Sprintf("%x", []byte(rand.Text())[:16]), index: index}
-	rules := prior.deleteRules() + "create table inet " + guardTable + "\n" + c.Profile.Selected.guardRules(a.LAN, g, strconv.Itoa(index))
+	rules := prior.deleteRules() + "create table inet " + guardTable + "\n" + p.Client.guardRules(p.LAN, g, strconv.Itoa(index))
 	if err := batch(rules); err != nil {
 		return clientGuard{}, err
+	}
+	live, err := p.inspect("table inet " + guardTable + "\n")
+	if err != nil || live != g {
+		return clientGuard{}, stale
 	}
 	return g, nil
 }

@@ -85,6 +85,11 @@ func run(arguments []string) error {
 	if err != nil {
 		return err
 	}
+	if len(arguments) == 2 && arguments[0] == "vpn-guard" {
+		state, err := vpn.BootGuard(arguments[1], assignment)
+		fmt.Fprintln(os.Stdout, state)
+		return err
+	}
 	if len(arguments) == 1 && arguments[0] == "vpn" {
 		return vpn.Run(os.Stdin, os.Stdout, assignment)
 	}
