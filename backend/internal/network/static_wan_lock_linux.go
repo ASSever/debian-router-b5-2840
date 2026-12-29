@@ -61,6 +61,13 @@ func (m *StaticWANManager) WithSystemMaintenance(change func() error) error {
 	})
 }
 
+// WithVPNStop serializes withdrawal of an existing local VPN permission.
+// A pending network decision must not authorize a start or prevent a stop.
+// The VPN owner verifies the installed generation and leaves denies intact.
+func (m *StaticWANManager) WithVPNStop(change func() error) error {
+	return m.withMaintenanceLocks(change)
+}
+
 func (m *StaticWANManager) withMaintenanceLocks(change func() error) error {
 	f, err := os.Open("/run/lock/debian-router-install.lock")
 	if err != nil {

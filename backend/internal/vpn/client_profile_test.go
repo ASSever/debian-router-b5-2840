@@ -92,7 +92,7 @@ func TestVPNClientProfileCorpus(t *testing.T) {
 			if err := material.Recover(ref); err != nil {
 				t.Fatal("protected transfer", err)
 			}
-			if !tc.hasDNS && !errors.Is(input.start(roles.Resolver{}, ""), invalid) {
+			if !tc.hasDNS && !errors.Is(input.start(t.Context(), roles.Resolver{}, ""), invalid) {
 				t.Fatal("incomplete runtime must fail before preflight")
 			}
 		})

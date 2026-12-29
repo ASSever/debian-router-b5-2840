@@ -120,9 +120,14 @@ POST	/api/services	admin
 POST	/api/system	admin
 POST	/api/system/update	admin
 POST	/api/vpn/add	admin
+POST	/api/vpn/apply	admin
+POST	/api/vpn/cancel	admin
+POST	/api/vpn/check	admin
 POST	/api/vpn/configure	admin
 POST	/api/vpn/confirm	admin
 POST	/api/vpn/export	admin
+POST	/api/vpn/prepare	admin
+POST	/api/vpn/probe	admin
 POST	/api/vpn/qr	admin
 POST	/api/vpn/revoke	admin
 POST	/api/zapret/disable	admin

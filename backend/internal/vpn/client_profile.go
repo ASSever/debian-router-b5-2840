@@ -227,7 +227,10 @@ func parseClient(body string, sel Selection) (ClientProfile, credentials, error)
 	return p, k, nil
 }
 
-// checkClient is a pure, root-CLI-only preview. No profile, lock, resolver,
+// CheckProfile validates the import without exposing either key.
+func CheckProfile(r Request) ([]byte, error) { return checkClient(r) }
+
+// checkClient is a pure preview. No profile, lock, resolver,
 // external process or live interface is needed to validate a file.
 func checkClient(r Request) ([]byte, error) {
 	if r != (Request{Action: "client-check", Config: r.Config, Selection: r.Selection}) {

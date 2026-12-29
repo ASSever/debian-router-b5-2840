@@ -36,6 +36,7 @@ type api struct {
 	devices               *devices.Registry
 	plans                 *configplan.Planner
 	vpnGrants             vpnGrants
+	vpnDrafts             vpnDrafts
 	passwords             passwordLimiter
 	probes                probePool
 	proxyImportLock       sync.Mutex
@@ -257,6 +258,9 @@ func newAPIWithNetworkOperations(
 	mux.HandleFunc("GET /api/proxy/subscription/batch", a.batchChecks)
 	mux.HandleFunc("POST /api/proxy/subscription/check", a.checkProxyServer)
 	mux.HandleFunc("GET /api/vpn/status", a.vpnPanel("status"))
+	for _, action := range []string{"check", "prepare", "cancel", "apply", "probe"} {
+		mux.HandleFunc("POST /api/vpn/"+action, a.auditConfigAction(action, "vpn", a.vpnControl(action)))
+	}
 	for _, action := range []string{"configure", "add", "revoke", "confirm", "export", "qr"} {
 		mux.HandleFunc("POST /api/vpn/"+action, a.auditConfigAction(action, "vpn", a.vpnPanel(action)))
 	}
@@ -664,6 +668,7 @@ func (a *api) logout(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal_error"})
 			return
 		}
+		a.revokeVPN(cookie.Value)
 	}
 	clearSessionCookie(w)
 	w.WriteHeader(http.StatusNoContent)

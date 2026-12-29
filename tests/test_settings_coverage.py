@@ -69,6 +69,13 @@ class SettingsCoverageTest(unittest.TestCase):
             self.assertFalse(field["editable"])
             self.assertEqual((field["portability"], field["privacy"]), ("local", "restricted"))
 
+    def test_vpn_receipt_excluded(self):
+        row = next(item for item in self.rows if item["id"] == "vpn")
+        fields = [f for f in coverage.field_table(row) if ".vpnReceipt." in f["id"]]
+        self.assertEqual(len(fields), 6)
+        for field in fields:
+            self.assertEqual((field["editable"], field["portability"]), (False, "excluded"))
+
     def test_vpn_edits_are_not_portable_settings(self):
         row = next(item for item in self.rows if item["id"] == "vpn")
         fields = {item["id"]: item for item in coverage.field_table(row)}

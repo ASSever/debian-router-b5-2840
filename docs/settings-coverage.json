@@ -719,9 +719,15 @@
       "vpn.Selection": ["ipv4", "ipv6", "mac", "mode"],
       "vpn.ClientProfile": ["allowed_ips", "dns", "endpoint", "keepalive", "selected", "tunnel4", "tunnel6"],
       "vpn.Request": ["action", "config", "confirm_direct", "confirm_secret", "name", "peer", "preshared_key", "private_key", "psk_action", "resolver", "revision", "selection", "server"],
+      "router-api.vpnReceipt": ["action", "confirm", "confirm_direct", "password", "revision", "ticket"],
       "router-api.vpnForm": ["confirm_secret", "format", "name", "password", "peer", "revision", "server", "ticket"]
     },
     "http": {
+      "POST /api/vpn/apply": "a.auditConfigAction(action, \"vpn\", a.vpnControl(action))",
+      "POST /api/vpn/cancel": "a.auditConfigAction(action, \"vpn\", a.vpnControl(action))",
+      "POST /api/vpn/check": "a.auditConfigAction(action, \"vpn\", a.vpnControl(action))",
+      "POST /api/vpn/prepare": "a.auditConfigAction(action, \"vpn\", a.vpnControl(action))",
+      "POST /api/vpn/probe": "a.auditConfigAction(action, \"vpn\", a.vpnControl(action))",
       "POST /api/vpn/add": "a.auditConfigAction(action, \"vpn\", a.vpnPanel(action))",
       "POST /api/vpn/configure": "a.auditConfigAction(action, \"vpn\", a.vpnPanel(action))",
       "POST /api/vpn/confirm": "a.auditConfigAction(action, \"vpn\", a.vpnPanel(action))",
@@ -729,10 +735,10 @@
       "POST /api/vpn/qr": "a.auditConfigAction(action, \"vpn\", a.vpnPanel(action))",
       "POST /api/vpn/revoke": "a.auditConfigAction(action, \"vpn\", a.vpnPanel(action))"
     },
-    "agent": ["vpn-panel"],
-    "file": ["/var/lib/debian-router-agent/vpn", "/var/lib/debian-router-agent/vpn-client", "/var/lib/debian-router-agent/vpn-guard.json", "/var/lib/debian-router-agent/vpn-startup.json"],
+    "agent": ["vpn-control", "vpn-panel"],
+    "file": ["/var/lib/debian-router-agent/vpn", "/var/lib/debian-router-agent/vpn-client", "/var/lib/debian-router-agent/vpn-guard.json", "/var/lib/debian-router-agent/vpn-startup.json", "/var/lib/debian-router-agent/vpn-maintenance"],
     "cli": ["vpn", "vpn-guard", "vpn-startup", "vpn-worker"],
-    "writer": ["vpn.Execute", "vpn.bootPolicy.commit", "vpn.bootPolicy.release", "vpn.lockGuard", "vpn.clientState.start", "vpn.clientState.tag", "vpn.publish", "vpn.retireInvalid", "vpn.stage", "vpn.startupPolicy.save", "vpn.state.start", "vpn.writeClosed"],
+    "writer": ["vpn.installLock", "vpn.bootPolicy.commit", "vpn.bootPolicy.release", "vpn.lockGuard", "vpn.clientState.start", "vpn.clientState.tag", "vpn.publish", "vpn.retireInvalid", "vpn.stage", "vpn.startupPolicy.save", "vpn.state.start", "vpn.writeClosed"],
     "editable": true
   },
   {

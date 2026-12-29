@@ -1,6 +1,7 @@
 package vpn
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -309,7 +310,7 @@ func (c clientState) inspectRuntime(a roles.Resolver, repair *clientRepair) Clie
 func (c clientState) probeRule() []string {
 	return []string{"pref", "24161", "from", c.Profile.Tunnel4.String(), "lookup", clientID}
 }
-func (c clientState) start(a roles.Resolver, choice string) (result error) {
+func (c clientState) start(ctx context.Context, a roles.Resolver, choice string) (result error) {
 	p, keys, err := parseClient(c.Config, c.Profile.Selected)
 	if err != nil || p != c.Profile || !p.Valid() {
 		return invalid
@@ -322,10 +323,13 @@ func (c clientState) start(a roles.Resolver, choice string) (result error) {
 		return e
 	}
 	// Strict forwarding must be blocked before creating any tunnel object.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if err := c.closeGuard(a); err != nil {
 		return err
 	}
-	if _, e := command(nil, ip, "link", "add", clientName, "type", "wireguard"); e != nil {
+	if e := startIP(ctx, "link", "add", clientName, "type", "wireguard"); e != nil {
 		return conflict
 	}
 	var undo [][]string
@@ -345,8 +349,11 @@ func (c clientState) start(a roles.Resolver, choice string) (result error) {
 			result = errors.Join(result, c.removeRules())
 		}
 	}()
-	if _, e := command(nil, ip, "link", "set", clientName, "alias", c.tag()); e != nil {
+	if e := startIP(ctx, "link", "set", clientName, "alias", c.tag()); e != nil {
 		return e
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	if e := batch(c.rules(a, resolver)); e != nil {
 		return e
@@ -361,6 +368,9 @@ func (c clientState) start(a roles.Resolver, choice string) (result error) {
 		_, prefix, _ := net.ParseCIDR(cidr)
 		peer.AllowedIPs = append(peer.AllowedIPs, *prefix)
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if e := setDevice(clientName, wgtypes.Config{PrivateKey: &keys.local, ReplacePeers: true, Peers: []wgtypes.PeerConfig{peer}}); e != nil {
 		return e
 	}
@@ -372,25 +382,28 @@ func (c clientState) start(a roles.Resolver, choice string) (result error) {
 			args = append(args, "nodad")
 			path = "ipv6/conf/b5wgc/forwarding"
 		}
-		if _, e := command(nil, ip, args...); e != nil {
+		if e := startIP(ctx, args...); e != nil {
 			return e
+		}
+		if err := ctx.Err(); err != nil {
+			return err
 		}
 		if e := os.WriteFile("/proc/sys/net/"+path, []byte("1\n"), 0); e != nil {
 			return e
 		}
 	}
-	if _, e := command(nil, ip, "link", "set", clientName, "up"); e != nil {
+	if e := startIP(ctx, "link", "set", clientName, "up"); e != nil {
 		return e
 	}
 	addRule := func(flag string, args []string) error {
-		if _, e := command(nil, ip, append([]string{flag, "rule", "add"}, args...)...); e != nil {
+		if e := startIP(ctx, append([]string{flag, "rule", "add"}, args...)...); e != nil {
 			return e
 		}
 		undo = append(undo, append([]string{flag, "rule", "del"}, args...))
 		return nil
 	}
 	for _, f := range c.families() {
-		if _, e := command(nil, ip, f.flag, "route", "add", "default", "dev", clientName, "table", clientID); e != nil {
+		if e := startIP(ctx, f.flag, "route", "add", "default", "dev", clientName, "table", clientID); e != nil {
 			return e
 		}
 		if e := addRule(f.flag, f.rule(a.LAN)); e != nil {
@@ -415,14 +428,20 @@ func (c clientState) start(a roles.Resolver, choice string) (result error) {
 		if err != nil {
 			return err
 		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if _, err = c.setGuard(a, g, iface.Index); err != nil {
 			return err
 		}
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if st := c.status(a); !st.Active || st.Resolver != resolver {
 		return stale
 	}
-	return nil
+	return ctx.Err()
 }
 func (c clientState) removeRules() error {
 	body, e := command(nil, nft, "-s", "list", "table", "inet", clientTable)

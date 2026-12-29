@@ -163,7 +163,7 @@ def field_table(row):
             spec.update(privacy="restricted", editable=False)
             if spec["portability"] == "map":
                 spec["portability"] = "protected"
-        if key in LOCAL_ONLY or model in {"sqlite.sessions", "authsession.Change"} or (
+        if key in LOCAL_ONLY or model in {"sqlite.sessions", "authsession.Change", "router-api.vpnReceipt"} or (
                 model == "vpn.Request" and key in {"confirm_direct", "resolver"}):
             spec.update(portability="excluded", editable=False)
         if model in {"vpn.bootPolicy", "vpn.startupPolicy"}:

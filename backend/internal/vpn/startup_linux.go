@@ -2,6 +2,7 @@ package vpn
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
@@ -269,7 +270,7 @@ func (p startupPolicy) report(a roles.Resolver, start bool) startupReport {
 		if !start {
 			return fail("awaiting_start")
 		}
-		if e = c.start(a, p.Resolver); e != nil {
+		if e = c.start(context.Background(), a, p.Resolver); e != nil {
 			return fail("client_route_or_firewall_conflict")
 		}
 	} else {
@@ -285,7 +286,7 @@ func (p startupPolicy) report(a roles.Resolver, start bool) startupReport {
 		if !start {
 			return fail("awaiting_start")
 		}
-		if e := s.start(a); e != nil {
+		if e := s.start(context.Background(), a); e != nil {
 			return fail("server_port_or_firewall_conflict")
 		}
 	}

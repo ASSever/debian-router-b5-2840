@@ -37,6 +37,10 @@ func withFileLock(path string, operation func() error) error {
 	return operation()
 }
 
+func (m *StaticWANManager) WithVPNStop(change func() error) error {
+	return m.WithSystemMaintenance(change)
+}
+
 func (m *StaticWANManager) WithSystemMaintenance(change func() error) error {
 	return errors.New("system maintenance requires Linux")
 }

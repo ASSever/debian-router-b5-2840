@@ -33,6 +33,17 @@ func command(body []byte, exe string, args ...string) (string, error) {
 	}
 	return string(raw), nil
 }
+
+// Do not kill ip between a successful mutation and recording its undo.
+// The next step checks for cancellation. Undo uses an independent deadline.
+func startIP(ctx context.Context, args ...string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	_, err := command(nil, ip, args...)
+	return err
+}
+
 func batch(rules string) error {
 	if _, err := command([]byte(rules), nft, "-c", "-f", "-"); err != nil {
 		return errors.New("vpn_rules_invalid")
@@ -269,11 +280,11 @@ func (s state) inspectRuntime(edgeLost bool) Status {
 	return st
 }
 
-func (s state) start(a roles.Resolver) (result error) {
+func (s state) start(ctx context.Context, a roles.Resolver) (result error) {
 	if err := s.preflight(a); err != nil {
 		return err
 	}
-	if _, err := command(nil, ip, "link", "add", serverName, "type", "wireguard"); err != nil {
+	if err := startIP(ctx, "link", "add", serverName, "type", "wireguard"); err != nil {
 		return conflict
 	}
 	installed := false
@@ -289,34 +300,46 @@ func (s state) start(a roles.Resolver) (result error) {
 			result = errors.Join(result, s.removeRules())
 		}
 	}()
-	if _, err := command(nil, ip, "link", "set", serverName, "alias", s.tag()); err != nil {
+	if err := startIP(ctx, "link", "set", serverName, "alias", s.tag()); err != nil {
 		return err
 	}
-	if _, err := command(nil, ip, "address", "add", s.Server.Address.String(), "dev", serverName); err != nil {
+	if err := startIP(ctx, "address", "add", s.Server.Address.String(), "dev", serverName); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if err := batch(s.rules(a)); err != nil {
 		return err
 	}
 	installed = true
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if err := s.configure(); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if err := os.WriteFile("/proc/sys/net/ipv4/conf/"+serverName+"/forwarding", []byte("1\n"), 0); err != nil {
 		return err
 	}
-	if _, err := command(nil, ip, "link", "set", serverName, "up"); err != nil {
+	if err := startIP(ctx, "link", "set", serverName, "up"); err != nil {
 		return err
 	}
 	// LAN replies use the edge PBR table before main. A device route
 	// disappears with this owned link, including on failed activation.
-	if _, err := command(nil, ip, "-4", "route", "add", s.Server.Address.Masked().String(), "dev", serverName, "table", "24224"); err != nil {
+	if err := startIP(ctx, "-4", "route", "add", s.Server.Address.Masked().String(), "dev", serverName, "table", "24224"); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if !s.status().Active {
 		return stale
 	}
-	return nil
+	return ctx.Err()
 }
 
 func (s state) removal() (string, error) {
