@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, it, expect, vi } from "vitest";
 import VPNPanel from "./VPNPanel";
 const { showModal, close } = HTMLDialogElement.prototype;
@@ -113,9 +119,10 @@ it("keeps the stopped client blocked until a separate decision and revokes an ab
 it("never substitutes a running interface for a successful DNS probe", async () => {
   const fetch = setup(true);
   fireEvent.click(await screen.findByText("Probe tunnel DNS"));
-  expect(
-    await screen.findByText("DNS failed. Check the peer and resolver."),
-  ).toHaveFocus();
+  const result = await screen.findByText(
+    "DNS failed. Check the peer and resolver.",
+  );
+  await waitFor(() => expect(result).toHaveFocus());
   expect(screen.getByText("Stop client")).toBeEnabled();
   expect(
     screen.queryByText("Remove block and allow direct traffic"),
@@ -130,7 +137,9 @@ it("reports a conflicting apply once and requires fresh state", async () => {
     { target: { value: "fixture" } },
   );
   fireEvent.click(screen.getByText("Confirm action"));
-  expect(await screen.findByRole("alert")).toHaveFocus();
+  const conflict = await screen.findByRole("alert");
+  expect(conflict).toHaveTextContent("Reload VPN status.");
+  await waitFor(() => expect(conflict).toHaveFocus());
   expect(screen.queryByText("Stop client")).toBeNull();
   expect(fetch.mock.calls.map(([url]) => url)).toEqual([
     "/api/vpn/status",
