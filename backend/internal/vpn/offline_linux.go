@@ -31,7 +31,8 @@ func CheckOfflinePair(client bool, from, to string) error {
 		}
 		if a.Profile.Selected != b.Profile.Selected {
 			tables, err := command(nil, nft, "list", "tables")
-			if err != nil || strings.Contains(tables, "table inet "+guardTable+"\n") {
+			p, readErr := readPolicy(GuardPath)
+			if err != nil || readErr != nil || p != (bootPolicy{}) || hasTable(tables, holdTable) || strings.Contains(tables, "table inet "+guardTable+"\n") {
 				return conflict
 			}
 		}

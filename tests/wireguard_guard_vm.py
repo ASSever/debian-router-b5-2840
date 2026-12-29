@@ -13,6 +13,7 @@ from tun_lab import run, ns
 from transparent_lab import AGENT, LAN, LAB, CLIENT
 from wireguard_client_lab import change, status, TARGETS, INSIDE
 from wireguard_profiles import fingerprint
+from wireguard_lab import call
 from wireguard_psk_lab import topology, sandbox, key_pair, baseline, SELECTED, traffic
 
 
@@ -46,6 +47,72 @@ def recycle():
     print("PASS recycled ifindex and same-name non-tunnel blocked in kernel before edge")
 
 
+def boot_checks(first):
+    policy = Path("/var/lib/debian-router-agent/vpn-guard.json")
+    root = policy.parent / "vpn-client"
+    assert policy.stat().st_mode & 0o777 == 0o600
+    initial = policy.read_bytes()
+    assert json.loads(initial)["policy"]["client"] == SELECTED
+
+    def gate(mode="verify", failed=False):
+        result = sp.run([AGENT, "vpn-guard", mode], capture_output=True, timeout=16)
+        assert bool(result.returncode) == failed, (mode, result.returncode)
+        return result.stdout.strip()
+
+    # A read-only check must not even recreate the optional runtime lock.
+    lock = Path("/run/lock/debian-router-vpn-guard.lock")
+    lock.unlink()
+    before = fingerprint(), policy.stat().st_mtime_ns, run("nft", "-s", "list", "ruleset")
+    assert gate() == b"waiting" and not lock.exists()
+    assert before == (fingerprint(), policy.stat().st_mtime_ns, run("nft", "-s", "list", "ruleset"))
+    assert policy.read_bytes() == initial
+    # A previous release may have left a live table without a policy.
+    policy.unlink()
+    assert gate(failed=True) == b"error" and status()["stale"]
+    assert gate("apply") == b"waiting" and policy.read_bytes() == initial
+    # Crash after committing the selector, before installing its table.
+    # Isolate all transit at the link throughout the synthetic reset.
+    lan = json.loads(initial)["policy"]["lan"]
+    run("ip", "link", "set", lan, "down")
+    run("nft", "delete", "table", "inet", "b5_wireguard_guard")
+    root.rename(root.with_name("profile-offline"))
+    assert gate(failed=True) == b"error"
+    assert gate("apply") == gate() == b"waiting"
+    run("ip", "link", "set", lan, "up")
+    if "2001:db8:64:1::1/64" not in run("ip", "-6", "addr", "show", "dev", lan):
+        run("ip", "addr", "add", "2001:db8:64:1::1/64", "dev", lan, "nodad")
+    root.with_name("profile-offline").rename(root)
+    assert status()["kill_switch"] == "blocked"
+    call("client-unprotect", revision=first["revision"], confirm_direct=True, reject=True)
+    # No usable selector and no live table. Restore with WAN available
+    # and keep the client isolated until the fallback is installed.
+    run("ip", "link", "set", lan, "down")
+    run("nft", "delete", "table", "inet", "b5_wireguard_guard")
+    policy.write_bytes(initial[:24])
+    assert gate("apply") == b"error"
+    assert gate(failed=True) == b"error" and status()["stale"]
+    assert "policy drop;" in run("nft", "list", "table", "inet", "b5_wireguard_hold")
+    run("ip", "link", "set", lan, "up")
+    if "2001:db8:64:1::1/64" not in run("ip", "-6", "addr", "show", "dev", lan):
+        run("ip", "addr", "add", "2001:db8:64:1::1/64", "dev", lan, "nodad")
+    run("ip", "route", "del", "192.0.2.0/24", "dev", lan)
+    assert "via 100.76.10.1" in run("ip", "route", "get", CLIENT)
+    assert sp.run(["ip", "netns", "exec", LAN, "ping", "-c1", "-W1", "192.0.2.1"],
+                  capture_output=True, timeout=4).returncode == 1
+    for port in ("53", "8080"):
+        ns(LAN, sys.executable, "-B", LAB, "probe", "192.0.2.1", "udp", port, CLIENT)
+    held = run("nft", "list", "table", "inet", "b5_wireguard_hold")
+    assert int(re.search(r"counter packets (\d+)", held)[1]) >= 3
+    run("ip", "route", "add", "192.0.2.0/24", "dev", lan, "proto", "kernel",
+        "scope", "link", "src", "192.0.2.1")
+    assert ns(LAN, sys.executable, "-B", LAB, "probe", TARGETS[0], "udp", "9108", CLIENT) == "blocked"
+    policy.write_bytes(initial)
+    assert gate("apply") == gate() == b"waiting"
+    assert "b5_wireguard_hold" not in run("nft", "list", "tables")
+    assert status()["revision"] != first["revision"]
+    print("PASS durable adoption, missing profile, partial arm, corrupt policy quarantine and repair")
+
+
 def check(stack):
     _, cfg, _ = key_pair(stack)
     initial = status()
@@ -64,8 +131,10 @@ def check(stack):
     traffic(["blocked", "blocked"])
     change("unprotect", reject=True)
     run("umount", path)
+    boot_checks(status())
     assert change("enable")["kill_switch"] == "tunnel_only"
     assert change("probe")["probe"] == "ok"
+    assert run(AGENT, "vpn-guard", "apply") == "ready"
     traffic(INSIDE)
     recycle()
     assert change("disable")["kill_switch"] == "blocked"
@@ -75,6 +144,7 @@ def check(stack):
     assert change("disable")["kill_switch"] == "blocked"
     assert change("unprotect", confirm_direct=True) == first
     assert prior == baseline()
+    assert run(AGENT, "vpn-guard", "verify") == "off"
     assert change("rollback") == initial
     print("PASS partial forwarding refusal, link loss, peer restored twice and explicit release")
     run("nft", "add", "table", "inet", "b5_wireguard_guard")

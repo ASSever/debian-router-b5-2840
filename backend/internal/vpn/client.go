@@ -95,6 +95,13 @@ func currentClient() (clientState, error) {
 func (c clientState) tag() string { return clientTable + "_" + c.Revision }
 
 func executeClient(r Request, a roles.Resolver) ([]byte, error) {
+	if r.Action != "client-status" {
+		lock, err := lockGuard(true)
+		if err != nil {
+			return nil, err
+		}
+		defer lock.Close()
+	}
 	c, e := currentClient()
 	if e != nil {
 		return nil, e
@@ -165,7 +172,7 @@ func executeClient(r Request, a roles.Resolver) ([]byte, error) {
 			if st.Active || !st.guard.present() || st.guard.index != 0 {
 				return nil, conflict
 			}
-			e = batch(st.guard.deleteRules())
+			e = (bootPolicy{a.LAN, c.Profile.Selected}).release(st.guard)
 		case "client-disable":
 			if st.Active || st.Stale {
 				e = c.stop(a)

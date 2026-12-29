@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/vpn"
 )
 
 const (
@@ -477,7 +478,36 @@ func readInterfaceSetting(name, key string) (string, error) {
 	return strings.TrimSpace(string(data)), err
 }
 
+func (m *StaticWANManager) vpnGuardPath() string {
+	return filepath.Join(filepath.Dir(m.statePath), filepath.Base(vpn.GuardPath))
+}
+
+// A coordinator may enable forwarding before the agent's maintenance
+// loop. Reconcile under CAP_NET_ADMIN in the same boot as the sysctl.
+func (m *StaticWANManager) ensureVPNGuard(ctx context.Context) error {
+	if _, err := os.Lstat(m.vpnGuardPath()); os.IsNotExist(err) {
+		return nil
+	} else if err != nil {
+		return ErrFirewallUnavailable
+	}
+	snapshot := roles.InstalledSnapshot(m.executable)
+	if snapshot == "" {
+		return ErrFirewallUnavailable
+	}
+	state, err := m.runNetAdminWithProperties(ctx, []string{"--property=ReadWritePaths=/run/lock"},
+		filepath.Join(filepath.Dir(snapshot), "router-agent"), "vpn-guard", "apply")
+	switch strings.TrimSpace(state) {
+	case "ready", "waiting":
+		return err
+	default:
+		return ErrFirewallUnavailable
+	}
+}
+
 func (m *StaticWANManager) enableForwarding(ctx context.Context, state *firewallState, names ...string) error {
+	if err := m.ensureVPNGuard(ctx); err != nil {
+		return err
+	}
 	allRPF, err := readInterfaceSetting("all", "rp_filter")
 	if err != nil {
 		return err

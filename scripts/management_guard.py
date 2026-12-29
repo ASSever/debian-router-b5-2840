@@ -130,6 +130,15 @@ def main(action):
     lock = os.open("/run/lock/debian-router-management.lock",
                    os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    # This gate already precedes networkd, the router agent and PPPoE.
+    # Restore a deny-only selector even when the profile or a NIC is missing.
+    mode = "apply" if action == "apply" else "verify"
+    protection = run(ROOT / "router-agent", "vpn-guard", mode).strip()
+    if protection not in {"off", "ready", "waiting", "error"}:
+        raise ValueError("unrecognized forwarding protection")
+    print("WireGuard protection", protection, "at monotonic_ns", time.monotonic_ns(), flush=True)
+    if action in ("remove", "transition") and protection != "off":
+        raise RuntimeError("protected client requires its confirmed LAN")
     names = roles()
     if action == "transition" and not names["restricted"]:
         raise RuntimeError("no role transition")

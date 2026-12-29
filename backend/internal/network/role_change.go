@@ -102,6 +102,9 @@ func (m *StaticWANManager) readRoleChange(id string) (roleChangeRecord, error) {
 }
 
 func (m *StaticWANManager) buildRoleChange(ctx context.Context, binding RoleBinding, revision uint64) (roleChangeRecord, error) {
+	if _, err := os.Lstat(m.vpnGuardPath()); !os.IsNotExist(err) {
+		return roleChangeRecord{}, ErrRoleExternalProfile
+	}
 	var record roleChangeRecord
 	if c, err := m.readRouting(); err != nil || c.Backup != nil {
 		return record, ErrRoleExternalProfile

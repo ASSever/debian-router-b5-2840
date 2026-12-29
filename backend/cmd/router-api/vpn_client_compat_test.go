@@ -10,6 +10,35 @@ import (
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 )
 
+func TestClientBeforeBootGuard(t *testing.T) {
+	// Old imports lack both vpn.vpn.bootPolicy.lan and vpn.vpn.bootPolicy.client.
+	_, m := transferFixture(t)
+	raw, err := json.Marshal(vpn.Request{Action: "client-check", Config: m.WireGuard.ClientConfig})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := vpn.Decode(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, err := vpn.Execute(r, roles.Resolver{}); err != nil || bytes.Contains(data, []byte(`"policy"`)) {
+		t.Fatal("old preview acquired a local policy")
+	}
+}
+
+func TestClientWithBootGuard(t *testing.T) {
+	// Neither vpn.vpn.bootPolicy.lan nor vpn.vpn.bootPolicy.client is a portable grant.
+	for _, name := range []string{"lan", "client", "policy"} {
+		raw, err := json.Marshal(map[string]any{"action": "client-import", "revision": "initial", name: "lan0"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := vpn.Decode(bytes.NewReader(raw)); err == nil {
+			t.Fatal("import accepted local guard", name)
+		}
+	}
+}
+
 func TestClientBeforePSKEdit(t *testing.T) {
 	// vpn.vpn.Request.preshared_key and vpn.vpn.Request.psk_action were absent.
 	_, m := transferFixture(t)
