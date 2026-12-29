@@ -679,6 +679,7 @@
     "negative": "exclude live process ID",
     "fields": ["selection"],
     "types": {
+      "network.managedGrant": ["domain", "fingerprint", "generation", "lan", "policy", "revision", "source", "wan"],
       "proxy.Profile": ["default", "groups", "rules", "subscription_id"],
       "proxy.Group": ["members", "name", "selected"],
       "proxy.Rule": ["domain", "match", "network", "source", "target"],
@@ -688,10 +689,10 @@
       "PUT /api/proxy/profile": "a.auditConfigAction(\"save\", \"proxy-profile\", a.proxyProfile)"
     },
     "agent": ["proxy-profile-apply", "proxy-profile-status"],
-    "file": ["/etc/debian-router-sing-box.json", "/var/lib/debian-router-agent/proxy-routing", "/var/lib/debian-router-agent/proxy-routing/<generation>/config.json", "/var/lib/debian-router-agent/proxy-routing/<generation>/profile.json", "/var/lib/debian-router-agent/proxy-routing/active", "/var/lib/debian-router-agent/proxy-routing/pending"],
-    "unit": ["debian-router-sing-box.service"],
+    "file": ["/var/lib/debian-router-agent/managed-proxy.json", "/etc/debian-router-sing-box.json", "/var/lib/debian-router-agent/proxy-routing", "/var/lib/debian-router-agent/proxy-routing/<generation>/config.json", "/var/lib/debian-router-agent/proxy-routing/<generation>/profile.json", "/var/lib/debian-router-agent/proxy-routing/active", "/var/lib/debian-router-agent/proxy-routing/pending"],
+    "unit": ["debian-router-managed-proxy.service", "debian-router-sing-box.service"],
     "cli": ["transparent", "proxy-ready"],
-    "writer": ["network.Transparent", "network.tunPlan.coordinate", "network.tunPlan.serve", "proxy.ProfileManager.apply", "proxy.ProfileManager.clearPending", "proxy.ProfileManager.restore", "proxy.ProfileManager.switchActive", "proxy.lockFile", "proxy.withProfileLock", "proxy.writeProfileFile"],
+    "writer": ["network.managedCLI", "network.managedGrant.save", "network.readGrant", "network.Transparent", "network.tunPlan.coordinate", "network.tunPlan.serve", "proxy.ProfileManager.apply", "proxy.ProfileManager.clearPending", "proxy.ProfileManager.restore", "proxy.ProfileManager.switchActive", "proxy.lockFile", "proxy.withProfileLock", "proxy.writeProfileFile"],
     "editable": true
   },
   {

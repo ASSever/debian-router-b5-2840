@@ -151,6 +151,9 @@
 | rule | `ipv6:24160` | conditional | b5wgc, источник в LAN | — |
 | rule | `ipv4:24161` | conditional | DNS-проба с адреса туннеля | — |
 | nft | `inet:b5_vpn_server` | conditional | router-agent vpn, при enable также адресные разрешения в debian_router_edge и маршрут подсети b5wgs в IPv4 24224 | — |
+| file | `/var/lib/debian-router-agent/managed-proxy.json` | conditional | Локальное подтверждение TUN для конкретного поколения, не переносится | — |
+| unit | `debian-router-managed-proxy.service` | conditional | Администратор устанавливает вывод transparent service unit только после проверки | — |
+| nft | `inet:b5_proxy_lock` | conditional | Независимая защита выбранного клиента до явного снятия | — |
 | nft | `inet:b5_transparent` | conditional | router-agent transparent, включая карту решений для новых потоков | — |
 | unit | `b5-path-zapret.service` | conditional | Временный обработчик очереди во время сеанса paths | — |
 | lock | `/run/b5-transparent.lock` | conditional | Временная политика transparent | — |

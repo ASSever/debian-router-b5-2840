@@ -49,15 +49,17 @@ type transparentPolicy struct {
 }
 
 type tunPlan struct {
-	Paths      []pathRule `json:"paths,omitempty"`
-	wan        string
-	Policy     transparentPolicy `json:"policy"`
-	Revision   string            `json:"revision"`
-	Generation string            `json:"generation"`
-	Changes    string            `json:"changes"`
-	config     []byte
-	lan        string
-	position   string
+	Paths       []pathRule `json:"paths,omitempty"`
+	wan         string
+	Policy      transparentPolicy `json:"policy"`
+	Revision    string            `json:"revision"`
+	Generation  string            `json:"generation"`
+	Changes     string            `json:"changes"`
+	config      []byte
+	lan         string
+	position    string
+	managed     *managedGrant
+	startupLock *os.File
 }
 
 func (p transparentPolicy) validate(prefixes []netip.Prefix, lan []netip.Prefix) error {
@@ -167,7 +169,7 @@ func (p *tunPlan) loadOutbound() error {
 		p.config, err = json.Marshal(map[string]any{
 			"log":       map[string]bool{"disabled": true},
 			"dns":       map[string]any{"servers": []map[string]string{{"type": "local", "tag": "local-dns"}}},
-			"inbounds":  []map[string]any{{"type": "tun", "interface_name": tunDevice, "address": addresses, "udp_timeout": "30s", "stack": "gvisor", "mtu": 1400, "auto_route": false, "auto_redirect": false, "dns_mode": "disabled"}},
+			"inbounds":  []map[string]any{{"type": "tun", "interface_name": tunDevice, "address": addresses, "udp_timeout": "30s", "stack": "gvisor", "mtu": 1400, "auto_route": false, "iproute2_table_index": 24170, "auto_redirect": false, "dns_mode": "disabled"}},
 			"outbounds": []map[string]any{o},
 			"route":     map[string]string{"final": target, "default_domain_resolver": "local-dns"},
 		})
@@ -243,7 +245,7 @@ func prepareTun(policy transparentPolicy, assignment roles.Resolver) (tunPlan, e
 	p.Changes = "TCP IPv4 only. Proxy and block exact targets, other traffic unchanged. Local addresses excluded. Fail closed during lease. Add b5tun, mark " + tunBit + ", rule/table " + tunTable + " and scoped edge rules on " + p.lan
 	if d := policy.Dual; d != nil {
 		r6, e := tunIP("-6", "rule", "show")
-		if e != nil || strings.Contains(r6, "fwmark") || strings.Contains(r6, tunTable) {
+		if e != nil || strings.Contains(r6, "fwmark") || strings.Contains(r6, tunTable) || strings.Contains(r6, "oif "+tunDevice+" ") {
 			return p, conflict
 		}
 		paths, e := tunIP("-6", "route", "show", "table", "all")
@@ -321,10 +323,12 @@ func (p tunPlan) familyRules(b *strings.Builder, family string, client, dst, blo
 	}
 }
 
-func edgeHandles() ([]string, error) {
+func edgeHandles() ([]string, error) { return taggedHandles(tunOwner) }
+
+func taggedHandles(owner string) ([]string, error) {
 	s, err := tunRun(nil, nftPath, "-a", "list", "chain", "inet", firewallTable, "forward")
 	var handles []string
-	for _, m := range regexp.MustCompile(`comment "`+tunOwner+`" # handle ([0-9]+)`).FindAllStringSubmatch(s, -1) {
+	for _, m := range regexp.MustCompile(`comment "`+owner+`" # handle ([0-9]+)`).FindAllStringSubmatch(s, -1) {
 		handles = append(handles, m[1])
 	}
 	return handles, err
@@ -379,7 +383,18 @@ func (p tunPlan) serve(ctx context.Context) (result error) {
 	}
 	done := make(chan struct{})
 	go func() { _ = worker.Wait(); close(done) }()
-	defer func() { _ = worker.Process.Kill(); <-done }()
+	defer func() {
+		_ = worker.Process.Kill()
+		<-done
+		// sing-tun installs an IPv6 oif rule even without auto_route. The
+		// pin above makes the claim exact, including on abrupt child exit.
+		if p.Policy.Dual != nil {
+			_, _ = tunIP("-6", "rule", "del", "oif", tunDevice, "lookup", tunTable)
+			if rules, err := tunIP("-6", "rule", "show"); err != nil || strings.Contains(rules, "oif "+tunDevice+" ") {
+				result = errors.Join(result, errors.New("transparent_oif_cleanup_failed"))
+			}
+		}
+	}()
 	for i := 0; ; i++ {
 		if tunReady(p.Policy.Dual != nil) {
 			break
@@ -410,6 +425,9 @@ func (p tunPlan) serve(ctx context.Context) (result error) {
 			{family, "route", "add", "default", "dev", tunDevice, "metric", "10", "table", tunTable},
 			{family, "rule", "add", "pref", tunTable, "fwmark", tunBit + "/" + tunBit, "lookup", tunTable},
 		} {
+			if p.managed != nil {
+				args = append(args, "protocol", managedProtocol)
+			}
 			if _, err := tunIP(args...); err != nil {
 				return err
 			}
@@ -433,6 +451,9 @@ func (p tunPlan) serve(ctx context.Context) (result error) {
 		defer func() { result = errors.Join(result, stopAssistance()) }()
 	}
 	batch := []byte(p.nft())
+	if p.managed != nil {
+		batch = p.managed.tag(batch)
+	}
 	if _, err := tunRun(batch, nftPath, "-c", "-f", "-"); err != nil {
 		return err
 	}
@@ -445,8 +466,14 @@ func (p tunPlan) serve(ctx context.Context) (result error) {
 	if _, err := tunRun(batch, nftPath, "-f", "-"); err != nil {
 		return err
 	}
-	defer func() { result = errors.Join(result, removeTunRules()) }()
-	handles, err := edgeHandles()
+	owner := tunOwner
+	if p.managed == nil {
+		defer func() { result = errors.Join(result, removeTunRules()) }()
+	} else {
+		owner = p.managed.owner()
+		defer func() { result = errors.Join(result, p.managed.withdraw()) }()
+	}
+	handles, err := taggedHandles(owner)
 	count := 2 * len(families)
 	if p.Policy.Recovery != nil {
 		count += 2
@@ -465,6 +492,12 @@ func (p tunPlan) serve(ctx context.Context) (result error) {
 		}
 	}
 	signal.Ignore(syscall.SIGPIPE)
+	if p.managed != nil {
+		if err := syscall.Flock(int(p.startupLock.Fd()), syscall.LOCK_UN); err != nil {
+			return err
+		}
+		return p.managed.monitor(ctx, done)
+	}
 	if p.Policy.Recovery != nil {
 		return p.coordinate(ctx, worker.Process.Pid)
 	}
@@ -488,6 +521,9 @@ func (p tunPlan) serve(ctx context.Context) (result error) {
 func Transparent(ctx context.Context, args []string, input io.Reader, assignment roles.Resolver) error {
 	if os.Geteuid() != 0 {
 		return errors.New("root_required")
+	}
+	if len(args) > 0 && args[0] == "service" {
+		return managedCLI(ctx, args[1:], input, assignment)
 	}
 	if len(args) > 0 && (args[0] == "history" || args[0] == "revise" || args[0] == "simulate") {
 		return recoveryCLI(args, input)
@@ -550,6 +586,9 @@ func Transparent(ctx context.Context, args []string, input io.Reader, assignment
 		if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
 			return errors.New("transparent_busy")
 		}
+	}
+	if _, err := os.Lstat(managedPath); !os.IsNotExist(err) {
+		return errors.New("managed_proxy_reserved")
 	}
 	plan, err := prepareTun(policy, assignment)
 	if err != nil {

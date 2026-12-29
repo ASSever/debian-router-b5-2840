@@ -513,6 +513,16 @@ func (m *StaticWANManager) ensureVPNGuard(ctx context.Context) error {
 }
 
 func (m *StaticWANManager) enableForwarding(ctx context.Context, state *firewallState, names ...string) error {
+	// Never rely on the optional worker winning the boot race with forwarding.
+	if _, err := os.Lstat(filepath.Join(filepath.Dir(m.statePath), "managed-proxy.json")); !os.IsNotExist(err) {
+		snapshot := roles.InstalledSnapshot(m.executable)
+		if snapshot == "" {
+			return ErrFirewallUnavailable
+		}
+		if _, err := m.runNetAdminWithProperties(ctx, nil, filepath.Join(filepath.Dir(snapshot), "router-agent"), "transparent", "service", "shield"); err != nil {
+			return ErrFirewallUnavailable
+		}
+	}
 	if err := m.ensureVPNGuard(ctx); err != nil {
 		return err
 	}

@@ -252,6 +252,7 @@ def transports(matrix):
             assert lease.wait(15) == 0
         assert before == run("nft", "-s", "list", "ruleset")
         assert not Path("/sys/class/net/b5tun").exists()
+        assert "oif b5tun " not in run("ip", "-6", "rule")
         assert https(hosts[0]) == udp() == 0
 
 
