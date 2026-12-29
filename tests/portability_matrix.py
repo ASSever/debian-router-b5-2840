@@ -11,6 +11,10 @@ BASE_SHA = "e40fafbd4f3b064d276504c0f85252071a5ba84e2e6688f484f9b73fe9814af5"
 # New field ID -> two distinct, executable compatibility tests. Keep the
 # initial contract intact so regenerating documentation alone never suffices.
 EXTENSIONS = {
+    **{"owner diagnostics.pathpolicy." + model + "." + name: ("TestBeforeReserveSimulation", "TestWithReserveSimulation")
+       for model, names in {"ReservePolicy": ["allow_direct", "cooldown_ms", "down", "family", "generation", "order", "protocol", "return", "scope", "ttl_ms", "up"],
+                            "ReserveTarget": ["id", "kind"],
+                            "ReserveEvent": ["action", "at_ms", "family", "generation", "protocol", "sampled_ms", "seq", "states", "target", "until_ms"]}.items() for name in names},
     **{"owner diagnostics.pathpolicy." + model + "." + name: ("TestBeforeLiveEditor", "TestWithLiveEditor")
        for model, names in {"EditorPolicy": ("aliases", "groups", "rules"),
                             "EditorRule": ("destination", "id", "profile", "protocol", "source"),

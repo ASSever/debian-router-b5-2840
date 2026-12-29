@@ -1122,7 +1122,7 @@
     "write": "review and confirm the isolated editor generation, no configuration import",
     "undo": "apply empty policy, wait for tuple expiry, destroy the isolated scope",
     "migration": "no retained session grants, old and new portable files exclude the live policy",
-    "excluded": "captured packets and isolated live editor generation",
+    "excluded": "captured packets, isolated live editor generation, reserve simulation policy and events",
     "positive": "compare temporary measurement to diagnostic-report",
     "negative": "exclude captured packets",
     "fields": ["capture"],
@@ -1130,6 +1130,9 @@
       "privilegedagent.SerialProbe": ["confirmed", "port"],
       "privilegedagent.JournalQuery": ["cursor", "limit", "minutes", "priority", "unit"],
       "network.RouteLookup": ["destination", "source"],
+      "pathpolicy.ReservePolicy": ["allow_direct", "cooldown_ms", "down", "family", "generation", "order", "protocol", "return", "scope", "ttl_ms", "up"],
+      "pathpolicy.ReserveTarget": ["id", "kind"],
+      "pathpolicy.ReserveEvent": ["action", "at_ms", "family", "generation", "protocol", "sampled_ms", "seq", "states", "target", "until_ms"],
       "pathpolicy.EditorPolicy": ["aliases", "groups", "rules"],
       "pathpolicy.EditorRule": ["destination", "id", "profile", "protocol", "source"],
       "pathpolicy.SourceGroup": ["id", "members", "name"]
