@@ -126,6 +126,43 @@ def fixture(profile):
     return gen
 
 
+COOKIE = bytes.fromhex("2112a442")
+BIND = b"\x00\x01\x00\x00" + COOKIE
+SUCCESS = b"\x01\x01\x00\x0c" + COOKIE
+MAPPED = b"\x00\x20\x00\x08\x00\x01"
+
+
+def mapped(peer):
+    raw = peer[1].to_bytes(2, "big") + socket.inet_aton(peer[0])
+    return bytes(a ^ b for a, b in zip(raw, COOKIE[:2] + COOKIE))
+
+
+def binding_server():
+    assert os.path.samefile("/proc/self/ns/net", "/run/netns/" + SERVER)
+    assert not run("ip", "route", "show", "default")
+    assert set(r["ifname"] for r in json.loads(run("ip", "-j", "link"))) == {"lo", "peer"}
+    # Only the empty Binding requests sent by this fixture.
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.bind((lab.TARGET, 19302))
+        while True:
+            data, peer = sock.recvfrom(2048)
+            if len(data) == 20 and data.startswith(BIND):
+                sock.sendto(SUCCESS + data[8:] + MAPPED + mapped(peer), peer)
+
+
+def binding_request(port=0):
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.settimeout(2)
+        sock.bind(("", port))
+        sock.connect((lab.TARGET, 19302))
+        transaction = os.urandom(12)
+        sock.send(BIND + transaction)
+        reply = sock.recv(2048)
+        assert len(reply) == 32 and reply[:26] == SUCCESS + transaction + MAPPED
+        assert reply[28:] == mapped((VIA, 0))[2:]
+        assert reply[26:28] != COOKIE[:2]
+
+
 def servers(stack):
     key, cert = WORK/"key", WORK/"cert"
     sp.run(["openssl", "req", "-newkey", "rsa:2048", "-nodes", "-x509", "-days", "1",
@@ -133,8 +170,7 @@ def servers(stack):
             "subjectAltName="+",".join("DNS:"+h for h in HOSTS)], check=True, stderr=sp.DEVNULL)
     web = spawn(stack, SERVER, "openssl", "s_server", "-accept", lab.TARGET+":443",
                 "-cert", cert, "-key", key, "-www", "-quiet")
-    udp = spawn(stack, SERVER, sys.executable, "-B", str(Path(SCRIPT).with_name("tun_lab.py")),
-                "echo", lab.TARGET, "udp", "19302")
+    udp = spawn(stack, SERVER, sys.executable, "-B", SCRIPT, "binding-server")
     dns = spawn(stack, SITE, "dnsmasq", "--keep-in-foreground", "--conf-file=/dev/null", "--no-hosts",
                 "--no-resolv", "--bind-interfaces", "--interface=lo", "--address=/router.test/192.0.2.1",
                 "--pid-file=", "--log-facility=/dev/null")
@@ -150,11 +186,10 @@ def request(kind):
             sock.settimeout(2)
             sock.sendto(data, ("127.0.0.1",53))
             assert sock.recv(512).endswith(socket.inet_aton(GATE))
+    elif kind.startswith("binding-"):
+        binding_request(int(kind.removeprefix("binding-")))
     elif kind == "udp":
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-            sock.settimeout(2)
-            sock.sendto(bytes.fromhex("000100002112a442")+os.urandom(12), (lab.TARGET,19302))
-            assert sock.recv(64).decode() == VIA
+        binding_request()
     else:
         context = ssl.create_default_context(cafile=WORK/"cert")
         with socket.create_connection((lab.TARGET,443), timeout=3) as raw:
@@ -281,6 +316,31 @@ def api():
         q("/api/auth/session",204,"DELETE")
 
 
+def restart_samples(stack, proc):
+    # Fresh sockets after owner loss. Count one reply with the matching
+    # transaction per request, independently of extra datagrams on the link.
+    for cycle in range(5):
+        owner = int(queue())
+        assert owner > 1 and f"PPid:\t{proc.pid}\n" in Path(f"/proc/{owner}/status").read_text()
+        os.kill(owner, 9)
+        wait_for(lambda: not queue() and not cli("status")["ready"])
+        probe(A, "udp", False)
+        probe(B, "udp")
+        stop(proc)
+        proc = start(stack)
+        before = cli("status")
+        assert before["owned"] and before["ready"]
+        for index in range(20):
+            probe(A, "binding-" + str(42000 + 20 * cycle + index))
+        now = cli("status")
+        assert now["ready"] and now["packets"] - before["packets"] == 20
+        probe(B, "udp")
+        assert now["packets"] == cli("status")["packets"]
+        probe(SITE, "dns")
+        print("PASS Binding cycle", cycle + 1, "selected 20/20 control 2/2 lost 0/1 queue +20", flush=True)
+    return proc
+
+
 def exercise(stack):
     assert os.getpid()==1 and run("findmnt","-no","PROPAGATION","/")=="private"
     assert [l["ifname"] for l in json.loads(run("ip","-j","link"))]==["lo"]
@@ -325,6 +385,7 @@ def exercise(stack):
     assert cli("status")["confirmed"]
     proc=start(stack)
     matrix("alt11")
+    proc = restart_samples(stack, proc)
     # Switching a generation cannot silently change effective exclusions.
     fixture("alt11-tcp")
     wait_for(lambda:not queue() and not cli("status")["current"])
@@ -357,6 +418,8 @@ def main():
         assert os.getpid()!=1
         sp.run(["unshare","--net","--mount","--pid","--fork","--kill-child","--mount-proc",
                 "--propagation","private",sys.executable,"-Bu",SCRIPT,"child"],timeout=190,check=True)
+    elif args==["binding-server"]:
+        binding_server()
     elif args==["api"]:
         api()
     elif args==["child"]:
