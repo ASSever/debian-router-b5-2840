@@ -41,6 +41,7 @@ type ClientStatus struct {
 	Revision     string         `json:"revision"`
 	Profile      *ClientProfile `json:"profile,omitempty"`
 	Active       bool           `json:"active"`
+	PSKSet       bool           `json:"preshared_key_set"`
 	Stale        bool           `json:"stale"`
 	HandshakeAge *int64         `json:"handshake_age_seconds"`
 	RX           int64          `json:"rx"`
@@ -62,7 +63,7 @@ func loadClient(rev string) (clientState, error) {
 	}
 	path := filepath.Join(clientRoot, rev)
 	fi, e := os.Lstat(path)
-	if e != nil || !fi.Mode().IsRegular() || fi.Mode().Perm() != 0600 || fi.Size() > 65536 {
+	if e != nil || !privateClientFile(fi) || !privateClientDir(clientRoot) {
 		return c, stale
 	}
 	data, e := os.ReadFile(path)
@@ -76,6 +77,9 @@ func loadClient(rev string) (clientState, error) {
 	return c, nil
 }
 func currentClient() (clientState, error) {
+	if _, err := os.Lstat(clientRoot); !os.IsNotExist(err) && !privateClientDir(clientRoot) {
+		return clientState{}, stale
+	}
 	rev, e := os.Readlink(filepath.Join(clientRoot, "active"))
 	if os.IsNotExist(e) {
 		return loadClient("initial")
@@ -102,24 +106,20 @@ func executeClient(r Request, a roles.Resolver) ([]byte, error) {
 	if st.Stale && r.Action != "client-disable" {
 		return nil, stale
 	}
-	if r.Action == "client-import" {
-		if st.Active || r.Selection == nil || r != (Request{Action: r.Action, Revision: r.Revision, Config: r.Config, Selection: r.Selection}) {
+	if r.Action == "client-import" || r.Action == "client-edit" {
+		if st.Active {
 			return nil, invalid
 		}
-		p, keys, e := parseClient(r.Config, *r.Selection)
-		if e != nil {
-			return nil, e
+		next, err := c.replacement(r)
+		if err != nil {
+			return nil, err
 		}
-		// A full replacement must never discard an existing PSK by omission.
-		if c.Config != "" {
-			_, current, err := parseClient(c.Config, c.Profile.Selected)
-			if err != nil || (current.hasPSK() && current.psk != keys.psk) {
-				return nil, conflict
-			}
+		if r.Action == "client-edit" && next.Profile == c.Profile && next.Config == c.Config {
+			return json.Marshal(st)
 		}
-		next := clientState{Profile: p, Config: r.Config, Previous: c.Revision, Revision: fmt.Sprintf("%x", []byte(rand.Text())[:16])}
+		next.Revision = fmt.Sprintf("%x", []byte(rand.Text())[:16])
 		data, e := json.Marshal(next)
-		if e != nil || os.MkdirAll(clientRoot, 0700) != nil || writeClosed(filepath.Join(clientRoot, next.Revision), data) != nil {
+		if e != nil || os.MkdirAll(clientRoot, 0700) != nil || !privateClientDir(clientRoot) || writeClosed(filepath.Join(clientRoot, next.Revision), data) != nil {
 			return nil, stale
 		}
 		if e = publish(clientRoot, next.Revision); e != nil {

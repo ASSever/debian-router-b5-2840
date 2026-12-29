@@ -53,6 +53,15 @@ class SettingsCoverageTest(unittest.TestCase):
                         self.assertEqual(field["privacy"], "restricted")
                         self.assertFalse(field["editable"])
 
+    def test_vpn_edits_are_not_portable_settings(self):
+        row = next(item for item in self.rows if item["id"] == "vpn")
+        fields = {item["id"]: item for item in coverage.field_table(row)}
+        for name, mode in [("preshared_key", "protected"), ("psk_action", "excluded")]:
+            item = fields["vpn.vpn.Request." + name]
+            self.assertEqual(item["privacy"], "restricted")
+            self.assertEqual(item["portability"], mode)
+            self.assertFalse(item["editable"])
+
     def test_snapshot_adapters_cover_each_group_once(self):
         path = Path(__file__).resolve().parents[1] / "backend/cmd/router-api/snapshot_coverage.go"
         adapters = path.read_text("utf-8").split("var snapshotAdapters =", 1)[1].split("\n}", 1)[0]

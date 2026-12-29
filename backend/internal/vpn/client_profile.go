@@ -148,9 +148,8 @@ func (p ClientProfile) Valid() bool {
 }
 
 // The current runtime always installs both defaults and a DNS probe rule.
-// Never run a parsed profile with incomplete coverage or silently omit a PSK.
-func (p ClientProfile) runnable(k credentials) bool {
-	return p.Valid() && p.Tunnel6.IsValid() && p.DNS.IsValid() && p.Keepalive != 0 && !k.hasPSK()
+func (p ClientProfile) runnable() bool {
+	return p.Valid() && p.Tunnel6.IsValid() && p.DNS.IsValid() && p.Keepalive != 0
 }
 
 func parseProfile(body string) (ClientProfile, credentials, error) {
@@ -253,5 +252,5 @@ func checkClient(r Request) ([]byte, error) {
 		Profile       ClientProfile `json:"profile"`
 		PSK           bool          `json:"preshared_key_set"`
 		RuntimeFormat bool          `json:"runtime_format"`
-	}{p, k.hasPSK(), p.runnable(k)})
+	}{p, k.hasPSK(), p.runnable()})
 }
