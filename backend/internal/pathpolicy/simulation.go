@@ -19,6 +19,7 @@ const (
 // Snapshot describes one new flow. Callers supply observations, never commands,
 // credentials, or handles to live state. Simulation cannot commit a projection.
 type Snapshot struct {
+	Sources    *SourceMap `json:"sources,omitempty"`
 	Packet     Packet     `json:"packet"`
 	Local      []string   `json:"local"`
 	Forwarding bool       `json:"forwarding"`
@@ -80,6 +81,7 @@ type Candidate struct {
 }
 
 type Decision struct {
+	Source     *SourceView `json:"source,omitempty"`
 	Valid      bool        `json:"valid"`
 	Path       Kind        `json:"path"`
 	Reason     string      `json:"reason"`
@@ -92,29 +94,40 @@ type Decision struct {
 // Simulate accepts exactly one bounded snapshot. Re-encoding rejects missing,
 // unknown, case-folded and null fields. Canonicalization rejects duplicate keys.
 func Simulate(in io.Reader) (Decision, error) {
+	s, err := DecodeSnapshot(in)
+	if err != nil {
+		return Decision{}, err
+	}
+	return s.Decide(), nil
+}
+
+// DecodeSnapshot enforces the same wire contract for both diagnostic commands.
+func DecodeSnapshot(in io.Reader) (Snapshot, error) {
 	const limit = 65536
 	var s Snapshot
 	raw, err := io.ReadAll(io.LimitReader(in, limit+1))
 	invalid := errors.New("invalid_snapshot")
 	if err != nil || len(raw) > limit || json.Unmarshal(raw, &s) != nil ||
 		s.Local == nil || s.Routes == nil || s.Guards == nil || s.Profiles == nil || s.Rules == nil || s.Occupied == nil {
-		return Decision{}, invalid
+		return Snapshot{}, invalid
 	}
 	encoded, err := json.Marshal(s)
 	a, b := jsontext.Value(raw), jsontext.Value(encoded)
 	if err != nil || a.Canonicalize() != nil || b.Canonicalize() != nil || !bytes.Equal(a, b) {
-		return Decision{}, invalid
+		return Snapshot{}, invalid
 	}
-	return s.Decide(), nil
+	return s, nil
 }
 
-func (r Rule) excludes(p Packet) string {
+func (r Rule) excludes(p Packet, view *SourceView) string {
 	switch {
 	case r.Zone != p.Zone:
 		return "zone"
 	case r.MAC != "" && r.MAC != p.MAC:
 		return "mac"
-	case !matches(r.Source, p.Source):
+	case selector(r.Source) && !view.includes(r.Source):
+		return "membership"
+	case !selector(r.Source) && !matches(r.Source, p.Source):
 		return "source"
 	case !matches(r.Destination, p.Destination):
 		return "destination"
@@ -288,13 +301,26 @@ func (s Snapshot) Decide() Decision {
 	}
 	d.Valid = true
 	p := s.Packet
+	if s.Sources != nil && p.Zone == "lan" {
+		d.Source = s.Sources.preview(p)
+	}
 	rules := slices.Clone(s.Rules)
+	// Bound selectors are equivalent to exact pairs for executor guards.
+	for i, r := range rules {
+		if selector(r.Source) && d.Source.includes(r.Source) {
+			rules[i].Source, rules[i].MAC = p.Source, p.MAC
+		}
+	}
+	s.Rules = rules
 	slices.SortFunc(rules, func(a, b Rule) int { return int(a.Priority) - int(b.Priority) })
 	selected := -1
 	for i, r := range rules {
 		t := targets[r.Profile]
-		c := Candidate{r.ID, r.Profile, t.ID, r.excludes(p)}
+		c := Candidate{r.ID, r.Profile, t.ID, r.excludes(p, d.Source)}
 		if c.Reason == "" {
+			if d.Source != nil {
+				d.Source.Matches = append(d.Source.Matches, r.ID)
+			}
 			c.Reason = "lower_priority"
 			if selected < 0 || (t.Kind == Block && targets[rules[selected].Profile].Kind != Block) {
 				selected = i
@@ -307,6 +333,8 @@ func (s Snapshot) Decide() Decision {
 		d.Reason = "wan_excluded"
 	case p.Zone != "explicit" && slices.Contains(s.Local, p.Destination):
 		d.Path, d.Reason = Local, "local_delivery"
+	case d.Source != nil && d.Source.State != "observed":
+		d.Reason = d.Source.State
 	case selected < 0:
 		d.Reason = "no_match"
 	default:

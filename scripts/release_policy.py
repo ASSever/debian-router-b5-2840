@@ -28,16 +28,20 @@ def require(condition, message):
 
 
 DEFERRAL = "По решению владельца только аппаратная приёмка 184 отложена на время шагов 185–194."
+DEFERRAL_205 = "Владелец продлил отсрочку только аппаратной приёмки 184 после шагов 185–194 до завершения шагов 195–205."
 BASE_TAG = "v1.1.0-rc.39"
 BASE_SOURCE = "9d3eaa9b4cad6ccb161ae1a9cf015b5afea05ff3"
 BASE_ARCHIVE = "8482706db2db37069d93b99158f99af10bf5409e3bf9d4c19c6f87ff4f52fd1f"
 
 
 def deferred_candidate(journal):
-    """Read the fixed 185–194 window. Never change the global queue."""
+    """Only a recorded extension can open the second fixed window."""
     _, first = next_step(journal)
     require(first and first[:2] == ("184", "b5-pending"), "Expected only step 184 deferred")
-    require(journal.count(DEFERRAL) == 1 and DEFERRAL in first[3] and "(#report-184)" in first[3],
+    extended = DEFERRAL_205 in first[3]
+    decision = DEFERRAL_205 if extended else DEFERRAL
+    require(journal.count(DEFERRAL) + journal.count(DEFERRAL_205) == 1
+            and decision in first[3] and first[3].count("(#report-184)") == 1,
             "Missing or ambiguous hardware deferral")
     anchor = '<a id="report-184"></a>'
     require(journal.count(anchor) == 1, "Missing or duplicate report for step 184")
@@ -51,9 +55,25 @@ def deferred_candidate(journal):
             if (m := STEP_ROW.fullmatch(line))]
     require(len(rows) == 220, "Incomplete roadmap")
     # next_step already checked every number, status and the verified prefix.
+    start, end = 185, 194
+    if extended:
+        start, end = 195, 205
+        require(all(row[1] == "verified" for row in rows[184:194]), "Previous window not accepted")
+        require(journal.count("(#report-184)") == 1 and first[3].endswith(decision)
+                and report.lstrip().startswith("### Выполнение шага 184 · ")
+                and evidence[0].count("/releases/tag/") == 1
+                and f"[{BASE_TAG}](https://github.com/ASSever/debian-router-b5-2840/releases/tag/{BASE_TAG})" in evidence[0],
+                "Incorrect deferred report")
+        plan = (ROOT / "docs/roadmap-v2.md").read_text(encoding="utf-8")
+        headings = re.findall(r"^### Шаг (\d+)\. (.+)$", plan, re.M)
+        require(headings == [(n, title) for n, _, title, _ in rows[148:]],
+                "Unexpected V2 title or number")
+        for number, _, _, criterion in rows[148:]:
+            require(criterion.count(f"[Критерии шага {number}](roadmap-v2.md#step-{number})") == 1,
+                    "Unexpected V2 reference")
     current = None
-    for number, status, title, criterion in rows[184:]:
-        if current is None and int(number) <= 194:
+    for number, status, title, criterion in rows[start - 1:]:
+        if current is None and int(number) <= end:
             if status != "verified":
                 current = (number, status, title, criterion)
         else:
@@ -116,14 +136,20 @@ def validate_promotion(journal, previous, source, digest, candidate_journal, cha
     require(set(changed) <= {JOURNAL, NOTES, "README.md"}, "Source changed after RC acceptance")
 
 
-def main():
-    env = os.environ
-    journal = (ROOT / JOURNAL).read_text(encoding="utf-8")
-    refs = git("ls-remote", "--refs", "--tags", "origin", f"refs/tags/v{CYCLE}*")
+def remote_tags(refs):
     tags = {}
     for line in refs.splitlines():
         sha, ref = line.split()
-        tags[ref.removeprefix("refs/tags/")] = sha
+        name = ref.removeprefix("refs/tags/")
+        require(name not in tags, "Duplicate tag")
+        tags[name] = sha
+    return tags
+
+
+def main():
+    env = os.environ
+    journal = (ROOT / JOURNAL).read_text(encoding="utf-8")
+    tags = remote_tags(git("ls-remote", "--refs", "--tags", "origin", f"refs/tags/v{CYCLE}*"))
     step = release_step(journal, tags)
     head = git("rev-parse", "HEAD")
     previous = validate_request(env, head, step, tags)

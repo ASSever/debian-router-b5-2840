@@ -67,7 +67,7 @@ func (r Rule) valid() bool {
 	if r.MAC != "" && (r.Zone != "lan" || !validMAC(r.MAC)) {
 		return false
 	}
-	if r.Source != "*" && !address(r.Source) && !prefix(r.Source) {
+	if r.Source != "*" && !address(r.Source) && !prefix(r.Source) && !selector(r.Source) {
 		return false
 	}
 	if r.Protocol != "tcp" && r.Protocol != "udp" && r.Protocol != "any" {
@@ -262,5 +262,5 @@ func (s Snapshot) validate() (map[string]Profile, string) {
 		}
 		ranks[k], names[r.ID] = true, true
 	}
-	return targets, ""
+	return targets, s.validateSources()
 }
