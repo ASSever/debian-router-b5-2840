@@ -1987,8 +1987,101 @@ export const russian: Readonly<Record<string, string>> = {
   "Provider-specific options require review before use.":
     "Проверьте параметры провайдера перед использованием.",
   Proxy: "Прокси",
-  "Activation and client import require the local console. Editing is available while stopped.":
-    "Включение и импорт клиента доступны из локальной консоли. Чтобы изменить сервер, остановите его.",
+  "Reload to check the current state. Stop the active role before editing.":
+    "Обновите данные для проверки состояния. Перед редактированием остановите активную роль.",
+  "Save client profile": "Сохранить профиль клиента",
+  "Update selected device": "Изменить выбранное устройство",
+  "Restore previous client profile": "Вернуть предыдущий профиль клиента",
+  "Block direct traffic": "Заблокировать прямой выход",
+  "Start client": "Запустить клиента",
+  "Stop client": "Остановить клиента",
+  "Start client at boot": "Запускать клиента при загрузке",
+  "Start server at boot": "Запускать сервер при загрузке",
+  "Cancel automatic start": "Отменить автозапуск",
+  "Switch to direct traffic": "Перейти на прямой выход",
+  "Remove block and allow direct traffic":
+    "Снять блокировку и разрешить прямой выход",
+  "Start server": "Запустить сервер",
+  "Stop server": "Остановить сервер",
+  "Use another device to manage the router before protecting this client.":
+    "Перед включением защиты войдите в панель с другого устройства.",
+  "Maintenance mode. Only stop and cancel automatic start are available.":
+    "Режим обслуживания. Из изменений доступны только остановка и отмена автозапуска.",
+  "Reload VPN status. Check the revision, active role and pending network changes.":
+    "Обновите состояние VPN. Проверьте ревизию, активную роль и незавершённые изменения сети.",
+  "Direct traffic blocked": "Прямой выход заблокирован",
+  "Tunnel only": "Только через туннель",
+  "Kill Switch off": "Kill Switch выключен",
+  "Unknown protection. Isolate the client.":
+    "Состояние защиты неизвестно. Изолируйте клиента.",
+  "This boot only": "До перезагрузки",
+  "Automatic start": "Автоматический запуск",
+  "DNS answered through the tunnel": "Получен ответ DNS через туннель",
+  "DNS failed. Check the peer and resolver.":
+    "Сбой DNS. Проверьте удалённый узел и DNS-сервер.",
+  "No resolver selected": "DNS-сервер не выбран",
+  "Reachability not tested": "Доступность не проверялась",
+  "Stopping the tunnel keeps the block. Start again or explicitly allow direct traffic.":
+    "После остановки туннеля блокировка сохранится. Повторите запуск или отдельно разрешите прямой выход.",
+  "Check the WAN link and try again.":
+    "Проверьте подключение WAN и повторите попытку.",
+  "Check the WAN route to the peer.":
+    "Проверьте маршрут через WAN к удалённому узлу.",
+  "Check the saved profile and key permissions.":
+    "Проверьте сохранённый профиль и права на ключи.",
+  "Check ownership of the interface and routing rules.":
+    "Проверьте принадлежность интерфейса и правил маршрутизации.",
+  "Stop the other role first.": "Сначала остановите другую роль.",
+  "Kill Switch stays on after stop":
+    "Kill Switch сохраняет блокировку после остановки",
+  "Direct traffic allowed after stop": "После остановки разрешён прямой выход",
+  "Saving leaves the client stopped. Enable the block before connecting the device.":
+    "После сохранения клиент останется выключенным. Включите блокировку до подключения устройства.",
+  "Select a DNS server before starting this profile.":
+    "Перед запуском профиля выберите DNS-сервер.",
+  "This confirmation expires in 60 seconds.":
+    "На подтверждение отведено 60 секунд.",
+  "I allow this device to use the WAN directly, including DNS.":
+    "Я разрешаю устройству выходить напрямую через WAN, включая запросы DNS.",
+  "Confirm action": "Подтвердить действие",
+  "Confirmation expired. Prepare the action again.":
+    "Срок подтверждения истёк. Подготовьте действие заново.",
+  "VPN settings updated. Check the observed state.":
+    "Параметры VPN обновлены. Проверьте фактическое состояние.",
+  "Check the 4096-byte limit, one peer, addresses and matching IP families.":
+    "Проверьте размер файла до 4096 байт, наличие ровно одного узла, адреса и соответствие семейств IP.",
+  "Observed at": "Время проверки",
+  Startup: "Режим запуска",
+  "Cancelling automatic start keeps the current session running.":
+    "Отмена автозапуска сохранит текущее подключение.",
+  "Server start conflicts with the client or its block. Keep the device isolated when changing roles.":
+    "Клиент или его блокировка мешают запуску сервера. При смене роли оставьте устройство изолированным.",
+  "DNS from profile": "DNS из профиля",
+  "DNS selected for this session": "DNS выбран для текущего подключения",
+  "IPv6 through the tunnel": "IPv6 через туннель",
+  "IPv6 blocked while protected": "IPv6 заблокирован при действующей защите",
+  "Session DNS": "DNS текущего подключения",
+  "Handshake and counters do not prove reachability. Probe DNS again after a change.":
+    "Рукопожатие и счётчики не гарантируют доступность. После изменений повторите проверку DNS.",
+  "Probe tunnel DNS": "Проверить DNS через туннель",
+  "Stopping keeps direct traffic blocked.":
+    "При остановке сохранится блокировка прямого выхода.",
+  "Stopping allows direct traffic.": "При остановке разрешается прямой выход.",
+  "Use a separate management device. Check the LAN addresses and MAC before activation.":
+    "Управляйте с другого устройства. До запуска проверьте адреса LAN и MAC.",
+  "The block pins this device. Changing the selection requires a separate release.":
+    "Блокировка привязана к этому устройству. Сменить устройство можно только после отдельного снятия блокировки.",
+  "Client profile and LAN device": "Профиль клиента и устройство LAN",
+  "WireGuard file (up to 4096 bytes)": "Файл WireGuard (до 4096 байт)",
+  "IPv6 (leave blank for IPv4 only)":
+    "IPv6 (оставьте пустым для профиля только с IPv4)",
+  "Traffic protection": "Защита трафика",
+  "Leave the file empty to update only the device and protection mode.":
+    "Чтобы изменить только устройство и режим защиты, не выбирайте файл.",
+  "Check and preview": "Проверить и показать параметры",
+  "Set pre-shared key": "Установить общий ключ",
+  "New pre-shared key": "Новый общий ключ",
+  "Remove pre-shared key": "Удалить общий ключ",
   "Profile changed. Reload VPN status.":
     "Профиль изменён. Обновите состояние VPN.",
   "Authorization failed. Confirm again.":
@@ -2026,8 +2119,7 @@ export const russian: Readonly<Record<string, string>> = {
   "Close export": "Закрыть экспорт",
   "Outgoing tunnel": "Исходящий туннель",
   "No outbound profile.": "Исходящий профиль отсутствует.",
-  "DNS probe is a separate console action.":
-    "Проверка DNS запускается отдельно в консоли.",
+
   "Proxy profile (JSON)": "Профиль прокси (JSON)",
   "Proxy profile applied.": "Профиль прокси применён.",
   "Proxy rules and groups": "Правила и группы прокси",

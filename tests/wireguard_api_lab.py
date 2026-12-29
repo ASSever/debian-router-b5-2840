@@ -59,6 +59,7 @@ def start_api(stack):
     stack.callback(relay.shutdown)
     options = dict(cwd=BASE, user=65534, group=65534, extra_groups=[],
                    env=dict(STATE_DIRECTORY=str(BASE), ROUTER_AGENT_SOCKET=relay.server_address,
+                            ROUTER_UI_DIR=str(API.with_name("web")), ROUTER_LAN_HTTPS="no",
                             PATH="/usr/sbin:/usr/bin:/sbin:/bin"))
     master, slave = pty.openpty()
     try:
@@ -169,7 +170,12 @@ def compare(state):
     rules = run("nft", "-s", "list", "ruleset")
     assert ("b5_wireguard_guard" in rules) == (state["client"]["kill_switch"] != "off")
     for flag in ("-4", "-6"):
-        assert ("24160:" in run("ip", flag, "rule")) == state["client"]["active"]
+        client = state["client"]
+        dual = bool(client.get("profile", {}).get("tunnel6"))
+        if client["active"]:
+            assert client["ipv6_policy"] == ("tunnel" if dual else "blocked")
+        expected = client["active"] and (flag == "-4" or dual)
+        assert ("24160:" in run("ip", flag, "rule")) == expected
 
 
 def check_clients(stack, a, b, cfg, peer):
