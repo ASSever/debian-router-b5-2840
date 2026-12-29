@@ -77,6 +77,10 @@ func healthExchange(row healthResult, source, exit netip.Addr, peer netip.AddrPo
 	if conn.SetDeadline(until) != nil {
 		return "local", ""
 	}
+	return verifyHealthWire(ctx, conn, row, peer.Addr(), exit, roots)
+}
+
+func verifyHealthWire(ctx context.Context, conn net.Conn, row healthResult, target, exit netip.Addr, roots *x509.CertPool) (string, string) {
 	if row.Service == "tls" {
 		c := tls.Client(conn, &tls.Config{ServerName: healthName, RootCAs: roots, MinVersion: tls.VersionTLS13})
 		if err := c.HandshakeContext(ctx); err != nil {
@@ -91,13 +95,14 @@ func healthExchange(row healthResult, source, exit netip.Addr, peer netip.AddrPo
 	nonce := make([]byte, 24)
 	rand.Read(nonce)
 	if row.Service == "dns" {
-		return healthDNS(conn, nonce, peer.Addr(), exit)
+		return healthDNS(conn, nonce, target, exit)
 	}
-	if _, err = conn.Write(nonce); err != nil {
+	if _, err := conn.Write(nonce); err != nil {
 		return "send", ""
 	}
 	buf := make([]byte, 128)
 	var n int
+	var err error
 	if row.Protocol == "tcp" {
 		n, err = io.ReadFull(conn, buf[:len(nonce)+17])
 	} else {
