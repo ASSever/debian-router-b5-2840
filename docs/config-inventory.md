@@ -155,6 +155,10 @@
 | unit | `debian-router-managed-proxy.service` | conditional | Администратор устанавливает вывод transparent service unit только после проверки | — |
 | nft | `inet:b5_proxy_lock` | conditional | Независимая защита выбранного клиента до явного снятия | — |
 | nft | `inet:b5_transparent` | conditional | router-agent transparent, включая карту решений для новых потоков | — |
+| file | `/var/lib/debian-router-agent/zapret-path.json` | conditional | Локальная привязка узкого правила к подтверждённому поколению | — |
+| lock | `/run/b5-zapret-path.lock` | conditional | Владелец отдельной привязки Zapret | — |
+| unit | `debian-router-zapret-path.service` | conditional | Явная установка только для отдельного сетевого пространства | — |
+| nft | `inet:b5_zap_path` | conditional | router-agent zapret-path, отдельная очередь 62232 в своём сетевом пространстве | — |
 | unit | `b5-path-zapret.service` | conditional | Временный обработчик очереди во время сеанса paths | — |
 | lock | `/run/b5-transparent.lock` | conditional | Временная политика transparent | — |
 | nft | `inet:b5_pair` | conditional | Только выделенный классификатор, транзакция path-pair-batch с маркером поколения | — |

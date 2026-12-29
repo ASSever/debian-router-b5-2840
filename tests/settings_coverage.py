@@ -166,7 +166,7 @@ def field_table(row):
         if key in LOCAL_ONLY or model in {"sqlite.sessions", "authsession.Change", "router-api.vpnReceipt"} or (
                 model == "vpn.Request" and key in {"confirm_direct", "resolver"}):
             spec.update(portability="excluded", editable=False)
-        if model in {"vpn.bootPolicy", "vpn.startupPolicy", "network.managedGrant"}:
+        if model in {"vpn.bootPolicy", "vpn.startupPolicy", "network.managedGrant", "privilegedagent.zapBinding"}:
             spec.update(portability="local", editable=False)
         if not spec["editable"]:
             spec["write"] = "no direct import"

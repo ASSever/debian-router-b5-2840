@@ -248,7 +248,7 @@ func (s Snapshot) unavailable(t Profile) string {
 			}
 		}
 	case Assisted:
-		if p.Zone == "lan" && !v6 && (p.Protocol == "tcp" && p.Port == 443 || p.Protocol == "udp" && p.Port == 19302) {
+		if p.Zone == "lan" && !v6 && (p.Protocol == "tcp" && p.Port == 443 || p.Protocol == "udp" && p.Port == 19302 && t.Engine != "alt11-tcp") {
 			return ""
 		}
 	}

@@ -755,11 +755,12 @@
     "write": "privilegedagent.ZapretChange",
     "undo": "restore prior current symlink via privilegedagent.ZapretChange",
     "migration": "step 163: snapshot adapter",
-    "excluded": "running queue",
+    "excluded": "running queue, local rule binding and generation approval",
     "positive": "compare current symlink to zapret-status",
     "negative": "exclude running queue",
     "fields": ["current"],
     "types": {
+      "privilegedagent.zapBinding": ["generation", "profile", "revision", "rule"],
       "privilegedagent.ZapretChange": ["clear", "exceptions", "profile", "revision"]
     },
     "http": {
@@ -769,10 +770,10 @@
       "POST /api/zapret/profile": "a.auditConfigAction(action, \"zapret\", a.zapret(action))"
     },
     "agent": ["zapret-disable", "zapret-enable", "zapret-exceptions", "zapret-profile", "zapret-status"],
-    "file": ["/etc/debian-router-b5-2840/zapret", "/etc/debian-router-b5-2840/zapret/current"],
-    "unit": ["b5-path-zapret.service", "debian-router-zapret.service"],
-    "cli": ["zapret-worker"],
-    "writer": ["privilegedagent.ZapretWorker", "privilegedagent.applyZapProfile"],
+    "file": ["/var/lib/debian-router-agent/zapret-path.json", "/etc/debian-router-b5-2840/zapret", "/etc/debian-router-b5-2840/zapret/current"],
+    "unit": ["debian-router-zapret-path.service", "b5-path-zapret.service", "debian-router-zapret.service"],
+    "cli": ["zapret-path", "zapret-worker"],
+    "writer": ["privilegedagent.ZapretPath", "privilegedagent.zapBinding.save", "privilegedagent.zapSaved", "privilegedagent.ZapretWorker", "privilegedagent.applyZapProfile"],
     "editable": true
   },
   {
