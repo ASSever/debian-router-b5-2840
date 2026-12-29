@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/monitor"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/vpn"
 )
 
 func ordered[T any, K cmp.Ordered](rows []T, key func(T) K) []T {
@@ -312,18 +313,35 @@ func (v Tunnels) valid() bool {
 			}
 		}
 	}
-	if c := v.Client; c != nil {
-		ep, e := netip.ParseAddrPort(c.Endpoint)
-		if e != nil || ep.Port() == 0 || c.Account != "wg-client" || !member(c.Mode, "fallback kill") || c.Allowed != "0.0.0.0/0, ::/0" || c.Keepalive < 10 || c.Keepalive > 120 || !macAddress.MatchString(c.MAC) {
+	return v.Client == nil || v.Client.valid()
+}
+
+func (c VPNClient) valid() bool {
+	if c.Account != "wg-client" {
+		return false
+	}
+	ep, err := netip.ParseAddrPort(c.Endpoint)
+	if err != nil {
+		return false
+	}
+	p := vpn.ClientProfile{
+		Selected: vpn.Selection{MAC: c.MAC, Mode: c.Mode},
+		Endpoint: ep, Keepalive: c.Keepalive, Allowed: c.Allowed,
+	}
+	// Empty optional fields remain unset. Invalid text must not be
+	// silently converted to an omitted address.
+	for _, field := range []struct {
+		addr  *netip.Addr
+		value string
+	}{
+		{&p.Selected.IPv4, c.IPv4}, {&p.Selected.IPv6, c.IPv6},
+		{&p.Tunnel4, c.Tunnel4}, {&p.Tunnel6, c.Tunnel6}, {&p.DNS, c.DNS},
+	} {
+		if field.addr.UnmarshalText([]byte(field.value)) != nil {
 			return false
 		}
-		for _, ip := range []string{c.Tunnel4, c.Tunnel6, c.IPv4, c.IPv6, c.DNS} {
-			if _, e := netip.ParseAddr(ip); e != nil {
-				return false
-			}
-		}
 	}
-	return true
+	return p.Valid()
 }
 
 var macAddress = regexp.MustCompile("^[0-9a-f]{2}(:[0-9a-f]{2}){5}$")

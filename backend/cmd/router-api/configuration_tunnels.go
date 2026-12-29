@@ -1,6 +1,8 @@
 package main
 
 import (
+	"net/netip"
+
 	p "github.com/ASSever/debian-router-b5-2840/backend/internal/portable"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/proxy"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/vpn"
@@ -83,7 +85,21 @@ func (f configurationFiles) projectTunnels(s *p.Services) error {
 		s.VPN.Server = server
 	}
 	if v := view.Client; view.Remote != "" {
-		s.VPN.Client = &p.VPNClient{Account: "wg-client", Mode: v.Selected.Mode, MAC: v.Selected.MAC, IPv4: v.Selected.IPv4.String(), IPv6: v.Selected.IPv6.String(), Tunnel4: v.Tunnel4.String(), Tunnel6: v.Tunnel6.String(), Endpoint: v.Endpoint.String(), DNS: v.DNS.String(), Keepalive: v.Keepalive, Allowed: v.Allowed}
+		if !v.Valid() {
+			return errInvalidArchive
+		}
+		optional := func(a netip.Addr) string {
+			if !a.IsValid() {
+				return ""
+			}
+			return a.String()
+		}
+		s.VPN.Client = &p.VPNClient{
+			Account: "wg-client", Mode: v.Selected.Mode, MAC: v.Selected.MAC,
+			IPv4: v.Selected.IPv4.String(), IPv6: optional(v.Selected.IPv6),
+			Tunnel4: v.Tunnel4.String(), Tunnel6: optional(v.Tunnel6),
+			Endpoint: v.Endpoint.String(), DNS: optional(v.DNS), Keepalive: v.Keepalive, Allowed: v.Allowed,
+		}
 	} else if v != (vpn.ClientProfile{}) {
 		return errInvalidArchive
 	}

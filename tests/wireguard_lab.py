@@ -74,10 +74,19 @@ s.connect("/run/debian-router-agent/agent.sock")
 s.sendall(json.dumps({"operation":"backup-configs"}).encode()+b"\\n")
 s.shutdown(socket.SHUT_WR)
 sys.stdout.buffer.write(s.makefile("rb").read())"""
-    raw = sp.check_output(["setpriv", "--regid=debian-router-agent", "--clear-groups",
-                           "python3", "-c", code], timeout=15)
-    entries = json.loads(raw)["backup_configs"]
-    assert entries and all("/vpn/" not in x["name"] for x in entries)
+    for attempt in range(5):
+        raw = sp.check_output(["setpriv", "--regid=debian-router-agent", "--clear-groups",
+                               "python3", "-c", code], timeout=15)
+        assert not any(key in raw for key in secrets)
+        reply = json.loads(raw)
+        if reply.get("error") != "snapshot_busy" or attempt == 4:
+            break
+        print("Retry busy read-only snapshot")
+        time.sleep(.5)
+    assert reply.get("status") == "ok" and not reply.get("error")
+    entries = reply["backup_configs"]
+    assert entries and all("/vpn/" not in x["name"] and "/vpn-client/" not in x["name"]
+                           for x in entries)
     logs = sp.check_output(["journalctl", "--since=-10min", "-o", "cat"])
     for secret in secrets:
         assert secret not in logs and secret not in raw
