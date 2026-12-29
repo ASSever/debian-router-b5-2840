@@ -95,6 +95,15 @@ func (s Snapshot) validatePair(profiles map[string]Profile) string {
 	return ""
 }
 
+// PairWitness binds diagnostics to this complete classification policy. The
+// packet is a simulation input. The separate CAS owner deliberately survives
+// policy changes, so an old projection remains replaceable without a migration.
+func (s Snapshot) PairWitness() string {
+	s.Packet = Packet{}
+	raw, _ := json.Marshal(s)
+	return fmt.Sprintf("policy_%x", sha256.Sum256(raw))
+}
+
 // Permission is checked on every original packet. New connections obtain a
 // path mark. If the verdict changes, a preexisting flow cannot cross exits.
 // All other forwarded packets are denied, including address aliases, old
@@ -126,6 +135,7 @@ add chain inet b5_pair gate { type filter hook forward priority -155; policy dro
 add chain inet b5_pair local { type filter hook input priority -155; policy accept; }
 add chain inet b5_pair translate { type nat hook postrouting priority srcnat; policy accept; }
 `, owner, gen)
+	fmt.Fprintf(&b, "add chain inet b5_pair %s\n", s.PairWitness())
 	for _, g := range s.Guards {
 		matches := []string{"ether saddr " + g.MAC}
 		for _, ip := range g.Addresses {

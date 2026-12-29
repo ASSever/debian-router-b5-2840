@@ -21,6 +21,28 @@ func pairCase() Snapshot {
 	return s
 }
 
+func TestPairWitness(t *testing.T) {
+	s := pairCase()
+	id := s.PairWitness()
+	b, err := s.PairBatch()
+	if err != nil || !strings.Contains(b, "add chain inet b5_pair "+id+"\n") {
+		t.Fatal("missing policy witness")
+	}
+	s.Packet.Port++
+	if id != s.PairWitness() {
+		t.Fatal("packet changed policy")
+	}
+	s.Rules[0].Priority++
+	if id == s.PairWitness() {
+		t.Fatal("stale policy")
+	}
+	s.Rules[0].Priority--
+	s.Profiles[2].Ready = false
+	if id == s.PairWitness() {
+		t.Fatal("stale profile")
+	}
+}
+
 func TestPairContract(t *testing.T) {
 	s := pairCase()
 	raw, err := json.Marshal(s)
