@@ -92,6 +92,7 @@ POST	/api/network/lan/reservations/import	admin
 POST	/api/network/lan/reservations/preview	admin
 POST	/api/network/lan/rollback	admin
 POST	/api/network/lan/segments/plan	admin
+POST	/api/network/path/simulate	admin
 POST	/api/network/roles/apply	admin
 POST	/api/network/roles/confirm	admin
 POST	/api/network/roles/preview	admin

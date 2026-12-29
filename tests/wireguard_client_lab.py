@@ -67,7 +67,7 @@ def status():
     return call("client-status")
 
 
-def check():
+def check(compare=None):
     assert socket.gethostname() == "b5-step96" and run("systemd-detect-virt") == "kvm"
     assert not ROOT.exists() and not status()["active"]
     base = [run("ip", flag, "rule") for flag in ("-4", "-6")]
@@ -98,6 +98,8 @@ def check():
         time.sleep(.6)
 
         def traffic(expected):
+            if compare is not None:
+                compare(sel, other, expected)
             for src, dst, want in zip([t.CLIENT, CLIENT6], TARGETS, expected):
                 for proto in ["tcp", "udp"]:
                     got = t.packet(src, dst, proto, 9108)

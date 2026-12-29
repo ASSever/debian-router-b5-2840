@@ -1108,7 +1108,7 @@
   },
   {
     "id": "diagnostics",
-    "cli": ["router-api measurement-lab"],
+    "cli": ["path-simulate", "router-api measurement-lab"],
     "owner": "router-api.diagnostics",
     "desired": "bounded diagnostics request",
     "applied": "temporary measurement",
@@ -1135,6 +1135,7 @@
       "POST /api/diagnostics/pcap": "a.auditConfigAction(\"download\", \"diagnostics\", a.captureFile)",
       "POST /api/diagnostics/probe": "a.auditConfigAction(\"probe\", \"diagnostics\", a.interactive)",
       "POST /api/diagnostics/rs232": "a.auditConfigAction(\"loopback\", \"diagnostics\", a.serialDiagnostics)",
+      "POST /api/network/path/simulate": "a.simulatePath",
       "POST /api/network/wan/diagnostic": "a.wanDiagnostic"
     },
     "agent": ["diagnostic-report", "journal-page", "serial-list", "serial-loopback", "status", "wan-probe-state", "wan-status"],
