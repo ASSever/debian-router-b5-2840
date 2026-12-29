@@ -260,17 +260,15 @@ func startTestServerWithOperations(
 		serverDone <- serveWithOperations(ctx, socketPath, allowedGID, readDHCPStatus, staticWAN)
 	}()
 
-	deadline := time.Now().Add(time.Second)
-	for {
-		if _, err := os.Lstat(socketPath); err == nil {
-			break
-		}
-		if time.Now().After(deadline) {
-			cancel()
-			t.Fatal("agent socket did not appear")
-		}
-		time.Sleep(time.Millisecond)
+	// The socket path exists between bind and listen. Wait for a real connection.
+	ready, stopWaiting := context.WithTimeout(ctx, time.Second)
+	probe, err := dialAgent(ready, socketPath)
+	stopWaiting()
+	if err != nil {
+		cancel()
+		t.Fatalf("wait for agent to accept connections: %v", err)
 	}
+	probe.Close()
 
 	var stopped bool
 	stop := func() {
