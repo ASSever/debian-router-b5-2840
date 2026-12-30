@@ -597,7 +597,8 @@ if [ "$mode" != --check ]; then
             exit 7
         fi
     done
-    mkdir -p "$prefix/releases"
+    # Public binaries must remain traversable by the API's DynamicUser.
+    (umask 022; mkdir -p "$prefix/releases")
     previous_release=
     if [ -L "$prefix/current" ]; then
         previous_release=$(readlink "$prefix/current")
@@ -999,6 +1000,18 @@ if [ "$mode" != --check ]; then
     sing_box_was_active=no
     sing_box_activation_attempted=no
 
+    # The management gate runs again before systemd starts the agent and sets
+    # StateDirectoryMode. install -d creates implicit parents with mode 0755.
+    # An existing state directory must already satisfy the VPN guard.
+    ensure_agent_state() {
+        if [ -e "$1" ] || [ -L "$1" ]; then
+            [ ! -L "$1" ] && [ -d "$1" ] &&
+                [ "$(stat -c '%u:%a' "$1")" = '0:700' ]
+        else
+            mkdir -m 0700 -- "$1"
+        fi
+    }
+
     prepare_sing_box() {
         vendor_dir=$prefix/sing-box/$sing_box_version
         sing_box_bin=$vendor_dir/sing-box
@@ -1037,6 +1050,7 @@ EOF
         loaded_config=$sing_box_config
         validation_config=$candidate_config
         if [ "$has_proxy_routing" = yes ]; then
+            ensure_agent_state /var/lib/debian-router-agent || return 1
             proxy_root=/var/lib/debian-router-agent/proxy-routing
             if [ ! -e "$proxy_root/active" ] && [ ! -L "$proxy_root/active" ]; then
                 install -d -m 0700 "$proxy_root" "$proxy_root/initial" || return 1
