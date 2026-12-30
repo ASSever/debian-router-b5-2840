@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
 import { useLocale } from "./locale";
 import { useApi } from "./auth";
 import { different, useUnsaved } from "./drafts";
@@ -6,6 +7,7 @@ import { visibleInterval } from "./visibleInterval";
 import ConfigurationDiff from "./ConfigurationDiff";
 import {
   applies,
+  affected,
   empty,
   exchange,
   invalid,
@@ -23,7 +25,15 @@ function labelRule(id: string) {
   return "path-rule-" + id;
 }
 
-function Links({ device, policy }: { device: string; policy: Policy }) {
+function Links({
+  device,
+  policy,
+  guided = false,
+}: {
+  device: string;
+  policy: Policy;
+  guided?: boolean;
+}) {
   const { t } = useLocale();
   const rules = policy.rules.filter((r) => applies(policy, r, device));
   if (!rules.length) return <span>{t("No rule for this source.")}</span>;
@@ -31,12 +41,120 @@ function Links({ device, policy }: { device: string; policy: Policy }) {
     <ul>
       {rules.map((r) => (
         <li key={r.id}>
-          <a href={"/routing#" + labelRule(r.id)}>
-            {r.id} · {r.destination} · {r.protocol.toUpperCase()}
-          </a>
+          {guided ? (
+            <Link
+              to={"/routing#" + labelRule(r.id)}
+              state={{ isolated: device }}
+            >
+              {r.id} · {r.destination} · {r.protocol.toUpperCase()} ·{" "}
+              {r.profile}
+            </Link>
+          ) : (
+            <a href={"/routing#" + labelRule(r.id)}>
+              {r.id} · {r.destination} · {r.protocol.toUpperCase()}
+            </a>
+          )}
         </li>
       ))}
     </ul>
+  );
+}
+
+export function IsolatedClients({ initial = "" }: { initial?: string }) {
+  const api = useApi();
+  const { t } = useLocale();
+  const [started, begin] = useState(initial ? 1 : 0);
+  const [selected, select] = useState(initial);
+  const [view, setView] = useState<View | null>();
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!started) return;
+    const c = new AbortController();
+    // This read uses POST, so explicitly wait for a visible page.
+    function read() {
+      if (document.hidden) return;
+      document.removeEventListener("visibilitychange", read);
+      exchange(api, c.signal, { mode: "read" })
+        .then((next) => {
+          if (!c.signal.aborted) setView(next);
+        })
+        .catch(() => {
+          if (!c.signal.aborted) setView(null);
+        });
+    }
+    document.addEventListener("visibilitychange", read);
+    read();
+    return () => {
+      document.removeEventListener("visibilitychange", read);
+      c.abort();
+    };
+  }, [api, started]);
+  useEffect(() => {
+    if (selected && view) card.current?.focus();
+  }, [selected, view]);
+  const groups =
+    view?.policy.groups.filter((g) => g.members.includes(selected)) ?? [];
+  const others = [...new Set(groups.flatMap((g) => g.members))].filter(
+    (k) => k !== selected,
+  );
+  return (
+    <section aria-label={t("Isolated path clients")} className="path-device">
+      <button
+        type="button"
+        disabled={!!started && view === undefined}
+        onClick={() => {
+          setView(undefined);
+          begin((n) => n + 1);
+        }}
+      >
+        {t("Check isolated path clients")}
+      </button>
+      {view === null && <p role="alert">{t(offline)}</p>}
+      {view && (
+        <>
+          <p>
+            {t(
+              "Isolated session only. LAN names, leases, VPN and limits are unavailable here.",
+            )}
+          </p>
+          <div className="static-wan-actions">
+            {view.devices.map((key) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={key === selected}
+                onClick={() => select(key)}
+              >
+                {key}
+              </button>
+            ))}
+          </div>
+          {selected &&
+            (view.devices.includes(selected) ? (
+              <section
+                tabIndex={-1}
+                ref={card}
+                aria-label={t("Isolated client card")}
+              >
+                <h4>{selected}</h4>
+                <p>
+                  {t("Source groups")} ·{" "}
+                  {groups.map((g) => g.name).join(", ") || "—"}
+                </p>
+                <p>
+                  {t("Other group members")} · {others.join(", ") || "—"}
+                </p>
+                <Links policy={view.policy} device={selected} guided />
+                <Link to="/routing#path-add" state={{ isolated: selected }}>
+                  {t("Edit rules for this client")}
+                </Link>
+              </section>
+            ) : (
+              <p role="alert">{t(stale)}</p>
+            ))}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -76,10 +194,12 @@ export function DevicePaths({ device }: { device: string }) {
 }
 
 function PolicyFields({
+  client,
   policy,
   view,
   onChange,
 }: {
+  client?: string;
   policy: Policy;
   view: View;
   onChange: (p: Policy) => void;
@@ -118,7 +238,7 @@ function PolicyFields({
         ...rules,
         {
           id,
-          source: "device:" + view.devices[0],
+          source: "device:" + (client || view.devices[0]),
           destination: view.destinations[0],
           protocol: "any",
           profile: "block",
@@ -195,7 +315,10 @@ function PolicyFields({
             const id = nextId(groups, "g");
             onChange({
               ...policy,
-              groups: [...groups, { id, name: id, members: [] }],
+              groups: [
+                ...groups,
+                { id, name: id, members: client ? [client] : [] },
+              ],
             });
             focus("path-" + id);
           }}
@@ -478,7 +601,7 @@ function Explanation({ view, now }: { view: View; now: number }) {
   );
 }
 
-export default function PathEditor() {
+export default function PathEditor({ focus = "" }: { focus?: string } = {}) {
   const { t, language } = useLocale();
   const api = useApi();
   const [base, setBase] = useState<View>();
@@ -523,6 +646,7 @@ export default function PathEditor() {
           : {
               mode,
               revision: base?.revision,
+              ...(focus ? { focus } : {}),
               policy: draft,
               ...(mode === "apply"
                 ? {
@@ -547,7 +671,9 @@ export default function PathEditor() {
       requestAnimationFrame(() => {
         if (c.signal.aborted) return;
         const target =
-          mode === "read" && location.hash.startsWith("#path-rule-")
+          mode === "read" &&
+          (location.hash.startsWith("#path-rule-") ||
+            location.hash === "#path-add")
             ? document.getElementById(location.hash.slice(1))
             : null;
         (target ?? report.current)?.focus();
@@ -579,7 +705,11 @@ export default function PathEditor() {
   useEffect(() => {
     const id = location.hash.slice(1);
     function readLink() {
-      if (!document.hidden && /^path-rule-[a-z][a-z0-9_-]{0,62}$/.test(id)) {
+      if (
+        !document.hidden &&
+        ((focus && id === "path-add") ||
+          /^path-rule-[a-z][a-z0-9_-]{0,62}$/.test(id))
+      ) {
         reader.current?.click();
         document.removeEventListener("visibilitychange", readLink);
       }
@@ -591,8 +721,14 @@ export default function PathEditor() {
       document.removeEventListener("visibilitychange", readLink);
       control.current?.abort();
     };
-  }, []);
-  const unavailable = !!error && error !== invalid;
+  }, [focus]);
+  const lost = !!(
+    focus &&
+    live &&
+    (!live.devices.includes(focus) ||
+      !live.forecast.some((f) => f.source === focus && f.until > now))
+  );
+  const unavailable = lost || (!!error && error !== invalid);
   const canApply = review?.receipt && review.expires && now < review.expires;
   return (
     <section
@@ -600,6 +736,17 @@ export default function PathEditor() {
       aria-label={t("Path rule editor")}
     >
       <h3>{t("Path rule editor")}</h3>
+      {focus && (
+        <>
+          <p>
+            {t("Selected client")} · <bdi>{focus}</bdi>
+          </p>
+          <Link to="/devices" state={{ isolated: focus }}>
+            {t("Back to device card")}
+          </Link>
+          {lost && <p role="alert">{t(stale)}</p>}
+        </>
+      )}
       <p>
         {t(
           "Only the isolated agent session is editable. Closing the session drops its permissions. Device settings stay unchanged.",
@@ -688,7 +835,12 @@ export default function PathEditor() {
           )}
           <fieldset className="path-copy" disabled={busy || unavailable}>
             <legend>{t("Editable copy")}</legend>
-            <PolicyFields policy={draft} view={base} onChange={edit} />
+            <PolicyFields
+              client={focus}
+              policy={draft}
+              view={base}
+              onChange={edit}
+            />
             <div className="static-wan-actions">
               <button type="button" data-clear="" onClick={() => edit(empty)}>
                 {t("Clear the copy")}
@@ -704,6 +856,14 @@ export default function PathEditor() {
             </div>
           </fieldset>
           <div ref={report} tabIndex={-1} className="path-review">
+            {dirty && (
+              <p data-affected="">
+                {t(focus ? "Other affected clients" : "Affected clients")} ·{" "}
+                {affected(base.policy, draft, base.devices)
+                  .filter((key) => key !== focus)
+                  .join(", ") || "—"}
+              </p>
+            )}
             {!unavailable && (!dirty || review) && (
               <Explanation view={live} now={now} />
             )}
@@ -717,7 +877,7 @@ export default function PathEditor() {
                   after="Proposed value"
                 />
                 {dirty &&
-                  (!canApply ? (
+                  (!canApply || unavailable ? (
                     <p role="alert">
                       {t(
                         "Expired or missing evidence. Read the observations and review again.",
@@ -735,7 +895,9 @@ export default function PathEditor() {
                             onChange={(e) => agree(e.target.checked)}
                           />
                           {t("I checked the impact on all group members.")}{" "}
-                          {base.devices.join(", ")}
+                          {affected(base.policy, draft, base.devices).join(
+                            ", ",
+                          )}
                         </label>
                       )}
                       <label className="path-check">

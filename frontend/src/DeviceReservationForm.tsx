@@ -89,7 +89,7 @@ export default function DeviceReservationForm({
                 <select
                   required
                   value={confirmed ? observed : ""}
-                  disabled={busy}
+                  disabled={disabled || !!outdated || !observedAddresses.length}
                   onChange={(event) =>
                     setDraft({ ...draft, observed: event.target.value })
                   }
@@ -106,7 +106,7 @@ export default function DeviceReservationForm({
                   required
                   maxLength={15}
                   autoComplete="off"
-                  disabled={busy}
+                  disabled={disabled || !!outdated || !confirmed}
                   value={draft.address}
                   onChange={(event) =>
                     setDraft({ ...draft, address: event.target.value })

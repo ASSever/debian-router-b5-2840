@@ -1,6 +1,8 @@
 import { useUnsaved } from "./drafts";
 import { useEffect, useState } from "react";
 import { useApi } from "./auth";
+import { useContext } from "react";
+import { DeviceOriginContext } from "./deviceOriginContext";
 import { useLocale } from "./locale";
 
 type Client = {
@@ -16,7 +18,7 @@ type Profile = {
   down_kbit: number;
   overhead: number;
 };
-type Status = {
+export type Status = {
   device: string;
   lan?: string;
   clients_available: boolean;
@@ -32,6 +34,7 @@ const endpoint = "/api/network/sqm";
 export default function SQMPanel() {
   const api = useApi();
   const { t } = useLocale();
+  const client = useContext(DeviceOriginContext);
   const [status, setStatus] = useState<Status>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -298,7 +301,12 @@ export default function SQMPanel() {
                         setClients((old) => [
                           ...old,
                           {
-                            mac: "",
+                            mac:
+                              client &&
+                              client.zone === status.lan &&
+                              !old.some((entry) => entry.mac === client.mac)
+                                ? client.mac
+                                : "",
                             up_kbit: 0,
                             down_kbit: 0,
                             priority: "normal",

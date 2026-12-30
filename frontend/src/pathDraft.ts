@@ -92,6 +92,20 @@ export function applies(policy: Policy, r: Rule, key: string) {
   );
 }
 
+// Include removed group members as well as additions. Relative ordering
+// matters only among rules that can match this device.
+export function affected(before: Policy, after: Policy, devices: string[]) {
+  function slice(p: Policy, key: string) {
+    return {
+      groups: p.groups.filter((g) => g.members.includes(key)),
+      rules: p.rules.filter((r) => applies(p, r, key)),
+    };
+  }
+  return devices.filter((key) =>
+    different(slice(before, key), slice(after, key)),
+  );
+}
+
 export function preview(current: Policy, next: Policy): Review {
   const rows: Row[] = [];
   function row(path: string, before: unknown, after: unknown, order = false) {

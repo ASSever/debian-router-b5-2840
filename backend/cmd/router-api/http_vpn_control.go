@@ -61,6 +61,9 @@ func (a *api) vpnControl(action string) http.HandlerFunc {
 		if !a.authorizeNetworkMutation(w, r) {
 			return
 		}
+		if (action == "prepare" || action == "apply") && !a.confirmDeviceOrigin(w, r) {
+			return
+		}
 		cookie, e := r.Cookie(sessionCookieName)
 		if e != nil || r.URL.RawQuery != "" {
 			vpnError(w, 400, "vpn_invalid")

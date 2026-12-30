@@ -145,6 +145,42 @@ def exercise(stack, crash):
     print("PASS TTL withdrawal and explicit empty generation")
 
 
+def card_session(stack):
+    """Drive with device_actions_ui.cjs. No change outside the editor session."""
+    child = sandbox(stack)
+
+    def verify(client, allow):
+        mac, pair = (lab.A, A) if client == "a" else (lab.B, B)
+        lab.check(lab.example(), client, mac, pair, allow, "selected" if allow else "blocked",
+                  False, targets=TARGET, table=TABLE)
+
+    def await_generation(expected):
+        start = time.monotonic()
+        updated = start
+        while generation() == expected - 1 and time.monotonic() - start < 85:
+            assert child.poll() is None
+            if time.monotonic() - updated > 4:
+                child.stdin.write(facts())
+                child.stdin.flush()
+                updated = time.monotonic()
+            time.sleep(.15)
+        assert generation() == expected
+
+    verify("a", False)
+    verify("b", False)
+    print("READY cards baseline closed")
+    await_generation(1)
+    verify("a", True)
+    verify("b", False)
+    assert generation() == 1
+    print("PASS selected client only")
+    await_generation(2)
+    verify("a", False)
+    verify("b", False)
+    assert generation() == 2
+    print("PASS explicit removal and baseline traffic")
+
+
 def policy():
     def rule(idx, source, dest, target="direct"):
         return dict(id="r" + str(idx), source=source, destination=dest, protocol="any", profile=target)
@@ -202,13 +238,16 @@ def main():
     args = sys.argv[1:]
     if args and args[0] == "--child":
         with ExitStack() as stack:
-            exercise(stack, "api" in args)
+            if args[1:] == ["card"]:
+                card_session(stack)
+            else:
+                exercise(stack, "api" in args)
         return
-    assert args in ([], ["api"]) and os.getpid() != 1
+    assert args in ([], ["api"], ["card"]) and os.getpid() != 1
     assert not DIR.exists() and not DIR.is_symlink()
     owner = DIR.parent.stat()
     assert owner.st_uid == 0 and owner.st_gid and owner.st_mode & 0o777 == 0o750 and not DIR.parent.is_symlink()
-    if args:
+    if args == ["api"]:
         from regression_lab import guard
         guard()
     fd = os.open("/proc/self/ns/net", os.O_RDONLY)
@@ -222,7 +261,7 @@ def main():
                       pass_fds=(fd,)) as proc:
             try:
                 lab.wait_for(SOCK.exists)
-                if args:
+                if args == ["api"]:
                     time.sleep(2)
                     api_test()
                 assert proc.wait(timeout=255) == 0

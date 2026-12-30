@@ -7,7 +7,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import PathEditor, { DevicePaths } from "./PathEditor";
-import { empty, offline, preview, stale } from "./pathDraft";
+import { affected, empty, offline, preview, stale } from "./pathDraft";
 
 afterEach(() => {
   cleanup();
@@ -50,6 +50,18 @@ const initial = {
     },
   ],
 };
+it("lists old and new members including indirect changes and removals", () => {
+  const other = "blue/02:00:00:00:00:02";
+  const devices = [key, other, "blue/02:00:00:00:00:03"];
+  const shared = { ...policy, groups: [{ ...g, members: [key, other] }] };
+  expect(affected(policy, shared, devices)).toEqual([key, other]);
+  expect(affected(shared, policy, devices)).toEqual([key, other]);
+  expect(
+    affected(shared, { ...shared, rules: [second, rule] }, devices),
+  ).toEqual([key, other]);
+  expect(affected(shared, shared, devices)).toEqual([]);
+});
+
 it("uses the bound group in a device card and links exactly to the rule", async () => {
   const fetch = vi.fn().mockResolvedValueOnce(Response.json(initial));
   vi.stubGlobal("fetch", fetch);

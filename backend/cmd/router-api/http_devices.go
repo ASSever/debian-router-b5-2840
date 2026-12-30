@@ -51,6 +51,36 @@ func collectDeviceRegistry(ctx context.Context, registry *devices.Registry) {
 	}
 }
 
+// Shared editors also have standalone entry points. This additional card
+// precondition never substitutes for the editor's revision or authorization.
+func (a *api) confirmDeviceOrigin(w http.ResponseWriter, r *http.Request) bool {
+	fields := r.Header.Values("X-Router-Device")
+	if len(fields) == 0 {
+		return true
+	}
+	if len(fields) == 1 && len(fields[0]) <= 3000 {
+		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		defer cancel()
+		zone := roles.Active().LAN
+		socket := agentSocketPath()
+		leases, e1 := privilegedagent.SendRequest(ctx, socket, "lan-dhcp-leases")
+		neighbors, e2 := privilegedagent.SendRequest(ctx, socket, "lan-neighbors")
+		reservations, e3 := privilegedagent.SendRequest(ctx, socket, "reservation-list")
+		if e1 == nil && e2 == nil && e3 == nil && zone == roles.Active().LAN {
+			s := devices.Sources{Zone: zone, Leases: leases.DHCPLeases, Neighbors: neighbors.LANNeighbors, Reservations: reservations.Reservations}
+			if s.Neighbors != nil && s.Neighbors.Interface == network.LANDevice() {
+				s.Neighbors.Interface = zone
+			}
+			if s.Confirms(fields[0], a.now()) {
+				return true
+			}
+		}
+	}
+	w.Header().Set("X-Router-Device-Changed", "1")
+	writeJSON(w, http.StatusConflict, map[string]string{"error": "device_binding_changed"})
+	return false
+}
+
 func (a *api) readDevices(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)

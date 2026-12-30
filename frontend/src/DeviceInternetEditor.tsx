@@ -1,3 +1,5 @@
+import { useContext } from "react";
+import { DeviceOriginContext } from "./deviceOriginContext";
 import { useLocale } from "./locale";
 
 type Action = "allow" | "block";
@@ -38,6 +40,7 @@ export function DeviceInternetEditor({
   onChange(next: DeviceRule[]): void;
 }) {
   const { t } = useLocale();
+  const client = useContext(DeviceOriginContext);
   const reasons = {
     manual: t("Manual setting"),
     inside: t("Inside scheduled hours"),
@@ -235,7 +238,20 @@ export function DeviceInternetEditor({
         className="refresh-button"
         disabled={disabled || rules.length >= 32}
         onClick={() =>
-          onChange([...rules, { zone: "lan", mac: "", action: "allow" }])
+          onChange([
+            ...rules,
+            {
+              zone: "lan",
+              mac:
+                client &&
+                !rules.some(
+                  (rule) => rule.zone === "lan" && rule.mac === client.mac,
+                )
+                  ? client.mac
+                  : "",
+              action: "allow",
+            },
+          ])
         }
       >
         {t("Add device rule")}
