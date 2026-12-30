@@ -93,6 +93,7 @@ POST	/api/network/lan/reservations/preview	admin
 POST	/api/network/lan/rollback	admin
 POST	/api/network/lan/segments/plan	admin
 POST	/api/network/path/editor	admin
+POST	/api/network/path/reserve	admin
 POST	/api/network/path/simulate	admin
 POST	/api/network/roles/apply	admin
 POST	/api/network/roles/confirm	admin
@@ -145,6 +146,7 @@ PUT	/api/mqtt	admin
 PUT	/api/network/firewall/rules	admin
 PUT	/api/network/lan/dns	admin
 PUT	/api/network/path/editor	admin
+PUT	/api/network/path/reserve	admin
 PUT	/api/network/routing	admin
 PUT	/api/network/sqm	admin
 PUT	/api/proxy/profile	admin

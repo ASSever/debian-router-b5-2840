@@ -1,5 +1,87 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Server failover": "Резервирование серверов",
+  "Read the isolated group": "Прочитать изолированную группу",
+  "Watch this group only while the panel is open. Session settings are temporary.":
+    "Наблюдение работает, пока раздел открыт. Настройки действуют в пределах сеанса.",
+  "No isolated group is available. The current exit is unknown.":
+    "Изолированная группа недоступна. Текущий выход неизвестен.",
+  "Group changed. Reload before editing.":
+    "Группа изменилась. Перед правкой обновите сведения.",
+  "Check thresholds and the available servers.":
+    "Проверьте пороги и доступные серверы.",
+  "Read group again": "Прочитать группу повторно",
+  "Stop watching": "Остановить наблюдение",
+  "Loading group…": "Получение группы…",
+  "Current exit": "Текущий выход",
+  "Awaiting fresh checks": "Ожидание свежих проверок",
+  "Observation expired": "Срок действия наблюдения истёк",
+  "No eligible server. New connections are blocked.":
+    "Нет подходящего сервера. Новые соединения заблокированы.",
+  "Latest transition": "Последний переход",
+  "Session history": "История сеанса",
+  "No transitions yet": "Переходов пока нет",
+  "Only new connections use the selected server. Reconnect existing TCP sessions to change their exit.":
+    "Выбор действует на новые соединения. Чтобы сменить выход открытого TCP-соединения, подключитесь заново.",
+  "Sources for this group": "Источники правил группы",
+  "Any source": "Любой источник",
+  "Last probe at {time} s from start":
+    "Последняя проверка на {time} с от начала сеанса",
+  "Pause before preferred return · {n} s":
+    "Пауза до возврата на основной · {n} с",
+  "First confirmed server": "Первый подтверждённый сервер",
+  "Previous server failed": "Предыдущий сервер недоступен",
+  "Preferred server recovered": "Основной сервер восстановился",
+  "No confirmed exit": "Нет подтверждённого выхода",
+  "Probe expired": "Срок проверки истёк",
+  "Pending check": "Ожидается проверка",
+  "Server removed or stopped": "Сервер удалён или остановлен",
+  "Local probe failure": "Локальный сбой проверки",
+  "Certificate rejected": "Сертификат отклонён",
+  "Handshake failed": "Сбой при согласовании соединения",
+  "Send failed": "Ошибка отправки",
+  "No reply": "Нет ответа",
+  "Invalid reply": "Некорректный ответ",
+  "Wrong exit": "Другой адрес выхода",
+  "Target refused": "Цель отказала",
+  Confirmed: "Подтверждено",
+  "Failover policy": "Правила резервирования",
+  "Priority order": "Приоритет серверов",
+  "Failures before switching": "Ошибок до переключения",
+  "Successes before admission": "Успехов до допуска",
+  "Return delay in seconds": "Пауза перед возвратом в секундах",
+  "Return rule": "Правило возврата",
+  "Prefer the first server": "Возврат на основной",
+  "Keep a working backup": "Оставаться на исправном резерве",
+  "Preview failure": "Смоделировать отказ",
+  "Discard policy edits": "Отменить правки резервирования",
+  "Example · loss, recovery, loss of both":
+    "Пример · отказ, восстановление, отказ обоих",
+  "If both fail, traffic is blocked. Direct access is forbidden.":
+    "При отказе обоих серверов трафик блокируется. Прямой выход запрещён.",
+  "Apply to all listed sources": "Применить ко всем указанным источникам",
+  "Save session policy": "Сохранить правила сеанса",
+  "Preview expired. Run it again.":
+    "Срок просмотра истёк. Повторите моделирование.",
+  "Temporary selection": "Временный выбор",
+  "Choose an allowed server": "Разрешённый сервер",
+  "Duration in seconds": "Срок в секундах",
+  "If the pinned server fails, new connections are blocked. When the pin ends, automatic selection starts with fresh probes.":
+    "При отказе закреплённого сервера новые соединения блокируются. После снятия фиксации автоматический выбор начнётся с новых проверок.",
+  "Confirm temporary selection": "Подтверждаю временный выбор",
+  "Pin server": "Закрепить сервер",
+  "Automatic selection": "Автоматический выбор",
+  "Release and check again": "Снять фиксацию и проверить заново",
+  "Pinned until {end} s from start · {n} s left":
+    "Фиксация до {end} с от начала сеанса · осталось {n} с",
+  "Pin ended. Checking again.": "Срок фиксации истёк. Идёт новая проверка.",
+  "Automatic selection resumed": "Автоматический выбор возобновлён",
+  "Policy saved for this session": "Правила сохранены в этом сеансе",
+  "Check failed": "Проверка не прошла",
+  "From session start, seconds": "Секунды от начала сеанса",
+  "Server probes": "Проверки серверов",
+  "Polling paused. Refresh to see the current exit.":
+    "Наблюдение приостановлено. Обновите сведения о текущем выходе.",
   "No rule for this source.": "Для этого источника нет правил.",
   "Find isolated rules for this device":
     "Найти правила устройства в изолированном сегменте",

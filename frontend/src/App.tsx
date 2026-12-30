@@ -38,6 +38,7 @@ import DHCPLeasesPanel from "./DHCPLeasesPanel";
 import LANNeighborsPanel from "./LANNeighborsPanel";
 import DeviceRegistryPanel from "./DeviceRegistryPanel";
 import PathEditor from "./PathEditor";
+import ReservePanel from "./ReservePanel";
 import FirewallPanel from "./FirewallPanel";
 import VPNPanel from "./VPNPanel";
 import ZapretPanel from "./ZapretPanel";
@@ -472,7 +473,12 @@ function RouterApp() {
                       {(path === "/firewall" || path === "/routing") && (
                         <div className="ui-page">
                           <FirewallPanel routing={path === "/routing"} />
-                          {path === "/routing" && authorized && <PathEditor />}
+                          {path === "/routing" && authorized && (
+                            <>
+                              <ReservePanel />
+                              <PathEditor />
+                            </>
+                          )}
                         </div>
                       )}
                       {path === "/ddns" && (

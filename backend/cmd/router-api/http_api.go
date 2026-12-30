@@ -258,6 +258,8 @@ func newAPIWithNetworkOperations(
 	mux.HandleFunc("GET /api/proxy/subscription/batch", a.batchChecks)
 	mux.HandleFunc("POST /api/proxy/subscription/check", a.checkProxyServer)
 	mux.HandleFunc("POST /api/network/path/simulate", a.simulatePath)
+	mux.HandleFunc("POST /api/network/path/reserve", a.reservePanel)
+	mux.HandleFunc("PUT /api/network/path/reserve", a.auditConfigAction("save", "routing", a.reservePanel))
 	mux.HandleFunc("POST /api/network/path/editor", a.editPath)
 	mux.HandleFunc("PUT /api/network/path/editor", a.auditConfigAction("save", "routing", a.editPath))
 	mux.HandleFunc("GET /api/vpn/status", a.vpnPanel("status"))
