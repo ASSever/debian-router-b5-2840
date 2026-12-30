@@ -1,3 +1,4 @@
+import { checkTopology } from "./topologyCheck";
 import { checkReservationBatch } from "./reservationBatchCheck";
 import { checkFileOperation } from "./fileOperationCheck";
 import { checkSettingsFile } from "./settingsFileCheck";
@@ -23,6 +24,11 @@ test.beforeEach(async ({ page }) => {
 test(
   "file operation recovers after a lost response and reload",
   checkFileOperation,
+);
+
+test(
+  "Topology, independent fault actions, unconfirmed AP and 200% zoom",
+  checkTopology,
 );
 
 test("keyboard bypass, translated titles and direct links", async ({

@@ -240,7 +240,8 @@ function DashboardContent({
             limited: history.limited === true,
           }}
           lost={unavailable}
-          units={history.points.at(-1)?.system.services}
+          sample={history.points.at(-1)}
+          protocol={wanStatus ? t(wanProtocols[wanStatus.protocol]) : undefined}
         />
       )}
       {overview && (
