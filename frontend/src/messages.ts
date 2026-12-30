@@ -1,5 +1,25 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Device traffic": "Трафик устройства",
+  "Addresses and current rates": "Адреса и текущая скорость",
+  "No current address observation.": "Сейчас нет данных об адресах.",
+  "Conflicting sources: {sources}":
+    "Расхождение между источниками данных · {sources}",
+  "Sent {up} B/s · Received {down} B/s": "Передача {up} Б/с · Приём {down} Б/с",
+  "Counter reset. Waiting for two samples.":
+    "Счётчик сброшен. Ожидаем два замера.",
+  "Rate unavailable without two confirmed samples.":
+    "Для расчёта скорости нужны два подтверждённых замера.",
+  "Reload device traffic": "Обновить трафик устройства",
+  "Sent by device": "Отправлено устройством",
+  "Received by device": "Получено устройством",
+  "Latest continuous window: {start} – {end}":
+    "Последний непрерывный интервал · {start} – {end}",
+  "Exact sample times unavailable.": "Точное время замеров неизвестно.",
+  "Attribution is stale or its time is unknown.":
+    "Данные об учёте трафика устарели или время замера неизвестно.",
+  "A LAN counter reset during this period.":
+    "За этот период был сброс счётчика LAN.",
   "WAN target reachable": "Цель через WAN доступна",
   Off: "Выключено",
   "Client active": "Клиент активен",

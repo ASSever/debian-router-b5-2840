@@ -39,6 +39,7 @@ type Profile struct {
 
 type Device struct {
 	Profile
+	ID        string    `json:"device_id"`
 	Addresses []Address `json:"addresses"`
 	Presence  string    `json:"presence"`
 }
@@ -113,7 +114,7 @@ func (r *Registry) List(ctx context.Context, now time.Time) (List, error) {
 	observation := r.current
 	r.mu.RUnlock()
 	list := List{Devices: []Device{}, Unavailable: []string{},
-		Stale:     observation.at.IsZero() || now.Sub(observation.at) > 2*SampleInterval,
+		Stale:     observation.at.IsZero() || now.Before(observation.at) || now.Sub(observation.at) > 2*SampleInterval,
 		Truncated: observation.truncated}
 	if !observation.at.IsZero() {
 		list.ObservedAt = &observation.at
@@ -141,7 +142,7 @@ func (r *Registry) List(ctx context.Context, now time.Time) (List, error) {
 		}
 	}
 	for key, profile := range profiles {
-		device := Device{Profile: profile, Addresses: observation.devices[key], Presence: "unknown"}
+		device := Device{ID: key.ID(), Profile: profile, Addresses: observation.devices[key], Presence: "unknown"}
 		if device.Addresses == nil {
 			device.Addresses = []Address{}
 		}

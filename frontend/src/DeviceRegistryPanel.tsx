@@ -3,8 +3,9 @@ import { different, useUnsaved } from "./drafts";
 import { useEffect, useRef, useState } from "react";
 import { useApi } from "./auth";
 import { useLocale } from "./locale";
-import { useReservations, lookup } from "./dhcpReservations";
+import { useReservations } from "./dhcpReservations";
 import DeviceReservationForm from "./DeviceReservationForm";
+import DeviceTraffic, { type Address } from "./DeviceTraffic";
 import IGDPanel from "./IGDPanel";
 import { DevicePaths } from "./PathEditor";
 
@@ -20,16 +21,8 @@ type Profile = Settings & {
   first_seen?: number;
   last_seen?: number;
 };
-type Address = {
-  ip: string;
-  hostname?: string;
-  leased: boolean;
-  reserved: boolean;
-  nud?: string;
-  confidence: "observed" | "indicated" | "conflict";
-  traffic?: { upload: { bytes: number }; download: { bytes: number } };
-};
-type Device = Profile & {
+export type Device = Profile & {
+  device_id?: string;
   addresses: Address[];
   presence: keyof typeof presenceLabels;
 };
@@ -52,11 +45,6 @@ const sourceLabels: Record<string, string> = {
   reservations: "DHCP reservations",
   traffic: "Traffic",
 };
-const confidenceLabels = {
-  observed: "ARP/NDP confirmed",
-  indicated: "Unconfirmed binding",
-  conflict: "Conflicting bindings",
-} as const;
 const errorLabels: Record<string, string> = {
   invalid_device_profile: "Check the name, comment and offline threshold.",
   device_not_found: "The router no longer has this device in the registry.",
@@ -71,7 +59,7 @@ export default function DeviceRegistryPanel({
 }: { igdFocus?: string } = {}) {
   const { t, language } = useLocale();
   const api = useApi();
-  const { list: reservations, stale: reservationsStale } = useReservations();
+  const { list: reservations } = useReservations();
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [refresh, setRefresh] = useState(0);
   const [search, setSearch] = useState("");
@@ -283,6 +271,11 @@ export default function DeviceRegistryPanel({
                       type="button"
                       disabled={saving}
                       aria-expanded={deviceKey(device) === selection}
+                      aria-controls={
+                        deviceKey(device) === selection
+                          ? "selected-device"
+                          : undefined
+                      }
                       onClick={() => {
                         if (selection === deviceKey(device)) return;
                         switchItem("device", () => {
@@ -307,7 +300,7 @@ export default function DeviceRegistryPanel({
         </div>
       )}
       {selected && (
-        <section aria-label={t("Device details")}>
+        <section id="selected-device" aria-label={t("Device details")}>
           <h4>{selected.name || selected.mac}</h4>
           <p>
             {selected.zone} · {selected.mac}
@@ -321,34 +314,13 @@ export default function DeviceRegistryPanel({
             · {t("Last seen")}{" "}
             {selected.last_seen ? date.format(selected.last_seen * 1000) : "—"}
           </p>
-          {!!selected.addresses.length && (
-            <ul>
-              {selected.addresses.map((address) => (
-                <li key={address.ip}>
-                  {address.ip} · {t(confidenceLabels[address.confidence])}
-                  {address.hostname && " · " + address.hostname}
-                  {address.leased && " · DHCP"}
-                  {!reservationsStale &&
-                    reservations?.zone === selected.zone &&
-                    lookup(reservations, selected.mac)?.address ===
-                      address.ip &&
-                    " · " + t("Reserved")}
-                  {address.nud && " · " + address.nud}
-                  {address.traffic &&
-                    !snapshot?.stale &&
-                    " · " +
-                      t("Interval traffic: {up} B sent, {down} B received", {
-                        up: new Intl.NumberFormat(language).format(
-                          address.traffic.upload.bytes,
-                        ),
-                        down: new Intl.NumberFormat(language).format(
-                          address.traffic.download.bytes,
-                        ),
-                      })}
-                </li>
-              ))}
-            </ul>
-          )}
+          <DeviceTraffic
+            key={"traffic:" + deviceKey(selected)}
+            device={selected}
+            observedAt={snapshot?.observed_at}
+            refresh={refresh}
+            stale={!!(readFailed || snapshot?.stale || snapshot?.truncated)}
+          />
           {draft ? (
             <form
               ref={form}
