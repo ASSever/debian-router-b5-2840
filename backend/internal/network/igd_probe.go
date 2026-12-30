@@ -3,7 +3,6 @@ package network
 import (
 	"bufio"
 	"bytes"
-	"encoding/xml"
 	"fmt"
 	"io"
 	"mime"
@@ -13,8 +12,7 @@ import (
 	"strings"
 )
 
-// This is an opt-in, read-only interoperability probe. Neither the network
-// service nor a control point may choose its scope or grant firewall access.
+// The compatibility probe and the isolated mapping endpoint share their wire format.
 const (
 	igdClient   = "192.0.2.10"
 	igdLAN      = "192.0.2.1"
@@ -85,40 +83,9 @@ func igdReply(target string) string {
 		"/root.xml\r\nSERVER: Linux/6 UPnP/1.0 B5/1\r\nST: " + target + "\r\nUSN: " + igdUUID + "::" + target + "\r\n\r\n"
 }
 
-// Only an empty GetExternalIPAddress is understood. Match the complete XML
-// structure, including the namespaces, rather than dispatching on a header.
 func igdEmptyAction(r io.Reader) bool {
-	d := xml.NewDecoder(r)
-	names := []xml.Name{{Space: igdSOAP, Local: "Envelope"}, {Space: igdSOAP, Local: "Body"}, {Space: igdService, Local: igdAction}}
-	pos := 0
-	for {
-		tok, err := d.Token()
-		if err != nil {
-			return err == io.EOF && pos == 6
-		}
-		switch v := tok.(type) {
-		case xml.StartElement:
-			if pos >= 3 || v.Name != names[pos] {
-				return false
-			}
-			pos++
-		case xml.EndElement:
-			if pos < 3 || pos >= 6 || v.Name != names[5-pos] {
-				return false
-			}
-			pos++
-		case xml.CharData:
-			if len(bytes.TrimSpace(v)) != 0 {
-				return false
-			}
-		case xml.ProcInst:
-			if pos != 0 || v.Target != "xml" {
-				return false
-			}
-		default:
-			return false
-		}
-	}
+	_, ok := igdDecodeAction(r, igdAction, 0)
+	return ok
 }
 
 func igdResponse(w http.ResponseWriter, status int, body string) {
@@ -133,10 +100,21 @@ func igdFault(w http.ResponseWriter, code int, reason string) {
 		`<errorDescription>%s</errorDescription></UPnPError></detail></s:Fault>`, code, reason))
 }
 
+type igdEndpoint struct {
+	clients  map[string]bool
+	dispatch igdDispatch
+}
+
+var igdReadOnly = igdEndpoint{clients: map[string]bool{igdClient: true}}
+
 func igdHandle(w http.ResponseWriter, r *http.Request) {
+	igdReadOnly.ServeHTTP(w, r)
+}
+
+func (ep igdEndpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	source, err := netip.ParseAddrPort(r.RemoteAddr)
-	if err != nil || source.Addr().String() != igdClient || r.Host != igdHTTP || len(r.Header.Values("Origin")) != 0 {
+	if err != nil || !ep.clients[source.Addr().String()] || r.Host != igdHTTP || len(r.Header.Values("Origin")) != 0 {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
@@ -144,6 +122,8 @@ func igdHandle(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", `text/xml; charset="utf-8"`)
 		if r.RequestURI == "/root.xml" {
 			io.WriteString(w, igdRootXML)
+		} else if ep.dispatch != nil {
+			io.WriteString(w, igdLeaseDescription())
 		} else {
 			io.WriteString(w, igdServiceXML)
 		}
@@ -162,6 +142,14 @@ func igdHandle(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnsupportedMediaType)
 		return
 	}
+	if ep.dispatch != nil && len(r.Header.Values("SOAPAction")) == 1 {
+		for _, action := range []string{igdAdd, igdDelete} {
+			if r.Header.Get("SOAPAction") == `"`+igdService+"#"+action+`"` {
+				igdMappingResponse(w, r, source.Addr().String(), action, ep.dispatch)
+				return
+			}
+		}
+	}
 	if len(r.Header.Values("SOAPAction")) != 1 || r.Header.Get("SOAPAction") != `"`+igdService+"#"+igdAction+`"` {
 		igdFault(w, 401, "Invalid Action")
 		return
@@ -174,6 +162,10 @@ func igdHandle(w http.ResponseWriter, r *http.Request) {
 }
 
 func igdAllowed(addr net.Addr) bool {
+	return igdReadOnly.allowed(addr)
+}
+
+func (ep igdEndpoint) allowed(addr net.Addr) bool {
 	peer, ok := addr.(*net.UDPAddr)
-	return ok && peer.IP.String() == igdClient && peer.Port >= 1024
+	return ok && ep.clients[peer.IP.String()] && peer.Port >= 1024
 }

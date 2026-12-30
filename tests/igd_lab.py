@@ -75,7 +75,7 @@ def rules(ns):
 
 
 @contextlib.contextmanager
-def links():
+def links(*, dhcp=False):
     names = [ROUTER, *PEERS]
     existing = {line.split()[0] for line in run("ip", "netns").stdout.splitlines()}
     require(existing.isdisjoint(names), "test name occupied")
@@ -97,9 +97,12 @@ def links():
             else:
                 ip("addr", "add", gw + "/24", "dev", port)
             ip("link", "set", port, "up")
+            if dhcp and gw == LAN:
+                run("ip", "link", "set", "eth0", "address", f"02:00:00:00:00:{idx+9}", ns=peer)
             run("ip", "link", "set", "eth0", "up", ns=peer)
-            run("ip", "addr", "add", address + "/24", "dev", "eth0", ns=peer)
-            run("ip", "route", "add", "default", "via", gw, ns=peer)
+            if not dhcp or gw != LAN:
+                run("ip", "addr", "add", address + "/24", "dev", "eth0", ns=peer)
+                run("ip", "route", "add", "default", "via", gw, ns=peer)
             if gw == LAN:
                 run("ip", "-6", "addr", "add", f"2001:db8:1::{idx+1}/64",
                     "dev", "eth0", "nodad", ns=peer)

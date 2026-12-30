@@ -97,7 +97,7 @@ func igdBind(network, _ string, raw syscall.RawConn) error {
 	return bindErr
 }
 
-func igdDiscover(socket net.PacketConn) error {
+func (ep igdEndpoint) discover(socket net.PacketConn) error {
 	var buf [1025]byte
 	var next time.Time
 	for {
@@ -105,7 +105,7 @@ func igdDiscover(socket net.PacketConn) error {
 		if err != nil {
 			return err
 		}
-		if !igdAllowed(src) || time.Now().Before(next) {
+		if !ep.allowed(src) || time.Now().Before(next) {
 			continue
 		}
 		target := igdSearch(buf[:n])
@@ -119,7 +119,10 @@ func igdDiscover(socket net.PacketConn) error {
 	}
 }
 
-type igdListener struct{ net.Listener }
+type igdListener struct {
+	net.Listener
+	igdEndpoint
+}
 
 func (l igdListener) Accept() (net.Conn, error) {
 	for {
@@ -127,7 +130,7 @@ func (l igdListener) Accept() (net.Conn, error) {
 		if err != nil {
 			return nil, err
 		}
-		if peer, ok := c.RemoteAddr().(*net.TCPAddr); ok && peer.IP.String() == igdClient {
+		if peer, ok := c.RemoteAddr().(*net.TCPAddr); ok && l.clients[peer.IP.String()] {
 			return c, nil
 		}
 		c.Close()
@@ -136,14 +139,16 @@ func (l igdListener) Accept() (net.Conn, error) {
 
 // IGDProbe exposes only the fixed compatibility probe for up to 90 seconds.
 // Discovery never advertises a failed HTTP listener.
-func IGDProbe() error {
+func IGDProbe() error { return igdReadOnly.serve(context.Background(), 90*time.Second) }
+
+func (ep igdEndpoint) serve(parent context.Context, limit time.Duration) error {
 	lan, err := igdSandbox()
 	if err != nil {
 		return err
 	}
-	stop, unsubscribe := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	stop, unsubscribe := signal.NotifyContext(parent, syscall.SIGTERM, os.Interrupt)
 	defer unsubscribe()
-	ctx, cancel := context.WithTimeout(stop, 90*time.Second)
+	ctx, cancel := context.WithTimeout(stop, limit)
 	defer cancel()
 	config := net.ListenConfig{Control: igdBind}
 	tcp, err := config.Listen(ctx, "tcp4", igdHTTP)
@@ -160,15 +165,15 @@ func IGDProbe() error {
 		return err
 	}
 	server := &http.Server{
-		Handler: http.HandlerFunc(igdHandle), MaxHeaderBytes: 4096,
+		Handler: ep, MaxHeaderBytes: 4096,
 		ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 3 * time.Second, WriteTimeout: 3 * time.Second,
 		DisableGeneralOptionsHandler: true, ErrorLog: log.New(io.Discard, "", 0),
 	}
 	server.SetKeepAlivesEnabled(false)
 	defer server.Close()
 	done := make(chan error, 2)
-	go func() { done <- server.Serve(netutil.LimitListener(igdListener{tcp}, 4)) }()
-	go func() { done <- igdDiscover(udp) }()
+	go func() { done <- server.Serve(netutil.LimitListener(igdListener{tcp, ep}, 4)) }()
+	go func() { done <- ep.discover(udp) }()
 	select {
 	case <-ctx.Done():
 		return nil
