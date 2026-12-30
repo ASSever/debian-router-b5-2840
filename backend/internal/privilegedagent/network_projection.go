@@ -19,7 +19,7 @@ func projectionScan(root *os.Root) (networkScan, error) {
 		return nil, err
 	}
 	const state = "var/lib/debian-router-agent/"
-	for _, name := range []string{"etc/debian-router-roles.json", state + "network-transaction.json", state + "lan-dns-settings.json", state + "firewall.json", state + "firewall-rules.json", state + "routing.json", state + "pppoe-active/options", state + "lan-dnsmasq.conf", state + "lan-nftables.conf", state + "firewall.nft", state + "installed-routes-4.json", state + "installed-routes-6.json"} {
+	for _, name := range []string{"etc/debian-router-roles.json", state + "network-transaction.json", state + "lan-dns-settings.json", state + "firewall.json", state + "firewall-rules.json", state + "igd-permissions.json", state + "routing.json", state + "pppoe-active/options", state + "lan-dnsmasq.conf", state + "lan-nftables.conf", state + "firewall.nft", state + "installed-routes-4.json", state + "installed-routes-6.json"} {
 		data, err := ReadBackupFile(root, name, 1<<20)
 		if errors.Is(err, os.ErrNotExist) {
 			continue

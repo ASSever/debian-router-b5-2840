@@ -297,12 +297,13 @@
     "read": "firewall-rules-status",
     "write": "network.FirewallRules",
     "undo": "restore prior confirmed rules via network.FirewallRules",
-    "migration": "step 167: applied network projection; UPnP permissions not present, register before UPnP implementation",
-    "excluded": "rule counter",
+    "migration": "Old profiles omit isolated IGD permissions. Preserve omission on merge. Never import listeners or temporary grants.",
+    "excluded": "rule counter, IGD activation, connection marks, lease IDs and deadlines",
     "positive": "compare confirmed rules to firewall-rules-status",
     "negative": "exclude rule counter",
     "fields": ["enabled", "zones"],
     "types": {
+      "network.IGDPermissions": ["client_a", "client_b"],
       "network.FirewallRules": ["allow", "block", "devices", "forwards", "policy", "revision"],
       "network.firewallState": ["boot", "interfaces", "zone_revision"],
       "network.PortForward": ["enabled", "hairpin", "lan_address", "lan_port", "name", "protocol", "sources", "wan_end", "wan_port"],
@@ -311,16 +312,17 @@
       "network.InternetSchedule": ["clock_failure", "days", "end", "start", "timezone"]
     },
     "http": {
+      "POST /api/network/firewall/igd": "a.auditConfigAction(\"apply\", \"firewall\", a.igdPanel)",
       "POST /api/network/firewall": "a.auditConfigAction(\"apply\", \"firewall\", a.firewallSettings)",
       "POST /api/network/firewall/confirm": "a.auditConfigAction(\"confirm\", \"firewall\", a.confirmStaticWANSettings)",
       "POST /api/network/firewall/rollback": "a.auditConfigAction(\"rollback\", \"firewall\", a.rollbackStaticWANSettings)",
       "POST /api/network/firewall/zones": "a.auditConfigAction(\"apply\", \"firewall\", a.firewallSettings)",
       "PUT /api/network/firewall/rules": "a.auditConfigAction(\"save\", \"firewall-rules\", a.firewallRuleSettings)"
     },
-    "agent": ["firewall-apply", "firewall-confirm", "firewall-rollback", "firewall-rules-apply", "firewall-rules-status", "firewall-status"],
-    "file": ["/var/lib/debian-router-agent/firewall-rules.json", "/var/lib/debian-router-agent/firewall.json", "/var/lib/debian-router-agent/firewall.nft"],
+    "agent": ["firewall-apply", "firewall-confirm", "firewall-rollback", "firewall-rules-apply", "firewall-rules-status", "firewall-status", "igd-status", "igd-change"],
+    "file": ["/var/lib/debian-router-agent/igd-permissions.json", "/var/lib/debian-router-agent/firewall-rules.json", "/var/lib/debian-router-agent/firewall.json", "/var/lib/debian-router-agent/firewall.nft"],
     "cli": ["disable-firewall"],
-    "writer": ["network.StaticWANManager.ApplyFirewall", "network.StaticWANManager.ApplyFirewallRules", "network.StaticWANManager.applyFirewallContent", "network.StaticWANManager.enableForwarding", "network.StaticWANManager.migrateFirewallZones", "network.StaticWANManager.restoreFirewall", "network.StaticWANManager.restoreFirewallRules", "network.StaticWANManager.restoreFirewallZones"],
+    "writer": ["network.igdSavePermissions", "network.StaticWANManager.ApplyFirewall", "network.StaticWANManager.ApplyFirewallRules", "network.StaticWANManager.applyFirewallContent", "network.StaticWANManager.enableForwarding", "network.StaticWANManager.migrateFirewallZones", "network.StaticWANManager.restoreFirewall", "network.StaticWANManager.restoreFirewallRules", "network.StaticWANManager.restoreFirewallZones"],
     "editable": true
   },
   {
@@ -1179,7 +1181,7 @@
     "negative": "exclude transient request and command arguments",
     "fields": ["command"],
     "types": {
-      "privilegedagent.Request": ["ddns_change", "dns_config", "file", "firewall_rules", "firewall_zone_revision", "interface", "journal", "lan_config", "lan_confirm_dhcp_disabled", "lan_destination", "lan_revision", "lan_segment_plan", "monitor_change", "mqtt_change", "operation", "pppoe_config", "pppoe_leave", "pppoe_revision", "proxy_profile", "reservation_batch", "reservation_change", "reservation_commit", "reservation_id", "restore", "role_change", "route_lookup", "routing_config", "serial", "service_change", "sqm", "static_wan_config", "static_wan_revision", "system_change", "transaction_id", "update", "vpn", "wan_dhcp_action", "wan_line_config", "wan_provider", "zapret"]
+      "privilegedagent.Request": ["ddns_change", "dns_config", "file", "firewall_rules", "firewall_zone_revision", "igd", "interface", "journal", "lan_config", "lan_confirm_dhcp_disabled", "lan_destination", "lan_revision", "lan_segment_plan", "monitor_change", "mqtt_change", "operation", "pppoe_config", "pppoe_leave", "pppoe_revision", "proxy_profile", "reservation_batch", "reservation_change", "reservation_commit", "reservation_id", "restore", "role_change", "route_lookup", "routing_config", "serial", "service_change", "sqm", "static_wan_config", "static_wan_revision", "system_change", "transaction_id", "update", "vpn", "wan_dhcp_action", "wan_line_config", "wan_provider", "zapret"]
     },
     "cli": ["request"],
     "writer": ["managed.Save", "managed.Serve", "privilegedagent.optionalOperation"],

@@ -1,5 +1,63 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Enable UPnP": "Включить UPnP",
+  "Disable UPnP": "Выключить UPnP",
+  "Allow requests": "Разрешить заявки",
+  "Block new requests": "Запретить новые заявки",
+  "Revoke lease": "Отозвать аренду",
+  "Clear permissions": "Сбросить разрешения",
+  "No isolated segment": "Изолированный сегмент недоступен",
+  "UPnP is off": "UPnP выключен",
+  "UPnP is on": "UPnP включён",
+  "UPnP is paused": "UPnP приостановлен",
+  "Change accepted. Checking the firewall…":
+    "Изменение принято. Сверяем правила с ядром…",
+  "This record changed. Review the current list.":
+    "Запись изменилась. Проверьте обновлённый список.",
+  "Change not confirmed. Check the current permissions.":
+    "Изменение не подтверждено. Проверьте действующие разрешения.",
+  "Firewall status refreshed.": "Правила межсетевого экрана проверены.",
+  "UPnP port leases": "Временные пробросы UPnP",
+  "UPnP devices": "Устройства UPnP",
+  "Refresh UPnP": "Обновить UPnP",
+  "Checking port leases…": "Проверяем временные пробросы…",
+  "UPnP status unknown. The agent could not verify the firewall.":
+    "Состояние UPnP неизвестно. Агент не смог проверить правила межсетевого экрана.",
+  "Last known data. Only shutdown can be attempted.":
+    "Данные устарели. Можно только попытаться остановить службу.",
+  "Verification unavailable": "Нет подтверждения от ядра",
+  "Isolated LAN": "Изолированная LAN",
+  "Start the isolated segment locally before enabling UPnP. Physical LAN and WAN are excluded.":
+    "Перед включением UPnP запустите изолированный сегмент на самом маршрутизаторе. Физические LAN и WAN в него не входят.",
+  "Only TCP and UDP ports 40000–40009 are eligible. Reserved ports stay unavailable. Up to 2 leases per device, 8 per segment, for 30–600 seconds.":
+    "Доступны свободные порты TCP и UDP с 40000 по 40009. Зарезервированные порты исключены. До 2 аренд на устройство и 8 на сегмент, срок от 30 до 600 секунд.",
+  "These temporary openings are separate from static forwards. An upstream NAT can still prevent access from outside.":
+    "Временные пробросы не меняют статические правила. Внешний NAT может помешать подключению извне.",
+  "Allow a device before enabling UPnP.":
+    "Перед включением UPnP разрешите заявки хотя бы одному устройству.",
+  "Confirm UPnP change": "Подтверждение изменения UPnP",
+  "Allowed clients will be able to open temporary ports to the test WAN until you disable UPnP or the segment stops.":
+    "Устройства с разрешением смогут открывать временные порты со стороны тестового WAN до выключения UPnP или остановки сегмента.",
+  "All temporary connections will close. Device permissions will remain saved.":
+    "Временные соединения закроются. Разрешения устройств сохранятся.",
+  "This device may request a temporary opening for its own address when UPnP is on.":
+    "При включённом UPnP устройство сможет запрашивать временные пробросы на свой адрес.",
+  "This closes the device’s leases and prevents new requests.":
+    "Все аренды устройства будут отозваны. Новые заявки будут отклоняться.",
+  "Existing traffic will stop. The client can request another lease unless you block it.":
+    "Передача данных прекратится. Устройство сможет снова запросить порт, пока его заявки разрешены.",
+  "All saved UPnP permissions for this segment will be removed.":
+    "Все сохранённые разрешения UPnP этого сегмента будут удалены.",
+  "Confirm change": "Подтвердить изменение",
+  "Test device {name}": "Тестовое устройство {name}",
+  "Requests allowed": "Заявки разрешены",
+  "New requests blocked": "Новые заявки запрещены",
+  "Open device": "Карточка устройства",
+  "UPnP settings": "Настройки UPnP",
+  "No temporary ports open.": "Открытых временных портов нет.",
+  "Requested by {ip}": "Источник заявки — {ip}",
+  "Kernel verified · {seconds} s left":
+    "Сверено с ядром · осталось {seconds} с",
   "Server failover": "Резервирование серверов",
   "Read the isolated group": "Прочитать изолированную группу",
   "Watch this group only while the panel is open. Session settings are temporary.":

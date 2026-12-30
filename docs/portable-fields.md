@@ -210,6 +210,9 @@
 | `sections.network.dns.resolver.transport` | string | да | udp, tcp, dot или doh |
 | `sections.network.dns.resolver.fallback` | string | да | closed, secondary или plaintext |
 | `sections.network.edge` | object | да | пересылка, NAT и режим зон |
+| `sections.network.edge.igd` | object | нет | разрешения клиентов изолированной LAN, без включения и пробросов |
+| `sections.network.edge.igd.client_a` | boolean | да | разрешать заявки клиента A в изолированной LAN |
+| `sections.network.edge.igd.client_b` | boolean | да | разрешать заявки клиента B в изолированной LAN |
 | `sections.network.edge.enabled` | boolean | да | маршрутизация и исходящий NAT IPv4 |
 | `sections.network.edge.zoned` | boolean | да | включить политику зон LAN, WAN, управления и VLAN |
 | `sections.network.edge.devices` | array | да | до 32 правил устройств |

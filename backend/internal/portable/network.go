@@ -44,6 +44,7 @@ type LocalDNS struct {
 	Resolver   *resolver.Profile   `json:"resolver,omitempty" spec:"политика разрешения имён"`
 }
 type Edge struct {
+	IGD      *network.IGDPermissions      `json:"igd,omitempty" spec:"разрешения клиентов изолированной LAN, без включения и пробросов"`
 	Enabled  bool                         `json:"enabled" spec:"маршрутизация и исходящий NAT IPv4"`
 	Zoned    bool                         `json:"zoned" spec:"включить политику зон LAN, WAN, управления и VLAN"`
 	Devices  []network.DeviceInternetRule `json:"devices" spec:"до 32 правил устройств"`

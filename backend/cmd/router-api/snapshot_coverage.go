@@ -104,7 +104,7 @@ func fileClass(name string) string {
 		return "wan.pppoe"
 	case agentDir + "lan-dns-settings.json":
 		return "lan.dns"
-	case agentDir + "firewall.json", agentDir + "firewall-rules.json":
+	case agentDir + "firewall.json", agentDir + "firewall-rules.json", agentDir + "igd-permissions.json":
 		return "firewall"
 	case agentDir + "routing.json":
 		return "routing"

@@ -36,6 +36,7 @@ var backupPaths = []string{
 	"var/lib/debian-router-agent/lan-dns-settings.json",
 	"var/lib/debian-router-agent/firewall.json",
 	"var/lib/debian-router-agent/firewall-rules.json",
+	"var/lib/debian-router-agent/igd-permissions.json",
 	"var/lib/debian-router-agent/routing.json",
 	"var/lib/debian-router-agent/pppoe-active/options",
 }

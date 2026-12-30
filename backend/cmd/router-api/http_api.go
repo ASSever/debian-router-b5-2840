@@ -218,6 +218,8 @@ func newAPIWithNetworkOperations(
 	mux.HandleFunc("GET /api/network/traffic", a.administratorRead(a.trafficStatus))
 	mux.HandleFunc("POST /api/network/firewall", a.auditConfigAction("apply", "firewall", a.firewallSettings))
 	mux.HandleFunc("POST /api/network/firewall/zones", a.auditConfigAction("apply", "firewall", a.firewallSettings))
+	mux.HandleFunc("GET /api/network/firewall/igd", a.administratorRead(a.igdPanel))
+	mux.HandleFunc("POST /api/network/firewall/igd", a.auditConfigAction("apply", "firewall", a.igdPanel))
 	mux.HandleFunc("GET /api/network/firewall/rules", a.administratorRead(a.firewallRuleSettings))
 	mux.HandleFunc("PUT /api/network/firewall/rules", a.auditConfigAction("save", "firewall-rules", a.firewallRuleSettings))
 	mux.HandleFunc("GET /api/network/routing", a.administratorRead(a.routingSettings))

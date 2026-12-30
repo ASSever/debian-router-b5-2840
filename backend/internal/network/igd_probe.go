@@ -103,6 +103,7 @@ func igdFault(w http.ResponseWriter, code int, reason string) {
 type igdEndpoint struct {
 	clients  map[string]bool
 	dispatch igdDispatch
+	ready    func() error
 }
 
 var igdReadOnly = igdEndpoint{clients: map[string]bool{igdClient: true}}

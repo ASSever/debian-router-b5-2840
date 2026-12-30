@@ -5,6 +5,7 @@ import { useApi } from "./auth";
 import { useLocale } from "./locale";
 import { useReservations, lookup } from "./dhcpReservations";
 import DeviceReservationForm from "./DeviceReservationForm";
+import IGDPanel from "./IGDPanel";
 import { DevicePaths } from "./PathEditor";
 
 type Settings = {
@@ -65,7 +66,9 @@ const errorLabels: Record<string, string> = {
 };
 const deviceKey = (profile: Profile) => profile.zone + "/" + profile.mac;
 
-export default function DeviceRegistryPanel() {
+export default function DeviceRegistryPanel({
+  igdFocus = "",
+}: { igdFocus?: string } = {}) {
   const { t, language } = useLocale();
   const api = useApi();
   const { list: reservations, stale: reservationsStale } = useReservations();
@@ -205,6 +208,7 @@ export default function DeviceRegistryPanel() {
   return (
     <section className="static-wan-form" aria-label={t("Device registry")}>
       <h3>{t("Device registry")}</h3>
+      <IGDPanel devices focus={igdFocus} />
       <div className="static-wan-fields">
         <label className="static-wan-field">
           {t("Search devices")}

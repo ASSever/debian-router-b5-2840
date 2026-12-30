@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -277,7 +278,7 @@ func igdWorker(in io.Reader, out io.Writer) error {
 	if dec.Decode(&clients) != nil || len(clients) == 0 {
 		return errIGDPolicy
 	}
-	ep := igdEndpoint{clients: map[string]bool{}}
+	ep := igdEndpoint{clients: map[string]bool{}, ready: func() error { return enc.Encode("ready") }}
 	for _, client := range clients {
 		if client != igdClient && client != "192.0.2.11" {
 			return errIGDPolicy
@@ -326,7 +327,7 @@ func igdReport(out *os.File, grants igdGrants) error {
 	return nil
 }
 
-func igdChannel(ctx context.Context, s *igdRuntime, report *os.File) error {
+func igdChannel(ctx context.Context, s *igdRuntime, report *os.File, ready chan struct{}) error {
 	cmd := exec.CommandContext(ctx, "/proc/self/exe", "igd-lease", "--worker")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
 	cmd.Env = []string{"LC_ALL=C"}
@@ -350,6 +351,12 @@ func igdChannel(ctx context.Context, s *igdRuntime, report *os.File) error {
 	}
 	scanner := bufio.NewScanner(output)
 	scanner.Buffer(make([]byte, 1024), 1024)
+	if !scanner.Scan() || scanner.Text() != `"ready"` {
+		return errIGDScope
+	}
+	if ready != nil {
+		close(ready)
+	}
 	for scanner.Scan() {
 		var q igdRequest
 		if ctx.Err() != nil {
@@ -381,6 +388,7 @@ func IGDLease(args []string, in io.Reader, out io.Writer) (result error) {
 	if slices.Equal(args, []string{"--worker"}) {
 		return igdWorker(in, out)
 	}
+	panel := slices.Equal(args, []string{"--panel"})
 	var report *os.File
 	if slices.Equal(args, []string{"--report"}) {
 		pipe, ok := out.(*os.File)
@@ -392,7 +400,7 @@ func IGDLease(args []string, in io.Reader, out io.Writer) (result error) {
 			return errIGDPolicy
 		}
 		report = pipe
-	} else if len(args) != 0 {
+	} else if !panel && len(args) != 0 {
 		return errIGDPolicy
 	}
 	data, err := io.ReadAll(io.LimitReader(in, FirewallRulesWireLimit+1))
@@ -449,7 +457,16 @@ func IGDLease(args []string, in io.Reader, out io.Writer) (result error) {
 	if err := igdStable(state.check); err != nil {
 		return err
 	}
-	l, err := igdSocket()
+	path := igdControl
+	if panel {
+		if len(registry.owners) != 2 {
+			return errIGDPolicy
+		}
+		state.paused = true
+		state.panel = &igdPanel{ctx: ctx, generation: rand.Text()}
+		path = igdPublished
+	}
+	l, err := igdSocket(path)
 	if err != nil {
 		return err
 	}
@@ -457,5 +474,15 @@ func IGDLease(args []string, in io.Reader, out io.Writer) (result error) {
 	jobs.Go(func() { state.listen(l) })
 	jobs.Go(func() { state.maintain(ctx) })
 	defer func() { cancel(); l.Close(); jobs.Wait() }()
-	return igdChannel(ctx, state, report)
+	if panel {
+		<-ctx.Done()
+		state.mu.Lock()
+		done := state.panel.done
+		state.mu.Unlock()
+		if done != nil {
+			<-done
+		}
+		return nil
+	}
+	return igdChannel(ctx, state, report, nil)
 }

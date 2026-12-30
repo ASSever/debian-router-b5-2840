@@ -34,6 +34,7 @@ const (
 
 // Request is the only message accepted by the privileged agent.
 type Request struct {
+	IGD                  *networkinventory.IGDChange          `json:"igd,omitempty"`
 	File                 *FileCommand                         `json:"file,omitempty"`
 	Serial               *SerialProbe                         `json:"serial,omitempty"`
 	Update               *UpdateChange                        `json:"update,omitempty"`
@@ -79,6 +80,7 @@ type Request struct {
 
 // Response carries operation-specific data. BackupConfigs can contain private credentials.
 type Response struct {
+	IGD                  *networkinventory.IGDView              `json:"igd,omitempty"`
 	FileStatus           *FileStatus                            `json:"file_status,omitempty"`
 	FileEpoch            string                                 `json:"file_epoch,omitempty"`
 	ConfirmedNetwork     *networkinventory.ConfirmedNetwork     `json:"confirmed_network,omitempty"`
@@ -520,6 +522,21 @@ func handleConnectionWithAllOperations(
 	request, err := decodeRequest(connection)
 	if err != nil {
 		writeResponse(connection, Response{Error: "invalid_request"})
+		return
+	}
+	if request.IGD != nil || request.Operation == "igd-status" || request.Operation == "igd-change" {
+		if request != (Request{Operation: "igd-status"}) && (request.IGD == nil || !request.IGD.Valid() || request != (Request{Operation: "igd-change", IGD: request.IGD})) {
+			writeResponse(connection, Response{Error: "invalid_request"})
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		view, err := networkinventory.IGDPanel(ctx, request.IGD)
+		if err != nil {
+			writeResponse(connection, Response{Error: "igd_unavailable"})
+			return
+		}
+		writeResponse(connection, Response{IGD: &view})
 		return
 	}
 	if request.Operation == "configuration-file" {

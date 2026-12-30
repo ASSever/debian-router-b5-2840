@@ -36,6 +36,7 @@ import DHCPReservationsPanel from "./DHCPReservationsPanel";
 import ReservationsProvider from "./ReservationsProvider";
 import DHCPLeasesPanel from "./DHCPLeasesPanel";
 import LANNeighborsPanel from "./LANNeighborsPanel";
+import IGDPanel from "./IGDPanel";
 import DeviceRegistryPanel from "./DeviceRegistryPanel";
 import PathEditor from "./PathEditor";
 import ReservePanel from "./ReservePanel";
@@ -464,7 +465,12 @@ function RouterApp() {
                       )}
                       {path === "/devices" && (
                         <div className="ui-page">
-                          <DeviceRegistryPanel />
+                          <DeviceRegistryPanel
+                            igdFocus={
+                              new URLSearchParams(location.search).get("igd") ??
+                              ""
+                            }
+                          />
                           <DHCPReservationsPanel />
                           <DHCPLeasesPanel />
                           <LANNeighborsPanel />
@@ -473,6 +479,7 @@ function RouterApp() {
                       {(path === "/firewall" || path === "/routing") && (
                         <div className="ui-page">
                           <FirewallPanel routing={path === "/routing"} />
+                          {path === "/firewall" && authorized && <IGDPanel />}
                           {path === "/routing" && authorized && (
                             <>
                               <ReservePanel />

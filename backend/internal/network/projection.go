@@ -31,6 +31,7 @@ type ConfirmedNetwork struct {
 	Routing      RoutingConfig      `json:"routing"`
 	Enabled      bool               `json:"enabled"`
 	Zoned        bool               `json:"zoned"`
+	IGD          *IGDPermissions    `json:"igd,omitempty"`
 	Rules        FirewallRules      `json:"rules"`
 	Observed     NetworkObservation `json:"observed"`
 }
@@ -154,6 +155,14 @@ func ownerJSON(data []byte, target any, required ...string) error {
 
 func (c *ConfirmedNetwork) owners(files map[string][]byte) error {
 	var err error
+	c.IGD = nil
+	if data, ok := files[stateDir+igdFile]; ok {
+		var permissions IGDPermissions
+		if ownerJSON(data, &permissions, "client_a", "client_b") != nil {
+			return errProfileSet
+		}
+		c.IGD = &permissions
+	}
 	c.Rules = FirewallRules{}
 	if data, ok := files[stateDir+"firewall.json"]; ok {
 		var state firewallState

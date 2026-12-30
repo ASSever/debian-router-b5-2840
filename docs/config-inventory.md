@@ -36,6 +36,7 @@
 | file | `/run/debian-router-lan/dnsmasq.pid` | managed | LAN dnsmasq и systemd RuntimeDirectory | — |
 | file | `/var/lib/debian-router-lan/leases/dnsmasq.leases` | managed | LAN dnsmasq, наблюдаемая аренда | — |
 | file | `/var/lib/debian-router-agent/firewall.json` | managed | Агент, включённое состояние и снимок настроек ядра | — |
+| file | `/var/lib/debian-router-agent/igd-permissions.json` | managed | Агент, разрешения двух клиентов изолированной LAN | — |
 | file | `/var/lib/debian-router-agent/firewall-rules.json` | managed | Агент, прикладные правила | — |
 | file | `/var/lib/debian-router-agent/firewall.nft` | managed | Агент, скомпилированный firewall | — |
 | file | `/var/lib/debian-router-agent/routing.json` | managed | Агент, желаемые статические маршруты и IPv6 | — |
