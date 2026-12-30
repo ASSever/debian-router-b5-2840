@@ -82,10 +82,10 @@ def clients():
             run("ip", "route", "add", "default", "via", lab.LAN, ns=peer)
             refresh(addr)
         require(lease.stat().st_uid == 0, "lease owner")
-        with lab.process(*lab.PY, "--client", "server", ns=B), \
+        with lab.process(*PY, "--peer", "static", ns=B), \
                 lab.process(*PY, "--peer", "serve", A, ns=A), \
                 lab.process(*PY, "--peer", "serve", B, ns=B):
-            lab.static_ok()
+            wan(41000, "static-ok")
             print("PASS isolated LAN: 2 DHCP leases, source guards, static WAN control")
             yield
 
@@ -231,7 +231,7 @@ def observe():
     wait_for("ready")
     with open("/run/netns/" + WAN, "rb", buffering=0) as ns:
         os.setns(ns.fileno(), os.CLONE_NEWNET)
-    lab.static_ok()
+    wan(41000, "static-ok")
     wan(40000, A)
     wan(40000, A, "UDP")
     with socket.create_connection((lab.WAN, 40000), timeout=1) as conn:
@@ -241,7 +241,7 @@ def observe():
         wan(40000, "closed")
         wan(40000, "closed", "UDP")
         require(exchange(conn) == A, "established flow changed")
-    lab.static_ok()
+    wan(41000, "static-ok")
     (ROOT / "done").touch(exist_ok=False)
     print("PASS independent WAN: TCP+UDP active, both closed to new flows, old TCP survived, static OK")
 
@@ -277,7 +277,7 @@ def exercise(agent, external, expiry):
         require(run(agent, "igd-lease", ns=NS, data=json.dumps(POLICY), success=False).returncode != 0,
                 "second owner")
         for peer in [WAN, "igd-unknown"]:
-            run(*lab.PY, "--client", peer + ",off", ns=peer)
+            run(*PY, "--peer", "outside", peer, ns=peer)
         for peer in CLIENTS:
             run(*PY, "--peer", "description", peer, ns=peer)
         for port in [40002, 40003, 40004]:
@@ -362,11 +362,11 @@ def exercise(agent, external, expiry):
                 refresh(addr)
             request(B, 40007, delete=True, want=714)
             print("PASS finite grant expired in observation window", round(time.monotonic() - start, 2))
-        lab.static_ok()
+        wan(41000, "static-ok")
         request(A, 40008)
         wan(40008, A)
     wan(40008, "closed")
-    lab.static_ok()
+    wan(41000, "static-ok")
     wan(40002, "static-ok")
     require(baseline == lab.rules(NS), "static rules changed")
     print("PASS stop, new TCP closed, identical fixture and static control")
@@ -412,7 +412,7 @@ def interruptions(agent):
         require(":49152 " not in run("ss", "-lnt", ns=NS).stdout, "worker survived")
         time.sleep(30)
         wan(40000, "closed")
-        lab.static_ok()
+        wan(41000, "static-ok")
         require(handle == owned_table(), "table replaced")
         run("nft", "delete", "table", "ip", "handle", handle, ns=NS)
     require(lab.rules(NS) == baseline, "post-crash cleanup")
@@ -427,6 +427,38 @@ def description(peer):
             ["GetExternalIPAddress", "AddPortMapping", "DeletePortMapping"], "SCPD")
 
 
+def outside(peer):
+    _, gw, addr = lab.PEERS[peer]
+    require(not lab.search(addr)[0], "unexpected discovery on " + peer)
+    for host in {lab.LAN, gw}:
+        require(lab.request(host, "/root.xml")[0] == 0, "unexpected description")
+        require(lab.request(host, "/control", "<x/>")[0] == 0, "unexpected control")
+
+
+def isolated_peer(action, *args):
+    # The comparison with a distribution daemon remains KVM-only. These
+    # helpers run solely inside the transient unit's disposable endpoints.
+    peer = run("ip", "netns", "identify").stdout.strip()
+    require(os.geteuid() == 0 and peer in lab.PEERS and
+            os.path.samefile("/proc/self/ns/net", "/run/netns/" + peer) and
+            not os.path.samefile("/proc/self/ns/net", "/proc/1/ns/net") and
+            os.stat("/run").st_dev != os.stat("/proc/1/root/run").st_dev and
+            ROOT.is_dir() and {name for _, name in socket.if_nameindex()} == {"lo", "eth0"},
+            "requires a disposable peer")
+    if action == "static":
+        require(peer == B, "wrong static server")
+        return lab.static_server()
+    if action == "traffic":
+        require(peer == WAN, "wrong external client")
+        return traffic(*args)
+    require(args and args[0] == peer, "wrong source")
+    if action == "outside":
+        require(peer in (WAN, "igd-unknown"), "wrong negative control")
+        return outside(peer)
+    require(peer in CLIENTS, "wrong LAN client")
+    return {"serve": serve, "mapping": mapping, "description": description}[action](*args)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--agent", type=Path, default=Path("/opt/debian-router-b5-2840/current/router-agent"))
@@ -437,9 +469,7 @@ def main():
     parser.add_argument("--peer", nargs="+", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.peer:
-        require(not os.path.samefile("/proc/self/ns/net", "/proc/1/ns/net"), "no peer on host")
-        return {"serve": serve, "traffic": traffic, "mapping": mapping, "description": description}[
-            args.peer[0]](*args.peer[1:])
+        return isolated_peer(*args.peer)
     private()
     if args.observe:
         return observe()
