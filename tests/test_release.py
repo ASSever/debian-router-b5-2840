@@ -41,6 +41,43 @@ class ReleaseTests(unittest.TestCase):
             subprocess.run(["sh", "-ec", script], cwd=work, check=True)
             self.assertEqual(Path(work, "VERSION").stat().st_mode & 0o777, 0o644)
 
+    def test_first_agent_state_precedes_proxy_and_guard(self):
+        source = Path("install.sh").read_text()
+        body = re.search(r"^    ensure_agent_state\(\) \{.*?^    \}$", source, re.M | re.S)[0]
+        self.assertLess(source.index("ensure_agent_state /var/lib/debian-router-agent || return 1"),
+                        source.index('install -d -m 0700 "$proxy_root"'))
+        public = next(line for line in source.splitlines() if 'mkdir -p "$prefix/releases"' in line)
+        with tempfile.TemporaryDirectory() as work:
+            for mask in ("022", "077"):
+                with self.subTest(mask=mask):
+                    script = body + '\numask ' + mask + r'''
+prefix="$PWD/app"
+''' + public + r'''
+test "$(stat -c %a "$prefix")" = 755
+test "$(stat -c %a "$prefix/releases")" = 755
+ensure_agent_state new
+test "$(stat -c %a new)" = 700
+printf unchanged > new/sentinel
+if [ "$(id -u)" = 0 ]; then
+    ensure_agent_state new
+else
+    ! ensure_agent_state new || exit 1
+fi
+test "$(cat new/sentinel)" = unchanged
+mkdir -m 0755 public
+ln -s new alias
+ln -s missing dangling
+touch file
+for path in public alias dangling file; do
+    if ensure_agent_state "$path"; then exit 1; fi
+done
+test "$(stat -c %a public)" = 755
+test ! -e missing
+'''
+                    directory = Path(work, mask)
+                    directory.mkdir()
+                    subprocess.run(["sh", "-ec", script], cwd=directory, check=True)
+
     def test_redirected_download(self):
         # A tiny metadata limit must not terminate the transport when stdout
         # points to an existing installer log larger than that limit.
