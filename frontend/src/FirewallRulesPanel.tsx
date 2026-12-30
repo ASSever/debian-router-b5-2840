@@ -50,7 +50,7 @@ type Draft = {
   policy: PolicyRule[];
 };
 type Counters = Record<string, { packets: string; bytes: string }>;
-type Status = {
+export type Status = {
   device_states?: DeviceState[];
   nat_warning?: string;
   rules: RuleSettings;

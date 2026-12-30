@@ -49,6 +49,9 @@ func (a *api) firewallRuleSettings(w http.ResponseWriter, r *http.Request) {
 		if !a.authorizeNetworkMutation(w, r) {
 			return
 		}
+		if !a.confirmDeviceOrigin(w, r) {
+			return
+		}
 		var rules network.FirewallRules
 		if decodeLimitedJSON(w, r, &rules, network.FirewallRulesWireLimit) != nil || network.ValidateFirewallPolicyRequest(rules) != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_firewall_rules"})

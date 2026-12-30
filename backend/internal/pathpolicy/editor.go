@@ -30,6 +30,7 @@ type EditorRule struct {
 	Profile     string `json:"profile"`
 }
 type EditRequest struct {
+	Focus    string        `json:"focus,omitempty"`
 	Mode     string        `json:"mode"`
 	Revision string        `json:"revision,omitempty"`
 	Policy   *EditorPolicy `json:"policy,omitempty"`
@@ -240,16 +241,27 @@ func (e *editor) execute(r EditRequest, now int64, commit func(string) error) (E
 	// Only positive admissions constrain the receipt. An unknown binding
 	// stays closed. If the set of permitted tuples changes, review again.
 	var grants []Packet
+	// A card may be editing a block-only policy with no grants. Bind the
+	// receipt to the selected source and its confirmed addresses as well.
+	var addresses []string
 	for _, f := range flows {
+		if r.Focus != "" && f.Source == r.Focus && f.Until > now && !slices.Contains(addresses, f.Packet.Source) {
+			addresses = append(addresses, f.Packet.Source)
+		}
 		if f.Path == Direct {
 			expires = min(expires, f.Until-2)
 			grants = append(grants, f.Packet)
 		}
 	}
+	if r.Focus != "" && len(addresses) == 0 {
+		return st, ErrEditConflict
+	}
 	hash := digest(struct {
-		Policy EditorPolicy
-		Grants []Packet
-	}{p, grants})
+		Focus     string
+		Addresses []string
+		Policy    EditorPolicy
+		Grants    []Packet
+	}{r.Focus, addresses, p, grants})
 	if r.Mode == "review" {
 		if expires > now && !reflect.DeepEqual(st.Policy, p) {
 			for k, v := range e.tickets {

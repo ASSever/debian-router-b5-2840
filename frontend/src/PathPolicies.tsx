@@ -1,3 +1,5 @@
+import { useContext } from "react";
+import { DeviceOriginContext } from "./deviceOriginContext";
 import { useLocale } from "./locale";
 
 type Direction = "direct" | "alternate";
@@ -51,6 +53,7 @@ export default function PathPolicies({
   setRows: (rows: PathPolicy[]) => void;
 }) {
   const { t } = useLocale();
+  const client = useContext(DeviceOriginContext);
   function change(i: number, patch: Partial<PathPolicy>) {
     setRows(
       rows.map((row, index) => (index === i ? { ...row, ...patch } : row)),
@@ -64,6 +67,7 @@ export default function PathPolicies({
       {
         priority,
         segment: "lan",
+        ...(client ? { mac: client.mac } : {}),
         destination: "",
         protocol: "any",
         path: "direct",

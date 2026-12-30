@@ -24,6 +24,9 @@ func (a *api) routingSettings(w http.ResponseWriter, r *http.Request) {
 		if !a.authorizeNetworkMutation(w, r) {
 			return
 		}
+		if !a.confirmDeviceOrigin(w, r) {
+			return
+		}
 		var config network.RoutingConfig
 		if decodeJSON(w, r, &config) != nil || !config.ValidRequest() {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_routing"})

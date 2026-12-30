@@ -87,6 +87,39 @@ func TestEditPartialDNS(t *testing.T) {
 	}
 }
 
+func TestEditDeviceReceipt(t *testing.T) {
+	e, err := openEditor(editExample(), 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := EditorPolicy{[]SourceGroup{}, []string{}, []EditorRule{{"r", "device:" + alice, "*", "any", "block"}}}
+	r := EditRequest{Focus: bob, Mode: "review", Revision: e.state.Revision, Policy: &p}
+	st, err := e.execute(r, 100, nil)
+	if err != nil || st.Receipt == "" {
+		t.Fatal("card review", err)
+	}
+	r.Mode, r.Receipt, r.Confirm = "apply", st.Receipt, true
+	commit := func(string) error { t.Fatal("unexpected write"); return nil }
+	for _, other := range []string{"", alice, "not-a-device"} {
+		r.Focus = other
+		if _, err = e.execute(r, 101, commit); err != ErrEditConflict {
+			t.Fatal("retargeted", err)
+		}
+	}
+	r.Focus = bob
+	e.base.Sources.Observations[1].IP = "192.0.2.12"
+	if _, err = e.execute(r, 101, commit); err != ErrEditConflict {
+		t.Fatal("address replaced", err)
+	}
+	e.base.Sources.Observations[1].IP = "192.0.2.11"
+	if _, err = e.execute(r, 112, commit); err != ErrEditConflict {
+		t.Fatal("lost observation")
+	}
+	if _, err = e.execute(r, 101, func(string) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestEditBounds(t *testing.T) {
 	for _, bad := range []string{`{"mode":"read","extra":0}`, `{"mode":"read","mode":"read"}`, `{"Mode":"read"}`, `{"mode":"apply"}`, `{"mode":"read","policy":null}`, strings.Repeat(" ", 32768) + `{"mode":"read"}`} {
 		if _, err := DecodeEdit(strings.NewReader(bad), false); err == nil {

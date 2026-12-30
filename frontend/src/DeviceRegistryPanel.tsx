@@ -7,7 +7,9 @@ import { useReservations } from "./dhcpReservations";
 import DeviceReservationForm from "./DeviceReservationForm";
 import DeviceTraffic, { type Address } from "./DeviceTraffic";
 import IGDPanel from "./IGDPanel";
-import { DevicePaths } from "./PathEditor";
+import DeviceActions from "./DeviceActions";
+import { confirmedAddresses } from "./deviceOriginContext";
+import { DevicePaths, IsolatedClients } from "./PathEditor";
 
 type Settings = {
   name: string;
@@ -26,7 +28,7 @@ export type Device = Profile & {
   addresses: Address[];
   presence: keyof typeof presenceLabels;
 };
-type Snapshot = {
+export type Snapshot = {
   devices: Device[];
   observed_at: string | null;
   stale: boolean;
@@ -56,7 +58,9 @@ const deviceKey = (profile: Profile) => profile.zone + "/" + profile.mac;
 
 export default function DeviceRegistryPanel({
   igdFocus = "",
-}: { igdFocus?: string } = {}) {
+  deviceId = "",
+  isolated = "",
+}: { igdFocus?: string; deviceId?: string; isolated?: string } = {}) {
   const { t, language } = useLocale();
   const api = useApi();
   const { list: reservations } = useReservations();
@@ -64,7 +68,8 @@ export default function DeviceRegistryPanel({
   const [refresh, setRefresh] = useState(0);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
-  const [selection, setSelection] = useState("");
+  const [choice, setChoice] = useState<Device>();
+  const card = useRef<HTMLElement>(null);
   const [draft, setDraft] = useState<Profile>();
   const [original, setOriginal] = useState<Profile>();
   const form = useRef<HTMLFormElement>(null);
@@ -74,7 +79,9 @@ export default function DeviceRegistryPanel({
 
   useEffect(() => {
     const controller = new AbortController();
+    let sequence = 0;
     async function read() {
+      const version = ++sequence;
       try {
         const response = await api(endpoint, {
           signal: controller.signal,
@@ -82,12 +89,13 @@ export default function DeviceRegistryPanel({
         });
         if (!response.ok) throw new Error("Cannot read device registry");
         const data: Snapshot = await response.json();
-        if (!controller.signal.aborted) {
+        if (version === sequence && !controller.signal.aborted) {
           setSnapshot(data);
           setReadFailed(false);
         }
       } catch {
-        if (!controller.signal.aborted) setReadFailed(true);
+        if (version === sequence && !controller.signal.aborted)
+          setReadFailed(true);
       }
     }
     void read();
@@ -98,9 +106,20 @@ export default function DeviceRegistryPanel({
     };
   }, [api, refresh, reservations]);
 
-  const selected = snapshot?.devices.find(
-    (device) => deviceKey(device) === selection,
+  const found = snapshot?.devices.find((device) =>
+    choice
+      ? deviceKey(device) === deviceKey(choice)
+      : deviceId && device.device_id === deviceId,
   );
+  if (found && !choice) setChoice(found);
+  const selected = found ?? choice;
+  const selection = selected ? deviceKey(selected) : "";
+  const stale =
+    !found || readFailed || !!snapshot?.stale || !!snapshot?.truncated;
+  useEffect(() => {
+    if (selection) card.current?.focus();
+  }, [selection]);
+
   const term = search.trim().toLowerCase();
   const rows = snapshot?.devices.filter(
     (device) =>
@@ -127,7 +146,14 @@ export default function DeviceRegistryPanel({
     saving ? undefined : save,
   );
   async function save() {
-    if (!draft || saving || !form.current?.checkValidity()) return false;
+    if (
+      !found ||
+      readFailed ||
+      !draft ||
+      saving ||
+      !form.current?.checkValidity()
+    )
+      return false;
     setSaving(true);
     setSaveError("");
     try {
@@ -197,6 +223,12 @@ export default function DeviceRegistryPanel({
     <section className="static-wan-form" aria-label={t("Device registry")}>
       <h3>{t("Device registry")}</h3>
       <IGDPanel devices focus={igdFocus} />
+      <IsolatedClients initial={isolated} />
+      {(choice || deviceId) && snapshot && !found && (
+        <p role="alert">
+          {t("The router no longer has this device in the registry.")}
+        </p>
+      )}
       <div className="static-wan-fields">
         <label className="static-wan-field">
           {t("Search devices")}
@@ -279,7 +311,7 @@ export default function DeviceRegistryPanel({
                       onClick={() => {
                         if (selection === deviceKey(device)) return;
                         switchItem("device", () => {
-                          setSelection(deviceKey(device));
+                          setChoice(device);
                           setDraft(undefined);
                           setSaveError("");
                         });
@@ -300,7 +332,12 @@ export default function DeviceRegistryPanel({
         </div>
       )}
       {selected && (
-        <section id="selected-device" aria-label={t("Device details")}>
+        <section
+          ref={card}
+          tabIndex={-1}
+          id="selected-device"
+          aria-label={t("Device details")}
+        >
           <h4>{selected.name || selected.mac}</h4>
           <p>
             {selected.zone} · {selected.mac}
@@ -319,7 +356,7 @@ export default function DeviceRegistryPanel({
             device={selected}
             observedAt={snapshot?.observed_at}
             refresh={refresh}
-            stale={!!(readFailed || snapshot?.stale || snapshot?.truncated)}
+            stale={stale}
           />
           {draft ? (
             <form
@@ -370,7 +407,7 @@ export default function DeviceRegistryPanel({
                   }
                 />
               </label>
-              <button type="submit" disabled={saving}>
+              <button type="submit" disabled={!found || readFailed || saving}>
                 {t("Save device profile")}
               </button>
               <button
@@ -386,28 +423,36 @@ export default function DeviceRegistryPanel({
               {saveError && <p role="alert">{t(saveError)}</p>}
             </form>
           ) : (
-            <button type="button" onClick={() => edit(selected)}>
+            <button
+              type="button"
+              disabled={!found || readFailed}
+              onClick={() => edit(selected)}
+            >
               {t("Edit device profile")}
             </button>
           )}
-          <DevicePaths key={deviceKey(selected)} device={deviceKey(selected)} />
+
           <DeviceReservationForm
             key={reservations?.zone + "/" + deviceKey(selected)}
             zone={selected.zone}
             mac={selected.mac}
             observedAddresses={
-              readFailed || snapshot?.stale || snapshot?.truncated
+              stale
                 ? []
-                : selected.addresses
-                    .filter(
-                      (address) =>
-                        !address.ip.includes(":") &&
-                        address.confidence !== "conflict" &&
-                        (address.leased || address.confidence === "observed"),
-                    )
-                    .map((address) => address.ip)
+                : confirmedAddresses(selected).filter((ip) => !ip.includes(":"))
             }
           />
+          <DeviceActions
+            key={deviceKey(selected) + ":" + refresh}
+            device={selected}
+            stale={stale}
+          />
+          {!stale && (
+            <DevicePaths
+              key={deviceKey(selected)}
+              device={deviceKey(selected)}
+            />
+          )}
         </section>
       )}
     </section>

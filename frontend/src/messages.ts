@@ -1,5 +1,56 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Other confirmed LAN clients in scope":
+    "Другие подтверждённые клиенты этой LAN",
+  "Selected client": "Выбранный клиент",
+  "Back to device card": "Вернуться в карточку устройства",
+  "Cannot confirm this client. Reopen its card.":
+    "Клиент не подтверждён. Откройте его карточку заново.",
+  "This is a shared editor. Check all entries before applying.":
+    "Общий редактор. Перед применением проверьте все записи.",
+  "Client actions": "Действия с клиентом",
+  "The active LAN zone could not be matched.":
+    "Не удалось сопоставить устройство с активной зоной LAN.",
+  "Temporary IGD openings belong to isolated clients. Check them in the separate IGD panel.":
+    "Временные пробросы IGD относятся к изолированным клиентам. Проверяйте их на отдельной панели IGD.",
+  "Check access, limits, VPN and rules":
+    "Проверить доступ, лимиты, VPN и правила",
+  "Snapshot at last check. Shared rules can also affect this client.":
+    "Данные на момент проверки. На клиента могут влиять и общие правила.",
+  "Firewall disabled. Access and forwarding cannot be confirmed.":
+    "Межсетевой экран выключен. Проверить доступ и пробросы невозможно.",
+  "Enabled forwards to confirmed addresses":
+    "Включённые пробросы на подтверждённые адреса",
+  "No matching entries.": "Подходящих записей нет.",
+  "Device rules require an active zone policy.":
+    "Для правил устройств нужна действующая политика зон.",
+  "Review firewall and forwards": "Открыть правила экрана и пробросы",
+  "A pending change or missing revision prevents editing.":
+    "Изменение ожидает подтверждения или неизвестна редакция настроек. Правка недоступна.",
+  "Review shared routing policies": "Открыть общие политики маршрутизации",
+  "Upload {up} · Download {down} kbit/s": "Отправка {up} · Приём {down} кбит/с",
+  "No individual limit.": "Индивидуальный лимит не задан.",
+  "Review the active shared queue before changing limits.":
+    "Перед сменой лимитов проверьте действующую общую очередь.",
+  "Configured queue is inactive.": "Настроенная очередь не активна.",
+  "Review client limits": "Открыть лимиты клиентов",
+  "VPN status unavailable.": "Состояние VPN недоступно.",
+  "No client profile selected.": "Нет выбранного профиля клиента.",
+  "Selected VPN profile does not match this MAC and its confirmed addresses.":
+    "Профиль VPN не соответствует этому MAC и подтверждённым адресам.",
+  "Client tunnel active": "Туннель клиента активен",
+  "Client tunnel inactive": "Туннель клиента не активен",
+  "Review VPN selection": "Проверить выбор клиента VPN",
+  "Isolated path clients": "Изолированные клиенты маршрутизации",
+  "Check isolated path clients":
+    "Проверить изолированных клиентов маршрутизации",
+  "Isolated session only. LAN names, leases, VPN and limits are unavailable here.":
+    "Только изолированный сеанс. Здесь недоступны имена и аренды LAN, VPN и лимиты.",
+  "Isolated client card": "Карточка изолированного клиента",
+  "Other group members": "Другие участники групп",
+  "Edit rules for this client": "Изменить правила для этого клиента",
+  "Other affected clients": "Другие затронутые клиенты",
+  "Affected clients": "Затронутые клиенты",
   "Device traffic": "Трафик устройства",
   "Addresses and current rates": "Адреса и текущая скорость",
   "No current address observation.": "Сейчас нет данных об адресах.",

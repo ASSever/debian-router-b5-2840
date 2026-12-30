@@ -1,9 +1,15 @@
+import { checkActions } from "./deviceActionsCheck";
 import { checkDeviceTraffic } from "./deviceTrafficCheck";
 import { checkTopology } from "./topologyCheck";
 import { checkReservationBatch } from "./reservationBatchCheck";
 import { checkFileOperation } from "./fileOperationCheck";
 import { checkSettingsFile } from "./settingsFileCheck";
 import { expect, test } from "@playwright/test";
+
+test(
+  "device editors return by identity and freeze a missing owner without losing the note",
+  checkActions,
+);
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/*", (route) => {

@@ -39,7 +39,7 @@ type Config = {
   routes: Route[];
   ipv6: typeof emptyIPv6 | null;
 };
-type Status = RoutingTableData & {
+export type Status = RoutingTableData & {
   backup_ports?: SparePort[];
   backup_status?: BackupObservation;
   path_segments?: string[];

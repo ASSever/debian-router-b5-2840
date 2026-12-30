@@ -15,6 +15,9 @@ func (a *api) sqm(w http.ResponseWriter, r *http.Request) {
 		if !a.authorizeNetworkMutation(w, r) {
 			return
 		}
+		if !a.confirmDeviceOrigin(w, r) {
+			return
+		}
 		var change sqm.Change
 		if decodeJSON(w, r, &change) != nil || !change.Valid() {
 			writeJSON(w, 400, map[string]string{"error": "invalid_sqm"})

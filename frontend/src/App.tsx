@@ -1,4 +1,5 @@
 import { visibleInterval } from "./visibleInterval";
+import DeviceOrigin from "./DeviceOrigin";
 import RouteRequests from "./RouteRequests";
 import ConfigurationFiles from "./ConfigurationFiles";
 import DraftGuard, { DraftSection } from "./DraftGuard";
@@ -438,155 +439,171 @@ function RouterApp() {
           <ReservationsProvider active={authorized && path === "/devices"}>
             <DraftGuard>
               <RouteRequests key={path}>
-                <DraftSection>
-                  {path === "/internet" && (
-                    <div className="ui-page">
-                      <NetworkPortWizard
-                        access={access}
+                <DeviceOrigin
+                  id={
+                    authorized &&
+                    ["/internet", "/firewall", "/routing", "/vpn"].includes(
+                      path ?? "",
+                    )
+                      ? location.state?.deviceId
+                      : undefined
+                  }
+                >
+                  <DraftSection>
+                    {path === "/internet" && (
+                      <div className="ui-page">
+                        <NetworkPortWizard
+                          access={access}
+                          sessionKey={sessionKey}
+                        />
+                        {authorized ? (
+                          <div className="ui-page">
+                            <p>
+                              <Link to="/diagnostics">
+                                {t("WAN status and diagnostics")}
+                              </Link>
+                            </p>
+                            <WANProfilePanel />
+                            <SQMPanel />
+                          </div>
+                        ) : (
+                          <LockedPanel title={t("Static IPv4 settings")} />
+                        )}
+                      </div>
+                    )}
+                    {authorized ? (
+                      <>
+                        {path === "/lan" && (
+                          <div className="ui-page">
+                            <LANPanel />
+                            <LANSegments />
+                            <LANDNSPanel />
+                          </div>
+                        )}
+                        {path === "/devices" && (
+                          <div className="ui-page">
+                            <DeviceRegistryPanel
+                              deviceId={location.state?.deviceId}
+                              isolated={location.state?.isolated}
+                              igdFocus={
+                                new URLSearchParams(location.search).get(
+                                  "igd",
+                                ) ?? ""
+                              }
+                            />
+                            <DHCPReservationsPanel />
+                            <DHCPLeasesPanel />
+                            <LANNeighborsPanel />
+                          </div>
+                        )}
+                        {(path === "/firewall" || path === "/routing") && (
+                          <div className="ui-page">
+                            <FirewallPanel routing={path === "/routing"} />
+                            {path === "/firewall" && authorized && <IGDPanel />}
+                            {path === "/routing" && authorized && (
+                              <>
+                                <ReservePanel />
+                                <PathEditor focus={location.state?.isolated} />
+                              </>
+                            )}
+                          </div>
+                        )}
+                        {path === "/ddns" && (
+                          <div className="ui-page">
+                            <DDNSPanel />
+                          </div>
+                        )}
+                        {path === "/containers" && (
+                          <div className="ui-page">
+                            <ContainersPanel />
+                          </div>
+                        )}
+                        {path === "/mqtt" && (
+                          <div className="ui-page">
+                            <MQTTPanel />
+                          </div>
+                        )}
+                        {path === "/vpn" && (
+                          <div className="ui-page">
+                            <VPNPanel />
+                          </div>
+                        )}
+                        {path === "/proxy" && (
+                          <div className="ui-page">
+                            <ProxySubscriptionPanel />
+                            <ZapretPanel />
+                          </div>
+                        )}
+                        {path === "/diagnostics" && (
+                          <div className="ui-page">
+                            <WANDiagnosticPanel
+                              active
+                              onChecked={(result) =>
+                                setInternetCheck({ sessionKey, result })
+                              }
+                            />
+                            <NetworkDiagnostics />
+                            <SerialDiagnostics />
+                            <MeasurementLab />
+                            <ServiceJournal />
+                            <FailureReport />
+                          </div>
+                        )}
+                        {path === "/system" && (
+                          <div className="ui-page">
+                            <SystemOverview />
+                            <ApplicationUpdate />
+                            <LanCertificate />
+                            <AccountSessions />
+                            <ConfigurationFiles key={sessionKey} />
+                            <SystemPanel
+                              onRestored={(message) => {
+                                setRestoreStatus(message);
+                                sessionRevoked();
+                              }}
+                            />
+                            <ConfigAuditPanel />
+                          </div>
+                        )}
+                      </>
+                    ) : path &&
+                      path !== "/" &&
+                      path !== "/internet" &&
+                      path !== "/monitoring" &&
+                      path !== "/services" ? (
+                      <p>
+                        {t("Sign in as administrator to view this section.")}
+                      </p>
+                    ) : null}
+                    {((path === "/" && authorized) ||
+                      path === "/monitoring" ||
+                      path === "/services") && (
+                      <Dashboard
+                        authorized={authorized}
                         sessionKey={sessionKey}
+                        view={
+                          path === "/"
+                            ? "overview"
+                            : path === "/services"
+                              ? "services"
+                              : "monitoring"
+                        }
+                        health={health.status}
+                        checkedAt={health.checkedAt ?? undefined}
+                        internetCheck={
+                          internetCheck?.sessionKey === sessionKey
+                            ? internetCheck.result
+                            : undefined
+                        }
                       />
-                      {authorized ? (
-                        <div className="ui-page">
-                          <p>
-                            <Link to="/diagnostics">
-                              {t("WAN status and diagnostics")}
-                            </Link>
-                          </p>
-                          <WANProfilePanel />
-                          <SQMPanel />
-                        </div>
-                      ) : (
-                        <LockedPanel title={t("Static IPv4 settings")} />
-                      )}
-                    </div>
-                  )}
-                  {authorized ? (
-                    <>
-                      {path === "/lan" && (
-                        <div className="ui-page">
-                          <LANPanel />
-                          <LANSegments />
-                          <LANDNSPanel />
-                        </div>
-                      )}
-                      {path === "/devices" && (
-                        <div className="ui-page">
-                          <DeviceRegistryPanel
-                            igdFocus={
-                              new URLSearchParams(location.search).get("igd") ??
-                              ""
-                            }
-                          />
-                          <DHCPReservationsPanel />
-                          <DHCPLeasesPanel />
-                          <LANNeighborsPanel />
-                        </div>
-                      )}
-                      {(path === "/firewall" || path === "/routing") && (
-                        <div className="ui-page">
-                          <FirewallPanel routing={path === "/routing"} />
-                          {path === "/firewall" && authorized && <IGDPanel />}
-                          {path === "/routing" && authorized && (
-                            <>
-                              <ReservePanel />
-                              <PathEditor />
-                            </>
-                          )}
-                        </div>
-                      )}
-                      {path === "/ddns" && (
-                        <div className="ui-page">
-                          <DDNSPanel />
-                        </div>
-                      )}
-                      {path === "/containers" && (
-                        <div className="ui-page">
-                          <ContainersPanel />
-                        </div>
-                      )}
-                      {path === "/mqtt" && (
-                        <div className="ui-page">
-                          <MQTTPanel />
-                        </div>
-                      )}
-                      {path === "/vpn" && (
-                        <div className="ui-page">
-                          <VPNPanel />
-                        </div>
-                      )}
-                      {path === "/proxy" && (
-                        <div className="ui-page">
-                          <ProxySubscriptionPanel />
-                          <ZapretPanel />
-                        </div>
-                      )}
-                      {path === "/diagnostics" && (
-                        <div className="ui-page">
-                          <WANDiagnosticPanel
-                            active
-                            onChecked={(result) =>
-                              setInternetCheck({ sessionKey, result })
-                            }
-                          />
-                          <NetworkDiagnostics />
-                          <SerialDiagnostics />
-                          <MeasurementLab />
-                          <ServiceJournal />
-                          <FailureReport />
-                        </div>
-                      )}
-                      {path === "/system" && (
-                        <div className="ui-page">
-                          <SystemOverview />
-                          <ApplicationUpdate />
-                          <LanCertificate />
-                          <AccountSessions />
-                          <ConfigurationFiles key={sessionKey} />
-                          <SystemPanel
-                            onRestored={(message) => {
-                              setRestoreStatus(message);
-                              sessionRevoked();
-                            }}
-                          />
-                          <ConfigAuditPanel />
-                        </div>
-                      )}
-                    </>
-                  ) : path &&
-                    path !== "/" &&
-                    path !== "/internet" &&
-                    path !== "/monitoring" &&
-                    path !== "/services" ? (
-                    <p>{t("Sign in as administrator to view this section.")}</p>
-                  ) : null}
-                  {((path === "/" && authorized) ||
-                    path === "/monitoring" ||
-                    path === "/services") && (
-                    <Dashboard
-                      authorized={authorized}
-                      sessionKey={sessionKey}
-                      view={
-                        path === "/"
-                          ? "overview"
-                          : path === "/services"
-                            ? "services"
-                            : "monitoring"
-                      }
-                      health={health.status}
-                      checkedAt={health.checkedAt ?? undefined}
-                      internetCheck={
-                        internetCheck?.sessionKey === sessionKey
-                          ? internetCheck.result
-                          : undefined
-                      }
-                    />
-                  )}
-                  {path === "/system" && restoreStatus.length > 0 && (
-                    <p role="status">
-                      {restoreStatus.map((message) => t(message)).join(" ")}
-                    </p>
-                  )}
-                </DraftSection>
+                    )}
+                    {path === "/system" && restoreStatus.length > 0 && (
+                      <p role="status">
+                        {restoreStatus.map((message) => t(message)).join(" ")}
+                      </p>
+                    )}
+                  </DraftSection>
+                </DeviceOrigin>
               </RouteRequests>
             </DraftGuard>
           </ReservationsProvider>

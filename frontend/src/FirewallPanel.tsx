@@ -12,7 +12,7 @@ import FirewallRulesPanel, {
 import RoutingPanel from "./RoutingPanel";
 
 const endpoint = "/api/network/firewall";
-type Status = {
+export type Status = {
   enabled: boolean;
   wan?: string;
   pending?: FirewallTransaction;
