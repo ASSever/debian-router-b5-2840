@@ -1,4 +1,5 @@
 """Lifecycle checks invoked only from the isolated IGD lease fixture."""
+from datetime import datetime
 import json
 import os
 import signal
@@ -35,8 +36,12 @@ def active(peer=A):
     data = control()
     require(data["state"] == "ready" and len(data["grants"]) == 1, "readback")
     grant = data["grants"][0]
+    issued, now, expires = (datetime.fromisoformat(t) for t in
+                            (grant["Issued"], data["now"], grant["Expires"]))
+    require(all(t.utcoffset() is not None for t in (issued, now, expires))
+            and issued <= now < expires, "lease interval")
     require(grant["Target"] == CLIENTS[peer] and grant["Owner"] == DEVICES[CLIENTS[peer]]
-            and grant["ID"] and grant["Issued"] <= data["now"] < grant["Expires"], "actual owner")
+            and grant["ID"], "actual owner")
     wan(40000, peer)
     return grant["ID"]
 

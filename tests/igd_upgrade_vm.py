@@ -14,7 +14,7 @@ PENDING = Path("/var/lib/debian-router-upgrade/pending")
 
 def main():
     if os.geteuid() or socket.gethostname().split(".")[0] != "b5-step96" or \
-            sp.check_output(["systemd-detect-virt", "--vm"]).strip() != "kvm":
+            sp.check_output(["systemd-detect-virt", "--vm"]).strip() != b"kvm":
         raise RuntimeError("disposable KVM only")
     version = sys.argv[1]
     source = (Path.cwd() / "dist" / version).resolve(strict=True)
