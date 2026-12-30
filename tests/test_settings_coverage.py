@@ -25,6 +25,7 @@ class SettingsCoverageTest(unittest.TestCase):
         owners = coverage.validate(self.rows, self.sources)
         self.assertEqual(owners["cli", "wifi-ap"], "wifi")
         self.assertEqual(owners["cli", "igd-probe"], "diagnostics")
+        self.assertEqual(owners["cli", "igd-lease"], "diagnostics")
         self.assertEqual(owners["cli", "router-api transfer"], "restore")
         restore = next(row for row in self.rows if row["id"] == "restore")
         self.assertIn("candidate_checked", restore["types"]["router-api.readiness"])
