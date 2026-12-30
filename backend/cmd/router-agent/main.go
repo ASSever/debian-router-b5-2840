@@ -33,6 +33,9 @@ func run(arguments []string) error {
 	if len(arguments) == 1 && arguments[0] == "flow-reserve" {
 		return network.FlowReserve(os.Stdin, os.Stdout)
 	}
+	if len(arguments) == 1 && arguments[0] == "group-reserve-panel" {
+		return network.GroupReservePanel(os.Stdin, os.Stdout)
+	}
 	if len(arguments) == 1 && arguments[0] == "group-reserve" {
 		return network.GroupReserve(os.Stdin, os.Stdout)
 	}

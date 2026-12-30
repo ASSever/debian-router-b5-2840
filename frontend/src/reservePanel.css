@@ -1,0 +1,71 @@
+.reserve-panel,
+.reserve-panel :is(div, fieldset, input, select, label, button) {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
+}
+.reserve-panel .reserve-status,
+.reserve-panel .reserve-probes,
+.reserve-panel .reserve-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.8rem;
+}
+.reserve-panel .reserve-status,
+.reserve-panel .reserve-preview {
+  margin-block: 1rem;
+  border-inline-start: 0.25rem solid var(--color-muted, #68839c);
+  padding-inline-start: 1rem;
+}
+.reserve-panel :is(.reserve-status, .reserve-preview, [role="alert"]):focus {
+  outline: 3px solid currentColor;
+  outline-offset: 3px;
+  scroll-margin-block: 5rem;
+}
+.reserve-panel .reserve-probes > div,
+.reserve-panel fieldset {
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--color-border, #a5b4c4);
+  border-radius: 0.7rem;
+}
+.reserve-panel .reserve-controls,
+.reserve-panel fieldset,
+.reserve-panel .reserve-fields label {
+  display: grid;
+  gap: 0.7rem;
+}
+.reserve-panel .reserve-controls {
+  margin-block: 1rem;
+}
+.reserve-panel legend,
+.reserve-panel h4 {
+  font-weight: 650;
+}
+.reserve-panel :is(ul, ol) {
+  padding-inline-start: 1.4rem;
+  margin-block: 0.6rem;
+}
+.reserve-panel .reserve-fields :is(input, select) {
+  width: 100%;
+  font: inherit;
+  padding: 0.55rem;
+}
+.reserve-panel .reserve-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin-block: 0.6rem;
+}
+.reserve-panel .reserve-check input {
+  flex-shrink: 0;
+  width: 1.2rem;
+  height: 1.2rem;
+  margin: 0.1rem;
+}
+.reserve-panel button {
+  height: auto;
+  white-space: normal;
+  min-height: 2.75rem;
+}

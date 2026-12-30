@@ -33,6 +33,8 @@ type groupRequest struct {
 }
 
 type groupSession struct {
+	panel                                 *reservePanel
+	probed                                int64
 	mu                                    sync.Mutex
 	origin                                time.Time
 	catalog                               proxy.Subscription
@@ -53,7 +55,7 @@ type groupSession struct {
 func (s *groupSession) now() int64 { return 1 + time.Since(s.origin).Milliseconds() }
 func memberKey(id int) string      { return "s" + strconv.Itoa(id) }
 func (s *groupSession) selected() int {
-	if s.frame.FreshUntil <= s.now() {
+	if s.frame.FreshUntil <= s.now() || s.panel != nil && s.panel.expired(s.now()) {
 		return 0
 	}
 	for _, id := range s.order {
@@ -66,6 +68,9 @@ func (s *groupSession) selected() int {
 
 func (s *groupSession) reset() {
 	p := pathpolicy.ReservePolicy{Generation: s.generation, Scope: "server", Family: 4, Protocol: "tcp", Down: 2, Up: 3, TTL: healthTTL.Milliseconds(), Cooldown: 10000, Return: "prefer"}
+	if s.panel != nil {
+		s.panel.settings.configure(&p)
+	}
 	for _, id := range s.order {
 		p.Order = append(p.Order, pathpolicy.ReserveTarget{ID: memberKey(id), Kind: pathpolicy.Proxy})
 	}
@@ -73,6 +78,7 @@ func (s *groupSession) reset() {
 	s.cursor, _ = pathpolicy.NewReserveCursor(p)
 	s.frame = pathpolicy.ReserveFrame{Selected: "block", Status: "awaiting_probes"}
 	s.last = nil
+	s.probed = 0
 }
 
 func (s *groupSession) observe(r groupObservation) {
@@ -87,6 +93,7 @@ func (s *groupSession) observe(r groupObservation) {
 	}
 	s.rounds++
 	s.last = r.outcomes
+	s.probed = r.start
 	states := map[string]string{}
 	for _, id := range s.order {
 		value := "down"
@@ -222,6 +229,9 @@ func (s *groupSession) start(q groupRequest) string {
 }
 
 func (s *groupSession) apply(q groupRequest) string {
+	if s.panel != nil && (q.Action == "manual" || q.Action == "auto") {
+		return "panel_only"
+	}
 	if q.Action == "status" {
 		return "status"
 	}
@@ -310,6 +320,12 @@ func decodeGroup(raw []byte) (groupRequest, bool) {
 // GroupReserve is an opt-in, private stdio session, never a service on the
 // initial network. The event loop is the only publisher of new decisions.
 func GroupReserve(in io.Reader, out io.Writer) error {
+	return runGroupReserve(in, out, false)
+}
+
+func GroupReservePanel(in io.Reader, out io.Writer) error { return runGroupReserve(in, out, true) }
+
+func runGroupReserve(in io.Reader, out io.Writer, panel bool) error {
 	if os.Geteuid() != 0 || !healthNamespace("b5-reserve") {
 		return errGroup
 	}
@@ -326,6 +342,20 @@ func GroupReserve(in io.Reader, out io.Writer) error {
 			s.remove(id)
 		}
 	}()
+	var calls <-chan reserveCall
+	var deadlines <-chan time.Time
+	if panel {
+		s.panel = newReservePanel()
+		queue, closePanel, err := openReservePanel()
+		if err != nil {
+			return err
+		}
+		defer closePanel()
+		calls = queue
+		clock := time.NewTicker(250 * time.Millisecond)
+		defer clock.Stop()
+		deadlines = clock.C
+	}
 	requests := make(chan string)
 	go func() {
 		defer close(requests)
@@ -342,6 +372,14 @@ func GroupReserve(in io.Reader, out io.Writer) error {
 	enc := json.NewEncoder(out)
 	for {
 		select {
+		case <-deadlines:
+			s.mu.Lock()
+			s.releaseExpired()
+			s.mu.Unlock()
+		case c := <-calls:
+			s.mu.Lock()
+			c.result <- s.handlePanel(c.request)
+			s.mu.Unlock()
 		case raw, ok := <-requests:
 			if !ok {
 				return nil
