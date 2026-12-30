@@ -141,7 +141,7 @@ func healthOwner(s pathpolicy.Snapshot) (string, error) {
 			return "", errHealthOwner
 		}
 	}
-	table, err := tunRun(nil, nftPath, "-s", "list", "table", "inet", "b5_pair")
+	table, err := tunRun(nil, nftPath, "-s", "-t", "list", "table", "inet", "b5_pair")
 	if err != nil || !strings.Contains(table, "chain "+owner+" {") || !strings.Contains(table, "chain "+policy+" {") || strings.Count(table, "chain policy_") != 1 {
 		return "", errHealthOwner
 	}
@@ -258,6 +258,10 @@ func PathHealth(args []string, in io.Reader, out io.Writer) error {
 	if len(args) == 1 {
 		return req.worker(args[0], out)
 	}
+	return req.runHealth(out)
+}
+
+func (req healthRequest) runHealth(out io.Writer) error {
 	if !healthNamespace("stage67-lan") {
 		return errHealthOwner
 	}

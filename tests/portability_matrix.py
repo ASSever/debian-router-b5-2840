@@ -11,6 +11,8 @@ BASE_SHA = "e40fafbd4f3b064d276504c0f85252071a5ba84e2e6688f484f9b73fe9814af5"
 # New field ID -> two distinct, executable compatibility tests. Keep the
 # initial contract intact so regenerating documentation alone never suffices.
 EXTENSIONS = {
+    **{"owner diagnostics.network.flowPlan." + name: ("TestBeforeFlowReserve", "TestWithFlowReserve")
+       for name in ("backup", "capacity", "health", "lifetime_seconds")},
     **{"owner diagnostics.network.groupRequest." + name: ("TestBeforeGroupSession", "TestWithGroupSession")
        for name in ("action", "certificate", "feed", "generation", "group", "member", "profile")},
     **{"owner diagnostics.pathpolicy." + model + "." + name: ("TestBeforeReserveSimulation", "TestWithReserveSimulation")
