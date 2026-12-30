@@ -16,10 +16,11 @@ func SendMonitor(ctx context.Context, socket string, c *monitor.Change) (Respons
 	return sendRequest(ctx, socket, Request{Operation: "monitor-save", MonitorChange: c})
 }
 
-// The agent serializes its requests. Give these two independent reads
+// The agent serializes its requests. Give these independent reads
 // separate deadlines inside one operation so neither can monopolize it.
 // No change request or monitor event log is needed for an overview.
 func overviewSources(manager *network.StaticWANManager) Response {
+	tunnel := observeTunnel()
 	m := make(chan *monitor.Report, 1)
 	go func() {
 		m <- monitorExchange(nil, time.Now().Add(540*time.Millisecond)).Monitor
@@ -32,15 +33,25 @@ func overviewSources(manager *network.StaticWANManager) Response {
 			reply.WANProfile = &profile
 		}
 	}
+	reply.Monitor = overviewResult(ctx, m)
+	reply.OverviewVPN = overviewResult(ctx, tunnel)
+	return reply
+}
+
+// A result already in the buffer is usable even if another source has
+// spent the rest of the budget.
+func overviewResult[T any](ctx context.Context, ch <-chan *T) *T {
 	select {
-	case reply.Monitor = <-m:
-	default:
+	case value := <-ch:
+		return value
+	case <-ctx.Done():
 		select {
-		case reply.Monitor = <-m:
-		case <-ctx.Done():
+		case value := <-ch:
+			return value
+		default:
+			return nil
 		}
 	}
-	return reply
 }
 
 func monitorRequest(change *monitor.Change) Response {

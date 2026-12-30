@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"slices"
+	"strconv"
 	"time"
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/metrics"
@@ -241,6 +243,49 @@ func (s *overviewSnapshot) probes(r *monitor.Report, assign roles.Resolver) {
 	}
 }
 
+// Use the owner's monotonic limits. Keep no addresses, history or group
+// identifiers. An offline owner cannot confirm a direct or reserve path.
+func reserveObservation(st *network.ReserveState, at, now time.Time) observation {
+	unavailable := observation{Source: "group", State: "unavailable"}
+	if st == nil || len(st.Order) != 2 || st.Order[0] <= 0 || st.Order[1] <= 0 || st.Order[0] == st.Order[1] {
+		return unavailable
+	}
+	if st.Applied == 0 {
+		return observed("group", "no_exit", at, now, 5)
+	}
+	if !slices.Contains(st.Order, st.Applied) || !slices.Contains(st.Live, st.Applied) || st.Decision.Selected != "s"+strconv.Itoa(st.Applied) || st.Probed <= 0 || st.Probed > st.Now {
+		return unavailable
+	}
+	remaining := min(int64(5000), st.Decision.FreshUntil-st.Now, 15000-(st.Now-st.Probed))
+	if st.Manual != 0 {
+		if st.Applied != st.Manual {
+			return unavailable
+		}
+		remaining = min(remaining, st.Until-st.Now)
+	}
+	if remaining < 1000 {
+		return observation{Source: "group", State: "stale", At: &at}
+	}
+	state := "primary"
+	if st.Applied != st.Order[0] {
+		state = "backup"
+	}
+	return observed("group", state, at, now, int(remaining/1000))
+}
+
+func readReserveObservation(parent context.Context) func(*overviewSnapshot) {
+	ctx, cancel := context.WithTimeout(parent, 350*time.Millisecond)
+	defer cancel()
+	at := time.Now().UTC()
+	reply := network.SendReserve(ctx, network.ReserveRequest{Action: "read"})
+	if reply.Error != "" || reply.State == nil {
+		return nil
+	}
+	return func(s *overviewSnapshot) {
+		s.Sources["reserve"] = reserveObservation(reply.State, at, s.At)
+	}
+}
+
 type overviewRead func(context.Context) func(*overviewSnapshot)
 
 // Limit outstanding work per source. A slow agent cannot queue an unlimited
@@ -278,7 +323,7 @@ wait:
 		}
 	}
 	s := overviewSnapshot{Version: version, At: now().UTC(), Sources: map[string]observation{}, Ports: map[string]portReading{}, Points: []metrics.Point{}, Chart: []json.RawMessage{}}
-	for k, src := range map[string]string{"roles": "roles", "metrics": "metrics", "clients": "metrics", "services": "metrics", "wan": "profile", "dns": "monitor", "internet": "monitor"} {
+	for k, src := range map[string]string{"roles": "roles", "metrics": "metrics", "clients": "metrics", "services": "metrics", "wan": "profile", "dns": "monitor", "internet": "monitor", "vpn": "wireguard", "guard": "wireguard", "reserve": "group"} {
 		s.Sources[k] = observation{Source: src, State: "unavailable"}
 	}
 	for _, apply := range completed {
@@ -289,6 +334,7 @@ wait:
 
 func (a *api) overview(store *metrics.Store, version string) http.Handler {
 	readers := []overviewRead{
+		limitedOverview(readReserveObservation),
 		limitedOverview(func(ctx context.Context) func(*overviewSnapshot) {
 			if store == nil || !store.Available() {
 				return nil
@@ -317,6 +363,10 @@ func (a *api) overview(store *metrics.Store, version string) http.Handler {
 				return nil
 			}
 			return func(s *overviewSnapshot) {
+				if t := response.OverviewVPN; t != nil {
+					s.Sources["vpn"] = observed("wireguard", t.State, t.At, s.At, 30)
+					s.Sources["guard"] = observed("wireguard", t.Guard, t.At, s.At, 30)
+				}
 				if response.Monitor != nil {
 					s.probes(response.Monitor, assign)
 				}

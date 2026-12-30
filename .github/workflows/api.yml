@@ -48,7 +48,7 @@ jobs:
         run: go vet ./...
       - name: Check dashboard snapshot races
         working-directory: backend
-        run: go test -race ./cmd/router-api -run '^TestOverview'
+        run: go test -race ./cmd/router-api ./internal/privilegedagent -run '^TestOverview'
       - name: Check password budget and session races
         working-directory: backend
         run: go test -race ./cmd/router-api -run 'Test(PasswordLimiter|LoginThrottle|PasswordChangeBetweenVerification)'

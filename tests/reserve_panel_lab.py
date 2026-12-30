@@ -118,6 +118,48 @@ def interruptions(stack):
     print("PASS owner interruption, empty restart and independent decision")
 
 
+def topology_overview(stack):
+    session, servers = isolated(stack)
+    observe(session, 1, "confirmed")
+    time.sleep(3)
+    lab.stop(servers[1])
+    observe(session, 2, "failed_over")
+    time.sleep(4)
+    servers[1] = group.start_node(stack, 1)
+    observe(session, 1, "preferred_recovered")
+    time.sleep(3)
+    session.stop()
+    session.verify()
+
+
+def read_overview():
+    from regression_lab import authenticated, guard
+    guard()
+    q = authenticated()
+    try:
+        # The child independently checks the selected destination with
+        # actual traffic. Match the panel and summary from the same owner.
+        for slot, expected in ((0, "primary"), (1, "backup"), (0, "primary")):
+            deadline = time.monotonic() + 40
+            while time.monotonic() < deadline:
+                view = q("/api/dashboard/overview")
+                sources = view["sources"]
+                assert "group" not in view and "profile" not in view and "outcomes" not in view
+                assert sources["vpn"]["state"] == "off" and sources["guard"]["state"] == "off"
+                row = sources["reserve"]
+                if row["state"] == expected and row["fresh"]:
+                    assert 0 < row["ttl_seconds"] <= 5 and row["source"] == "group"
+                    owner = q(API, 200, "POST", {"action": "read"})
+                    if owner["applied"] == owner["order"][slot]:
+                        print("PASS group overview and actual owner", expected)
+                        break
+                time.sleep(.45)
+            else:
+                raise RuntimeError("group state not observed", expected)
+    finally:
+        q("/api/auth/session", 204, "DELETE")
+
+
 def api_interrupt():
     from regression_lab import authenticated, guard
     guard()
@@ -192,9 +234,10 @@ def main():
     if args and args[0] == "--child":
         assert os.getpid() == 1
         with ExitStack() as stack:
-            (interruptions if "interrupt" in args else exercise)(stack)
+            scenario = {"interrupt": interruptions, "overview": topology_overview}
+            scenario.get(args[-1], exercise)(stack)
         return
-    assert args in ([], ["interrupt"]) and os.getpid() != 1
+    assert args in ([], ["interrupt"], ["overview"]) and os.getpid() != 1
     assert not DIR.exists() and not DIR.is_symlink()
     owner = DIR.parent.stat()
     assert owner.st_uid == 0 and owner.st_gid and owner.st_mode & 0o777 == 0o750 and not DIR.parent.is_symlink()
@@ -210,8 +253,10 @@ def main():
                        "--propagation", "private", sys.executable, "-Bu", __file__, "--child", *args]) as proc:
             try:
                 lab.wait_for(SOCK.exists)
-                if args:
+                if args == ["interrupt"]:
                     api_interrupt()
+                if args == ["overview"]:
+                    read_overview()
                 # The default browser driver runs outside this process.
                 code = proc.wait(timeout=230)
                 assert code == 0, code

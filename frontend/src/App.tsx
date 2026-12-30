@@ -360,7 +360,13 @@ function RouterApp() {
       </header>
 
       <PageNavigation key={location.key} />
-      <main className="main-content">
+      <main
+        className={
+          authorized && path === "/"
+            ? "main-content topology-page"
+            : "main-content"
+        }
+      >
         <h1 ref={heading} tabIndex={-1}>
           {pageTitle}
         </h1>

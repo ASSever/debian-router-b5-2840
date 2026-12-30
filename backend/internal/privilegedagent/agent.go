@@ -97,6 +97,7 @@ type Response struct {
 	Monitor              *monitor.Report                        `json:"monitor,omitempty"`
 	SQM                  *sqm.Status                            `json:"sqm,omitempty"`
 	VPN                  *vpn.Panel                             `json:"vpn,omitempty"`
+	OverviewVPN          *TunnelObservation                     `json:"overview_vpn,omitempty"`
 	VPNSecret            *[]byte                                `json:"vpn_secret,omitempty"`
 	ZapretStatus         *ZapretStatus                          `json:"zapret_status,omitempty"`
 	WANDHCPResult        *networkinventory.WANDHCPResult        `json:"wan_dhcp_result,omitempty"`

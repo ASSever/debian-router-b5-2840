@@ -1,0 +1,306 @@
+.main-content.topology-page {
+  width: min(100% - 2rem, 72rem);
+  padding-block: 1.15rem 3rem;
+}
+.topology-page h1 {
+  font-size: clamp(1.7rem, 3vw, 2.2rem);
+}
+.topology-page .management-card:has(> .dashboard-actions) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  background: none;
+  box-shadow: none;
+  border: 0;
+  padding: 0;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+}
+.topology-page .management-card > h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+.topology-page .dashboard {
+  margin-top: 0.75rem;
+}
+.topology-page .dashboard > .dashboard-heading,
+.topology-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.topology-page .dashboard-body {
+  border: 0;
+  padding: clamp(0.75rem, 2vw, 1.35rem);
+}
+.topology-page .overview-observations {
+  container: topology / inline-size;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.overview-observations .topology-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.55rem 1rem;
+  padding: 0.65rem 1rem;
+  margin-bottom: 0.8rem;
+  border-radius: var(--radius-notice);
+  color: var(--color-red);
+  background: var(--color-red-bg);
+  border: 1px solid var(--color-danger-line);
+}
+.topology-notice[data-info="true"] {
+  color: var(--color-amber);
+  background: var(--color-amber-bg);
+  border-color: var(--color-warning-line);
+}
+.topology-page .overview-observations a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  max-width: 100%;
+  min-height: 2.75rem;
+  text-underline-offset: 0.2em;
+  text-decoration-color: var(--color-control-line);
+  line-height: 1.3;
+  font-weight: 600;
+}
+.topology-page .overview-observations a:hover {
+  color: var(--color-blue);
+  text-decoration-color: currentColor;
+}
+.overview-observations svg {
+  flex-shrink: 0;
+  color: var(--color-blue);
+}
+.topology-path,
+.topology-lan,
+.topology-signals {
+  display: grid;
+  gap: 1.1rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.topology-node,
+.topology-lan > div {
+  background: var(--color-inset);
+  border-radius: 0.8rem;
+  border: 1px solid var(--color-line);
+  position: relative;
+  min-width: 0;
+  padding: 0.35rem 0.85rem 0.85rem;
+}
+.topology-node + .topology-node::before {
+  position: absolute;
+  content: "";
+  right: 100%;
+  top: 1.75rem;
+  width: calc(1.1rem + 2px);
+  border-top: 2px solid var(--color-control-line);
+}
+.topology-node[data-state="down"]::before,
+.topology-node[data-state="down"] + .topology-node::before {
+  border-top: 2px dashed var(--color-red);
+}
+.topology-hub {
+  background: var(--color-selected);
+  border-color: var(--color-control-line);
+}
+.topology-node strong,
+.topology-node small,
+.topology-node > span,
+.topology-signals span,
+.topology-lan span {
+  display: block;
+}
+.topology-node strong {
+  font-size: 1.14rem;
+  line-height: 1.35;
+  margin-bottom: 0.16rem;
+}
+.topology-node small,
+.topology-hint,
+.topology-lan span,
+.topology-signals span {
+  color: var(--color-muted);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.topology-node small {
+  margin-top: 0.32rem;
+}
+.topology-rate > span {
+  display: block;
+}
+.topology-node .topology-rate {
+  padding-top: 0.42rem;
+  border-top: 1px solid var(--color-line);
+  margin-top: 0.55rem;
+}
+.topology-signals {
+  margin-block: 0.85rem;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.topology-signals > div {
+  border-top: 2px solid var(--color-line);
+  padding: 0 0.4rem 0.3rem;
+}
+.topology-signals > div[data-state="ok"],
+.topology-signals > div[data-state="active"] {
+  border-color: var(--color-green);
+}
+.topology-signals
+  > div:is(
+    [data-state="blocked"],
+    [data-state="failed"],
+    [data-state="no_exit"]
+  ) {
+  border-color: var(--color-red);
+}
+.overview-observations
+  :is(
+    [data-state="failed"],
+    [data-state="down"],
+    [data-state="blocked"],
+    [data-state="no_exit"]
+  )
+  > span {
+  color: var(--color-red);
+}
+.overview-observations
+  :is([data-state="up"], [data-state="ok"], [data-state="active"])
+  > span {
+  color: var(--color-green);
+}
+.overview-observations :is([data-state="backup"], [data-state="stale"]) > span {
+  color: var(--color-amber);
+}
+.topology-lan {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 0.65rem;
+}
+.topology-lan > div {
+  padding: 0.25rem 0.8rem 0.7rem;
+}
+.topology-lan .topology-access {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.4rem;
+  border-style: dashed;
+}
+.topology-lan .topology-access[data-marked="true"] {
+  border: 1px solid var(--color-blue);
+}
+.topology-access button {
+  color: var(--color-blue);
+  font: inherit;
+  background: var(--color-surface);
+  border: 1px solid var(--color-control-line);
+  border-radius: var(--radius-control);
+  padding: 0.5rem 0.65rem;
+  min-height: 2.75rem;
+  max-width: 100%;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.topology-hint {
+  margin: 0.5rem 0 0.75rem;
+}
+.topology-page details > summary {
+  line-height: 1.5;
+}
+.topology-page .overview-observations details {
+  border-top: 1px solid var(--color-line);
+}
+@container topology (max-width:46rem) {
+  .topology-path,
+  .topology-lan,
+  .topology-signals {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.42rem;
+  }
+  .topology-node,
+  .topology-signals > div {
+    display: grid;
+    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+    padding: 0.22rem 0.55rem;
+    column-gap: 0.3rem;
+    align-items: center;
+  }
+  .topology-node + .topology-node::before {
+    width: 0;
+    height: calc(0.42rem + 2px);
+    bottom: 100%;
+    top: auto;
+    left: 1.25rem;
+    border-top: none;
+    border-left: 2px solid var(--color-control-line);
+  }
+  .topology-node[data-state="down"]::before,
+  .topology-node[data-state="down"] + .topology-node::before {
+    border-left: 2px dashed var(--color-red);
+  }
+  .topology-node > strong,
+  .topology-node > span,
+  .topology-node > small {
+    font-size: 0.85rem;
+    margin: 0.15rem 0;
+  }
+  .topology-node > .topology-rate,
+  .topology-hub > small {
+    grid-column: 1/-1;
+  }
+  .topology-node > .topology-rate {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.15rem 0.6rem;
+    padding-top: 0.12rem;
+  }
+  .topology-signals > div {
+    border: 0;
+    border-left: 3px solid var(--color-line);
+    background: var(--color-inset);
+    border-radius: 0.25rem;
+  }
+  .topology-signals span {
+    text-align: end;
+  }
+  .topology-page .overview-observations a {
+    font-size: 0.92rem;
+    gap: 0.25rem;
+  }
+  .topology-page .overview-observations svg {
+    width: 1rem;
+  }
+  .overview-observations .topology-notice {
+    display: grid;
+    justify-items: start;
+    padding: 0.85rem;
+  }
+  .topology-node.topology-hub > span {
+    grid-column: 1/-1;
+  }
+  .topology-page .overview-observations .topology-signals a {
+    text-decoration: none;
+    color: var(--color-blue);
+  }
+}
+@container topology (max-width:16rem) {
+  .topology-node,
+  .topology-signals > div {
+    display: block;
+  }
+  .topology-signals span {
+    text-align: start;
+  }
+}
