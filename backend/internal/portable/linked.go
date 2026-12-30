@@ -64,6 +64,11 @@ func (d Document) ResolveLinked(before Document, replaceProfiles bool) (Document
 		changedPrefix(a.Routing.Routes, b.Routing.Routes) || changedPrefix(a.Routing.Paths, b.Routing.Paths)) {
 		return Document{}, errLinked
 	}
+	if n.Edge.IGD == nil {
+		n.Edge.IGD = a.Edge.IGD
+	} else if !replaceProfiles && !reflect.DeepEqual(n.Edge.IGD, a.Edge.IGD) {
+		return Document{}, errLinked
+	}
 	if n.DNS.Resolver == nil {
 		n.DNS.Resolver = a.DNS.Resolver
 	}
@@ -149,6 +154,9 @@ func (d Document) LinkedOwners(c network.ConfirmedNetwork) (network.ConfirmedNet
 	}
 	if !reflect.DeepEqual(old.DNS, n.DNS) {
 		c.DNS = n.DNS.config()
+	}
+	if n.Edge.IGD != nil {
+		c.IGD = n.Edge.IGD
 	}
 	if !reflect.DeepEqual(old.Edge, n.Edge) || !reflect.DeepEqual(before.Sections.Rules, s.Rules) {
 		c.Rules = n.Edge.config(s.Rules)

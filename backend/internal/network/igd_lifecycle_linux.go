@@ -26,6 +26,7 @@ const igdControl = "/run/b5-igd/owner.sock"
 // One gate for SOAP, administrative decisions and maintenance. Never
 // acquire the host's network lock for writing from the test service.
 type igdRuntime struct {
+	panel    *igdPanel
 	mu       sync.Mutex
 	kernel   igdKernel
 	registry *igdRegistry
@@ -78,6 +79,9 @@ func igdStable(fn func() error) error {
 // re-install. Withdraw all temporary grants and require a fresh decision.
 func (s *igdRuntime) withdraw() {
 	s.paused = true
+	if s.panel != nil && s.panel.cancel != nil {
+		s.panel.cancel()
+	}
 	clear(s.registry.grants)
 	if igdHandleID() != s.kernel.handle || igdUpdate(igdFlush) != nil || s.kernel.inspect(nil) != nil {
 		s.stop()
@@ -118,6 +122,13 @@ func igdRetire(grants igdGrants, now time.Time) {
 
 func (s *igdRuntime) refresh(force bool) error {
 	r := s.registry
+	if s.panel != nil {
+		p, err := igdStored()
+		if err != nil {
+			return err
+		}
+		s.syncPermissions(p)
+	}
 	if err := s.check(); err != nil {
 		return err
 	}
@@ -161,13 +172,17 @@ func (s *igdRuntime) apply(q igdRequest, report *os.File) int {
 	if s.paused {
 		return 501
 	}
-	if s.disabled[q.Source] {
+	if s.panel == nil && s.disabled[q.Source] {
 		return 606
 	}
 	code := 501
 	err := igdStable(func() error {
 		if err := s.refresh(false); err != nil {
 			return err
+		}
+		if s.disabled[q.Source] {
+			code = 606
+			return nil
 		}
 		code = s.registry.apply(q)
 		if code != 0 {
@@ -283,45 +298,57 @@ func (s *igdRuntime) admin(c *net.UnixConn) {
 	if c.SetDeadline(time.Now().Add(2*time.Second)) != nil {
 		return
 	}
-	raw, err := c.SyscallConn()
-	if err != nil {
+	if !igdRootPeer(c) {
 		return
 	}
-	var peer *unix.Ucred
-	if raw.Control(func(fd uintptr) { peer, _ = unix.GetsockoptUcred(int(fd), unix.SOL_SOCKET, unix.SO_PEERCRED) }) != nil || peer == nil || peer.Uid != 0 {
-		return
-	}
-	var cmd igdCommand
 	limit := &io.LimitedReader{R: c, N: 513}
 	dec := json.NewDecoder(limit)
 	dec.DisallowUnknownFields()
+	if s.panel != nil {
+		var q IGDChange
+		if dec.Decode(&q) != nil || dec.Decode(new(any)) != io.EOF || limit.N == 0 {
+			return
+		}
+		_ = json.NewEncoder(c).Encode(s.panelCommand(q))
+		return
+	}
+	var cmd igdCommand
 	if dec.Decode(&cmd) != nil || dec.Decode(new(any)) != io.EOF || limit.N == 0 {
 		return
 	}
 	_ = json.NewEncoder(c).Encode(s.control(cmd))
 }
 
-func igdSocket() (*net.UnixListener, error) {
-	dir, err := os.Lstat(filepath.Dir(igdControl))
+func igdSocket(path string) (*net.UnixListener, error) {
+	dir, err := os.Lstat(filepath.Dir(path))
 	if err != nil || !dir.IsDir() || dir.Mode().Perm() != 0700 || dir.Sys().(*syscall.Stat_t).Uid != 0 {
 		return nil, errIGDScope
 	}
-	if old, err := os.Lstat(igdControl); err == nil {
+	if path == igdPublished {
+		pub, e := os.Stat("/proc/1/root" + filepath.Dir(path))
+		if e != nil || !os.SameFile(dir, pub) {
+			return nil, errIGDScope
+		}
+	}
+	if old, err := os.Lstat(path); err == nil {
+		if path == igdPublished {
+			return nil, errIGDScope
+		}
 		if old.Mode()&os.ModeSocket == 0 || old.Sys().(*syscall.Stat_t).Uid != 0 {
 			return nil, errIGDScope
 		}
 		// The caller already holds exclusive ownership of the new table.
-		if err = os.Remove(igdControl); err != nil {
+		if err = os.Remove(path); err != nil {
 			return nil, err
 		}
 	} else if !os.IsNotExist(err) {
 		return nil, err
 	}
-	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: igdControl, Net: "unix"})
+	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
 	if err != nil {
 		return nil, err
 	}
-	if err = os.Chmod(igdControl, 0600); err != nil {
+	if err = os.Chmod(path, 0600); err != nil {
 		l.Close()
 		return nil, err
 	}

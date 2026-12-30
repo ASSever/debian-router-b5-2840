@@ -1,0 +1,88 @@
+.igd {
+  display: grid;
+  min-width: 0;
+  gap: 0.75rem;
+  padding-block: 1.1rem;
+  border-block-start: 1px solid currentColor;
+  overflow-wrap: anywhere;
+}
+.igd-head,
+.igd-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+.igd-head {
+  justify-content: space-between;
+}
+.igd h3,
+.igd h4,
+.igd p {
+  margin: 0;
+}
+.igd h3:focus,
+.igd-client:focus {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+.igd-state {
+  font-weight: 650;
+}
+.igd-clients {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 0.8rem;
+}
+.igd-client,
+.igd-confirm,
+.igd-lease {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 0.6rem;
+  border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+  border-radius: 0.7rem;
+  padding: 0.9rem;
+}
+.igd-confirm {
+  border-color: currentColor;
+}
+.igd-lease {
+  border: 0;
+  border-top: 1px solid currentColor;
+  border-radius: 0;
+  padding: 0.65rem 0 0;
+}
+.igd :is(button, a) {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.igd a {
+  display: inline-flex;
+  align-items: center;
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+.igd button {
+  font: inherit;
+  color: inherit;
+  border: 1px solid currentColor;
+  border-radius: 0.5rem;
+  background: transparent;
+  padding: 0.5rem 0.85rem;
+  cursor: pointer;
+}
+.igd button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.igd :is(button:not(:disabled), a):hover {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+.igd :focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 3px;
+}

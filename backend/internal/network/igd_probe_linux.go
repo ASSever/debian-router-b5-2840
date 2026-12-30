@@ -164,6 +164,11 @@ func (ep igdEndpoint) serve(parent context.Context, limit time.Duration) error {
 	if err := ipv4.NewPacketConn(udp).JoinGroup(lan, &net.UDPAddr{IP: net.IPv4(239, 255, 255, 250)}); err != nil {
 		return err
 	}
+	if ep.ready != nil {
+		if err := ep.ready(); err != nil {
+			return err
+		}
+	}
 	server := &http.Server{
 		Handler: ep, MaxHeaderBytes: 4096,
 		ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 3 * time.Second, WriteTimeout: 3 * time.Second,

@@ -27,6 +27,8 @@ func (m *StaticWANManager) linkedPath(owner string) string {
 		return m.reservationPath()
 	case "dns":
 		return m.dnsSettingsPath()
+	case "igd":
+		return m.igdPath()
 	case "firewall":
 		return m.firewallRulesPath()
 	case "routing":
@@ -40,7 +42,7 @@ func (f Foundation) restartLAN() bool {
 }
 
 func sameLinkedOwners(a, b ConfirmedNetwork) bool {
-	return reflect.DeepEqual(a.LAN.DHCP, b.LAN.DHCP) && slices.Equal(a.Reservations, b.Reservations) && reflect.DeepEqual(a.DNS, b.DNS) && reflect.DeepEqual(a.Rules, b.Rules) && reflect.DeepEqual(a.Routing, b.Routing)
+	return reflect.DeepEqual(a.IGD, b.IGD) && reflect.DeepEqual(a.LAN.DHCP, b.LAN.DHCP) && slices.Equal(a.Reservations, b.Reservations) && reflect.DeepEqual(a.DNS, b.DNS) && reflect.DeepEqual(a.Rules, b.Rules) && reflect.DeepEqual(a.Routing, b.Routing)
 }
 
 // The CLI and the recovery unit must run the same installed agent for
@@ -68,12 +70,16 @@ func (m *StaticWANManager) captureLinked(f *Foundation, c, next ConfirmedNetwork
 		old, new any
 	}{
 		{"firewall", c.Rules, next.Rules},
+		{"igd", c.IGD, next.IGD},
 		{"routing", c.Routing, next.Routing},
 		{"reservations", c.Reservations, next.Reservations},
 		{"dns", c.DNS, next.DNS},
 	} {
 		if reflect.DeepEqual(pair.old, pair.new) {
 			continue
+		}
+		if pair.name == "igd" && next.IGD == nil {
+			return ErrFoundation
 		}
 		path := m.linkedPath(pair.name)
 		data, exists, _, err := readStaticWANFile(path)

@@ -26,6 +26,7 @@ GET	/api/monitor	admin
 GET	/api/mqtt	admin
 GET	/api/network/dhcp	admin
 GET	/api/network/firewall	admin
+GET	/api/network/firewall/igd	admin
 GET	/api/network/firewall/rules	admin
 GET	/api/network/interfaces	admin
 GET	/api/network/lan	admin
@@ -78,6 +79,7 @@ POST	/api/diagnostics/rs232	admin
 POST	/api/lan-tls	admin
 POST	/api/network/firewall	admin
 POST	/api/network/firewall/confirm	admin
+POST	/api/network/firewall/igd	admin
 POST	/api/network/firewall/rollback	admin
 POST	/api/network/firewall/zones	admin
 POST	/api/network/lan	admin

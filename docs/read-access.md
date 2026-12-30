@@ -20,7 +20,7 @@
 | GET, HEAD | `/api/config/audit`, `/api/config/audit/export` | Администратор после смены пароля |
 | POST | `/api/config/desired/rollback` | Администратор после смены пароля, требуется `If-Match` |
 | GET, HEAD | `/api/network/lan`, `/api/network/lan/dns`, `/api/network/lan/reservations` | Администратор после смены пароля |
-| GET, HEAD | `/api/network/firewall`, `/api/network/firewall/rules`, `/api/network/routing`, `/api/network/traffic` | Администратор после смены пароля |
+| GET, HEAD | `/api/network/firewall`, `/api/network/firewall/igd`, `/api/network/firewall/rules`, `/api/network/routing`, `/api/network/traffic` | Администратор после смены пароля |
 | GET, HEAD | `/api/proxy/subscription`, `/api/proxy/profile` | Администратор после смены пароля |
 | GET, HEAD | `/api/backup/estimate`, `/api/backup/schedule` | Администратор после смены пароля. Чтение без продления сеанса |
 | PUT | `/api/backup/schedule` | Администратор с повторной проверкой пароля, Origin, подтверждением и текущей ревизией |
@@ -36,6 +36,7 @@
 | POST | `/api/network/lan/reservations/preview` | Администратор после смены пароля, проверка массива без записи |
 | POST, PATCH, DELETE | `/api/network/lan/reservations` | Администратор после смены пароля |
 | POST | `/api/network/firewall`, `/api/network/firewall/confirm`, `/api/network/firewall/rollback` | Администратор после смены пароля |
+| POST | `/api/network/firewall/igd` | Администратор после смены пароля, Origin, ревизия и подтверждение |
 | PUT | `/api/network/firewall/rules`, `/api/network/routing` | Администратор после смены пароля |
 | POST | `/api/proxy/subscription`, `/api/proxy/subscription/check` | Администратор после смены пароля |
 | PUT | `/api/proxy/profile` | Администратор после смены пароля |

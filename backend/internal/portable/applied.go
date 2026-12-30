@@ -133,7 +133,7 @@ func Applied(c network.ConfirmedNetwork) (Document, map[string]string, error) {
 		n.Routing.IPv6 = &IPv6{v.WANAddress, v.WANGateway, v.LANPrefix}
 	}
 	f := c.Rules
-	n.Edge = Edge{Enabled: c.Enabled, Zoned: c.Zoned, Devices: list(f.Devices), Forwards: list(f.Forwards), Allow: list(f.Allow), Block: list(f.Block)}
+	n.Edge = Edge{IGD: c.IGD, Enabled: c.Enabled, Zoned: c.Zoned, Devices: list(f.Devices), Forwards: list(f.Forwards), Allow: list(f.Allow), Block: list(f.Block)}
 	d.Sections.Rules = &Collection[Rule]{Mode: "merge", Items: policyItems(f.Policy)}
 	if _, err := Encode(d); err != nil {
 		return Document{}, nil, err
