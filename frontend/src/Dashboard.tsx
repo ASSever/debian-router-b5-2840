@@ -12,12 +12,13 @@ import {
   type InternetCheck,
 } from "./wanStatus";
 import {
-  readWanProfile,
+  isWanProfile,
   wanProtocols,
   wanStates,
   type WanProfile,
 } from "./wanProfile";
 
+import ObservationSummary, { type Overview } from "./ObservationSummary";
 import TrafficHistory from "./TrafficHistory";
 import "./dashboard.css";
 
@@ -62,7 +63,14 @@ type Point = {
     services: { unit: string; state: string }[];
   };
 };
-type History = { stale: boolean; points: Point[]; version?: string };
+type RatePoint = Pick<Point, "sampled_at" | "interfaces" | "clients">;
+type History = {
+  stale: boolean;
+  points: Point[];
+  version?: string;
+  chart?: RatePoint[];
+  wan?: WanProfile;
+} & Partial<Overview>;
 type View = "overview" | "monitoring" | "services";
 type Readiness = "online" | "offline" | "checking";
 const refreshInterval = 30_000;
@@ -94,7 +102,7 @@ export default function Dashboard({
       <div className="dashboard-body">
         {authorized ? (
           <DashboardContent
-            key={sessionKey}
+            key={sessionKey + "-" + view}
             view={view}
             health={health}
             checkedAt={checkedAt}
@@ -137,32 +145,85 @@ function DashboardContent({
   const overview = view === "overview";
   const [history, setHistory] = useState<History | null>(null);
   const [unavailable, setUnavailable] = useState(false);
-  const [wanStatus, setWANStatus] = useState<WanProfile | null>(null);
+  const wanStatus =
+    !unavailable &&
+    history?.sources?.wan?.state !== "stale" &&
+    isWanProfile(history?.wan)
+      ? history.wan
+      : null;
   useEffect(() => {
     const scope = new AbortController();
     let pending = false;
+    let expiry: number | undefined;
+    let received: number | undefined;
+    let snapshot: History | null = null;
+    // Local expiry changes labels only. The server time in the response
+    // anchors age, and a suspended tab catches up when it becomes visible.
+    const expire = () => {
+      window.clearTimeout(expiry);
+      if (
+        document.hidden ||
+        !snapshot?.at ||
+        !snapshot.sources ||
+        received === undefined
+      )
+        return;
+      const elapsed = performance.now() - received;
+      const now = Date.parse(snapshot.at) + elapsed;
+      const sources = { ...snapshot.sources };
+      let wait = Infinity;
+      let changed = false;
+      for (const [key, item] of Object.entries(sources)) {
+        if (!item.at || !item.fresh) continue;
+        const remaining = Date.parse(item.at) + item.ttl_seconds * 1000 - now;
+        if (remaining > 0) {
+          wait = Math.min(wait, remaining);
+          continue;
+        }
+        sources[key] = { ...item, fresh: false, state: "stale" };
+        changed = true;
+      }
+      if (changed) {
+        snapshot = {
+          ...snapshot,
+          sources,
+          stale: snapshot.stale || sources.metrics?.state === "stale",
+        };
+        setHistory(snapshot);
+      }
+      if (Number.isFinite(wait))
+        expiry = window.setTimeout(expire, Math.ceil(wait));
+    };
+    document.addEventListener("visibilitychange", expire);
     const refresh = async () => {
       if (pending) return;
       pending = true;
       const { signal } = scope;
-      const [data, profile] = await Promise.all([
-        readStatus<History>(api, "/api/dashboard", signal),
-        overview ? readWanProfile(api, signal) : null,
-      ]);
+      const data = await readStatus<History>(
+        api,
+        overview ? "/api/dashboard/overview" : "/api/dashboard",
+        signal,
+      );
       if (!signal.aborted) {
         const valid = data !== null && Array.isArray(data.points);
-        if (valid) setHistory(data);
+        if (valid) {
+          snapshot = data;
+          received = performance.now();
+          setHistory(data);
+          expire();
+        }
         setUnavailable(!valid);
-        setWANStatus(profile);
       }
       pending = false;
     };
-    void refresh();
+    if (!document.hidden) void refresh();
     const stop = visibleInterval(() => {
       if (!document.hidden) void refresh();
     }, refreshInterval);
     return () => {
       scope.abort();
+      document.removeEventListener("visibilitychange", expire);
+      window.clearTimeout(expiry);
       stop();
     };
   }, [api, overview]);
@@ -170,12 +231,29 @@ function DashboardContent({
   const stale = Boolean(unavailable || history?.stale);
   return (
     <>
+      {overview && history?.sources && history.ports && history.at && (
+        <ObservationSummary
+          snapshot={{
+            sources: history.sources,
+            ports: history.ports,
+            at: history.at,
+            limited: history.limited === true,
+          }}
+          lost={unavailable}
+          units={history.points.at(-1)?.system.services}
+        />
+      )}
       {overview && (
         <RouterAvailability
           health={health}
           checkedAt={checkedAt}
           sample={history?.points.at(-1)}
           wanStatus={wanStatus}
+          port={
+            overview && !unavailable && history?.sources?.wan_link?.fresh
+              ? history?.ports?.wan
+              : undefined
+          }
           version={history?.version}
           stale={stale}
           internetCheck={internetCheck}
@@ -204,6 +282,7 @@ function RouterAvailability({
   checkedAt,
   sample,
   wanStatus,
+  port,
   version,
   stale,
   internetCheck,
@@ -212,13 +291,19 @@ function RouterAvailability({
   checkedAt?: Date;
   sample?: Point;
   wanStatus: WanProfile | null;
+  port?: Overview["ports"]["wan"];
   version?: string;
   stale: boolean;
   internetCheck?: InternetCheck;
 }) {
   const { t, language, measure } = useLocale();
   const system = sample?.system;
-  const carrier = wanStatus ? wanStatus.physical_carrier : system?.wan?.carrier;
+  const carrier = port
+    ? port.carrier
+    : wanStatus
+      ? wanStatus.physical_carrier
+      : system?.wan?.carrier;
+  const speed = port ? port.speed_mbps : system?.wan?.speed_mbps;
   const ipAddresses = (family: "ipv4" | "ipv6") => {
     const addresses = wanStatus
       ? wanStatus[family].addresses
@@ -257,8 +342,10 @@ function RouterAvailability({
                     : "Link unknown",
               ),
             )}
-            {system?.wan?.speed_mbps != null &&
-              " · " + measure(system.wan.speed_mbps, "Mbps")}
+            {speed != null &&
+              speed > 0 &&
+              carrier === true &&
+              " · " + measure(speed, "Mbps")}
           </dd>
         </div>
         <div>
@@ -290,7 +377,7 @@ function RouterAvailability({
         <div>
           <dt>{t("Internet check")}</dt>
           <dd>
-            {carrier === false && wanStatus ? (
+            {carrier === false && (wanStatus || port) ? (
               t(internetStates.down)
             ) : internetCheck ? (
               <>
@@ -371,7 +458,16 @@ function Measurements({
       : t("Unavailable");
   const latest = history.points.at(-1);
   if (!latest)
-    return <p role="status">{t("Waiting for the first saved measurement.")}</p>;
+    return (
+      <p role="status">
+        {t(
+          history.sources?.metrics?.state === "unavailable"
+            ? "Measurements unavailable. Other observations are shown separately."
+            : "Waiting for the first saved measurement.",
+        )}
+      </p>
+    );
+  const series = history.chart ? [...history.chart, latest] : history.points;
   const system = latest.system;
   return (
     <>
@@ -521,14 +617,14 @@ function Measurements({
           )}
           <TrafficChart
             title={t("Interface traffic")}
-            points={history.points}
+            points={series}
             kind="interfaces"
             labels={["RX", "TX"]}
             preferred={view === "overview" ? system.wan?.name : undefined}
           />
           <TrafficChart
             title={t("LAN client traffic")}
-            points={history.points}
+            points={series}
             kind="clients"
             labels={[t("Download"), t("Upload")]}
           />
@@ -546,7 +642,7 @@ function TrafficChart({
   preferred,
 }: {
   title: string;
-  points: Point[];
+  points: RatePoint[];
   kind: "interfaces" | "clients";
   labels: [string, string];
   preferred?: string;

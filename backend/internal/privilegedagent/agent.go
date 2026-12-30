@@ -417,7 +417,7 @@ func sendRequest(ctx context.Context, socketPath string, request Request) (Respo
 	if request.Operation == "firewall-rules-status" {
 		responseLimit = networkinventory.FirewallRulesWireLimit
 	}
-	if request.Operation == "monitor-status" || request.Operation == "routing-status" || request.Operation == "traffic-status" || request.Operation == "device-traffic" {
+	if request.Operation == "overview-sources" || request.Operation == "monitor-status" || request.Operation == "routing-status" || request.Operation == "traffic-status" || request.Operation == "device-traffic" {
 		responseLimit = 1 << 20
 	}
 	if request.Operation == "reservation-preview" {
@@ -875,6 +875,14 @@ func handleConnectionWithAllOperations(
 			return
 		}
 		writeResponse(connection, Response{DHCPStatus: &status})
+	case "overview-sources":
+		if request != (Request{Operation: "overview-sources"}) {
+			writeResponse(connection, Response{Error: "invalid_request"})
+			return
+		}
+		manager, _ := staticWAN.(*networkinventory.StaticWANManager)
+		writeResponse(connection, overviewSources(manager))
+		return
 	case "wan-profile":
 		if request != (Request{Operation: "wan-profile"}) {
 			writeResponse(connection, Response{Error: "invalid_request"})

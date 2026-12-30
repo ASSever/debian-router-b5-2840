@@ -13,7 +13,7 @@
 | GET, HEAD | `/api/auth/session` | Действующий сеанс, включая первичный |
 | PUT | `/api/auth/password` | Действующий сеанс, текущий пароль |
 | DELETE | `/api/auth/session` | Идемпотентный выход с очисткой cookie |
-| GET, HEAD | `/api/dashboard`, `/api/diagnostics/report` | Администратор после смены пароля |
+| GET, HEAD | `/api/dashboard`, `/api/dashboard/overview`, `/api/diagnostics/report` | Администратор после смены пароля |
 | GET, HEAD | `/api/network/interfaces`, `/api/network/dhcp`, `/api/network/wan/line`, `/api/network/wan/pppoe` | Администратор после смены пароля |
 | GET, HEAD | `/api/network/transaction` | Администратор после смены пароля |
 | GET, HEAD | `/api/config/draft-projection` | Администратор после смены пароля. Чтение без продления сеанса и без записи черновика |

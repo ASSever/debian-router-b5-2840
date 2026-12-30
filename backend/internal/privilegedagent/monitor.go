@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/monitor"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/network"
 )
 
 // Only decode the daemon's bounded snapshot. Never open its SQLite database as root.
@@ -15,14 +16,50 @@ func SendMonitor(ctx context.Context, socket string, c *monitor.Change) (Respons
 	return sendRequest(ctx, socket, Request{Operation: "monitor-save", MonitorChange: c})
 }
 
+// The agent serializes its requests. Give these two independent reads
+// separate deadlines inside one operation so neither can monopolize it.
+// No change request or monitor event log is needed for an overview.
+func overviewSources(manager *network.StaticWANManager) Response {
+	m := make(chan *monitor.Report, 1)
+	go func() {
+		m <- monitorExchange(nil, time.Now().Add(540*time.Millisecond)).Monitor
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 780*time.Millisecond)
+	defer cancel()
+	var reply Response
+	if manager != nil {
+		if profile, err := manager.ObserveWANProfile(ctx); err == nil {
+			reply.WANProfile = &profile
+		}
+	}
+	select {
+	case reply.Monitor = <-m:
+	default:
+		select {
+		case reply.Monitor = <-m:
+		case <-ctx.Done():
+		}
+	}
+	return reply
+}
+
 func monitorRequest(change *monitor.Change) Response {
+	return monitorExchange(change, time.Time{})
+}
+
+func monitorExchange(change *monitor.Change, deadline time.Time) Response {
 	unavailable := Response{Error: "monitor_unavailable"}
-	c, err := net.DialTimeout("unix", "/run/debian-router-monitor/status.sock", time.Second)
+	dialer := net.Dialer{Timeout: time.Second, Deadline: deadline}
+	c, err := dialer.Dial("unix", "/run/debian-router-monitor/status.sock")
 	if err != nil {
 		return unavailable
 	}
 	defer c.Close()
-	if err = c.SetDeadline(time.Now().Add(2 * time.Second)); err != nil {
+	limit := deadline
+	if limit.IsZero() {
+		limit = time.Now().Add(2 * time.Second)
+	}
+	if err = c.SetDeadline(limit); err != nil {
 		return unavailable
 	}
 	if json.NewEncoder(c).Encode(struct{ Change *monitor.Change }{change}) != nil || c.(*net.UnixConn).CloseWrite() != nil {
@@ -49,11 +86,19 @@ func monitorRequest(change *monitor.Change) Response {
 	if err != nil || json.Unmarshal(data, &report) != nil || report.Revision != report.Config.Revision() {
 		return unavailable
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	if deadline.IsZero() {
+		limit = time.Now().Add(2 * time.Second)
+	}
+	ctx, cancel := context.WithDeadline(context.Background(), limit)
 	defer cancel()
 	state := readUnitStates(ctx, []string{"debian-router-monitor.service"})[0]
 	elapsed := time.Since(report.At)
 	report.Stale = report.Stale || state.State != "active" || elapsed < 0 || elapsed > time.Duration(report.Config.IntervalSeconds*2+4*report.Config.TimeoutSeconds+10)*time.Second
-	appendSwitches(ctx, &report)
+	if deadline.IsZero() {
+		appendSwitches(ctx, &report)
+	} else {
+		report.Events = nil
+		report.Quality = nil
+	}
 	return Response{Monitor: &report}
 }

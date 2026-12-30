@@ -67,7 +67,7 @@ function isIPProfile(value: unknown): value is IPProfile {
   );
 }
 
-function isWanProfile(value: unknown): value is WanProfile {
+export function isWanProfile(value: unknown): value is WanProfile {
   return (
     isRecord(value) &&
     typeof value.revision === "number" &&

@@ -14,6 +14,7 @@ GET	/api/config/operation	admin
 GET	/api/containers	admin
 GET	/api/dashboard	admin
 GET	/api/dashboard/history	admin
+GET	/api/dashboard/overview	admin
 GET	/api/ddns	admin
 GET	/api/diagnostics/journal	admin
 GET	/api/diagnostics/lab	admin

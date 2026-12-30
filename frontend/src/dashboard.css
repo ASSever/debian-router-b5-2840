@@ -267,3 +267,32 @@
   display: inline-block;
   font-size: 0.81rem;
 }
+
+.overview-observations {
+  margin-bottom: 1.25rem;
+}
+.overview-observations .dashboard-resources {
+  margin-bottom: 0.5rem;
+}
+.overview-observations a,
+.overview-observations summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+}
+.overview-observations li {
+  margin: 0.4rem 0;
+  overflow-wrap: anywhere;
+}
+.overview-observations summary {
+  display: list-item;
+  padding: 0.5rem 0;
+}
+.overview-observations :focus-visible {
+  outline-offset: 3px;
+  outline: 2px solid currentColor;
+}
