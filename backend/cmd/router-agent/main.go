@@ -30,6 +30,9 @@ func main() {
 }
 
 func run(arguments []string) error {
+	if len(arguments) == 1 && arguments[0] == "igd-probe" {
+		return network.IGDProbe()
+	}
 	if len(arguments) == 1 && arguments[0] == "flow-reserve" {
 		return network.FlowReserve(os.Stdin, os.Stdout)
 	}

@@ -140,26 +140,36 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 p.validate_notes(v, n, notes, installer, Path("README.md").read_text())
 
-    def test_extended_window(self):
+    def extended_journal(self):
         from scripts import release_policy as p
 
         plan = Path("docs/roadmap-v2.md").read_text(encoding="utf-8")
         titles = dict(re.findall(r"^### Шаг (\d+)\. (.+)$", plan, re.M))
-        tags = {p.BASE_TAG: p.BASE_SOURCE, "v1.1.0-rc.49": "a" * 40}
 
-        def example(number):
+        def example(number, decision):
             rows = []
             for n in range(1, 221):
                 status = "verified" if n < number else "b5-pending" if n == number else "planned"
                 criterion = f"[Критерии шага {n}](roadmap-v2.md#step-{n})."
                 if n == 184:
                     status = "b5-pending"
-                    criterion += f" [Отчёт](#report-184). {p.DEFERRAL_205}"
+                    criterion += f" [Отчёт](#report-184). {decision}"
                 rows.append(f"| {n:02d} | {status} | {titles.get(str(n), 'Task')} | {criterion} |")
             rows += ['<a id="report-184"></a>', "### Выполнение шага 184 · тест",
                      f"**Публикация.** [{p.BASE_TAG}](https://github.com/ASSever/debian-router-b5-2840"
                      f"/releases/tag/{p.BASE_TAG}) `{p.BASE_SOURCE}` `{p.BASE_ARCHIVE}`"]
             return "\n".join(rows)
+
+        return titles, example
+
+    def test_extended_window(self):
+        from scripts import release_policy as p
+
+        titles, make = self.extended_journal()
+        tags = {p.BASE_TAG: p.BASE_SOURCE, "v1.1.0-rc.49": "a" * 40}
+
+        def example(number):
+            return make(number, p.DEFERRAL_205)
 
         for number in range(195, 206):
             journal = example(number)
@@ -209,6 +219,56 @@ class ReleaseTests(unittest.TestCase):
                 p.validate_request(env | dict(CANDIDATE=version), source, 195, tags)
         with self.assertRaises(ValueError):
             p.validate_notes(env["CANDIDATE"], 195, "# Debian Router 1.1.0-rc.49 · Шаг 194\n", b"", "")
+
+    def test_third_window(self):
+        from scripts import release_policy as p
+
+        titles, make = self.extended_journal()
+        tags = {p.BASE_TAG: p.BASE_SOURCE, "v1.1.0-rc.60": "a" * 40}
+        for n in range(206, 216):
+            candidate = make(n, p.DEFERRAL_215)
+            self.assertEqual(p.next_step(candidate)[1][:2], ("184", "b5-pending"))
+            self.assertEqual(p.release_step(candidate, tags), n)
+            planned = candidate.replace(f"| {n} | b5-pending", f"| {n} | planned")
+            self.assertEqual(p.deferred_candidate(planned)[:2], (str(n), "planned"))
+            for invalid in [planned, make(n, p.DEFERRAL_205), make(n, p.DEFERRAL)]:
+                with self.assertRaises(ValueError):
+                    p.release_step(invalid, tags)
+
+        end = make(216, p.DEFERRAL_215)
+        finished = end.replace("| 216 | b5-pending", "| 216 | planned")
+        self.assertIsNone(p.deferred_candidate(finished))
+        for invalid in [finished, end, make(220, p.DEFERRAL_215), make(205, p.DEFERRAL_215)]:
+            with self.assertRaises(ValueError):
+                p.release_step(invalid, tags)
+        self.assertEqual(p.release_step(end.replace("| 184 | b5-pending", "| 184 | verified")), 216)
+
+        current = make(212, p.DEFERRAL_215)
+        for before, after in (
+            ("| 183 | verified", "| 183 | planned"), ("| 185 | verified", "| 185 | b5-pending"),
+            ("| 205 | verified", "| 205 | planned"), ("| 206 | verified", "| 206 | planned"),
+            ("| 213 | planned", "| 213 | b5-pending"), ("| 216 | planned", "| 216 | verified"),
+            ("| 220 |", "truncated"), ("| 212 |", "| 211 |"), ("| 212 | b5-pending", "| 212 | pending"),
+            (titles["215"], "Other"), ("#step-206", "#step-207"), ("#report-184", "#report-185"),
+            (p.DEFERRAL_215, p.DEFERRAL_215 + p.DEFERRAL_205), (p.DEFERRAL_215, ""),
+            (p.BASE_TAG, "v1.1.0-rc.60"), (p.BASE_ARCHIVE, "bad"), (p.BASE_SOURCE, "bad"),
+            ("**Публикация.**", "**Публикация.** /releases/tag/bad"),
+        ):
+            with self.subTest(before=before), self.assertRaises(ValueError):
+                p.release_step(current.replace(before, after), tags)
+        for invalid in ({}, tags | {p.BASE_TAG: "d" * 40}):
+            with self.assertRaises(ValueError):
+                p.release_step(current, invalid)
+        source = "c" * 40
+        env = dict(GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_REF="refs/heads/main",
+                   GITHUB_WORKFLOW_REF=p.WORKFLOW, GITHUB_SHA=source, REVIEWED=source,
+                   CANDIDATE="1.1.0-rc.61", ACCEPTED="")
+        self.assertEqual(p.validate_request(env, source, 206, tags), "")
+        for version in [p.CYCLE, "1.1.0-rc.60", "1.1.0-rc.62"]:
+            with self.assertRaises(ValueError):
+                p.validate_request(env | dict(CANDIDATE=version), source, 215, tags)
+        with self.assertRaises(ValueError):
+            p.validate_notes(env["CANDIDATE"], 206, "# Debian Router 1.1.0-rc.60 · Шаг 205\n", b"", "")
 
     def test_release_channel(self):
         from scripts.release_policy import WORKFLOW, validate_request

@@ -29,20 +29,27 @@ def require(condition, message):
 
 DEFERRAL = "По решению владельца только аппаратная приёмка 184 отложена на время шагов 185–194."
 DEFERRAL_205 = "Владелец продлил отсрочку только аппаратной приёмки 184 после шагов 185–194 до завершения шагов 195–205."
+DEFERRAL_215 = "Владелец продлил отсрочку только аппаратной приёмки 184 после серий 185–194 и 195–205 до завершения шагов 206–215."
+HARDWARE_WINDOWS = {
+    DEFERRAL: (185, 194),
+    DEFERRAL_205: (195, 205),
+    DEFERRAL_215: (206, 215),
+}
 BASE_TAG = "v1.1.0-rc.39"
 BASE_SOURCE = "9d3eaa9b4cad6ccb161ae1a9cf015b5afea05ff3"
 BASE_ARCHIVE = "8482706db2db37069d93b99158f99af10bf5409e3bf9d4c19c6f87ff4f52fd1f"
 
 
 def deferred_candidate(journal):
-    """Only a recorded extension can open the second fixed window."""
+    """Only a unique owner decision on row 184 opens its fixed window."""
     _, first = next_step(journal)
     require(first and first[:2] == ("184", "b5-pending"), "Expected only step 184 deferred")
-    extended = DEFERRAL_205 in first[3]
-    decision = DEFERRAL_205 if extended else DEFERRAL
-    require(journal.count(DEFERRAL) + journal.count(DEFERRAL_205) == 1
-            and decision in first[3] and first[3].count("(#report-184)") == 1,
+    decisions = [d for d in HARDWARE_WINDOWS if d in first[3]]
+    require(len(decisions) == 1 and sum(journal.count(d) for d in HARDWARE_WINDOWS) == 1
+            and first[3].count("(#report-184)") == 1,
             "Missing or ambiguous hardware deferral")
+    decision, = decisions
+    start, end = HARDWARE_WINDOWS[decision]
     anchor = '<a id="report-184"></a>'
     require(journal.count(anchor) == 1, "Missing or duplicate report for step 184")
     report = journal.split(anchor)[1].split('<a id="report-', 1)[0].split("\n## ", 1)[0]
@@ -55,10 +62,8 @@ def deferred_candidate(journal):
             if (m := STEP_ROW.fullmatch(line))]
     require(len(rows) == 220, "Incomplete roadmap")
     # next_step already checked every number, status and the verified prefix.
-    start, end = 185, 194
-    if extended:
-        start, end = 195, 205
-        require(all(row[1] == "verified" for row in rows[184:194]), "Previous window not accepted")
+    if start > 185:
+        require(all(row[1] == "verified" for row in rows[184:start-1]), "Previous window not accepted")
         require(journal.count("(#report-184)") == 1 and first[3].endswith(decision)
                 and report.lstrip().startswith("### Выполнение шага 184 · ")
                 and evidence[0].count("/releases/tag/") == 1
