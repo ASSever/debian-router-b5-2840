@@ -11,6 +11,9 @@ BASE_SHA = "e40fafbd4f3b064d276504c0f85252071a5ba84e2e6688f484f9b73fe9814af5"
 # New field ID -> two distinct, executable compatibility tests. Keep the
 # initial contract intact so regenerating documentation alone never suffices.
 EXTENSIONS = {
+    **{"owner diagnostics.network." + model + "." + name: ("TestIGDBeforeControl", "TestIGDWithControl")
+       for model, names in {"igdCommand": ("action", "id", "source"),
+                            "igdSnapshot": ("disabled", "grants", "now", "state")}.items() for name in names},
     **{"owner diagnostics.network." + model + "." + name: ("TestBeforeReservePanel", "TestWithReservePanel")
        for model, names in {"ReserveSettings": ["down", "first", "pause", "return", "up"],
                             "ReserveRequest": ["action", "confirm", "expires", "member", "receipt", "revision", "seconds", "settings"]}.items() for name in names},

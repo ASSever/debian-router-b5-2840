@@ -1,6 +1,7 @@
 package network
 
 import (
+	"crypto/rand"
 	"errors"
 	"maps"
 	"strings"
@@ -35,6 +36,8 @@ type igdKey struct {
 
 type igdGrant struct {
 	igdKey
+	ID                    string
+	Mark                  uint32 `json:"-"`
 	Source, Owner, Target string
 	Internal              uint16
 	Issued, Expires       time.Time
@@ -48,8 +51,9 @@ type igdPolicy struct {
 }
 
 type igdRegistry struct {
-	mu     sync.Mutex
-	owners map[string]string
+	mu       sync.Mutex
+	allocate func() (uint32, error)
+	owners   map[string]string
 	// Presence reserves a port even if the manual rule is disabled. The
 	// value distinguishes that reservation from an active manual forward.
 	manual  map[igdKey]bool
@@ -59,9 +63,9 @@ type igdRegistry struct {
 	now     func() time.Time
 }
 
-func newIGDRegistry(p igdPolicy, binding func(string, string, time.Time) bool, commit func(igdGrants) error) (*igdRegistry, error) {
+func newIGDRegistry(p igdPolicy, binding func(string, string, time.Time) bool, allocate func() (uint32, error), commit func(igdGrants) error) (*igdRegistry, error) {
 	allowed := map[string]string{igdClient: "02:00:00:00:00:10", "192.0.2.11": "02:00:00:00:00:11"}
-	if len(p.Devices) == 0 || p.Forwards == nil || binding == nil || commit == nil {
+	if len(p.Devices) == 0 || p.Forwards == nil || allocate == nil || binding == nil || commit == nil {
 		return nil, errIGDPolicy
 	}
 	for ip, mac := range p.Devices {
@@ -73,7 +77,10 @@ func newIGDRegistry(p igdPolicy, binding func(string, string, time.Time) bool, c
 	if err != nil {
 		return nil, err
 	}
-	r := &igdRegistry{owners: maps.Clone(p.Devices), manual: make(map[igdKey]bool), grants: make(igdGrants), binding: binding, commit: commit, now: time.Now}
+	r := &igdRegistry{
+		allocate: allocate, owners: maps.Clone(p.Devices), manual: make(map[igdKey]bool),
+		grants: make(igdGrants), binding: binding, commit: commit, now: time.Now,
+	}
 	for _, f := range forwards {
 		for _, proto := range strings.Split(f.Protocol, "+") {
 			for offset := range f.width() {
@@ -147,7 +154,18 @@ func (r *igdRegistry) apply(q igdRequest) int {
 		if !exists && (count >= igdDeviceLimit || len(next) >= igdSegmentLimit) {
 			return 501
 		}
-		next[key] = igdGrant{igdKey: key, Source: q.Source, Owner: owner, Target: q.Target, Internal: q.Internal, Issued: now, Expires: until}
+		// A renewal retains its conntrack identity. Reuse of the same
+		// port after expiry or revocation must not authorize old sessions.
+		id, mark := old.ID, old.Mark
+		if !exists {
+			id = rand.Text()
+			var err error
+			mark, err = r.allocate()
+			if err != nil {
+				return 501
+			}
+		}
+		next[key] = igdGrant{ID: id, Mark: mark, igdKey: key, Source: q.Source, Owner: owner, Target: q.Target, Internal: q.Internal, Issued: now, Expires: until}
 	}
 	if r.commit(next) != nil {
 		return 501

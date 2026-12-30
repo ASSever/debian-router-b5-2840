@@ -53,7 +53,7 @@ def prepare():
                   f'  iifname "port{i}" arp saddr ether != {mac} drop',
                   f'  iifname "port{i}" arp saddr ip != {{ 0.0.0.0, {ip} }} drop',
                   f'  iifname "port{i}" ip saddr != {{ 0.0.0.0, {ip} }} drop']
-    rules += [" }", "}"]
+    rules += [" }", "}", "insert rule ip fixture forward ct mark & 0x80000000 != 0 meta mark != 0x40000000 drop"]
     for i in range(3):
         rules.append('add rule ip fixture pre iifname "wan0" ip daddr 198.51.100.1 '
                      f'tcp dport {40002+i} dnat to 192.0.2.11:{41001+i}')
@@ -206,8 +206,9 @@ def owner(agent, policy=POLICY):
             raise RuntimeError("no HTTP listener")
         child = Path(f"/proc/{p.pid}/task")
         ids = " ".join(path.read_text() for path in child.glob("*/children")).split()
-        require(len(ids) == 1, "HTTP worker")
-        status = Path(f"/proc/{ids[0]}/status").read_text()
+        workers = [pid for pid in ids if b"--worker" in Path(f"/proc/{pid}/cmdline").read_bytes()]
+        require(len(workers) == 1 and len(ids) == 2, "HTTP worker and cleanup process")
+        status = Path(f"/proc/{workers[0]}/status").read_text()
         require("Uid:\t65534\t65534\t65534\t65534" in status and
                 "CapEff:\t0000000000000000" in status, "HTTP privilege")
         yield p
@@ -234,16 +235,24 @@ def observe():
     wan(41000, "static-ok")
     wan(40000, A)
     wan(40000, A, "UDP")
-    with socket.create_connection((lab.WAN, 40000), timeout=1) as conn:
-        require(exchange(conn) == A, "initial TCP")
+    with socket.create_connection((lab.WAN, 40000), timeout=1) as conn, \
+            socket.socket(type=socket.SOCK_DGRAM) as udp:
+        udp.connect((lab.WAN, 40000))
+        udp.settimeout(1)
+        require(exchange(conn) == A and exchange(udp) == A, "initial TCP and UDP")
         (ROOT / "seen").touch(exist_ok=False)
         wait_for("revoked")
         wan(40000, "closed")
         wan(40000, "closed", "UDP")
-        require(exchange(conn) == A, "established flow changed")
+        for sock in (conn, udp):
+            try:
+                data = exchange(sock)
+            except (TimeoutError, ConnectionResetError, ConnectionRefusedError):
+                data = ""
+            require(not data, "old flow survived")
     wan(41000, "static-ok")
     (ROOT / "done").touch(exist_ok=False)
-    print("PASS independent WAN: TCP+UDP active, both closed to new flows, old TCP survived, static OK")
+    print("PASS independent WAN: TCP+UDP active, both closed to new and established flows, static OK")
 
 
 def conflict():
@@ -314,12 +323,12 @@ def exercise(agent, external, expiry):
         request(A, 40000, seconds=600)
         request(A, 40000, "UDP", seconds=60)
         request(A, 40001, want=501)
-        for name, seconds in [("tcp_ports", 600), ("udp_ports", 60)]:
+        for name in ("tcp_ports", "udp_ports"):
             data = run("nft", "-j", "list", "map", "ip", "b5_igd", name, ns=NS).stdout
             (entry,) = [row["map"] for row in json.loads(data)["nftables"] if "map" in row]
             ((key, target),) = entry["elem"]
             require(key["elem"]["val"] == 40000 and target["concat"] == [CLIENTS[A], 40001]
-                    and seconds - 3 <= key["elem"]["expires"] <= seconds, "renewal timeout " + name)
+                    and 1 <= key["elem"]["expires"] <= 5, "renewal timeout " + name)
         # Consume the private pipe through the last successful change.
         snapshots = [json.loads(issuer.stdout.readline()) or [] for _ in range(7)]
         require([len(s) for s in snapshots] == [1, 0, 1, 0, 1, 1, 2], "registry evolution")
@@ -353,15 +362,22 @@ def exercise(agent, external, expiry):
         if job:
             require(job.wait(timeout=4) == 0, "observer")
         if expiry:
+            request(A, 40008, seconds=120)
             request(B, 40007)
             start = time.monotonic()
             wan(40007, B)
-            time.sleep(30.2)
+            time.sleep(max(0, 27.5 - (time.monotonic() - start)))
+            wan(40007, B)
+            time.sleep(max(0, 30.3 - (time.monotonic() - start)))
             wan(40007, "closed")
             for addr in CLIENTS.values():
                 refresh(addr)
             request(B, 40007, delete=True, want=714)
-            print("PASS finite grant expired in observation window", round(time.monotonic() - start, 2))
+            elapsed = round(time.monotonic() - start, 2)
+            wan(40008, A)
+            request(A, 40008, delete=True)
+            wan(40008, "closed")
+            print("PASS independent expiry, second lease preserved, observation s", elapsed)
         wan(41000, "static-ok")
         request(A, 40008)
         wan(40008, A)
@@ -393,6 +409,10 @@ def interruptions(agent):
     p.wait(timeout=3)
     p.stdin.close()
     require(lab.rules(NS) == baseline, "partial policy wrote rules")
+    # Simulate the issuer disappearing before it reads the new handle.
+    startup = sp.run(lab.command(agent, "igd-lease", "--cleanup", ns=NS), input=b"",
+                     stdout=sp.PIPE, check=True, timeout=6)
+    require(len(startup.stdout) == 8 and lab.rules(NS) == baseline, "startup cleanup")
     with owner(agent):
         # The first command must roll back with a failure later in the same batch.
         before = lab.rules(NS)
@@ -410,11 +430,13 @@ def interruptions(agent):
         p.wait(timeout=3)
         time.sleep(.3)
         require(":49152 " not in run("ss", "-lnt", ns=NS).stdout, "worker survived")
-        time.sleep(30)
+        for _ in range(50):
+            if "table ip b5_igd" not in lab.rules(NS):
+                break
+            time.sleep(.1)
         wan(40000, "closed")
         wan(41000, "static-ok")
-        require(handle == owned_table(), "table replaced")
-        run("nft", "delete", "table", "ip", "handle", handle, ns=NS)
+        require("table ip b5_igd" not in lab.rules(NS), "cleanup failed for " + handle)
     require(lab.rules(NS) == baseline, "post-crash cleanup")
     print("PASS VM interrupted policy, failed atomic batch, owner crash, finite timeout, static OK")
 
@@ -476,8 +498,11 @@ def main():
     with lab.links(dhcp=True), clients():
         agent = str(args.agent.resolve(strict=True))
         exercise(agent, args.external, args.expiry)
+        from igd_lifetime_lab import lifecycle, stalled
+        lifecycle(agent)
         if args.interrupt:
             interruptions(agent)
+            stalled(agent)
     require(not run("ip", "netns").stdout.strip(), "namespace cleanup")
     print("PASS disposable topology removed")
 

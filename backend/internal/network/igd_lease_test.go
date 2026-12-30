@@ -19,7 +19,9 @@ func testIGDRequest(ip string, port uint16) igdRequest {
 }
 func testIGDRegistry(t *testing.T, p igdPolicy) *igdRegistry {
 	t.Helper()
-	r, err := newIGDRegistry(p, func(string, string, time.Time) bool { return true }, func(igdGrants) error { return nil })
+	var serial uint32
+	nextMark := func() (uint32, error) { serial++; return serial | 0x80000000, nil }
+	r, err := newIGDRegistry(p, func(string, string, time.Time) bool { return true }, nextMark, func(igdGrants) error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}

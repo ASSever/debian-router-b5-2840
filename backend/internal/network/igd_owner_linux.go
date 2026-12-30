@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -25,13 +26,22 @@ import (
 const igdTable = `create table ip b5_igd
 add map ip b5_igd tcp_ports { type inet_service : ipv4_addr . inet_service; flags timeout; size 8; }
 add map ip b5_igd udp_ports { type inet_service : ipv4_addr . inet_service; flags timeout; size 8; }
+add map ip b5_igd tcp_ids { type inet_service : mark; flags timeout; size 8; }
+add map ip b5_igd udp_ids { type inet_service : mark; flags timeout; size 8; }
+add set ip b5_igd active { type mark; flags timeout; size 8; }
 add chain ip b5_igd incoming { type nat hook prerouting priority -90; policy accept; }
-add rule ip b5_igd incoming iifname "wan0" ip saddr 198.51.100.2 ip daddr 198.51.100.1 dnat ip to tcp dport map @tcp_ports
-add rule ip b5_igd incoming iifname "wan0" ip saddr 198.51.100.2 ip daddr 198.51.100.1 dnat ip to udp dport map @udp_ports
+add rule ip b5_igd incoming iifname "wan0" ip saddr 198.51.100.2 ip daddr 198.51.100.1 ct mark set tcp dport map @tcp_ids dnat ip to tcp dport map @tcp_ports
+add rule ip b5_igd incoming iifname "wan0" ip saddr 198.51.100.2 ip daddr 198.51.100.1 ct mark set udp dport map @udp_ids dnat ip to udp dport map @udp_ports
+add chain ip b5_igd guard { type filter hook forward priority -20; policy accept; }
+add rule ip b5_igd guard ct mark @active meta mark set 0x40000000
 `
 
 func igdRun(path, input string, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	return igdRunUntil(time.Now().Add(time.Second), path, input, args...)
+}
+
+func igdRunUntil(deadline time.Time, path, input string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithDeadline(context.Background(), deadline)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Env = []string{"LC_ALL=C"}
@@ -124,6 +134,10 @@ func igdSourceGuard() bool {
 // dnsmasq owns this file in the launcher's private /run. Require both a
 // unique lease covering the requested term and a current LAN neighbour.
 func igdBinding(source, mac string, until time.Time) bool {
+	return igdCheckBinding(source, mac, until, true)
+}
+
+func igdCheckBinding(source, mac string, until time.Time, probe bool) bool {
 	const path = "/run/b5-igd/leases"
 	st, err := os.Lstat(path)
 	if err != nil || !st.Mode().IsRegular() || st.Mode()&0022 != 0 || st.Sys().(*syscall.Stat_t).Uid != 0 || st.Size() > 4096 {
@@ -142,7 +156,22 @@ func igdBinding(source, mac string, until time.Time) bool {
 		return false
 	}
 	p := peers[0]
-	return p.Dst == source && p.Dev == "lan0" && p.LLAddr == mac && slices.Equal(p.State, []string{"REACHABLE"})
+	if p.Dst != source || p.Dev != "lan0" || p.LLAddr != mac || len(p.State) != 1 {
+		return false
+	}
+	switch p.State[0] {
+	case "REACHABLE":
+		return true
+	case "STALE", "DELAY", "PROBE":
+		if !probe {
+			return false
+		}
+		// A cached record alone cannot prove current ownership. Ask only the
+		// configured client on this bridge. Do not repair the neighbour table.
+		out, err := igdRun("/usr/bin/busybox", "", "arping", "-f", "-c", "1", "-w", "1", "-I", "lan0", source)
+		return err == nil && strings.Contains(strings.ToLower(string(out)), "reply from "+source+" ["+mac+"]")
+	}
+	return false
 }
 
 func igdLeaseMatches(data, source, mac string, until time.Time) bool {
@@ -240,23 +269,6 @@ func igdHandleID() uint64 {
 	return 0
 }
 
-func igdCommit(static string, handle uint64, grants igdGrants) error {
-	current, err := igdStatic()
-	if err != nil || static != current || !igdSourceGuard() || handle == 0 || igdHandleID() != handle {
-		return errIGDScope
-	}
-	var b strings.Builder
-	b.WriteString("flush map ip b5_igd tcp_ports\nflush map ip b5_igd udp_ports\n")
-	for _, g := range grants {
-		ms := time.Until(g.Expires).Milliseconds()
-		if ms <= 0 {
-			return errIGDPolicy
-		}
-		fmt.Fprintf(&b, "add element ip b5_igd %s_ports { %d timeout %dms : %s . %d }\n", strings.ToLower(g.Protocol), g.External, ms, g.Target, g.Internal)
-	}
-	return igdUpdate(b.String())
-}
-
 // Only the unprivileged process sees HTTP or XML. Its channel belongs to
 // this child alone. The parent treats every request as untrusted.
 func igdWorker(in io.Reader, out io.Writer) error {
@@ -314,7 +326,7 @@ func igdReport(out *os.File, grants igdGrants) error {
 	return nil
 }
 
-func igdChannel(ctx context.Context, r *igdRegistry, report *os.File) error {
+func igdChannel(ctx context.Context, s *igdRuntime, report *os.File) error {
 	cmd := exec.CommandContext(ctx, "/proc/self/exe", "igd-lease", "--worker")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
 	cmd.Env = []string{"LC_ALL=C"}
@@ -333,7 +345,7 @@ func igdChannel(ctx context.Context, r *igdRegistry, report *os.File) error {
 	}
 	defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
 	enc := json.NewEncoder(input)
-	if err := enc.Encode(slices.Sorted(maps.Keys(r.owners))); err != nil {
+	if err := enc.Encode(slices.Sorted(maps.Keys(s.registry.owners))); err != nil {
 		return err
 	}
 	scanner := bufio.NewScanner(output)
@@ -346,10 +358,7 @@ func igdChannel(ctx context.Context, r *igdRegistry, report *os.File) error {
 		if json.Unmarshal(scanner.Bytes(), &q) != nil {
 			return errIGDPolicy
 		}
-		code := r.apply(q)
-		if code == 0 && report != nil && igdReport(report, r.grants) != nil {
-			return errIGDPolicy
-		}
+		code := s.apply(q, report)
 		if enc.Encode(code) != nil {
 			return errIGDPolicy
 		}
@@ -365,6 +374,9 @@ func igdChannel(ctx context.Context, r *igdRegistry, report *os.File) error {
 func IGDLease(args []string, in io.Reader, out io.Writer) (result error) {
 	if !igdIsolated() {
 		return errIGDScope
+	}
+	if slices.Equal(args, []string{"--cleanup"}) {
+		return igdReaper(in, out)
 	}
 	if slices.Equal(args, []string{"--worker"}) {
 		return igdWorker(in, out)
@@ -397,8 +409,18 @@ func IGDLease(args []string, in io.Reader, out io.Writer) (result error) {
 	if err != nil {
 		return errIGDScope
 	}
-	var handle uint64
-	registry, err := newIGDRegistry(policy, igdBinding, func(grants igdGrants) error { return igdCommit(base, handle, grants) })
+	wan, err := net.InterfaceByName(igdWAN)
+	if err != nil {
+		return err
+	}
+	state := &igdRuntime{kernel: igdKernel{static: base, wanIndex: wan.Index, wanMAC: wan.HardwareAddr.String()}, disabled: map[string]bool{}}
+	registry, err := newIGDRegistry(policy, igdBinding, igdNextMark, func(grants igdGrants) error {
+		err := state.commit(grants)
+		if err != nil {
+			state.withdraw()
+		}
+		return err
+	})
 	if err != nil {
 		return err
 	}
@@ -409,18 +431,31 @@ func IGDLease(args []string, in io.Reader, out io.Writer) (result error) {
 	defer unsubscribe()
 	ctx, cancel := context.WithTimeout(stop, 11*time.Minute)
 	defer cancel()
-	handle = igdCreate()
-	if handle == 0 {
-		return errIGDScope
+	state.registry = registry
+	state.stop = cancel
+	var cleanup func() error
+	if err := igdStable(func() error {
+		var err error
+		state.kernel.handle, cleanup, err = igdWatch()
+		return err
+	}); err != nil {
+		return err
 	}
 	defer func() {
-		if igdHandleID() != handle {
-			result = errIGDScope
-			return
-		}
-		if err := igdUpdate(fmt.Sprintf("delete table ip handle %d\n", handle)); err != nil {
+		if err := cleanup(); err != nil {
 			result = err
 		}
 	}()
-	return igdChannel(ctx, registry, report)
+	if err := igdStable(state.check); err != nil {
+		return err
+	}
+	l, err := igdSocket()
+	if err != nil {
+		return err
+	}
+	var jobs sync.WaitGroup
+	jobs.Go(func() { state.listen(l) })
+	jobs.Go(func() { state.maintain(ctx) })
+	defer func() { cancel(); l.Close(); jobs.Wait() }()
+	return igdChannel(ctx, state, report)
 }
