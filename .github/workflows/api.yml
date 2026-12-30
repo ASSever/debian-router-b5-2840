@@ -63,7 +63,7 @@ jobs:
         run: go test -race ./internal/pathpolicy
       - name: Check transaction recovery and timer races
         working-directory: backend
-        run: go test -race ./internal/network ./internal/privilegedagent ./internal/portable ./internal/proxy ./cmd/router-api -run 'Test(GroupReserve|BeforeGroupSession|WithGroupSession|BeforeReserveSimulation|WithReserveSimulation|Health|BeforeLiveEditor|WithLiveEditor|ZapBinding|BeforeZapBinding|WithZapBinding|ManagedGrant|ManagedProtectionExact|BeforeManagedProxy|WithManagedProxy|Journal|Reservation|Coordinator|ConfigurationFile|ServiceUnit|ServiceImage|StrictOffline|OfflineGeneration|PresetIsSeparate)'
+        run: go test -race ./internal/network ./internal/privilegedagent ./internal/portable ./internal/proxy ./cmd/router-api -run 'Test(FlowReserve|BeforeFlowReserve|WithFlowReserve|GroupReserve|BeforeGroupSession|WithGroupSession|BeforeReserveSimulation|WithReserveSimulation|Health|BeforeLiveEditor|WithLiveEditor|ZapBinding|BeforeZapBinding|WithZapBinding|ManagedGrant|ManagedProtectionExact|BeforeManagedProxy|WithManagedProxy|Journal|Reservation|Coordinator|ConfigurationFile|ServiceUnit|ServiceImage|StrictOffline|OfflineGeneration|PresetIsSeparate)'
       - name: Check serial cancellation and terminal recovery
         working-directory: backend
         run: go test -race ./internal/serial ./internal/privilegedagent -run 'Test(Serial|BoundedProbe|ExchangeWithTerminalPeer)'
