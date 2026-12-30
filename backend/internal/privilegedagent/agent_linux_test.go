@@ -262,7 +262,7 @@ func startTestServerWithOperations(
 
 	// The socket path exists between bind and listen. Wait for a real connection.
 	ready, stopWaiting := context.WithTimeout(ctx, time.Second)
-	probe, err := dialAgent(ready, socketPath)
+	probe, err := probeTestListener(ready, socketPath, dialAgent)
 	stopWaiting()
 	if err != nil {
 		cancel()
@@ -288,6 +288,51 @@ func startTestServerWithOperations(
 	}
 	t.Cleanup(stop)
 	return socketPath, stop
+}
+
+// The per-dial timeout is shorter than the fixture's readiness deadline.
+// Retry a timed-out startup probe within that same deadline. The actual
+// operation is never retried, and a permanent error fails immediately.
+func probeTestListener(ctx context.Context, path string, dial func(context.Context, string) (net.Conn, error)) (net.Conn, error) {
+	for {
+		c, err := dial(ctx, path)
+		if err == nil || !os.IsTimeout(err) || ctx.Err() != nil {
+			return c, err
+		}
+	}
+}
+
+func TestProbeTestListener(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	first, second := net.Pipe()
+	defer first.Close()
+	defer second.Close()
+	calls := 0
+	c, err := probeTestListener(ctx, "startup", func(context.Context, string) (net.Conn, error) {
+		calls++
+		if calls == 1 {
+			return nil, &net.OpError{Op: "dial", Net: "unix", Err: os.ErrDeadlineExceeded}
+		}
+		return first, nil
+	})
+	if err != nil || c != first || calls != 2 {
+		t.Fatal("did not retry a transient startup timeout")
+	}
+
+	for _, failure := range []error{os.ErrPermission, os.ErrDeadlineExceeded} {
+		calls = 0
+		_, err = probeTestListener(ctx, "startup", func(context.Context, string) (net.Conn, error) {
+			calls++
+			if failure == os.ErrDeadlineExceeded {
+				cancel()
+			}
+			return nil, failure
+		})
+		if calls != 1 || err != failure {
+			t.Fatalf("calls=%d, error=%v", calls, err)
+		}
+	}
 }
 
 type fakeStaticWANOperations struct {
