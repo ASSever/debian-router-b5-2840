@@ -46,6 +46,9 @@ jobs:
       - name: Vet Go packages
         working-directory: backend
         run: go vet ./...
+      - name: Check dashboard snapshot races
+        working-directory: backend
+        run: go test -race ./cmd/router-api -run '^TestOverview'
       - name: Check password budget and session races
         working-directory: backend
         run: go test -race ./cmd/router-api -run 'Test(PasswordLimiter|LoginThrottle|PasswordChangeBetweenVerification)'

@@ -1095,7 +1095,7 @@
     "positive": "compare recorded observations to read-only history",
     "negative": "exclude traffic samples and audit history",
     "fields": ["retention"],
-    "agent": ["traffic-status"],
+    "agent": ["overview-sources", "traffic-status"],
     "file": ["/var/lib/debian-router-agent/path-history.json", "/var/lib/debian-router-b5-2840/metrics.db", "/var/lib/debian-router-monitor/monitor.db"],
     "table": ["checks", "config_audit", "incidents", "probe_details", "samples", "traffic_v1"],
     "unit": ["debian-router-metrics.service"],

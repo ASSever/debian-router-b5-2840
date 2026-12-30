@@ -80,6 +80,7 @@ func TestRouteAccessContract(t *testing.T) {
 		ready int
 	}{
 		{"/api/dashboard", 503},
+		{"/api/dashboard/overview", 200},
 		{"/api/diagnostics/report", 503},
 		{"/api/config/desired", 200},
 		{"/api/config/audit", 200},

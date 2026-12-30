@@ -458,7 +458,10 @@ test("LAN interval totals, decimal bits and gaps survive period and viewport cha
       return route.fulfill({
         json: { authenticated: true, must_change_password: false },
       });
-    if (u.pathname === "/api/dashboard")
+    if (
+      u.pathname === "/api/dashboard/overview" ||
+      u.pathname === "/api/dashboard"
+    )
       return route.fulfill({
         json: {
           stale: false,

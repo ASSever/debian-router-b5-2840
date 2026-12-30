@@ -1,5 +1,27 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Network observations": "Состояние сети",
+  "WAN DNS check": "Проверка DNS через WAN",
+  "WAN target": "Цель проверки WAN",
+  "Sampled services": "Службы по последнему замеру",
+  "Check disabled": "Проверка отключена",
+  "Awaiting observation": "Ожидание результата",
+  "Incomplete data": "Неполные данные",
+  "Kernel link": "Линк по данным ядра",
+  "Installed roles": "Установленные роли",
+  "Metrics collector": "Сборщик метрик",
+  "WAN profile": "Профиль WAN",
+  "Port assignments": "Назначение портов",
+  "System resources": "Системные ресурсы",
+  "{up} of {total} active": "Работают {up} из {total}",
+  "Sources and freshness": "Источники и свежесть данных",
+  "DNS and WAN show the most recent configured WAN probe for each check. They do not measure every site or the client’s DNS path.":
+    "Для DNS и WAN показаны последние результаты настроенных проверок через WAN. По ним нельзя судить обо всех сайтах или о пути DNS от клиента.",
+  "Valid for {seconds} s": "Срок действия {seconds} с",
+  "Only the most recent part of the traffic chart fits in this overview.":
+    "В обзор вошла только последняя часть графика трафика.",
+  "Measurements unavailable. Other observations are shown separately.":
+    "Замеры недоступны. Остальные наблюдения показаны отдельно.",
   "Enable UPnP": "Включить UPnP",
   "Disable UPnP": "Выключить UPnP",
   "Allow requests": "Разрешить заявки",

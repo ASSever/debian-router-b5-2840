@@ -493,7 +493,7 @@ test("production overview keeps one polling cycle across navigation, language an
 }) => {
   const paths: string[] = [];
   const operation = "/api/config/operation";
-  const dashboard = "/api/dashboard";
+  const dashboard = "/api/dashboard/overview";
   const wan = "/api/network/wan/profile";
   await page.clock.install();
   await page.route("**/api/auth/session", (route) =>
@@ -501,7 +501,7 @@ test("production overview keeps one polling cycle across navigation, language an
       json: { authenticated: true, must_change_password: false },
     }),
   );
-  await page.route("**/api/dashboard", (route) =>
+  await page.route("**/api/dashboard/overview", (route) =>
     route.fulfill({ json: { points: [], version: "fixture" } }),
   );
   await page.route("**/api/network/wan/profile", (route) =>
@@ -521,7 +521,7 @@ test("production overview keeps one polling cycle across navigation, language an
     await expect.poll(samples).toBe(i + 1);
     await expect
       .poll(() => paths.filter((path) => path === wan).length)
-      .toBe(i + 1);
+      .toBe(0);
   }
   expect(
     paths.filter(
@@ -565,7 +565,7 @@ test("production overview keeps one polling cycle across navigation, language an
   await visibility(false);
   await page.clock.fastForward(30000);
   await expect.poll(samples).toBe(6);
-  expect(paths.filter((path) => path === wan)).toHaveLength(6);
+  expect(paths.filter((path) => path === wan)).toHaveLength(0);
 });
 
 test("late registry reads are aborted and a submitted write survives departure", async ({

@@ -23,6 +23,7 @@ class SettingsCoverageTest(unittest.TestCase):
 
     def test_ownership_and_field_policy(self):
         owners = coverage.validate(self.rows, self.sources)
+        self.assertEqual(owners["agent", "overview-sources"], "history")
         self.assertEqual(owners["cli", "wifi-ap"], "wifi")
         self.assertEqual(owners["cli", "igd-probe"], "diagnostics")
         self.assertEqual(owners["cli", "igd-lease"], "diagnostics")

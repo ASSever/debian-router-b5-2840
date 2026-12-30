@@ -202,8 +202,17 @@ func wanIPAddress(raw []int, family int) netip.Addr {
 }
 
 func (m *StaticWANManager) ReadWANProfile(ctx context.Context) (WanProfile, error) {
+	return m.readProfileWithLock(ctx, withSharedFileLock)
+}
+
+// ObserveWANProfile never creates a missing lock on behalf of a dashboard read.
+func (m *StaticWANManager) ObserveWANProfile(ctx context.Context) (WanProfile, error) {
+	return m.readProfileWithLock(ctx, withExistingLock)
+}
+
+func (m *StaticWANManager) readProfileWithLock(ctx context.Context, lock func(string, func() error) error) (WanProfile, error) {
 	var result WanProfile
-	err := withSharedFileLock(wanLockPath(m.statePath), func() error {
+	err := lock(wanLockPath(m.statePath), func() error {
 		input, err := m.readWANProfileInput(ctx)
 		if err != nil {
 			return err

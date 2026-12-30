@@ -89,17 +89,32 @@ it("renders stored rates, blanks missing values and identifies stale measurement
   vi.stubGlobal(
     "fetch",
     vi.fn(async (path) => {
-      if (path === "/api/network/wan/profile")
+      if (path === "/api/dashboard/overview")
         return Response.json({
-          revision: 0,
-          physical_device: "enp2s0",
-          physical_carrier: false,
-          protocol: "dhcp",
-          state: "link_down",
-          ipv4: { addresses: [], gateways: [], dns: [], default_route: false },
-          ipv6: { addresses: [], gateways: [], dns: [], default_route: false },
+          stale: true,
+          points: samples,
+          version: "0.1.0",
+          wan: {
+            revision: 0,
+            physical_device: "enp2s0",
+            physical_carrier: false,
+            protocol: "dhcp",
+            state: "link_down",
+            ipv4: {
+              addresses: [],
+              gateways: [],
+              dns: [],
+              default_route: false,
+            },
+            ipv6: {
+              addresses: [],
+              gateways: [],
+              dns: [],
+              default_route: false,
+            },
+          },
         });
-      return Response.json({ stale: true, points: samples, version: "0.1.0" });
+      return new Response(null, { status: 503 });
     }),
   );
   render(
@@ -135,4 +150,58 @@ it("renders stored rates, blanks missing values and identifies stale measurement
     within(availability).getByText("Current session reachable"),
   ).toBeInTheDocument();
   expect(within(availability).getByText("0.1.0")).toBeInTheDocument();
+});
+
+it("keeps a working link, broken DNS and unavailable measurements distinct", async () => {
+  const now = "2026-01-01T10:00:00Z";
+  const obs = { at: now, ttl_seconds: 60, fresh: true };
+  const fetcher = vi.fn(async () =>
+    Response.json({
+      at: now,
+      points: [],
+      ports: { wan: { device: "enp1s0", carrier: true, speed_mbps: null } },
+      sources: {
+        metrics: {
+          state: "unavailable",
+          source: "metrics",
+          fresh: false,
+          ttl_seconds: 0,
+        },
+        dns: { ...obs, state: "failed", source: "monitor" },
+        internet: { ...obs, state: "disabled", source: "monitor" },
+        wan_link: { ...obs, state: "up", source: "sysfs" },
+        services: { ...obs, state: "stale", source: "metrics", fresh: false },
+      },
+    }),
+  );
+  vi.stubGlobal("fetch", fetcher);
+  render(
+    <MemoryRouter>
+      <Dashboard authorized sessionKey={7} health="online" />
+    </MemoryRouter>,
+  );
+  const region = await screen.findByRole("region", {
+    name: "Network observations",
+  });
+  const dns = within(region).getByRole("link", { name: "WAN DNS check" });
+  expect(dns).toHaveAttribute("href", "/monitoring");
+  dns.focus();
+  expect(dns).toHaveFocus();
+  const wan = within(region)
+    .getByRole("link", { name: "WAN port" })
+    .closest("div");
+  expect(wan).toBeVisible();
+  expect(wan).toHaveTextContent("Link detected");
+  expect(region).toHaveTextContent("Speed unknown");
+  expect(region).not.toHaveTextContent("0 Mbps");
+  expect(region).toHaveTextContent("Check disabled");
+  expect(dns.closest("div")).toHaveTextContent("Check failed");
+  expect(screen.getByText(/Measurements unavailable/)).toBeVisible();
+  expect(fetcher).toHaveBeenCalledExactlyOnceWith(
+    "/api/dashboard/overview",
+    expect.anything(),
+  );
+  fireEvent.click(within(region).getByText("Sources and freshness"));
+  expect(region).toHaveTextContent("Valid for 60 s");
+  expect(region).toHaveTextContent("Stale measurement");
 });

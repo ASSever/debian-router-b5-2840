@@ -59,6 +59,7 @@ func withDashboard(handler http.Handler, db *sql.DB, store *metrics.Store, versi
 		writeJSON(w, http.StatusOK, response.Monitor)
 	}))))
 	mux.Handle("GET /api/dashboard/history", a.history(store))
+	mux.Handle("GET /api/dashboard/overview", a.overview(store, version))
 	mux.Handle("GET /api/dashboard", securityHeaders(requireHTTPS(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if !a.authorizeAdministrator(w, r) {
