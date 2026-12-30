@@ -63,7 +63,8 @@ type Bucket struct {
 }
 type window struct {
 	Bucket
-	Entries []Entry `json:"entries,omitempty"`
+	Entries   []Entry         `json:"entries,omitempty"`
+	Ownership map[string]Span `json:"ownership,omitempty"`
 }
 type History struct {
 	Step      int64    `json:"step"`
@@ -128,6 +129,7 @@ func (s *Store) saveHistory(ctx context.Context, tx *sql.Tx, at time.Time, delta
 		if w.Volume.add(delta.Volume) {
 			w.Observed += delta.Observed
 			w.mergeEntries(delta.Entries)
+			w.mergeOwnership(delta.Ownership)
 		} else {
 			w.Unknown = true
 			w.Truncated = true
@@ -135,6 +137,15 @@ func (s *Store) saveHistory(ctx context.Context, tx *sql.Tx, at time.Time, delta
 		raw, err = json.Marshal(w)
 		if err != nil {
 			return err
+		}
+		if len(raw) > maxBucketBytes && len(w.Ownership) > 0 {
+			// Timing metadata must never displace historical source totals.
+			w.Ownership = nil
+			w.Truncated = true
+			raw, err = json.Marshal(w)
+			if err != nil {
+				return err
+			}
 		}
 		if len(raw) > maxBucketBytes {
 			w.Entries = nil
@@ -173,35 +184,44 @@ func (s *Store) History(ctx context.Context, from, to, step int64) (History, err
 	for t := from; t < to; t += step {
 		h.Buckets = append(h.Buckets, Bucket{Start: t, Unknown: true})
 	}
+	var totals window
+	err := s.windows(ctx, from, to, step, func(w window) {
+		h.Buckets[(w.Start-from)/step] = w.Bucket
+		totals.mergeEntries(w.Entries)
+		h.Truncated = h.Truncated || w.Truncated
+	})
+	h.Truncated = h.Truncated || totals.Truncated
+	h.Totals = append(h.Totals, totals.Entries...)
+	return h, err
+}
+
+// Both readers enforce the same payload and query budgets. The device reader
+// filters each bucket before any cross-bucket aggregation or source cap.
+func (s *Store) windows(ctx context.Context, from, to, step int64, visit func(window)) error {
 	rows, err := s.db.QueryContext(ctx, "SELECT start,payload FROM traffic_v1 WHERE step=? AND start>=? AND start<? ORDER BY start", step, from, to)
 	if err != nil {
-		return h, err
+		return err
 	}
 	defer rows.Close()
-	var totals window
 	remaining := 16 << 20
 	for rows.Next() {
 		var start int64
 		var raw []byte
 		if err := rows.Scan(&start, &raw); err != nil {
-			return h, err
+			return err
 		}
 		remaining -= len(raw)
 		if remaining < 0 || len(raw) > maxBucketBytes {
-			return h, ErrBudget
+			return ErrBudget
 		}
 		var w window
 		if err := json.Unmarshal(raw, &w); err != nil {
-			return h, err
+			return err
 		}
 		if w.Start != start || start%step != 0 {
-			return h, errors.New("invalid history bucket")
+			return errors.New("invalid history bucket")
 		}
-		h.Buckets[(start-from)/step] = w.Bucket
-		totals.mergeEntries(w.Entries)
-		h.Truncated = h.Truncated || w.Truncated
+		visit(w)
 	}
-	h.Truncated = h.Truncated || totals.Truncated
-	h.Totals = append(h.Totals, totals.Entries...)
-	return h, rows.Err()
+	return rows.Err()
 }

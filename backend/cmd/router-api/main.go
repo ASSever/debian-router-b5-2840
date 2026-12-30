@@ -165,6 +165,7 @@ func main() {
 		<-registryDone
 	}()
 	handler := newAPIWithRegistry(db, registry)
+	handler.owner.deviceHistory = history
 	defer handler.owner.probes.stop("")
 	archiveDone := make(chan struct{})
 	go func() { defer close(archiveDone); handler.owner.scheduleArchives(stop) }()

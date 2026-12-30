@@ -101,6 +101,12 @@ func difference(prev, cur *network.TrafficSnapshot, old, current owners) window 
 		if id != old[ip] {
 			id = ""
 		}
+		if id != "" {
+			if w.Ownership == nil {
+				w.Ownership = make(map[string]Span)
+			}
+			w.Ownership[id] = Span{From: prev.SampledAt.UnixMilli(), Until: cur.SampledAt.UnixMilli()}
+		}
 		source := Source{Device: id, Address: ip.String(), Segment: segment(ip, cur.Prefixes), Generation: generation}
 		w.Entries = append(w.Entries, Entry{Source: source, Volume: v})
 	}

@@ -31,6 +31,7 @@ GET	/api/network/firewall/igd	admin
 GET	/api/network/firewall/rules	admin
 GET	/api/network/interfaces	admin
 GET	/api/network/lan	admin
+GET	/api/network/lan/device-detail	admin
 GET	/api/network/lan/devices	admin
 GET	/api/network/lan/dns	admin
 GET	/api/network/lan/leases	admin

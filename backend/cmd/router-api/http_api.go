@@ -19,6 +19,7 @@ import (
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/authsession"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/configplan"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/devices"
+	"github.com/ASSever/debian-router-b5-2840/backend/internal/metrics"
 	networkinventory "github.com/ASSever/debian-router-b5-2840/backend/internal/network"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/privilegedagent"
 	"github.com/ASSever/debian-router-b5-2840/backend/internal/roles"
@@ -34,6 +35,7 @@ type api struct {
 	lanTLS                *lanCertificates
 	db                    *sql.DB
 	devices               *devices.Registry
+	deviceHistory         *metrics.Store
 	plans                 *configplan.Planner
 	vpnGrants             vpnGrants
 	vpnDrafts             vpnDrafts
@@ -240,6 +242,7 @@ func newAPIWithNetworkOperations(
 	mux.HandleFunc("GET /api/network/lan/leases", a.administratorRead(a.readLANDHCPLeases))
 	mux.HandleFunc("GET /api/network/lan/neighbors", a.administratorRead(a.readLANNeighbors))
 	mux.HandleFunc("GET /api/network/lan/devices", a.administratorRead(a.readDevices))
+	mux.HandleFunc("GET /api/network/lan/device-detail", a.administratorRead(a.readDeviceDetail))
 	mux.HandleFunc("PATCH /api/network/lan/devices", a.auditConfigAction("update", "device-profile", a.saveDevice))
 	mux.HandleFunc("POST /api/network/lan/reservations", a.auditConfigAction("apply", "dhcp-reservation", a.changeDHCPReservation))
 	mux.HandleFunc("PATCH /api/network/lan/reservations", a.auditConfigAction("update", "dhcp-reservation", a.changeDHCPReservation))

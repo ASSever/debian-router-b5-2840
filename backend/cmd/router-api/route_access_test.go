@@ -102,6 +102,7 @@ func TestRouteAccessContract(t *testing.T) {
 		{"/api/network/lan/leases", 503},
 		{"/api/network/lan/neighbors", 503},
 		{"/api/network/lan/devices", 200},
+		{"/api/network/lan/device-detail", 400},
 		{"/api/network/wan/pppoe", 503},
 		{"/api/proxy/subscription", 200},
 		{"/api/proxy/subscription/batch", 200},

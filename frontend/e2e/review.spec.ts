@@ -1,3 +1,4 @@
+import { checkDeviceTraffic } from "./deviceTrafficCheck";
 import { checkTopology } from "./topologyCheck";
 import { checkReservationBatch } from "./reservationBatchCheck";
 import { checkFileOperation } from "./fileOperationCheck";
@@ -24,6 +25,11 @@ test.beforeEach(async ({ page }) => {
 test(
   "file operation recovers after a lost response and reload",
   checkFileOperation,
+);
+
+test(
+  "Device traffic follows the selected identity and distinguishes zero from gaps",
+  checkDeviceTraffic,
 );
 
 test(

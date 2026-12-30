@@ -20,16 +20,20 @@ type Key struct {
 }
 
 type Address struct {
-	IP         netip.Addr    `json:"ip"`
-	Hostname   string        `json:"hostname,omitempty"`
-	Leased     bool          `json:"leased"`
-	Reserved   bool          `json:"reserved"`
-	NUD        string        `json:"nud,omitempty"`
-	Confidence string        `json:"confidence"`
-	Traffic    *TrafficDelta `json:"traffic,omitempty"`
+	IP              netip.Addr    `json:"ip"`
+	Hostname        string        `json:"hostname,omitempty"`
+	Leased          bool          `json:"leased"`
+	Reserved        bool          `json:"reserved"`
+	NUD             string        `json:"nud,omitempty"`
+	Confidence      string        `json:"confidence"`
+	Traffic         *TrafficDelta `json:"traffic,omitempty"`
+	Reset           bool          `json:"reset,omitempty"`
+	ConflictSources []string      `json:"conflict_sources,omitempty"`
 }
 
 type TrafficDelta struct {
+	From     int64                `json:"from_ms"`
+	Until    int64                `json:"until_ms"`
 	Upload   network.TrafficCount `json:"upload"`
 	Download network.TrafficCount `json:"download"`
 }
@@ -137,6 +141,22 @@ func buildObservations(source Sources, at time.Time, previous observations) obse
 		}
 	}
 
+	conflicts := make(map[netip.Addr][]string)
+	for key, a := range addresses {
+		if owners[key.ip] > 1 {
+			for _, s := range []struct {
+				present bool
+				name    string
+			}{{a.Leased, "dhcp"}, {a.Reserved, "reservations"}, {a.NUD != "", "neighbors"}} {
+				if s.present && !slices.Contains(conflicts[key.ip], s.name) {
+					conflicts[key.ip] = append(conflicts[key.ip], s.name)
+				}
+			}
+		}
+	}
+	for ip := range conflicts {
+		slices.Sort(conflicts[ip])
+	}
 	keys := make([]binding, 0, len(addresses))
 	for key := range addresses {
 		keys = append(keys, key)
@@ -160,15 +180,24 @@ func buildObservations(source Sources, at time.Time, previous observations) obse
 		a.Confidence = "indicated"
 		if owners[key.ip] > 1 {
 			a.Confidence = "conflict"
+			a.ConflictSources = conflicts[key.ip]
 		} else if a.NUD == "REACHABLE" {
 			a.Confidence = "observed"
 			if current, ok := byIP[key.ip]; ok && indices[key.ip] == source.Traffic.IFIndex {
 				sample := counterSample{key.Key, source.Traffic.IFIndex, source.Traffic.Since, current}
 				result.samples[key.ip] = sample
-				if prior, ok := previous.samples[key.ip]; ok && at.After(previous.at) &&
-					at.Sub(previous.at) <= 2*SampleInterval && prior.key == sample.key &&
-					prior.ifindex == sample.ifindex && prior.epoch.Equal(sample.epoch) {
-					a.Traffic = counterDelta(prior.counter, current)
+				if prior, ok := previous.samples[key.ip]; ok && prior.key == sample.key && !previous.truncated {
+					switch {
+					case prior.ifindex != sample.ifindex || !prior.epoch.Equal(sample.epoch):
+						a.Reset = true
+					case at.Sub(previous.at) >= SampleInterval/2 && at.Sub(previous.at) <= SampleInterval*3/2:
+						a.Traffic = counterDelta(prior.counter, current)
+						if a.Traffic == nil {
+							a.Reset = true
+						} else {
+							a.Traffic.From, a.Traffic.Until = previous.at.UnixMilli(), at.UnixMilli()
+						}
+					}
 				}
 			}
 		}
@@ -188,6 +217,13 @@ func counterDelta(before, after network.ClientTraffic) *TrafficDelta {
 	}
 }
 
+// ID is the same zone-scoped key used in traffic history. Only call it on
+// normalized keys from the registry, never on a display name or IP.
+func (k Key) ID() string {
+	digest := sha256.Sum256([]byte(k.Zone + "\x00" + k.MAC))
+	return hex.EncodeToString(digest[:16])
+}
+
 // ObservedIDs uses the registry's conflict and freshness checks without
 // opening its database. A device is scoped to the physical LAN role.
 func ObservedIDs(source Sources, at time.Time) map[netip.Addr]string {
@@ -197,8 +233,7 @@ func ObservedIDs(source Sources, at time.Time) map[netip.Addr]string {
 	}
 	ids := make(map[netip.Addr]string, len(obs.samples))
 	for ip, s := range obs.samples {
-		digest := sha256.Sum256([]byte(s.key.Zone + "\x00" + s.key.MAC))
-		ids[ip] = hex.EncodeToString(digest[:16])
+		ids[ip] = s.key.ID()
 	}
 	return ids
 }
