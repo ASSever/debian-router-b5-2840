@@ -1,3 +1,5 @@
+import { createPortal } from "react-dom";
+import PocketNavigation from "./PocketNavigation";
 import { visibleInterval } from "./visibleInterval";
 import {
   CompactInspector,
@@ -291,7 +293,12 @@ function RouterApp() {
   const { access, sessionKey, sessionRevoked, deviceLinks } = useAuth();
   const authorized = access === "signed-in";
   const wide = useDesktopWidth();
-  const desktop = mode === "workstation" && authorized && wide;
+  const workbench = mode === "workstation" && authorized;
+  const desktop = workbench && wide;
+  const pocket = workbench && !wide;
+  const [searchSlot, setSearchSlot] = useState<HTMLDivElement | null>(null);
+  const [sideSlot, setSideSlot] = useState<HTMLDivElement | null>(null);
+  const [quickSlot, setQuickSlot] = useState<HTMLDivElement | null>(null);
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   const [collapsedAt, collapse] = useState<number>();
   const collapsed = desktop && collapsedAt === sessionKey;
@@ -380,6 +387,7 @@ function RouterApp() {
       className="page-shell"
       data-shell={mode}
       data-desk={desktop || undefined}
+      data-pocket={pocket || undefined}
       data-collapsed={collapsed || undefined}
     >
       <button
@@ -418,12 +426,7 @@ function RouterApp() {
             )}
           </span>
         </Link>
-        {desktop && (
-          <SectionSearch
-            key={sessionKey}
-            onSamePage={() => heading.current?.focus()}
-          />
-        )}
+        {workbench && <div className="search-slot" ref={setSearchSlot} />}
         <label className="panel-choice">
           <span>{t("Panel layout")}</span>
           <select
@@ -456,18 +459,14 @@ function RouterApp() {
             </option>
           </select>
         </label>
-        {desktop && (
-          <>
-            <CompactInspector section={currentPage} />
-            <div className="work-session" ref={setToolbar} />
-          </>
-        )}
+        {workbench && <div className="side-slot" ref={setSideSlot} />}
+        {desktop && <div className="work-session" ref={setToolbar} />}
       </header>
 
       {desktop ? (
         <SectionMenu />
       ) : (
-        !accessScreen && <PageNavigation key={location.key} />
+        mode === "classic" && <PageNavigation key={location.key} />
       )}
       <main
         className={
@@ -570,6 +569,26 @@ function RouterApp() {
           >
             <ReservationsProvider active={authorized && path === "/devices"}>
               <DraftGuard>
+                {workbench &&
+                  searchSlot &&
+                  createPortal(
+                    <SectionSearch
+                      onSamePage={() => heading.current?.focus()}
+                    />,
+                    searchSlot,
+                  )}
+                {workbench &&
+                  sideSlot &&
+                  createPortal(
+                    <CompactInspector section={currentPage} />,
+                    sideSlot,
+                  )}
+                {pocket &&
+                  quickSlot &&
+                  createPortal(
+                    <PocketNavigation section={currentPage} />,
+                    quickSlot,
+                  )}
                 <RouteRequests key={path}>
                   {!expiredLink && (
                     <DeviceOrigin
@@ -740,33 +759,37 @@ function RouterApp() {
           <SectionInspector section={currentPage} />
         </aside>
       )}
-      <footer className="page-footer">
-        {desktop ? (
-          <>
-            <span className="work-connected">{t("Active session")}</span>
-            {health.checkedAt && (
-              <span>
-                {t("Last API check")}{" "}
-                <time dateTime={health.checkedAt.toISOString()}>
-                  {formatTime(health.checkedAt, language)}
-                </time>{" "}
-                · {t(statusLabel)}
+      {pocket ? (
+        <div className="quick-slot" ref={setQuickSlot} />
+      ) : (
+        <footer className="page-footer">
+          {desktop ? (
+            <>
+              <span className="work-connected">{t("Active session")}</span>
+              {health.checkedAt && (
+                <span>
+                  {t("Last API check")}{" "}
+                  <time dateTime={health.checkedAt.toISOString()}>
+                    {formatTime(health.checkedAt, language)}
+                  </time>{" "}
+                  · {t(statusLabel)}
+                </span>
+              )}
+              <span className="work-route">
+                <code>{path ?? "—"}</code>
               </span>
-            )}
-            <span className="work-route">
-              <code>{path ?? "—"}</code>
-            </span>
-            <span>Ctrl / ⌘ K · {t("Search sections")}</span>
-          </>
-        ) : (
-          <>
-            <span>
-              {mode === "workstation" ? "B5 Router OS" : "Debian Router"}
-            </span>
-            <span>{t("Local device status")}</span>
-          </>
-        )}
-      </footer>
+              <span>Ctrl / ⌘ K · {t("Search sections")}</span>
+            </>
+          ) : (
+            <>
+              <span>
+                {mode === "workstation" ? "B5 Router OS" : "Debian Router"}
+              </span>
+              <span>{t("Local device status")}</span>
+            </>
+          )}
+        </footer>
+      )}
     </div>
   );
 }

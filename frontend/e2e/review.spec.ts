@@ -5,6 +5,7 @@ import { checkTopology } from "./topologyCheck";
 import { checkReservationBatch } from "./reservationBatchCheck";
 import { checkFileOperation } from "./fileOperationCheck";
 import { checkSettingsFile } from "./settingsFileCheck";
+import { checkPocket } from "./pocketCheck";
 import { checkWorkbench } from "./workbenchCheck";
 import { checkSession } from "./sessionCheck";
 import { checkTheme } from "./themeCheck";
@@ -106,6 +107,10 @@ test("first sign-in explains password replacement in both languages", async ({
 
 test.describe("small touch screen", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 720 } });
+  test(
+    "pocket navigation, safe areas, Back and active operations",
+    checkPocket,
+  );
   test("menu, Escape, history and recovery after session outage", async ({
     page,
   }) => {

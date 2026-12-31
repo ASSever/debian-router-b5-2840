@@ -1607,6 +1607,11 @@ export const russian: Readonly<Record<string, string>> = {
     "Состояние контейнеров и доступность Portainer",
   "Settings, certificates, sessions, backups and updates":
     "Настройки, сертификаты, сеансы, копии и обновления",
+  "Review pending network change": "Перейти к изменению сети",
+  "Quick access": "Быстрый доступ",
+  Back: "Назад",
+  Opened: "Открытые",
+  "Open sections": "Открытые разделы",
   "Router access": "Вход в панель",
   "Administrator session": "Сеанс администратора",
   Allow: "Разрешить",
