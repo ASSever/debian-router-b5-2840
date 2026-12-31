@@ -389,6 +389,11 @@ export const russian: Readonly<Record<string, string>> = {
   "The latest ID differs from the saved ID. Verify the result before continuing.":
     "Последний ID отличается от сохранённого. Сверьте результат перед продолжением.",
   "Settings file operation": "Операция с файлом настроек",
+  "Active operations": "Активные операции",
+  "Check status": "Проверить состояние",
+  "Awaiting result": "Ждём результата",
+  "Cancel and review file operation":
+    "Отменить действие и проверить операцию с файлом",
   "Sending one request. Wait for the router to report the result.":
     "Запрос отправляется один раз. Дождитесь ответа роутера.",
   "Cannot read the operation. Check your connection and sign in again if needed.":
@@ -2676,6 +2681,8 @@ export const russian: Readonly<Record<string, string>> = {
   "WAN mode": "Режим WAN",
   "WAN DHCP disconnect": "Отключение WAN DHCP",
   "WAN temporarily disconnected": "WAN временно отключён",
+  "The router checks and confirms LAN DNS automatically. Wait for the result.":
+    "Роутер сам проверяет и подтверждает DNS для LAN. Дождитесь результата.",
   "The router will reconnect WAN automatically.":
     "Роутер автоматически восстановит WAN.",
   "The router enabled WAN DHCP again.": "Роутер снова запустил DHCP на WAN.",

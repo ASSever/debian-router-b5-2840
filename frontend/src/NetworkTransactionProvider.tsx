@@ -18,6 +18,7 @@ import {
   NetworkTransactionContext,
   stages,
   transactionPath,
+  type Transaction,
   useNetworkTransaction,
   type Snapshot,
 } from "./networkTransaction";
@@ -180,6 +181,21 @@ export default function NetworkTransactionProvider({
   );
 }
 
+function transactionMessage(transaction: Transaction, expired: boolean) {
+  const { kind, stage } = transaction;
+  if (kind === "wan-dhcp-release") {
+    if (stage === "pending")
+      return "The router will reconnect WAN automatically.";
+    if (stage === "rolled-back") return "The router enabled WAN DHCP again.";
+  }
+  if (expired)
+    return "The confirmation deadline passed. Waiting for the router to report the outcome.";
+  // ApplyLANDNS verifies the saved settings and services itself.
+  if (kind === "lan-dns" && stage === "pending")
+    return "The router checks and confirms LAN DNS automatically. Wait for the result.";
+  return stages[stage];
+}
+
 function TransactionBanner({
   status,
   refresh,
@@ -197,7 +213,6 @@ function TransactionBanner({
   const current = status?.state === "current";
   const transaction = snapshot?.transaction;
   const counting = transaction?.stage === "pending";
-  const dhcpRelease = transaction?.kind === "wan-dhcp-release";
 
   const seconds = clock?.seconds ?? 0;
   const expired = counting && seconds === 0;
@@ -251,15 +266,7 @@ function TransactionBanner({
         {transaction && current && (
           <p>
             <strong>{t(kinds[transaction.kind])}</strong>{" "}
-            {t(
-              dhcpRelease && counting
-                ? "The router will reconnect WAN automatically."
-                : dhcpRelease && transaction.stage === "rolled-back"
-                  ? "The router enabled WAN DHCP again."
-                  : expired && current
-                    ? "The confirmation deadline passed. Waiting for the router to report the outcome."
-                    : stages[transaction.stage],
-            )}
+            {t(transactionMessage(transaction, expired))}
           </p>
         )}
         {status?.state === "unavailable" && (

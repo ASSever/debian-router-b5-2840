@@ -2,7 +2,7 @@
 .page-shell[data-pocket] {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   height: calc(
     var(--visible-height, 100dvh) - var(--safe-top) - var(--safe-bottom)
   );

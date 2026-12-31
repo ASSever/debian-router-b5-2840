@@ -1,3 +1,4 @@
+import { useOperation } from "./configurationOperation";
 import { useLocale } from "./locale";
 import { useNetworkTransaction } from "./networkTransaction";
 
@@ -11,34 +12,50 @@ export default function DialogNetworkLink({
   navigation?: boolean;
 }) {
   const { active } = useNetworkTransaction();
+  const file = useOperation();
   const { t } = useLocale();
-  if (!active) return null;
+  function link(label: string, selector: string) {
+    return (
+      <button
+        type="button"
+        className="refresh-button dialog-network-link"
+        disabled={disabled}
+        onClick={(event) => {
+          // Stay in the editor and close the modal before focusing its inert parent.
+          event.currentTarget.closest("dialog")?.addEventListener(
+            "close",
+            () => {
+              requestAnimationFrame(() => {
+                const banner = document.querySelector<HTMLElement>(selector);
+                banner?.focus({ preventScroll: true });
+                banner?.scrollIntoView({ block: "start" });
+              });
+            },
+            { once: true },
+          );
+          cancel();
+        }}
+      >
+        {t(label)}
+      </button>
+    );
+  }
   return (
-    <button
-      type="button"
-      className="refresh-button dialog-network-link"
-      disabled={disabled}
-      onClick={(event) => {
-        // The rest of the page stays inert until native dialog cancellation is complete.
-        event.currentTarget.closest("dialog")?.addEventListener(
-          "close",
-          () => {
-            requestAnimationFrame(() => {
-              const banner = document.getElementById("network-transaction");
-              banner?.focus({ preventScroll: true });
-              banner?.scrollIntoView({ block: "start" });
-            });
-          },
-          { once: true },
-        );
-        cancel();
-      }}
-    >
-      {t(
-        navigation
-          ? "Review pending network change"
-          : "Cancel and review network change",
-      )}
-    </button>
+    <>
+      {active &&
+        link(
+          navigation
+            ? "Review pending network change"
+            : "Cancel and review network change",
+          "#network-transaction",
+        )}
+      {file?.active &&
+        link(
+          navigation
+            ? "Settings file operation"
+            : "Cancel and review file operation",
+          ".pending-banner.file-operation",
+        )}
+    </>
   );
 }

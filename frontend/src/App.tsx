@@ -1,3 +1,4 @@
+import OperationStrip from "./OperationStrip";
 import { InspectorHost } from "./inspectorHost";
 import { createPortal, flushSync } from "react-dom";
 import OpenSections from "./OpenSections";
@@ -304,6 +305,9 @@ function RouterApp() {
   const pocket = workbench && !wide;
   const [searchSlot, setSearchSlot] = useState<HTMLDivElement | null>(null);
   const [sideSlot, setSideSlot] = useState<HTMLDivElement | null>(null);
+  const [operationSlot, setOperationSlot] = useState<HTMLDivElement | null>(
+    null,
+  );
   const [quickSlot, setQuickSlot] = useState<HTMLDivElement | null>(null);
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   const [collapsedAt, collapse] = useState<number>();
@@ -468,6 +472,7 @@ function RouterApp() {
         {workbench && <div className="side-slot" ref={setSideSlot} />}
         {desktop && <div className="work-session" ref={setToolbar} />}
       </header>
+      {workbench && <div className="operation-slot" ref={setOperationSlot} />}
 
       {desktop ? (
         <SectionMenu />
@@ -578,6 +583,9 @@ function RouterApp() {
           >
             <ReservationsProvider active={authorized && path === "/devices"}>
               <DraftGuard>
+                {workbench &&
+                  operationSlot &&
+                  createPortal(<OperationStrip />, operationSlot)}
                 {workbench &&
                   searchSlot &&
                   createPortal(

@@ -188,6 +188,7 @@ export async function writeOperation(
   }
 }
 export const OperationContext = createContext<{
+  summary?: { stage: Operation["stage"]; current: boolean; seconds: number };
   active: boolean;
   ready: boolean;
   busy: boolean;

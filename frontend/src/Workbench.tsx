@@ -1,5 +1,4 @@
 import DialogNetworkLink from "./DialogNetworkLink";
-import { useOperation } from "./configurationOperation";
 import { usePanelDialog } from "./usePanelDialog";
 import { useEffect, useRef, useState } from "react";
 import { NavLink, useNavigate } from "react-router";
@@ -402,33 +401,5 @@ export function CompactInspector({ section }: { section?: Section }) {
 }
 
 export function ReviewOperation({ dismiss }: { dismiss: () => void }) {
-  const file = useOperation();
-  const { t } = useLocale();
-  return (
-    <>
-      <DialogNetworkLink navigation cancel={dismiss} />
-      {file?.active && (
-        <button
-          type="button"
-          className="refresh-button dialog-network-link"
-          onClick={(event) => {
-            event.currentTarget.closest("dialog")?.addEventListener(
-              "close",
-              () => {
-                const banner = document.querySelector<HTMLElement>(
-                  ".pending-banner.file-operation",
-                );
-                banner?.focus({ preventScroll: true });
-                banner?.scrollIntoView({ block: "start" });
-              },
-              { once: true },
-            );
-            dismiss();
-          }}
-        >
-          {t("Settings file operation")}
-        </button>
-      )}
-    </>
-  );
+  return <DialogNetworkLink navigation cancel={dismiss} />;
 }

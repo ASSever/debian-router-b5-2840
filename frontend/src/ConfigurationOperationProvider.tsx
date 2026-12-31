@@ -242,6 +242,10 @@ export default function ConfigurationOperationProvider({
   return (
     <OperationContext.Provider
       value={{
+        summary:
+          active && op && !busy
+            ? { stage: op.stage, current, seconds }
+            : undefined,
         active: active || busy,
         ready: current && !active && !busy && notice !== lost,
         busy,

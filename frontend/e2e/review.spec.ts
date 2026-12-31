@@ -1,3 +1,4 @@
+import { checkStrip } from "./operationStripCheck";
 import { checkProfile } from "./profileCheck";
 import { checkObjects } from "./objectCheck";
 import { checkRead } from "./readCheck";
@@ -1124,3 +1125,5 @@ test(
   "profile editor verifies writes and retains an uncertain draft",
   checkProfile,
 );
+
+test("pinned operation links preserve network and file owners", checkStrip);
