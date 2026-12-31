@@ -1,7 +1,7 @@
-import FieldInput from "./FieldInput";
+import DeviceProfileEditor from "./DeviceProfileEditor";
 import { visibleInterval } from "./visibleInterval";
-import { different, useUnsaved } from "./drafts";
-import { useEffect, useRef, useState } from "react";
+import { DraftContext } from "./drafts";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useApi } from "./auth";
 import { useLocale } from "./locale";
 import { useReservations } from "./dhcpReservations";
@@ -17,7 +17,7 @@ type Settings = {
   comment: string;
   offline_after_minutes: number;
 };
-type Profile = Settings & {
+export type Profile = Settings & {
   zone: string;
   mac: string;
   revision: number;
@@ -48,13 +48,6 @@ const sourceLabels: Record<string, string> = {
   reservations: "DHCP reservations",
   traffic: "Traffic",
 };
-const errorLabels: Record<string, string> = {
-  invalid_device_profile: "Check the name, comment and offline threshold.",
-  device_not_found: "The router no longer has this device in the registry.",
-  device_revision_conflict:
-    "The device profile changed. Open the updated profile before editing.",
-  device_profile_limit: "The device registry has reached its profile limit.",
-};
 const deviceKey = (profile: Profile) => profile.zone + "/" + profile.mac;
 
 export default function DeviceRegistryPanel({
@@ -71,41 +64,50 @@ export default function DeviceRegistryPanel({
   const [filter, setFilter] = useState("all");
   const [choice, setChoice] = useState<Device>();
   const card = useRef<HTMLElement>(null);
-  const [draft, setDraft] = useState<Profile>();
-  const [original, setOriginal] = useState<Profile>();
-  const form = useRef<HTMLFormElement>(null);
+  const { switchItem } = useContext(DraftContext);
   const [saving, setSaving] = useState(false);
   const [readFailed, setReadFailed] = useState(false);
-  const [saveError, setSaveError] = useState("");
+  const sequence = useRef(0);
+  const verifying = useRef(false);
+  const [profileVersion, setProfileVersion] = useState(0);
+
+  // A poll started before PATCH must not replace the verification snapshot.
+  const read = useCallback(
+    async (signal?: AbortSignal, verify = false) => {
+      if (verifying.current) return;
+      if (verify) verifying.current = true;
+      const version = ++sequence.current;
+      try {
+        const response = await api(endpoint, { signal, timeoutMs: 5000 });
+        if (!response.ok) throw new Error("Cannot read device registry");
+        const data: Snapshot = await response.json();
+        if (!Array.isArray(data.devices) || !Array.isArray(data.unavailable))
+          throw new Error("Invalid device registry");
+        if (version !== sequence.current || signal?.aborted) return;
+        setSnapshot(data);
+        setReadFailed(false);
+        if (verify) setProfileVersion((value) => value + 1);
+        return data;
+      } catch {
+        if (version === sequence.current && !signal?.aborted)
+          setReadFailed(true);
+      } finally {
+        if (verify) verifying.current = false;
+      }
+    },
+    [api],
+  );
 
   useEffect(() => {
     const controller = new AbortController();
-    let sequence = 0;
-    async function read() {
-      const version = ++sequence;
-      try {
-        const response = await api(endpoint, {
-          signal: controller.signal,
-          timeoutMs: 5_000,
-        });
-        if (!response.ok) throw new Error("Cannot read device registry");
-        const data: Snapshot = await response.json();
-        if (version === sequence && !controller.signal.aborted) {
-          setSnapshot(data);
-          setReadFailed(false);
-        }
-      } catch {
-        if (version === sequence && !controller.signal.aborted)
-          setReadFailed(true);
-      }
-    }
-    void read();
-    const stop = visibleInterval(() => void read(), 15_000);
+    const update = () => void read(controller.signal);
+    update();
+    const stop = visibleInterval(update, 15_000);
     return () => {
       controller.abort();
       stop();
     };
-  }, [api, refresh, reservations]);
+  }, [read, refresh, reservations]);
 
   const found = snapshot?.devices.find((device) =>
     choice
@@ -140,85 +142,6 @@ export default function DeviceRegistryPanel({
     dateStyle: "medium",
     timeStyle: "short",
   });
-
-  const switchItem = useUnsaved(
-    !!draft && different(draft, original),
-    "device",
-    saving ? undefined : save,
-  );
-  async function save() {
-    if (
-      !found ||
-      readFailed ||
-      !draft ||
-      saving ||
-      !form.current?.checkValidity()
-    )
-      return false;
-    setSaving(true);
-    setSaveError("");
-    try {
-      const response = await api(endpoint, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(draft),
-        timeoutMs: 5_000,
-      });
-      if (!response.ok) {
-        const { error } = await response.json();
-        setSaveError(
-          errorLabels[error as string] ?? "Could not save the device profile.",
-        );
-        if (error === "device_revision_conflict")
-          setRefresh((value) => value + 1);
-        return false;
-      }
-      const updated: Profile = await response.json();
-      if (
-        deviceKey(updated) !== deviceKey(draft) ||
-        updated.revision !== draft.revision + 1 ||
-        updated.name !== draft.name.trim() ||
-        updated.comment !== draft.comment.trim() ||
-        updated.offline_after_minutes !== draft.offline_after_minutes
-      )
-        throw new Error("Unexpected device profile response");
-      setSnapshot(
-        (current) =>
-          current && {
-            ...current,
-            devices: current.devices.map((device) =>
-              deviceKey(device) === deviceKey(updated)
-                ? { ...device, ...updated }
-                : device,
-            ),
-          },
-      );
-      setDraft(undefined);
-      setRefresh((value) => value + 1);
-      return true;
-    } catch {
-      setSaveError("Could not save the device profile.");
-      return false;
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  function edit(device: Device) {
-    const { zone, mac, name, comment, revision, offline_after_minutes } =
-      device;
-    const fields = {
-      zone,
-      mac,
-      name,
-      comment,
-      revision,
-      offline_after_minutes,
-    };
-    setOriginal(fields);
-    setDraft(fields);
-    setSaveError("");
-  }
 
   return (
     <section className="static-wan-form" aria-label={t("Device registry")}>
@@ -313,8 +236,6 @@ export default function DeviceRegistryPanel({
                         if (selection === deviceKey(device)) return;
                         switchItem("device", () => {
                           setChoice(device);
-                          setDraft(undefined);
-                          setSaveError("");
                         });
                       }}
                     >
@@ -358,82 +279,19 @@ export default function DeviceRegistryPanel({
             key={"traffic:" + deviceKey(selected)}
             device={selected}
             observedAt={snapshot?.observed_at}
-            refresh={refresh}
+            refresh={refresh + profileVersion}
             stale={stale}
           />
-          {draft ? (
-            <form
-              ref={form}
-              onSubmit={(event) => {
-                event.preventDefault();
-                void save();
-              }}
-              className="static-wan-fields"
-            >
-              <label className="static-wan-field">
-                {t("Device name")}
-                <input
-                  maxLength={64}
-                  disabled={saving}
-                  value={draft.name}
-                  onChange={(event) =>
-                    setDraft({ ...draft, name: event.target.value })
-                  }
-                />
-              </label>
-              <label className="static-wan-field">
-                {t("Device comment")}
-                <input
-                  maxLength={512}
-                  disabled={saving}
-                  value={draft.comment}
-                  onChange={(event) =>
-                    setDraft({ ...draft, comment: event.target.value })
-                  }
-                />
-              </label>
-              <label className="static-wan-field">
-                {t("Offline threshold in minutes (0 disables estimates)")}
-                <FieldInput
-                  type="number"
-                  min={0}
-                  max={10080}
-                  step={1}
-                  required
-                  disabled={saving}
-                  value={draft.offline_after_minutes}
-                  onChange={(event) =>
-                    setDraft({
-                      ...draft,
-                      offline_after_minutes: Number(event.target.value),
-                    })
-                  }
-                />
-              </label>
-              <button type="submit" disabled={!found || readFailed || saving}>
-                {t("Save device profile")}
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => {
-                  setDraft(undefined);
-                  setSaveError("");
-                }}
-              >
-                {t("Cancel")}
-              </button>
-              {saveError && <p role="alert">{t(saveError)}</p>}
-            </form>
-          ) : (
-            <button
-              type="button"
-              disabled={!found || readFailed}
-              onClick={() => edit(selected)}
-            >
-              {t("Edit device profile")}
-            </button>
-          )}
+          <DeviceProfileEditor
+            key={"profile:" + selection}
+            current={readFailed ? undefined : found}
+            onBusy={setSaving}
+            readBack={async () =>
+              (await read(undefined, true))?.devices.find(
+                (row) => deviceKey(row) === selection,
+              )
+            }
+          />
 
           <DeviceReservationForm
             key={reservations?.zone + "/" + deviceKey(selected)}
@@ -446,7 +304,7 @@ export default function DeviceRegistryPanel({
             }
           />
           <DeviceActions
-            key={deviceKey(selected) + ":" + refresh}
+            key={deviceKey(selected) + ":" + (refresh + profileVersion)}
             device={selected}
             stale={stale}
           />

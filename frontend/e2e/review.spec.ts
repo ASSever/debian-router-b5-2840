@@ -1,3 +1,4 @@
+import { checkProfile } from "./profileCheck";
 import { checkObjects } from "./objectCheck";
 import { checkRead } from "./readCheck";
 import { edgeTargets, mobileForms, unavailablePages } from "./mobileReview";
@@ -415,7 +416,13 @@ function hitTarget(element: HTMLElement | SVGElement) {
 }
 
 async function deviceFixture(page: import("@playwright/test").Page) {
-  const state = { writes: 0, fail: true, authorized: true, name: "Printer" };
+  const state = {
+    writes: 0,
+    fail: true,
+    authorized: true,
+    name: "Printer",
+    revision: 1,
+  };
   const session = { authenticated: true, must_change_password: false };
   await page.route("**/api/auth/session", (route) =>
     state.authorized
@@ -449,7 +456,7 @@ async function deviceFixture(page: import("@playwright/test").Page) {
       name: state.name,
       zone: "lan",
       mac: "02:00:00:00:00:01",
-      revision: 1,
+      revision: state.revision,
       offline_after_minutes: 15,
       comment: "",
       presence: "observed",
@@ -457,13 +464,16 @@ async function deviceFixture(page: import("@playwright/test").Page) {
     };
     if (route.request().method() === "PATCH") {
       state.writes++;
+      state.revision++;
       if (state.fail)
         return route.fulfill({
           status: 409,
           json: { error: "device_revision_conflict" },
         });
       state.name = route.request().postDataJSON().name;
-      return route.fulfill({ json: { ...row, name: state.name, revision: 2 } });
+      return route.fulfill({
+        json: { ...row, name: state.name, revision: state.revision },
+      });
     }
     return route.fulfill({
       json: {
@@ -608,6 +618,12 @@ test("dirty forms survive cancellation, timer updates and a failed save", async 
   await expect(page).toHaveURL(/\/devices$/);
   await expect(name).toHaveValue("New printer");
   expect(state.writes).toBe(1);
+  await expect(
+    page.getByRole("button", { name: "Save device profile", exact: true }),
+  ).toBeDisabled();
+  await page.getByText("Discard draft and edit current profile").click();
+  await expect(name).toHaveValue("Printer");
+  await name.fill("New printer");
   state.fail = false;
   await link.click();
   await dialog.getByText("Save device profile and continue").click();
@@ -1102,4 +1118,9 @@ test("read states and isolated POST follow the visible route only", checkRead);
 test(
   "object inspector follows keys and returns to a row or filter",
   checkObjects,
+);
+
+test(
+  "profile editor verifies writes and retains an uncertain draft",
+  checkProfile,
 );

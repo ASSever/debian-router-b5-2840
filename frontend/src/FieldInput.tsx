@@ -3,7 +3,11 @@ import { useLocale } from "./locale";
 
 // Keep native constraint validation. Reserve the line before submission so an
 // error cannot move a neighbouring action into the original tap location.
-export default function FieldInput(props: ComponentPropsWithoutRef<"input">) {
+type Props = ComponentPropsWithoutRef<"input"> & {
+  onIssue?: (message: string) => void;
+};
+
+export default function FieldInput({ onIssue, ...props }: Props) {
   const { t } = useLocale();
   const [message, setMessage] = useState("");
   const id = useId();
@@ -24,13 +28,13 @@ export default function FieldInput(props: ComponentPropsWithoutRef<"input">) {
           const input = event.currentTarget;
           const { valueMissing, rangeOverflow, rangeUnderflow } =
             input.validity;
-          setMessage(
-            valueMissing
-              ? "Required field"
-              : rangeOverflow || rangeUnderflow
-                ? "Outside limits"
-                : "Check format",
-          );
+          const issue = valueMissing
+            ? "Required field"
+            : rangeOverflow || rangeUnderflow
+              ? "Outside limits"
+              : "Check format";
+          setMessage(issue);
+          onIssue?.(issue);
           const first = input.form?.querySelector(
             "input:invalid,select:invalid,textarea:invalid",
           );
