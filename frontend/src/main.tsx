@@ -8,6 +8,7 @@ import "./responsive.css";
 import "./workstation.css";
 import "./session.css";
 import "./workbench.css";
+import "./pocket.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

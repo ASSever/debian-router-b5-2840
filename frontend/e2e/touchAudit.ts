@@ -34,7 +34,7 @@ export function measureTargets() {
     const pane = modal
       ? null
       : wrapper.closest<HTMLElement>(
-          "[data-desk] > :is(.main-content, .work-menu, .work-inspector)",
+          ":is([data-desk],[data-pocket]) > :is(.main-content, .work-menu, .work-inspector)",
         );
     return [{ wrapper, rect, kind, pane }];
   });

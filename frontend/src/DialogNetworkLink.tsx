@@ -4,9 +4,11 @@ import { useNetworkTransaction } from "./networkTransaction";
 export default function DialogNetworkLink({
   cancel,
   disabled = false,
+  navigation = false,
 }: {
   cancel: () => void;
   disabled?: boolean;
+  navigation?: boolean;
 }) {
   const { active } = useNetworkTransaction();
   const { t } = useLocale();
@@ -32,7 +34,11 @@ export default function DialogNetworkLink({
         cancel();
       }}
     >
-      {t("Cancel and review network change")}
+      {t(
+        navigation
+          ? "Review pending network change"
+          : "Cancel and review network change",
+      )}
     </button>
   );
 }

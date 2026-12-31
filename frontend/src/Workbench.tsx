@@ -1,3 +1,6 @@
+import DialogNetworkLink from "./DialogNetworkLink";
+import { useOperation } from "./configurationOperation";
+import { usePanelDialog } from "./usePanelDialog";
 import { useEffect, useRef, useState } from "react";
 import { NavLink, useNavigate } from "react-router";
 import { groups, pages } from "./sections";
@@ -93,7 +96,7 @@ const descriptions: Record<
   },
 };
 
-function Glyph({ path }: { path: string }) {
+export function Glyph({ path }: { path: string }) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -111,7 +114,7 @@ function Glyph({ path }: { path: string }) {
   );
 }
 
-export function SectionMenu() {
+export function SectionMenu({ replace = false }: { replace?: boolean }) {
   const { t } = useLocale();
   return (
     <nav id="page-navigation" className="work-menu" aria-label={t("Sections")}>
@@ -121,7 +124,13 @@ export function SectionMenu() {
           {pages
             .filter((s) => s.group === group)
             .map((s) => (
-              <NavLink key={s.path} end caseSensitive to={s.path}>
+              <NavLink
+                key={s.path}
+                replace={replace}
+                end
+                caseSensitive
+                to={s.path}
+              >
                 <Glyph path={descriptions[s.path].icon} />
                 {t(s.title)}
               </NavLink>
@@ -152,18 +161,13 @@ export function SectionSearch({ onSamePage }: { onSamePage: () => void }) {
   const { t } = useLocale();
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
-  const modal = useRef<HTMLDialogElement>(null);
+  const { dialog: modal, open, dismiss } = usePanelDialog();
   const field = useRef<HTMLInputElement>(null);
   const term = searchText(query);
   const results = pages
     .map((item) => ({ item, rank: matches(item, term) }))
     .filter((r) => r.rank < 3)
     .sort((a, b) => a.rank - b.rank);
-  function open() {
-    if (document.querySelector("dialog[open]")) return;
-    modal.current?.showModal();
-    field.current?.focus();
-  }
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if (
@@ -181,11 +185,10 @@ export function SectionSearch({ onSamePage }: { onSamePage: () => void }) {
     }
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
-  }, []);
+  }, [open]);
   function choose(path: string) {
-    modal.current?.close();
     const same = location.pathname === path;
-    void navigate(path);
+    void navigate(path, { replace: true });
     if (same) onSamePage();
   }
   return (
@@ -196,7 +199,7 @@ export function SectionSearch({ onSamePage }: { onSamePage: () => void }) {
         aria-label={t("Search sections")}
         aria-keyshortcuts="Control+k Meta+k"
         aria-haspopup="dialog"
-        onClick={open}
+        onClick={(e) => open(e.currentTarget)}
       >
         <Glyph path={descriptions["/diagnostics"].icon} />
         <span>{t("Search sections")}…</span>
@@ -207,6 +210,10 @@ export function SectionSearch({ onSamePage }: { onSamePage: () => void }) {
         className="ui-dialog section-search"
         aria-labelledby="search-title"
         onClose={() => setQuery("")}
+        onCancel={(e) => {
+          e.preventDefault();
+          dismiss();
+        }}
         onKeyDown={(e) => {
           if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
           const rows = Array.from(
@@ -234,12 +241,14 @@ export function SectionSearch({ onSamePage }: { onSamePage: () => void }) {
             className="work-icon"
             type="button"
             aria-label={t("Close search")}
-            onClick={() => modal.current?.close()}
+            onClick={dismiss}
           >
             <Glyph path="M5 5l14 14M5 19L19 5" />
           </button>
         </div>
+        <ReviewOperation dismiss={dismiss} />
         <input
+          data-initial-focus
           ref={field}
           aria-labelledby="search-title"
           autoComplete="off"
@@ -355,7 +364,7 @@ export function SectionInspector({ section }: { section?: Section }) {
 
 export function CompactInspector({ section }: { section?: Section }) {
   const { t } = useLocale();
-  const dialog = useRef<HTMLDialogElement>(null);
+  const { dialog, open, dismiss } = usePanelDialog();
   return (
     <>
       <button
@@ -364,25 +373,62 @@ export function CompactInspector({ section }: { section?: Section }) {
         aria-label={t("Inspector")}
         title={t("Inspector")}
         aria-haspopup="dialog"
-        onClick={() => dialog.current?.showModal()}
+        onClick={(e) => open(e.currentTarget)}
       >
         <Glyph path="M2 4h20v16H2z M14 4v16" />
       </button>
       <dialog
         ref={dialog}
         className="ui-dialog inspector-layer"
+        onCancel={(e) => {
+          e.preventDefault();
+          dismiss();
+        }}
         aria-label={t("Inspector")}
       >
         <button
           className="work-icon"
           type="button"
-          aria-label={t("Close panel")}
-          onClick={() => dialog.current?.close()}
+          aria-label={t("Back")}
+          onClick={dismiss}
         >
           <Glyph path="M5 5l14 14M5 19L19 5" />
         </button>
+        <ReviewOperation dismiss={dismiss} />
         <SectionInspector section={section} />
       </dialog>
+    </>
+  );
+}
+
+export function ReviewOperation({ dismiss }: { dismiss: () => void }) {
+  const file = useOperation();
+  const { t } = useLocale();
+  return (
+    <>
+      <DialogNetworkLink navigation cancel={dismiss} />
+      {file?.active && (
+        <button
+          type="button"
+          className="refresh-button dialog-network-link"
+          onClick={(event) => {
+            event.currentTarget.closest("dialog")?.addEventListener(
+              "close",
+              () => {
+                const banner = document.querySelector<HTMLElement>(
+                  ".pending-banner.file-operation",
+                );
+                banner?.focus({ preventScroll: true });
+                banner?.scrollIntoView({ block: "start" });
+              },
+              { once: true },
+            );
+            dismiss();
+          }}
+        >
+          {t("Settings file operation")}
+        </button>
+      )}
     </>
   );
 }

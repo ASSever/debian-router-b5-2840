@@ -90,7 +90,8 @@
 [data-desk] .topbar .dashboard-actions button:last-child:hover:not(:disabled) {
   background: var(--primary-hover);
 }
-[data-desk] :is(.work-icon, .work-search, .search-results button) {
+:is([data-desk], [data-pocket])
+  :is(.work-icon, .work-search, .search-results button) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -99,11 +100,11 @@
   border: 1px solid var(--color-line);
   cursor: pointer;
 }
-[data-desk] .work-icon {
+:is([data-desk], [data-pocket]) .work-icon {
   width: 44px;
   padding: 0;
 }
-[data-desk] button.work-search {
+:is([data-desk], [data-pocket]) button.work-search {
   justify-content: flex-start;
   width: clamp(200px, 21.5vw, 310px);
   padding: 0 0.625rem;
@@ -116,7 +117,7 @@
   margin-left: auto;
   font: inherit;
 }
-[data-desk] :is(.work-icon, .work-search):hover {
+:is([data-desk], [data-pocket]) :is(.work-icon, .work-search):hover {
   background: var(--color-selected);
   border-color: var(--color-control-line);
 }
@@ -126,8 +127,8 @@
   background: var(--menu);
   border-right: 1px solid var(--color-line);
 }
-[data-desk] .work-group h2,
-[data-desk] .inspector-part h3 {
+:is([data-desk], [data-pocket]) .work-group h2,
+:is([data-desk], [data-pocket]) .inspector-part h3 {
   color: var(--color-muted);
   font-size: 0.625rem;
   line-height: 1.3;
@@ -174,14 +175,14 @@
   font-size: 0.75rem;
   color: var(--color-muted);
 }
-[data-desk] .inspector-heading h2 {
+:is([data-desk], [data-pocket]) .inspector-heading h2 {
   margin: 0.5rem 0 0;
 }
 .inspector-part {
   padding: 1.25rem 1rem 0;
   color: var(--color-muted);
 }
-[data-desk] .inspector-part h3 {
+:is([data-desk], [data-pocket]) .inspector-part h3 {
   margin: 0 0 0.625rem;
 }
 .inspector-part p {
@@ -243,7 +244,7 @@
   float: right;
   margin: 0.75rem;
 }
-[data-desk] .section-search {
+:is([data-desk], [data-pocket]) .section-search {
   background: var(--color-surface);
   color: var(--color-ink);
   padding: 1rem;
@@ -270,7 +271,7 @@
   max-height: 45dvh;
   padding: 4px;
 }
-[data-desk] .search-results button {
+:is([data-desk], [data-pocket]) .search-results button {
   width: 100%;
   padding: 0 0.625rem;
   justify-content: flex-start;
@@ -278,8 +279,8 @@
   background: transparent;
   border: 0;
 }
-[data-desk] .search-results button:hover,
-[data-desk] .search-results button:focus,
+:is([data-desk], [data-pocket]) .search-results button:hover,
+:is([data-desk], [data-pocket]) .search-results button:focus,
 .section-search:has(input:focus) .search-results button:first-child {
   background: var(--color-selected);
 }
