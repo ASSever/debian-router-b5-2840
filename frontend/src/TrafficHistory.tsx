@@ -51,11 +51,13 @@ function groupEntries(entries: Entry[], bySegment: boolean) {
 export default function TrafficHistory({
   at,
   stale,
+  workspace = false,
 }: {
+  workspace?: boolean;
   at: string;
   stale: boolean;
 }) {
-  const { t } = useLocale();
+  const { t, language } = useLocale();
   const api = useApi();
   const [period, setPeriod] = useState(0);
   const [result, setResult] = useState<{
@@ -64,13 +66,9 @@ export default function TrafficHistory({
   } | null>(null);
   const { step, count } = periods[period];
   const to = (Math.floor(Date.parse(at) / 1000 / step) + 1) * step;
+  const from = to - step * count;
   const path =
-    "/api/dashboard/history?from=" +
-    (to - step * count) +
-    "&to=" +
-    to +
-    "&step=" +
-    step;
+    "/api/dashboard/history?from=" + from + "&to=" + to + "&step=" + step;
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -85,6 +83,9 @@ export default function TrafficHistory({
               data?.step === step &&
               Array.isArray(data.buckets) &&
               data.buckets.length === count &&
+              data.buckets.every(
+                (bucket, i) => bucket?.start === from + i * step,
+              ) &&
               Array.isArray(data.totals)
                 ? data
                 : null,
@@ -95,11 +96,13 @@ export default function TrafficHistory({
     }
     void load();
     return () => controller.abort();
-  }, [api, path, step, count, at]);
+  }, [api, path, step, count, at, from]);
   return (
     <section className="traffic-window" aria-labelledby="traffic-heading">
       <div className="traffic-heading">
-        <h3 id="traffic-heading">{t("LAN traffic history")}</h3>
+        <h3 tabIndex={-1} id="traffic-heading">
+          {t("LAN traffic history")}
+        </h3>
         <label>
           {t("Period")}{" "}
           <select
@@ -114,13 +117,41 @@ export default function TrafficHistory({
           </select>
         </label>
       </div>
+      {workspace && Number.isFinite(to) && (
+        <div className="history-bounds">
+          {[from, to].map((seconds, i) => {
+            const date = new Date(seconds * 1000);
+            return (
+              <div key={i}>
+                <span>
+                  {t(i === 0 ? "Start, UTC" : "End, UTC (exclusive)")}
+                </span>
+                <time dateTime={date.toISOString()}>
+                  {date.toLocaleString(language, {
+                    timeZone: "UTC",
+                    hourCycle: "h23",
+                  })}
+                </time>
+              </div>
+            );
+          })}
+          <div>
+            <span>{t("Bucket width")}</span>
+            <strong>{t("{seconds} s", { seconds: String(step) })}</strong>
+          </div>
+        </div>
+      )}
       {stale && (
         <p role="status">{t("History ends at the last saved sample.")}</p>
       )}
       {result?.path !== path ? (
         <p>{t("Loading measurements…")}</p>
       ) : result.data ? (
-        <HistoryContents key={period} history={result.data} />
+        <HistoryContents
+          key={period}
+          history={result.data}
+          workspace={workspace}
+        />
       ) : (
         <p role="status">{t("History unavailable. Try a shorter period.")}</p>
       )}
@@ -128,7 +159,13 @@ export default function TrafficHistory({
   );
 }
 
-function HistoryContents({ history }: { history: History }) {
+function HistoryContents({
+  history,
+  workspace,
+}: {
+  history: History;
+  workspace: boolean;
+}) {
   const { t, number, language } = useLocale();
   const { buckets, totals } = history;
   const [segments, setSegments] = useState(false);
@@ -151,6 +188,7 @@ function HistoryContents({ history }: { history: History }) {
     measured.reduce((sum, b) => sum + b[key], 0);
   return (
     <>
+      {workspace && <h4>{t("Measured volume")}</h4>}
       <div className="traffic-volumes">
         {(["download_bytes", "upload_bytes"] as const).map((key, i) => (
           <div key={key}>
@@ -164,7 +202,8 @@ function HistoryContents({ history }: { history: History }) {
           </div>
         ))}
       </div>
-      <RatePlot buckets={buckets} step={history.step} />
+      {workspace && <h4>{t("Mean rate in the selected interval")}</h4>}
+      <RatePlot workspace={workspace} buckets={buckets} step={history.step} />
       {missing && (
         <p className="traffic-note">
           {t(
@@ -250,7 +289,15 @@ function HistoryContents({ history }: { history: History }) {
   );
 }
 
-function RatePlot({ buckets, step }: { buckets: Bucket[]; step: number }) {
+function RatePlot({
+  buckets,
+  step,
+  workspace,
+}: {
+  buckets: Bucket[];
+  step: number;
+  workspace: boolean;
+}) {
   const { t, number, language } = useLocale();
   const [stamp, setStamp] = useState<number | null>(null);
   const known = (b: Bucket) => b.observed_ms > 0 && !b.unknown && !b.reset;
@@ -273,6 +320,12 @@ function RatePlot({ buckets, step }: { buckets: Bucket[]; step: number }) {
           : number(v) + " " + t("bit/s");
   const date = (b: Bucket) =>
     new Date(b.start * 1000).toLocaleString(language, {
+      ...(workspace && {
+        timeZone: "UTC",
+        timeZoneName: "short",
+        year: "numeric",
+        hourCycle: "h23" as const,
+      }),
       day: "numeric",
       month: "short",
       hour: "2-digit",

@@ -754,7 +754,8 @@ function RouterApp() {
                           currentPage?.guest === "dashboard") && (
                           <InspectorHost.Provider
                             value={
-                              workbench && path === "/"
+                              workbench &&
+                              (path === "/" || path === "/monitoring")
                                 ? docked
                                   ? objectSlot
                                   : null

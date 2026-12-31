@@ -1,3 +1,4 @@
+import { checkHistory } from "./historyCheck";
 import { checkMonitor } from "./systemMonitorCheck";
 import { checkStrip } from "./operationStripCheck";
 import { checkProfile } from "./profileCheck";
@@ -1128,6 +1129,11 @@ test(
 );
 
 test("pinned operation links preserve network and file owners", checkStrip);
+test(
+  "history rejects shifted buckets and confirms target changes by readback",
+  checkHistory,
+);
+
 test(
   "system monitor shares the sampled sources and separates gaps from zero",
   checkMonitor,

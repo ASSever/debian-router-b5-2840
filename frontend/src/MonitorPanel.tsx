@@ -1,5 +1,5 @@
-import { useDraftBaseline } from "./drafts";
-import { useEffect, useState } from "react";
+import { different, useDraftBaseline } from "./drafts";
+import { useEffect, useRef, useState } from "react";
 import { ApiError, jsonBody, requireOK } from "./api";
 import { useApi } from "./auth";
 import { useLocale } from "./locale";
@@ -92,6 +92,10 @@ function exportEvents(events: Incident[]) {
   window.setTimeout(() => URL.revokeObjectURL(href), 1000);
 }
 
+const conflict = "Configuration changed. Cancel and reopen the editor.";
+const uncertain =
+  "Save not confirmed. Check the current targets before editing again.";
+
 export default function MonitorPanel() {
   const api = useApi();
   const { t, language, number, measure } = useLocale();
@@ -100,14 +104,33 @@ export default function MonitorPanel() {
   const [busy, setBusy] = useState(false);
   const [offline, setOffline] = useState(false);
   const [notice, setNotice] = useState("");
-  const [refresh, setRefresh] = useState(0);
   const [filter, setFilter] = useState("");
   const [search, setSearch] = useState("");
+  const writing = useRef(false);
+  const editor = useRef<HTMLLegendElement>(null);
+  const resultMessage = useRef<HTMLParagraphElement>(null);
+  const editing = !!draft;
+  useEffect(() => {
+    if (editing) editor.current?.focus();
+    else resultMessage.current?.focus();
+  }, [editing]);
+  const poll = useRef<AbortController | null>(null);
+  const [refresh, setRefresh] = useState(0);
+  const verification = useRef<
+    { acknowledged: boolean; config: Config; revision: string } | undefined
+  >(undefined);
+  const blocked =
+    notice === conflict ||
+    notice === uncertain ||
+    (!!draft && (draft.revision !== data?.revision || !data?.editable));
   useDraftBaseline(!!draft, draft?.config);
   useEffect(() => {
     const controller = new AbortController();
+    poll.current = controller;
     let timer: number;
+
     async function read() {
+      if (controller.signal.aborted) return;
       try {
         const response = await requireOK(
           await api("/api/monitor", {
@@ -116,16 +139,41 @@ export default function MonitorPanel() {
           }),
         );
         const value: Report = await response.json();
-        if (!value.config?.targets || !Array.isArray(value.events))
+        if (
+          !Array.isArray(value.config?.targets) ||
+          !Array.isArray(value.events) ||
+          !Array.isArray(value.history) ||
+          !value.quality ||
+          !/^[0-9a-f]{64}$/.test(value.revision)
+        )
           throw new Error();
-        if (!controller.signal.aborted) {
-          setData(value);
-          setOffline(false);
+        if (controller.signal.aborted) return;
+        setData(value);
+        setOffline(false);
+        const pending = verification.current;
+        if (pending) {
+          if (!pending.acknowledged) setNotice(uncertain);
+          else if (
+            value.revision === pending.revision ||
+            different(value.config, pending.config)
+          )
+            setNotice(conflict);
+          else {
+            setDraft(undefined);
+            setNotice("Monitor settings saved.");
+          }
         }
       } catch {
-        if (!controller.signal.aborted) setOffline(true);
+        if (controller.signal.aborted) return;
+        setOffline(true);
+        if (verification.current) setNotice(uncertain);
       }
-      if (!controller.signal.aborted) timer = window.setTimeout(read, 5000);
+      if (verification.current) {
+        writing.current = false;
+        verification.current = undefined;
+        setBusy(false);
+      }
+      timer = window.setTimeout(read, 5000);
     }
     void read();
     return () => {
@@ -134,27 +182,43 @@ export default function MonitorPanel() {
     };
   }, [api, refresh]);
   async function apply() {
-    if (!draft) return;
+    if (
+      !draft ||
+      offline ||
+      blocked ||
+      writing.current ||
+      !different(data?.config, draft.config)
+    )
+      return;
+    writing.current = true;
+    poll.current?.abort();
     setBusy(true);
-    setNotice("");
+    setNotice("Saving monitor settings…");
+    let acknowledged = false;
     try {
-      await requireOK(
+      const response = await requireOK(
         await api("/api/monitor", { method: "PUT", ...jsonBody(draft) }),
       );
-      setDraft(undefined);
-      setNotice("Monitor settings saved.");
-      setRefresh((n) => n + 1);
+      acknowledged = !different(await response.json(), draft.config);
     } catch (err) {
-      setNotice(
-        err instanceof ApiError && err.status === 409
-          ? "Configuration changed. Cancel and reopen the editor."
-          : err instanceof ApiError && err.status === 400
-            ? "Check target names, destinations, paths and allowed ports."
-            : "Could not save monitor settings.",
-      );
-    } finally {
-      setBusy(false);
+      if (
+        err instanceof ApiError &&
+        (err.status === 400 || err.status === 409)
+      ) {
+        setNotice(
+          err.status === 409
+            ? conflict
+            : "Check target names, destinations, paths and allowed ports.",
+        );
+        writing.current = false;
+        setBusy(false);
+        setRefresh((n) => n + 1);
+        return;
+      }
     }
+    setNotice("Checking saved targets…");
+    verification.current = { ...draft, acknowledged };
+    setRefresh((n) => n + 1);
   }
   const events =
     data?.events.filter(
@@ -168,7 +232,9 @@ export default function MonitorPanel() {
   return (
     <section className="probe-panel" aria-label={t("Connectivity checks")}>
       <div className="dashboard-heading">
-        <h3>{t("Connectivity checks")}</h3>
+        <h3 tabIndex={-1} id="probe-targets">
+          {t("Connectivity checks")}
+        </h3>
         {data?.editable && !draft && (
           <button
             type="button"
@@ -183,7 +249,11 @@ export default function MonitorPanel() {
           </button>
         )}
       </div>
-      {notice && <p role="status">{t(notice)}</p>}
+      {!draft && notice && (
+        <p role="status" tabIndex={-1} ref={resultMessage}>
+          {t(notice)}
+        </p>
+      )}
       {offline ? (
         <p role="alert">{t("Monitor unavailable. Retrying…")}</p>
       ) : !data ? (
@@ -257,19 +327,33 @@ export default function MonitorPanel() {
               }}
             >
               <fieldset disabled={busy}>
-                <legend>{t("Monitor settings")}</legend>
+                <legend tabIndex={-1} ref={editor}>
+                  {t("Monitor settings")}
+                </legend>
                 <Editor
                   config={draft.config}
+                  locked={blocked}
                   update={(config) => {
                     setDraft({ ...draft, config });
                     setNotice("");
                   }}
                 />
+                {blocked ? (
+                  <p role="alert">
+                    {t(notice === uncertain ? uncertain : conflict)}
+                  </p>
+                ) : (
+                  notice && <p role="status">{t(notice)}</p>
+                )}
                 <div className="dashboard-actions">
                   <button
                     type="submit"
                     className="primary-button"
-                    disabled={offline}
+                    disabled={
+                      offline ||
+                      blocked ||
+                      !different(data.config, draft.config)
+                    }
                   >
                     {t("Apply settings")}
                   </button>
@@ -286,7 +370,13 @@ export default function MonitorPanel() {
               </fieldset>
             </form>
           )}
-          <h3>{t("Outages and path changes")}</h3>
+        </>
+      )}
+      <h3 tabIndex={-1} id="probe-events">
+        {t("Outages and path changes")}
+      </h3>
+      {data && (
+        <>
           {data.incomplete && (
             <p role="alert">{t("Some switch records are unavailable.")}</p>
           )}
@@ -345,9 +435,11 @@ export default function MonitorPanel() {
 
 function Editor({
   config,
+  locked,
   update,
 }: {
   config: Config;
+  locked: boolean;
   update: (config: Config) => void;
 }) {
   const { t } = useLocale();
@@ -358,7 +450,7 @@ function Editor({
       targets: targets.map((x, j) => (j === i ? { ...x, ...patch } : x)),
     });
   return (
-    <>
+    <fieldset className="probe-fields" disabled={locked}>
       <p>
         {t(
           "WAN ports 80, 443, 853 or 8443. DNS uses port 53. LAN allows private IP echo only. Local allows TCP 127.0.0.1:11080.",
@@ -480,6 +572,6 @@ function Editor({
       >
         {t("Add target")}
       </button>
-    </>
+    </fieldset>
   );
 }
