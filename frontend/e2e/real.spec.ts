@@ -22,6 +22,7 @@ async function signIn(page: Page, password: string) {
 
 async function replacePassword(
   page: Page,
+  peer: Page,
   current: string,
   replacement: string,
 ) {
@@ -32,9 +33,25 @@ async function replacePassword(
   } catch {
     throw new Error("Unable to populate the password change form");
   }
-  await panel
-    .getByRole("button", { name: "Change password", exact: true })
-    .click();
+  // Measure propagation to the peer after the server revokes the session.
+  // Never retry this write or include credentials in a failure diagnostic.
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (r) =>
+        new URL(r.url()).pathname === "/api/auth/password" &&
+        r.request().method() === "PUT",
+      { timeout: 10_000 },
+    ),
+    panel.getByRole("button", { name: "Change password", exact: true }).click(),
+  ]);
+  expect(response.status()).toBe(204);
+  await Promise.all(
+    [page, peer].map((tab) =>
+      expect(
+        admin(tab).getByRole("button", { name: "Sign in", exact: true }),
+      ).toBeVisible(),
+    ),
+  );
 }
 
 async function expectProtected(page: Page, visible: boolean) {
@@ -209,10 +226,7 @@ test("one administrator session protects every section across two tabs", async (
   expect(await interfaceStatus()).toBe(403);
   await expect(page.locator("nav")).toHaveCount(0);
   await expect(admin(page).getByLabel("New password")).toBeVisible();
-  await replacePassword(page, initial, password);
-  await expect(
-    admin(peer).getByRole("button", { name: "Sign in", exact: true }),
-  ).toBeVisible();
+  await replacePassword(page, peer, initial, password);
   expect(await interfaceStatus()).toBe(401);
 
   await signIn(page, password);
@@ -231,10 +245,7 @@ test("one administrator session protects every section across two tabs", async (
   await admin(page)
     .getByRole("button", { name: "Change password", exact: true })
     .click();
-  await replacePassword(page, password, replacement);
-  await expect(
-    admin(peer).getByRole("button", { name: "Sign in", exact: true }),
-  ).toBeVisible();
+  await replacePassword(page, peer, password, replacement);
   for (const tab of [page, peer]) await expectProtected(tab, false);
   expect(await dashboardStatus()).toBe(401);
 
