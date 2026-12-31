@@ -1,3 +1,4 @@
+import ChartTable from "./ChartTable";
 import { periods } from "./trafficPeriods";
 import { useEffect, useState } from "react";
 import { useApi } from "./auth";
@@ -200,7 +201,10 @@ function HistoryContents({ history }: { history: History }) {
           <tbody>
             {groups.map((g) => (
               <tr key={g.label}>
-                <th scope="row">
+                <th
+                  scope="row"
+                  data-label={t(segments ? "LAN prefix" : "Device or IP")}
+                >
                   {segments ? (
                     g.label === "unknown" ? (
                       t("Unknown")
@@ -217,12 +221,17 @@ function HistoryContents({ history }: { history: History }) {
                   )}
                 </th>
                 <td
+                  data-label={t("Download")}
                   title={exact(g.download_bytes)}
                   data-bytes={g.download_bytes}
                 >
                   {bytes(g.download_bytes)}
                 </td>
-                <td title={exact(g.upload_bytes)} data-bytes={g.upload_bytes}>
+                <td
+                  data-label={t("Upload")}
+                  title={exact(g.upload_bytes)}
+                  data-bytes={g.upload_bytes}
+                >
                   {bytes(g.upload_bytes)}
                 </td>
               </tr>
@@ -323,6 +332,17 @@ function RatePlot({ buckets, step }: { buckets: Bucket[]; step: number }) {
           </div>
         ))}
       </div>
+      <ChartTable
+        title={t("LAN download and upload in bits per second")}
+        columns={[t("Download"), t("Upload")]}
+        rows={() =>
+          buckets.map((b, index) => [
+            date(b),
+            speed(rates[index][0]),
+            speed(rates[index][1]),
+          ])
+        }
+      />
       <input
         type="range"
         aria-label={t("Inspect interval")}

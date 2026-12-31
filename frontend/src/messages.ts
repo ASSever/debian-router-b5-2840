@@ -1,5 +1,10 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Values for {chart}": "Значения графика «{chart}»",
+  "Sample time": "Время замера",
+  "Required field": "Заполните поле",
+  "Outside limits": "Вне диапазона",
+  "Check format": "Проверьте формат",
   "Cancel and review network change": "Отменить и перейти к изменению сети",
   "Actions for {mac}": "Действия для {mac}",
   Actions: "Действия",

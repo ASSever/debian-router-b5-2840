@@ -1,3 +1,4 @@
+import { mobileForms, unavailablePages } from "./mobileReview";
 import { checkActions } from "./deviceActionsCheck";
 import { checkDeviceTraffic } from "./deviceTrafficCheck";
 import { checkTopology } from "./topologyCheck";
@@ -213,6 +214,18 @@ test("routing exposes its firewall dependency and restores focus after a read", 
   ).toBeVisible();
 });
 
+test.describe("mobile matrix", () => {
+  test.use({ hasTouch: true });
+  test.setTimeout(150000);
+  test(
+    "all registered pages handle unavailable data and require a scenario",
+    unavailablePages,
+  );
+  test(
+    "empty, long and invalid rows preserve the selected device",
+    mobileForms,
+  );
+});
 test.describe("touch controls", () => {
   test.use({ hasTouch: true });
   test("expanded reservation actions have distinct targets and keep the original binding", async ({

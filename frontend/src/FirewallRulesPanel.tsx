@@ -1,3 +1,4 @@
+import FieldInput from "./FieldInput";
 import { useDraftBaseline } from "./drafts";
 import PanelReadNotice from "./PanelReadNotice";
 import { usePanelRead } from "./usePanelRead";
@@ -312,7 +313,7 @@ export default function FirewallRulesPanel({
                 </label>
                 <label className="static-wan-field">
                   {t("WAN port")}
-                  <input
+                  <FieldInput
                     type="number"
                     required
                     min={1}
@@ -327,7 +328,7 @@ export default function FirewallRulesPanel({
                 </label>
                 <label className="static-wan-field">
                   {t("Last WAN port (optional)")}
-                  <input
+                  <FieldInput
                     type="number"
                     min={forward.wan_port || 1}
                     max={65535}
@@ -355,7 +356,7 @@ export default function FirewallRulesPanel({
                 </label>
                 <label className="static-wan-field">
                   {t("LAN IPv4 address")}
-                  <input
+                  <FieldInput
                     required
                     inputMode="decimal"
                     value={forward.lan_address}
@@ -368,7 +369,7 @@ export default function FirewallRulesPanel({
                 </label>
                 <label className="static-wan-field">
                   {t("LAN port")}
-                  <input
+                  <FieldInput
                     type="number"
                     required
                     min={1}

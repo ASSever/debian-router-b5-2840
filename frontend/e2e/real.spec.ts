@@ -1,3 +1,4 @@
+import { registeredPages, mobileCases } from "./mobileMatrix";
 import { measureTargets } from "./touchAudit";
 import { randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
@@ -53,23 +54,7 @@ async function expectProtected(page: Page, visible: boolean) {
 }
 
 async function checkLocalizedLayout(page: Page) {
-  const paths = [
-    "/",
-    "/internet",
-    "/lan",
-    "/devices",
-    "/firewall",
-    "/routing",
-    "/proxy",
-    "/vpn",
-    "/monitoring",
-    "/services",
-    "/ddns",
-    "/mqtt",
-    "/containers",
-    "/diagnostics",
-    "/system",
-  ];
+  const paths = (await registeredPages(page)).map((row) => row.path);
   for (const locale of ["ru", "en"]) {
     const language = page.getByRole("combobox", { name: /^(Language|Язык)$/ });
     await language.selectOption(locale);
@@ -83,6 +68,7 @@ async function checkLocalizedLayout(page: Page) {
           exact: true,
         }),
       ).toBeVisible();
+      await expect(page.locator(mobileCases[path].panel).first()).toBeVisible();
       for (const width of [320, 360, 390, 768, 1024, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         const toggle = page.locator(".navigation-toggle");
@@ -106,6 +92,25 @@ async function checkLocalizedLayout(page: Page) {
             if (!opened) continue;
           }
           const report = await page.evaluate(measureTargets);
+          const layout = await page.evaluate(() => {
+            const hiddenLabels = Array.from(
+              document.querySelectorAll<HTMLElement>(
+                ".ui-table tbody :is(th,td),.traffic-table tbody :is(th,td)",
+              ),
+            ).filter((cell) => cell.offsetWidth && !cell.dataset.label);
+            const wide = Array.from(
+              document.querySelectorAll<HTMLElement>(
+                ".ui-page, .dashboard-body, main form:not(dialog form), main fieldset",
+              ),
+            ).filter(
+              (el) => el.clientWidth && el.scrollWidth > el.clientWidth + 1,
+            );
+            return { unlabelled: hiddenLabels.length, wide: wide.length };
+          });
+          expect(layout, `${locale} ${path} at ${width}px, ${state}`).toEqual({
+            unlabelled: 0,
+            wide: 0,
+          });
           expect(report.total).toBeGreaterThan(0);
           expect(
             report,
@@ -263,23 +268,8 @@ test("one administrator session protects every section across two tabs", async (
 test("known pages reload and mobile navigation works by keyboard and browser history", async ({
   page,
 }) => {
-  for (const [path, title] of [
-    ["/", "Overview"],
-    ["/internet", "Internet"],
-    ["/lan", "LAN"],
-    ["/devices", "Devices"],
-    ["/firewall", "Firewall"],
-    ["/routing", "Routing"],
-    ["/proxy", "Proxy"],
-    ["/vpn", "VPN"],
-    ["/monitoring", "Monitoring"],
-    ["/services", "Services"],
-    ["/ddns", "DDNS"],
-    ["/mqtt", "MQTT"],
-    ["/containers", "Containers"],
-    ["/diagnostics", "Diagnostics"],
-    ["/system", "System"],
-  ]) {
+  await page.goto("/");
+  for (const { path, title } of await registeredPages(page)) {
     expect((await page.goto(path))?.status()).toBe(200);
     await expect(
       page.getByRole("heading", { name: title, level: 1 }),

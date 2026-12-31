@@ -362,7 +362,7 @@ export default function WANDiagnosticPanel({
               <tbody>
                 {result.checks.map(({ name, status }) => (
                   <tr key={name}>
-                    <th scope="row">
+                    <th scope="row" data-label={t("Check")}>
                       {t(labels[name] ?? "Unverified")}
                       {name === "gateway" &&
                         result.gateway &&
@@ -371,7 +371,9 @@ export default function WANDiagnosticPanel({
                         result.resolver &&
                         ` (${result.resolver})`}
                     </th>
-                    <td>{t(outcomes[status] ?? "Unverified")}</td>
+                    <td data-label={t("Result")}>
+                      {t(outcomes[status] ?? "Unverified")}
+                    </td>
                   </tr>
                 ))}
               </tbody>

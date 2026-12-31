@@ -1,3 +1,4 @@
+import FieldInput from "./FieldInput";
 import DialogNetworkLink from "./DialogNetworkLink";
 import {
   useCallback,
@@ -578,7 +579,7 @@ export default function VPNControls({
                 {!p.dns && (
                   <label className="static-wan-field">
                     {t("Session DNS")}
-                    <input
+                    <FieldInput
                       name="resolver"
                       required={strict}
                       maxLength={15}
@@ -631,7 +632,7 @@ export default function VPNControls({
           </label>
           <label className="static-wan-field">
             MAC
-            <input
+            <FieldInput
               name="mac"
               maxLength={17}
               required
@@ -641,7 +642,7 @@ export default function VPNControls({
           </label>
           <label className="static-wan-field">
             IPv4
-            <input
+            <FieldInput
               name="ipv4"
               maxLength={15}
               required

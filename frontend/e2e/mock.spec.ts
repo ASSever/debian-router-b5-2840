@@ -1,7 +1,13 @@
+import { mobileForms, unavailablePages } from "./mobileReview";
 import { checkReservationBatch } from "./reservationBatchCheck";
 import { checkSettingsFile } from "./settingsFileCheck";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
+test.describe("mobile matrix", () => {
+  test.use({ hasTouch: true });
+  test("route coverage and service outages", unavailablePages);
+  test("empty, long and invalid rows", mobileForms);
+});
 test("session and sign-in failures preserve the distinction between outage and invalid credentials", async ({
   page,
 }) => {
@@ -564,5 +570,22 @@ test("LAN interval totals, decimal bits and gaps survive period and viewport cha
       () => document.documentElement.scrollWidth <= window.innerWidth + 1,
     ),
   ).toBe(true);
+  const disclosure = region.locator(".chart-values summary");
+  await disclosure.press("Enter");
+  const values = region.locator(".chart-values table tbody");
+  await expect(values.locator("tr").first().locator("td")).toHaveText([
+    "Unavailable",
+    "Unavailable",
+  ]);
+  await expect(values.locator("tr").nth(1).locator("td")).toHaveText([
+    "0 bit/s",
+    "0 bit/s",
+  ]);
+  await expect(values.locator("tr").last().locator("td")).toHaveText([
+    "8 Mbit/s",
+    "0 bit/s",
+  ]);
+  await disclosure.press("Enter");
+  await expect(values).toBeHidden();
   expect(probes).toBe(0);
 });

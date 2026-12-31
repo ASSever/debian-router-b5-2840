@@ -1,0 +1,165 @@
+/* Contain long identifiers, uploaded names and wide diagnostic output locally. */
+.main-content
+  :is(
+    form,
+    fieldset,
+    legend,
+    label,
+    article,
+    figure,
+    details,
+    section,
+    dd,
+    code,
+    pre,
+    .probe-editor > *,
+    .static-wan-actions > *
+  ) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+.main-content pre,
+.data-scroll,
+.routing-table {
+  overflow: auto;
+  overscroll-behavior-inline: contain;
+  max-inline-size: 100%;
+  scroll-padding: 0.5rem;
+}
+.main-content
+  :is(input, textarea, select):not([type="checkbox"], [type="radio"]) {
+  box-sizing: border-box;
+  max-inline-size: 100%;
+}
+.main-content input[type="file"] {
+  padding-inline: 0.35rem;
+  text-overflow: ellipsis;
+}
+.static-wan-field:has(.field-note) {
+  align-content: start;
+}
+.field-note {
+  display: block;
+  color: var(--color-red);
+  font-size: 0.85rem;
+  line-height: 1.3;
+  min-height: 1.3em;
+}
+.static-wan-field input[aria-invalid="true"] {
+  border-color: var(--color-red);
+}
+.main-content .chart-values {
+  margin-block: 0.6rem;
+}
+.chart-values > summary {
+  color: var(--color-blue);
+  font-weight: 600;
+}
+.data-scroll {
+  max-block-size: min(45dvh, 22rem);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+}
+.data-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+.data-scroll :is(th, td) {
+  border-block-end: 1px solid var(--color-line);
+  padding: 0.6rem 0.8rem;
+}
+.data-scroll th:first-child {
+  text-align: start;
+}
+.data-scroll thead th {
+  position: sticky;
+  inset-block-start: 0;
+  background: var(--color-inset);
+}
+@media (max-width: 760px) {
+  .main-content .static-wan-fields,
+  .main-content .probe-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .main-content :is(.static-wan-field--wide, .probe-editor > *) {
+    grid-column: auto;
+  }
+  .main-content
+    :is(
+      .static-wan-fields,
+      .static-wan-actions,
+      .probe-editor,
+      .dashboard-actions
+    ) {
+    row-gap: 0.65rem;
+  }
+  .main-content
+    :is(.static-wan-card, .probe-panel, .port-card, .status-card):not(
+      :has(> .dashboard-actions)
+    ) {
+    padding-inline: clamp(0.65rem, 3vw, 1.15rem);
+  }
+  .main-content
+    :is(.static-wan-fields, .probe-editor)
+    :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+    width: 100%;
+  }
+  .main-content .probe-panel fieldset {
+    padding-inline: 0.65rem;
+  }
+  .main-content
+    :is(.ui-table, .traffic-table, .ui-table tbody, .traffic-table tbody) {
+    display: block;
+    inline-size: 100%;
+  }
+  .main-content :is(.ui-table, .traffic-table) thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .main-content :is(.ui-table, .traffic-table) tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.4rem;
+    padding: 0.75rem;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-notice);
+    background: var(--color-inset);
+    margin-block-end: 0.65rem;
+  }
+  .main-content :is(.ui-table, .traffic-table) [data-label] {
+    display: block;
+    text-align: start;
+    inline-size: 100%;
+    border: 0;
+    padding: 0;
+    font-size: 0.95rem;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .main-content :is(.ui-table, .traffic-table) [data-label]::before {
+    content: attr(data-label);
+    content: attr(data-label) / "";
+    display: block;
+    color: var(--color-muted);
+    font-size: 0.8rem;
+    font-weight: 500;
+    margin-block-end: 0.15rem;
+  }
+  .ui-table td button {
+    display: block;
+    width: 100%;
+    text-align: start;
+    padding: 0.5rem;
+  }
+  .main-content .traffic-table small {
+    display: block;
+  }
+}

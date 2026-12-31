@@ -1,6 +1,7 @@
 import { visibleInterval } from "./visibleInterval";
 import ServicePanel from "./ServicePanel";
 import MonitorPanel from "./MonitorPanel";
+import ChartTable from "./ChartTable";
 import { useLocale } from "./locale";
 import { useEffect, useState } from "react";
 import { Link as PageLink } from "react-router";
@@ -740,6 +741,17 @@ function TrafficChart({
               </div>
             ))}
           </div>
+          <ChartTable
+            title={title}
+            columns={labels}
+            rows={() =>
+              data.map((item) => [
+                new Date(item.time).toLocaleString(language),
+                measure(item.rx, "B/s"),
+                measure(item.tx, "B/s"),
+              ])
+            }
+          />
           <p className="dashboard-axis">
             <time>{new Date(first).toLocaleTimeString(language)}</time>
             <time>{new Date(last).toLocaleTimeString(language)}</time>

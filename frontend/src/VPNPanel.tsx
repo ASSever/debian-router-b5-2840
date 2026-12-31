@@ -1,3 +1,4 @@
+import FieldInput from "./FieldInput";
 import DraftForm from "./DraftForm";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { jsonBody, requireOK } from "./api";
@@ -202,7 +203,7 @@ export default function VPNPanel() {
                 <>
                   <label className="static-wan-field">
                     {t("Tunnel address")}
-                    <input
+                    <FieldInput
                       name="address"
                       placeholder="10.73.0.1/24"
                       required
@@ -211,7 +212,7 @@ export default function VPNPanel() {
                   </label>
                   <label className="static-wan-field">
                     {t("WAN endpoint")}
-                    <input
+                    <FieldInput
                       name="endpoint"
                       placeholder="100.76.10.100:51820"
                       required
@@ -223,7 +224,7 @@ export default function VPNPanel() {
                 <>
                   <label className="static-wan-field">
                     {t("Peer name")}
-                    <input
+                    <FieldInput
                       name="name"
                       required
                       maxLength={24}
@@ -232,7 +233,7 @@ export default function VPNPanel() {
                   </label>
                   <label className="static-wan-field">
                     AllowedIPs
-                    <input
+                    <FieldInput
                       name="allowed_ip"
                       required
                       maxLength={18}
@@ -248,7 +249,7 @@ export default function VPNPanel() {
                   </label>
                   <label className="static-wan-field">
                     {t("Permitted destination")}
-                    <input
+                    <FieldInput
                       name="target"
                       required
                       maxLength={15}
