@@ -1942,6 +1942,12 @@ export const russian: Readonly<Record<string, string>> = {
     "Состояния ARP и NDP взяты из кэша соседей маршрутизатора. Подключение устройства здесь не проверяется.",
   "The source changed. Read the data again.":
     "Источник изменился. Загрузите данные заново.",
+  "Search neighbors": "Поиск по соседям",
+  "All families": "Все семейства",
+  "All states": "Все состояния",
+  "Rows shown: {visible} of {total}": "Показано {visible} из {total}",
+  "No longer in the list. Select a row again.":
+    "Записи больше нет в списке. Выберите строку заново.",
   "Refresh neighbors": "Обновить список соседей",
   "LAN neighbors are unavailable.": "Не удалось получить соседей LAN.",
   "Loading LAN neighbors…": "Загрузка списка соседей LAN…",

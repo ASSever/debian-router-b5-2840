@@ -1,3 +1,4 @@
+import { InspectorHost } from "./inspectorHost";
 import { createPortal, flushSync } from "react-dom";
 import OpenSections from "./OpenSections";
 import { visibleInterval } from "./visibleInterval";
@@ -276,17 +277,17 @@ export default function App() {
   );
 }
 
-function useDesktopWidth() {
+function useDesktopWidth(width = 1024) {
   const [wide, setWide] = useState(
-    () => window.matchMedia?.("(min-width: 1024px)").matches ?? false,
+    () => window.matchMedia?.(`(min-width: ${width}px)`).matches ?? false,
   );
   useEffect(() => {
-    const media = window.matchMedia?.("(min-width: 1024px)");
+    const media = window.matchMedia?.(`(min-width: ${width}px)`);
     if (!media) return;
     const update = () => setWide(media.matches);
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
-  }, []);
+  }, [width]);
   return wide;
 }
 
@@ -296,6 +297,8 @@ function RouterApp() {
   const { access, sessionKey, sessionRevoked, deviceLinks } = useAuth();
   const authorized = access === "signed-in";
   const wide = useDesktopWidth();
+  const docked = useDesktopWidth(1280);
+  const [objectSlot, setObjectSlot] = useState<HTMLDivElement | null>(null);
   const workbench = mode === "workstation" && authorized;
   const desktop = workbench && wide;
   const pocket = workbench && !wide;
@@ -644,7 +647,17 @@ function RouterApp() {
                                 />
                                 <DHCPReservationsPanel />
                                 <DHCPLeasesPanel />
-                                <LANNeighborsPanel />
+                                <InspectorHost.Provider
+                                  value={
+                                    workbench
+                                      ? docked
+                                        ? objectSlot
+                                        : null
+                                      : undefined
+                                  }
+                                >
+                                  <LANNeighborsPanel />
+                                </InspectorHost.Provider>
                               </div>
                             )}
                             {(path === "/firewall" || path === "/routing") && (
@@ -762,6 +775,7 @@ function RouterApp() {
 
       {desktop && (
         <aside className="work-inspector" aria-label={t("Inspector")}>
+          <div className="object-slot" ref={setObjectSlot} />
           <SectionInspector section={currentPage} />
         </aside>
       )}
