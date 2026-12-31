@@ -77,7 +77,7 @@ export async function checkProfile({ page }: { page: Page }, info: TestInfo) {
   await page.goto("/devices");
   await page.getByLabel("Panel layout").selectOption("workstation");
   await page.getByRole("button", { name: "Studio", exact: true }).click();
-  const card = page.locator("#selected-device");
+  const card = page.locator(".profile-inspector");
   const edit = card.getByRole("button", { name: "Edit device profile" });
   await edit.click();
   const submit = page.getByRole("button", {

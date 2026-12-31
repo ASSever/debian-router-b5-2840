@@ -56,7 +56,7 @@ export default function DraftGuard({ children }: { children: ReactNode }) {
       const field = event.target;
       if (
         field instanceof HTMLElement &&
-        field.closest("main") &&
+        field.closest("main, .profile-inspector") &&
         field.matches("input,textarea,select")
       )
         focus.current = new WeakRef(field);

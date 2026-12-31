@@ -299,6 +299,14 @@ function RouterApp() {
   const authorized = access === "signed-in";
   const wide = useDesktopWidth();
   const docked = useDesktopWidth(1280);
+  // Filters live only in this tab and session. A route change may unmount the list.
+  const [registry, setRegistry] = useState({
+    sessionKey,
+    search: "",
+    filter: "all",
+  });
+  if (registry.sessionKey !== sessionKey)
+    setRegistry({ sessionKey, search: "", filter: "all" });
   const [objectSlot, setObjectSlot] = useState<HTMLDivElement | null>(null);
   const workbench = mode === "workstation" && authorized;
   const desktop = workbench && wide;
@@ -649,6 +657,17 @@ function RouterApp() {
                             {path === "/devices" && (
                               <div className="ui-page">
                                 <DeviceRegistryPanel
+                                  host={
+                                    workbench
+                                      ? docked
+                                        ? objectSlot
+                                        : null
+                                      : undefined
+                                  }
+                                  filters={registry}
+                                  updateFilters={(value) =>
+                                    setRegistry({ ...value, sessionKey })
+                                  }
                                   deviceId={device?.deviceId}
                                   isolated={device?.isolated}
                                   igdFocus={portClientId(location.search)}

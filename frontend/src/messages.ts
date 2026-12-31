@@ -1925,6 +1925,10 @@ export const russian: Readonly<Record<string, string>> = {
     "Аренда показывает выданный адрес. Подключение устройства здесь не проверяется.",
   "Search leases": "Поиск по арендам",
   "LAN neighbors": "Соседи в LAN",
+  "Network zone": "Сетевая зона",
+  "Addresses and sources": "Адреса и источники",
+  "Check the client identity. Editing ambiguous rows is disabled.":
+    "Проверьте идентификаторы клиентов. Строки с неоднозначной привязкой доступны только для чтения.",
   "Device registry": "Реестр устройств",
   "Search devices": "Поиск устройств",
   Device: "Устройство",
