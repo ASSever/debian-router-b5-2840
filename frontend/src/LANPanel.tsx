@@ -293,7 +293,12 @@ export default function LANPanel() {
   }
 
   return (
-    <form className="static-wan-form" onSubmit={plan}>
+    <form
+      className="static-wan-form"
+      id="lan-review"
+      tabIndex={-1}
+      onSubmit={plan}
+    >
       <h3>{t("Network / LAN")}</h3>
       {status?.interface && (
         <p>
@@ -627,7 +632,7 @@ export default function LANPanel() {
         </section>
       )}
       {pending ? (
-        <div className="pending-banner">
+        <div className="pending-banner" tabIndex={-1}>
           {clock.canConfirm && (
             <>
               <p role="status">

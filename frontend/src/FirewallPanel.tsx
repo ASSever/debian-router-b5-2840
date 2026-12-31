@@ -122,6 +122,8 @@ export default function FirewallPanel({
 
   return (
     <section
+      id="firewall-review"
+      tabIndex={-1}
       className="static-wan-form"
       aria-label={
         routing && !pending ? t("Routing settings") : t("Firewall and NAT")
@@ -167,7 +169,7 @@ export default function FirewallPanel({
           </>
         )}
         {pending ? (
-          <div className="pending-banner">
+          <div className="pending-banner" tabIndex={-1}>
             {clock.canConfirm && (
               <p role="status">
                 {t("Verify traffic and management access before confirming.")}
