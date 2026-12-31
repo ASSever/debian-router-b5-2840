@@ -1566,6 +1566,47 @@ export const russian: Readonly<Record<string, string>> = {
   "Add static route": "Добавить статический маршрут",
   "Address:": "Адрес:",
   "Administrator password": "Пароль администратора",
+  "Search sections": "Поиск раздела",
+  "No matching sections": "Разделы не найдены",
+  "Collapse menu": "Свернуть меню",
+  "Expand menu": "Развернуть меню",
+  Inspector: "Инспектор",
+  "Close panel": "Закрыть панель",
+  "Active session": "Сеанс активен",
+  "Current section": "Текущий раздел",
+  "Section address": "Адрес раздела",
+  "Keyboard shortcuts": "Клавиши",
+  "Section group": "Группа разделов",
+  "Close search": "Закрыть поиск",
+  "Open section": "Открыть раздел",
+  "Choose a section": "Выбрать раздел",
+  "Last API check": "Проверка API",
+  "Check the overview for current API status.":
+    "Текущее состояние API доступно на обзоре.",
+  "Connections, services and current traffic":
+    "Подключения, службы и текущий трафик",
+  "Resource usage and history": "Нагрузка на систему и история измерений",
+  "Connectivity tests, packet capture and service logs":
+    "Проверка связи, захват пакетов и журналы служб",
+  "WAN, port roles and bandwidth limits":
+    "WAN, роли портов и ограничения скорости",
+  "Local addresses, DHCP, DNS and network segments":
+    "Локальные адреса, DHCP, DNS и сегменты сети",
+  "Clients, addresses and reservations": "Клиенты, адреса и резервации",
+  "Access rules, zones and port forwarding":
+    "Правила доступа, зоны и проброс портов",
+  "Traffic policies and path selection": "Политики трафика и выбор маршрута",
+  "Proxy profiles, subscriptions and Zapret":
+    "Профили прокси, подписки и Zapret",
+  "WireGuard tunnels and VPN protection": "Туннели WireGuard и защита VPN",
+  "Service status and available actions":
+    "Состояние служб и доступные действия",
+  "Dynamic DNS updates": "Обновление динамического DNS",
+  "Broker connection and telemetry": "Подключение к брокеру и телеметрия",
+  "Container status and Portainer availability":
+    "Состояние контейнеров и доступность Portainer",
+  "Settings, certificates, sessions, backups and updates":
+    "Настройки, сертификаты, сеансы, копии и обновления",
   "Router access": "Вход в панель",
   "Administrator session": "Сеанс администратора",
   Allow: "Разрешить",

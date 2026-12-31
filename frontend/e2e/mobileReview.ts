@@ -14,6 +14,14 @@ export async function edgeTargets({ page }: { page: Page }) {
     document.body.append(cover);
   });
   expect((await page.evaluate(measureTargets)).covered).toBe(1);
+
+  await page.setContent(
+    '<!doctype html><div data-desk><main class="main-content" style="height:240px;overflow:auto"><div style="height:270px"></div><button style="width:125px;height:44px">Later row</button></main><footer style="height:100px">Status</footer></div>',
+  );
+  expect((await page.evaluate(measureTargets)).covered).toBe(0);
+  expect(await page.locator("main").evaluate((el) => el.scrollTop)).toBe(0);
+  await page.locator("main").evaluate((el) => (el.style.overflow = "clip"));
+  expect((await page.evaluate(measureTargets)).covered).toBe(1);
 }
 
 export async function unavailablePages({ page }: { page: Page }) {

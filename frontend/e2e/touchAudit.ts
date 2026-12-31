@@ -31,21 +31,39 @@ export function measureTargets() {
       String(target.className || target.getAttribute("type") || "plain")
         .replace(/[^a-z0-9_-]/gi, "")
         .slice(0, 30);
-    return [{ wrapper, rect, kind }];
+    const pane = modal
+      ? null
+      : wrapper.closest<HTMLElement>(
+          "[data-desk] > :is(.main-content, .work-menu, .work-inspector)",
+        );
+    return [{ wrapper, rect, kind, pane }];
   });
   let covered = 0,
     overlaps = 0;
   const small: string[] = [];
   const collisions: string[] = [];
-  for (const [i, { rect: r, kind, wrapper }] of boxes.entries()) {
+  for (const [i, { rect: r, kind, wrapper, pane }] of boxes.entries()) {
     if (Math.min(r.width, r.height) < 43.99)
       small.push(kind + "_" + Math.floor(r.width) + "x" + Math.floor(r.height));
     // Hit the pixel containing the centre. Rounding 799.5 up in an 800px
     // viewport would query a point outside the page and report a false cover.
-    const x = Math.floor(r.left + r.width / 2),
-      y = Math.floor(r.top + r.height / 2);
-    if (x >= 0 && y >= 0 && x < root.clientWidth && y < root.clientHeight) {
+    let y = Math.floor(r.top + r.height / 2);
+    const x = Math.floor(r.left + r.width / 2);
+    // Off-screen rows in a scroll pane may project onto the toolbar or footer.
+    // Bring their centres into view, prove they can be hit and undo the scroll.
+    const clip = pane?.getBoundingClientRect();
+    const previous = pane?.scrollTop ?? 0;
+    if (pane && clip && (y < clip.top || y >= clip.bottom)) {
+      pane.scrollTop += y - clip.top - clip.height / 2;
+      const moved = wrapper.getBoundingClientRect();
+      y = Math.floor(moved.top + moved.height / 2);
+    }
+    if (
+      pane ||
+      (x >= 0 && y >= 0 && x < root.clientWidth && y < root.clientHeight)
+    ) {
       const top = document.elementFromPoint(x, y);
+      if (pane && pane.scrollTop !== previous) pane.scrollTop = previous;
       if (!wrapper.contains(top)) {
         covered++;
         collisions.push(`${kind}@${x},${y}-under-${top?.localName ?? "none"}`);
@@ -53,9 +71,25 @@ export function measureTargets() {
     }
     for (const other of boxes.slice(i + 1)) {
       const t = other.rect;
+      // Different panes may overlap only where both controls are painted.
+      const otherClip =
+        pane !== other.pane ? other.pane?.getBoundingClientRect() : undefined;
+      const ownClip = pane !== other.pane ? clip : undefined;
       if (
         Math.min(r.right, t.right) - Math.max(r.left, t.left) > 0.5 &&
-        Math.min(r.bottom, t.bottom) - Math.max(r.top, t.top) > 0.5
+        Math.min(
+          r.bottom,
+          t.bottom,
+          ownClip?.bottom ?? Infinity,
+          otherClip?.bottom ?? Infinity,
+        ) -
+          Math.max(
+            r.top,
+            t.top,
+            ownClip?.top ?? -Infinity,
+            otherClip?.top ?? -Infinity,
+          ) >
+          0.5
       ) {
         overlaps++;
         collisions.push(kind + "-" + other.kind);
