@@ -1,3 +1,4 @@
+import DialogNetworkLink from "./DialogNetworkLink";
 import { useBlocker, type BlockerFunction } from "react-router";
 import {
   Fragment,
@@ -186,6 +187,7 @@ export default function DraftGuard({ children }: { children: ReactNode }) {
               {t("Discard changes and continue")}
             </button>
           </div>
+          <DialogNetworkLink cancel={stay} disabled={saving} />
         </dialog>
       )}
     </DraftContext.Provider>

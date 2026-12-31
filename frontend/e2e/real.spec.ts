@@ -1,3 +1,4 @@
+import { measureTargets } from "./touchAudit";
 import { randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -82,17 +83,49 @@ async function checkLocalizedLayout(page: Page) {
           exact: true,
         }),
       ).toBeVisible();
-      for (const width of [320, 390, 768, 1440]) {
+      for (const width of [320, 360, 390, 768, 1024, 1440]) {
         await page.setViewportSize({ width, height: 900 });
-        const widthExcess = await page.evaluate(
-          () =>
-            document.documentElement.scrollWidth -
-            document.documentElement.clientWidth,
-        );
-        expect(
-          widthExcess,
-          `${locale} ${path} at ${width}px`,
-        ).toBeLessThanOrEqual(0);
+        const toggle = page.locator(".navigation-toggle");
+        if (
+          (await toggle.isVisible()) &&
+          (await toggle.getAttribute("aria-expanded")) === "false"
+        )
+          await toggle.press("Enter");
+        for (const state of ["initial", "expanded"]) {
+          if (state === "expanded") {
+            const opened = await page.evaluate(() => {
+              const nodes = document.querySelectorAll<HTMLDetailsElement>(
+                "details:not([open])",
+              );
+              nodes.forEach((el) => {
+                el.dataset.testOpen = "";
+                el.open = true;
+              });
+              return nodes.length;
+            });
+            if (!opened) continue;
+          }
+          const report = await page.evaluate(measureTargets);
+          expect(report.total).toBeGreaterThan(0);
+          expect(
+            report,
+            `${locale} ${path} at ${width}px, ${state}`,
+          ).toMatchObject({
+            small: 0,
+            overlaps: 0,
+            covered: 0,
+            excess: 0,
+          });
+          if (state === "expanded")
+            await page.evaluate(() => {
+              document
+                .querySelectorAll<HTMLDetailsElement>("details[data-test-open]")
+                .forEach((el) => {
+                  el.open = false;
+                  delete el.dataset.testOpen;
+                });
+            });
+        }
       }
     }
     await page.setViewportSize({ width: 320, height: 720 });
@@ -110,6 +143,9 @@ async function checkLocalizedLayout(page: Page) {
     ).toHaveCount(0);
     const open = page.getByRole("button", { name, exact: true });
     await open.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(open).toBeFocused();
     expect(await open.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe(
       "solid",
     );

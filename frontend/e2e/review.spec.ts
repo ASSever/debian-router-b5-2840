@@ -213,6 +213,171 @@ test("routing exposes its firewall dependency and restores focus after a read", 
   ).toBeVisible();
 });
 
+test.describe("touch controls", () => {
+  test.use({ hasTouch: true });
+  test("expanded reservation actions have distinct targets and keep the original binding", async ({
+    page,
+  }) => {
+    await deviceFixture(page);
+    const entry = { mac: "02:00:00:00:00:01", address: "192.0.2.19" };
+    const writes: unknown[] = [];
+    await page.route("**/api/network/lan/reservations", (route) => {
+      const request = route.request();
+      if (request.method() === "DELETE") {
+        writes.push(request.postDataJSON());
+        return route.fulfill({ status: 204 });
+      }
+      return route.fulfill({
+        json: {
+          zone: "lan",
+          entries: writes.length ? [] : [entry],
+          managed: true,
+        },
+      });
+    });
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.reload();
+    const actions = page.getByRole("button", {
+      name: "Actions for " + entry.mac,
+    });
+    const edit = page.getByRole("button", { name: "Edit " + entry.mac });
+    const remove = page.getByRole("button", { name: "Delete " + entry.mac });
+    await actions.tap();
+    await expect(edit).toBeVisible();
+    for (const target of [actions, edit, remove]) {
+      await target.scrollIntoViewIfNeeded();
+      expect(await target.evaluate(hitTarget)).toBe(true);
+    }
+    await edit.focus();
+    await page.keyboard.press("Escape");
+    await expect(actions).toBeFocused();
+    await expect(remove).toBeHidden();
+    await actions.tap();
+    await edit.tap();
+    await expect(
+      page
+        .getByRole("region", { name: "DHCP reservations", exact: true })
+        .getByLabel("Reserved IPv4 address"),
+    ).toHaveValue(entry.address);
+    await page.getByRole("button", { name: "Cancel edit", exact: true }).tap();
+    expect(writes).toEqual([]);
+    await remove.tap();
+    await expect(actions).toHaveCount(0);
+    expect(writes).toEqual([
+      {
+        previous_mac: entry.mac,
+        previous_address: entry.address,
+        expected_zone: "lan",
+      },
+    ]);
+  });
+
+  test("rotation, safe areas and a reduced visual viewport preserve focus and access to a pending decision", async ({
+    page,
+  }) => {
+    await deviceFixture(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/system");
+    const banner = page.locator("#network-transaction");
+    const opener = page.getByRole("button", {
+      name: "Restore archive",
+      exact: true,
+    });
+    await expect(banner.getByRole("timer")).toBeVisible();
+    await opener.tap();
+    const modal = page.getByRole("dialog");
+    const field = modal.locator("input[name=password]");
+    await field.tap();
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.evaluate(() => {
+      const root = document.documentElement;
+      for (const [side, inset] of Object.entries({
+        left: 38,
+        right: 38,
+        top: 8,
+        bottom: 12,
+      }))
+        root.style.setProperty("--safe-" + side, inset + "px");
+      const viewport = window.visualViewport!;
+      Object.defineProperties(viewport, {
+        height: { configurable: true, value: 205 },
+        offsetTop: { configurable: true, value: 18 },
+      });
+      viewport.dispatchEvent(new Event("resize"));
+    });
+    await expect
+      .poll(() =>
+        modal.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return (
+            r.left >= 38 &&
+            r.right <= 844 - 38 &&
+            r.top >= 26 &&
+            r.bottom <= 223 - 12
+          );
+        }),
+      )
+      .toBe(true);
+    await expect(field).toBeFocused();
+    await expect.poll(() => field.evaluate(hitTarget)).toBe(true);
+    const jump = modal.getByRole("button", {
+      name: "Cancel and review network change",
+    });
+    await jump.scrollIntoViewIfNeeded();
+    expect(await jump.evaluate(hitTarget)).toBe(true);
+    await jump.tap();
+    await expect(modal).toBeHidden();
+    await expect(banner).toBeFocused();
+    await expect(
+      banner.getByRole("button", { name: "Restore previous settings" }),
+    ).toBeEnabled();
+    await expect(banner.getByRole("timer")).toBeVisible();
+  });
+
+  test("large text keeps errors, actions and modal cancellation readable", async ({
+    page,
+  }) => {
+    await deviceFixture(page);
+    await page.goto("/system");
+    await page.setViewportSize({ width: 390, height: 720 });
+    await page.evaluate(
+      () => (document.documentElement.style.fontSize = "200%"),
+    );
+    const error = page.getByRole("alert").first();
+    await expect(error).toBeVisible();
+    expect(
+      await error.evaluate(
+        (el) =>
+          el.scrollWidth <= el.clientWidth + 1 &&
+          el.scrollHeight <= el.clientHeight + 1,
+      ),
+    ).toBe(true);
+    const opener = page.getByRole("button", {
+      name: "Restore archive",
+      exact: true,
+    });
+    await opener.tap();
+    const modal = page.getByRole("dialog");
+    const submit = modal.getByRole("button", { name: "Preview changes" });
+    await submit.scrollIntoViewIfNeeded();
+    expect(await submit.evaluate(hitTarget)).toBe(true);
+    expect(
+      await modal.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    ).toBe(true);
+    await modal.getByRole("button", { name: "Cancel", exact: true }).tap();
+    await expect(opener).toBeFocused();
+  });
+});
+function hitTarget(element: HTMLElement | SVGElement) {
+  const r = element.getBoundingClientRect();
+  return (
+    Math.min(r.width, r.height) >= 44 &&
+    element.contains(
+      document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2),
+    )
+  );
+}
+
 async function deviceFixture(page: import("@playwright/test").Page) {
   const state = { writes: 0, fail: true, authorized: true, name: "Printer" };
   const session = { authenticated: true, must_change_password: false };

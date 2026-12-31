@@ -1,6 +1,6 @@
 import { useUnsaved, different } from "./drafts";
 import { useLocale } from "./locale";
-import { useState, type FormEvent } from "react";
+import { useState, useRef, useId, type ReactNode, type FormEvent } from "react";
 import { lookup, useReservations, type Reservation } from "./dhcpReservations";
 
 import ReservationEditor from "./ReservationEditor";
@@ -14,6 +14,36 @@ export default function DHCPReservationsPanel() {
       <Table key={list?.zone} />
       <ReservationEditor />
     </>
+  );
+}
+
+function RowActions({ mac, children }: { mac: string; children: ReactNode }) {
+  const { t } = useLocale();
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const toggle = useRef<HTMLButtonElement>(null);
+  return (
+    <span
+      className="reservation-actions"
+      onKeyDown={(event) => {
+        if (open && event.key === "Escape") {
+          setOpen(false);
+          toggle.current?.focus();
+        }
+      }}
+    >
+      <button
+        ref={toggle}
+        type="button"
+        aria-label={t("Actions for {mac}", { mac })}
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen(!open)}
+      >
+        {t("Actions")}
+      </button>
+      <span id={id}>{children}</span>
+    </span>
   );
 }
 
@@ -76,31 +106,35 @@ function Table() {
       )}
       {list && list.entries.length === 0 && <p>{t("No reservations.")}</p>}
       {list && list.entries.length > 0 && (
-        <ul>
+        <ul className="reservation-list">
           {list.entries.map((entry) => (
             <li key={entry.mac}>
-              {entry.mac} · {entry.address}{" "}
-              <button
-                type="button"
-                disabled={disabled}
-                aria-label={t("Edit {mac}", { mac: entry.mac })}
-                onClick={() => {
-                  switchItem("reservation", () => {
-                    setEditing(entry);
-                    setForm(entry);
-                  });
-                }}
-              >
-                {t("Edit")}
-              </button>{" "}
-              <button
-                type="button"
-                disabled={disabled}
-                aria-label={t("Delete {mac}", { mac: entry.mac })}
-                onClick={() => void remove(entry)}
-              >
-                {t("Delete")}
-              </button>
+              <span>
+                {entry.mac} · {entry.address}
+              </span>
+              <RowActions mac={entry.mac}>
+                <button
+                  type="button"
+                  disabled={disabled}
+                  aria-label={t("Edit {mac}", { mac: entry.mac })}
+                  onClick={() => {
+                    switchItem("reservation", () => {
+                      setEditing(entry);
+                      setForm(entry);
+                    });
+                  }}
+                >
+                  {t("Edit")}
+                </button>
+                <button
+                  type="button"
+                  disabled={disabled}
+                  aria-label={t("Delete {mac}", { mac: entry.mac })}
+                  onClick={() => void remove(entry)}
+                >
+                  {t("Delete")}
+                </button>
+              </RowActions>
             </li>
           ))}
         </ul>

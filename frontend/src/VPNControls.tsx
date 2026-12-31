@@ -1,3 +1,4 @@
+import DialogNetworkLink from "./DialogNetworkLink";
 import {
   useCallback,
   useEffect,
@@ -180,6 +181,7 @@ function ConfirmVPN({
           <button type="submit">{t("Confirm action")}</button>
         </div>
       </form>
+      <DialogNetworkLink cancel={cancel} />
     </dialog>
   );
 }
