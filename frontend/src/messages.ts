@@ -660,6 +660,13 @@ export const russian: Readonly<Record<string, string>> = {
   "Serial check unavailable. Verify the port before trying again.":
     "Проверка недоступна. Перед повтором проверьте порт.",
   "Skip to page content": "Перейти к содержимому страницы",
+  Classic: "Классический",
+  "Panel layout": "Вид панели",
+  "Workstation (preview)": "Рабочая станция (тест)",
+  "The panel could not be displayed": "Не удалось показать панель",
+  "Check any operation in progress before trying again.":
+    "Перед повтором проверьте состояние текущей операции.",
+  "Open the classic panel": "Открыть классическую панель",
   "Enter the temporary password again and choose a different password (12–1024 bytes). Then sign in with the new password.":
     "Повторно введите временный пароль и задайте другой пароль длиной от 12 до 1024 байт. Затем войдите с новым паролем.",
   "Application updates": "Обновления приложения",
