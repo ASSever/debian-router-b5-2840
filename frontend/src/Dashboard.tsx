@@ -1,3 +1,4 @@
+import { sections } from "./sections";
 import { visibleInterval } from "./visibleInterval";
 import ServicePanel from "./ServicePanel";
 import MonitorPanel from "./MonitorPanel";
@@ -393,7 +394,9 @@ function RouterAvailability({
               t("Not checked")
             )}
             <br />
-            <PageLink to="/diagnostics">{t("WAN diagnostics")}</PageLink>
+            <PageLink to={sections.diagnostics.path}>
+              {t("WAN diagnostics")}
+            </PageLink>
           </dd>
         </div>
         <div>

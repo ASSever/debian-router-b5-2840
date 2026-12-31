@@ -1,3 +1,4 @@
+import { sections } from "./sections";
 import { useState, useEffect } from "react";
 import { Link } from "react-router";
 import { useLocale } from "./locale";
@@ -99,7 +100,7 @@ function AccessPoint({ device }: { device?: string }) {
   return (
     <div className="topology-access" data-marked={marked}>
       <span>
-        <Link to="/lan">{t("External access point")}</Link>
+        <Link to={sections.lan.path}>{t("External access point")}</Link>
         <span>
           {marked && device
             ? t("On {device} · operator report", { device })
@@ -203,51 +204,51 @@ export default function ObservationSummary({
             port: name.toUpperCase() + " · " + port.device,
           }),
           action: t("Check cable and port"),
-          to: name === "wan" ? "/internet" : "/lan",
+          to: name === "wan" ? sections.internet.path : sections.lan.path,
         };
     }
     if (current("dns") === "failed")
       return {
         title: t("WAN name resolution failed"),
         action: t("Review DNS checks"),
-        to: "/monitoring",
+        to: sections.monitoring.path,
       };
     if (current("internet") === "failed")
       return {
         title: t("WAN target unreachable"),
         action: t("Check connection history"),
-        to: "/monitoring",
+        to: sections.monitoring.path,
       };
     if (stopped)
       return {
         title: t("Service stopped · {unit}", { unit: stopped.unit }),
         action: t("Review services"),
-        to: "/services",
+        to: sections.services.path,
       };
     if (current("guard") === "blocked")
       return {
         title: t("Kill Switch is blocking selected traffic"),
         action: t("Review VPN protection"),
-        to: "/vpn",
+        to: sections.vpn.path,
       };
     if (current("reserve") === "no_exit")
       return {
         title: t("No confirmed group exit"),
         action: t("Review group routing"),
-        to: "/routing",
+        to: sections.routing.path,
       };
     if (current("reserve") === "backup")
       return {
         title: t("Backup exit active"),
         action: t("Review group routing"),
-        to: "/routing",
+        to: sections.routing.path,
         info: true,
       };
     if (current("metrics") === "unavailable")
       return {
         title: t("Metrics collector unavailable"),
         action: t("Review services"),
-        to: "/services",
+        to: sections.services.path,
       };
     return undefined;
   }
@@ -269,7 +270,7 @@ export default function ObservationSummary({
         data-observation={key}
         data-state={current(key)}
       >
-        <Link to={name === "wan" ? "/internet" : "/lan"}>
+        <Link to={name === "wan" ? sections.internet.path : sections.lan.path}>
           <NodeIcon kind="port" />
           {t(name === "wan" ? "WAN port" : "LAN port")}
         </Link>
@@ -316,7 +317,7 @@ export default function ObservationSummary({
           data-observation="internet"
           data-state={current("internet")}
         >
-          <Link to="/monitoring">
+          <Link to={sections.monitoring.path}>
             <NodeIcon kind="provider" />
             {t("Provider")}
           </Link>
@@ -334,7 +335,7 @@ export default function ObservationSummary({
         </div>
         {port("wan")}
         <div className="topology-node topology-hub" data-observation="services">
-          <Link to="/services">
+          <Link to={sections.services.path}>
             <NodeIcon kind="router" />
             B5
           </Link>
@@ -358,11 +359,16 @@ export default function ObservationSummary({
       <div className="topology-signals">
         {(
           [
-            ["dns", "WAN DNS check", "/monitoring", status("dns")],
-            ["vpn", "VPN", "/vpn", status("vpn")],
-            ["proxy", "Proxy", "/proxy", proxyState],
-            ["guard", "Kill Switch", "/vpn", status("guard")],
-            ["reserve", "Group reserve", "/routing", status("reserve")],
+            ["dns", "WAN DNS check", sections.monitoring.path, status("dns")],
+            ["vpn", "VPN", sections.vpn.path, status("vpn")],
+            ["proxy", "Proxy", sections.proxy.path, proxyState],
+            ["guard", "Kill Switch", sections.vpn.path, status("guard")],
+            [
+              "reserve",
+              "Group reserve",
+              sections.routing.path,
+              status("reserve"),
+            ],
           ] as const
         ).map(([id, label, to, value]) => (
           <div
@@ -378,7 +384,7 @@ export default function ObservationSummary({
       <div className="topology-lan">
         <AccessPoint key={connected ?? ""} device={connected} />
         <div data-observation="clients">
-          <Link to="/devices">
+          <Link to={sections.devices.path}>
             <NodeIcon kind="clients" />
             {t("Clients")}
           </Link>
@@ -403,7 +409,7 @@ export default function ObservationSummary({
           <ul>
             {inactive.map((u) => (
               <li key={u.unit}>
-                <Link to="/services">{u.unit}</Link>
+                <Link to={sections.services.path}>{u.unit}</Link>
               </li>
             ))}
           </ul>

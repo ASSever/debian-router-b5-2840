@@ -1,3 +1,4 @@
+import { ruleAnchor, sections } from "./sections";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useLocale } from "./locale";
@@ -21,10 +22,6 @@ import {
 } from "./pathDraft";
 import "./pathEditor.css";
 
-function labelRule(id: string) {
-  return "path-rule-" + id;
-}
-
 function Links({
   device,
   policy,
@@ -43,14 +40,14 @@ function Links({
         <li key={r.id}>
           {guided ? (
             <Link
-              to={"/routing#" + labelRule(r.id)}
+              to={sections.routing.path + "#" + ruleAnchor(r.id)}
               state={{ isolated: device }}
             >
               {r.id} · {r.destination} · {r.protocol.toUpperCase()} ·{" "}
               {r.profile}
             </Link>
           ) : (
-            <a href={"/routing#" + labelRule(r.id)}>
+            <a href={sections.routing.path + "#" + ruleAnchor(r.id)}>
               {r.id} · {r.destination} · {r.protocol.toUpperCase()}
             </a>
           )}
@@ -145,7 +142,10 @@ export function IsolatedClients({ initial = "" }: { initial?: string }) {
                   {t("Other group members")} · {others.join(", ") || "—"}
                 </p>
                 <Links policy={view.policy} device={selected} guided />
-                <Link to="/routing#path-add" state={{ isolated: selected }}>
+                <Link
+                  to={sections.routing.path + "#path-add"}
+                  state={{ isolated: selected }}
+                >
                   {t("Edit rules for this client")}
                 </Link>
               </section>
@@ -222,7 +222,7 @@ function PolicyFields({
     const [rule] = next.splice(i, 1);
     next.splice(i + by, 0, rule);
     onChange({ ...policy, rules: next });
-    focus(labelRule(rule.id));
+    focus(ruleAnchor(rule.id));
   }
   function patch(rule: Rule, change: Partial<Rule>) {
     onChange({
@@ -245,7 +245,7 @@ function PolicyFields({
         },
       ],
     });
-    focus(labelRule(id));
+    focus(ruleAnchor(id));
   }
   return (
     <>
@@ -401,7 +401,7 @@ function PolicyFields({
           <fieldset
             key={rule.id}
             data-rule={rule.id}
-            id={labelRule(rule.id)}
+            id={ruleAnchor(rule.id)}
             tabIndex={-1}
           >
             <legend>
@@ -741,7 +741,7 @@ export default function PathEditor({ focus = "" }: { focus?: string } = {}) {
           <p>
             {t("Selected client")} · <bdi>{focus}</bdi>
           </p>
-          <Link to="/devices" state={{ isolated: focus }}>
+          <Link to={sections.devices.path} state={{ isolated: focus }}>
             {t("Back to device card")}
           </Link>
           {lost && <p role="alert">{t(stale)}</p>}

@@ -17,9 +17,12 @@ GUIDES = [
 
 class GuideTests(unittest.TestCase):
     def test_navigation_lists_current_routes_once(self):
-        app = (ROOT / "frontend/src/App.tsx").read_text(encoding="utf-8")
+        registry = (ROOT / "frontend/src/sections.ts").read_text(encoding="utf-8")
         guide = (ROOT / "docs/ui-navigation.md").read_text(encoding="utf-8")
-        paths = re.findall(r'\{ path: "(/[^"]*)", title:', app)
+        paths = re.findall(r'\bsection\(\s*"(/[^"]*)",', registry)
+        server = (ROOT / "backend/cmd/router-api/http_api.go").read_text(encoding="utf-8")
+        registered = server.split('mux.Handle("GET /{$}", ui)')[1].split('mux.Handle("GET "+path, ui)')[0]
+        self.assertCountEqual(["/"] + re.findall(r'"(/[\w-]+)"', registered), paths)
         # The polling reference below the route map repeats paths by design.
         route_map = guide.split("\n## ", 1)[0]
         documented = re.findall(r"^\| `(/[^\x60]*)` \|", route_map, re.M)
