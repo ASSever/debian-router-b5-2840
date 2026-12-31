@@ -246,6 +246,7 @@ function DashboardContent({
         }
       : null;
   const workstation = snapshot && host !== undefined;
+  const monitoring = view === "monitoring" && host !== undefined;
   const latest = history?.points.at(-1);
   return (
     <>
@@ -299,7 +300,51 @@ function DashboardContent({
           internetCheck={internetCheck}
         />
       )}
-      {view === "monitoring" && <MonitorPanel />}
+      {view === "monitoring" && (
+        <div className={monitoring ? "monitor-station" : undefined}>
+          {monitoring && (
+            <>
+              <nav className="monitor-jumps" aria-label={t("Monitoring")}>
+                {[
+                  ["traffic-heading", "LAN history"],
+                  ["probe-targets", "Connectivity checks"],
+                  ["probe-events", "Outages and path changes"],
+                  ["monitor-resources", "Resources and rates"],
+                ].map(([id, title]) => (
+                  <button
+                    type="button"
+                    key={id}
+                    disabled={
+                      !latest &&
+                      (id === "traffic-heading" || id === "monitor-resources")
+                    }
+                    onClick={() => {
+                      const section = document.getElementById(id);
+                      section?.focus({ preventScroll: true });
+                      section?.scrollIntoView({ block: "start" });
+                    }}
+                  >
+                    {t(title)}
+                  </button>
+                ))}
+              </nav>
+              {latest && (
+                <TrafficHistory
+                  at={latest.sampled_at}
+                  stale={stale}
+                  workspace
+                />
+              )}
+            </>
+          )}
+          <MonitorPanel />
+          {monitoring && latest && (
+            <h3 id="monitor-resources" tabIndex={-1}>
+              {t("Resources and rates")}
+            </h3>
+          )}
+        </div>
+      )}
       {view === "services" && <ServicePanel />}
       {unavailable && (
         <p role="alert">{t("Dashboard data is unavailable. Retrying…")}</p>
@@ -313,6 +358,7 @@ function DashboardContent({
           stale={stale}
           view={view}
           movedChart={!!workstation}
+          movedHistory={monitoring}
         />
       )}
     </>
@@ -483,11 +529,13 @@ function RouterAvailability({
 function Measurements({
   history,
   movedChart,
+  movedHistory,
   stale,
   view,
 }: {
   history: History;
   movedChart: boolean;
+  movedHistory: boolean;
   stale: boolean;
   view: View;
 }) {
@@ -660,7 +708,9 @@ function Measurements({
               </dd>
             </div>
           </dl>
-          <TrafficHistory at={latest.sampled_at} stale={stale} />
+          {!movedHistory && (
+            <TrafficHistory at={latest.sampled_at} stale={stale} />
+          )}
           {!latest.traffic_available && (
             <p role="status">
               {t("Current traffic counters are unavailable.")}

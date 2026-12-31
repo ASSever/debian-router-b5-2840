@@ -129,3 +129,101 @@
     font-size: 0.86rem;
   }
 }
+
+.probe-panel fieldset.probe-fields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.monitor-jumps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+.monitor-jumps button {
+  min-height: 44px;
+  flex: auto;
+}
+.monitor-station .traffic-window {
+  margin: 0.75rem 0 1.25rem;
+  padding-top: 0.75rem;
+}
+.monitor-station :is(h3, h4) {
+  scroll-margin-block-start: 1rem;
+}
+.monitor-station .history-bounds {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  flex-wrap: wrap;
+  border-block: 1px solid var(--color-line);
+  margin-top: 0.75rem;
+  padding: 0.5rem 0;
+}
+.history-bounds div {
+  display: grid;
+  gap: 0.2rem;
+}
+.history-bounds span {
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
+.monitor-station h4 {
+  margin: 1rem 0 0.4rem;
+}
+.monitor-station .traffic-volumes {
+  margin: 0.5rem 0 1rem;
+}
+.monitor-station .traffic-graph {
+  background: var(--color-inset);
+}
+.monitor-station .traffic-graph [data-gap] {
+  border-top: 3px solid var(--color-amber);
+}
+.monitor-station .traffic-graph [data-selected] {
+  box-shadow: inset 2px 0 var(--color-ink);
+}
+.monitor-station .probe-panel {
+  border-top: 1px solid var(--color-line);
+}
+.monitor-station .probe-panel .dashboard-heading {
+  padding-inline: 0;
+  gap: 0.5rem;
+}
+.monitor-station .probe-grid article {
+  padding: 0.75rem;
+  background: var(--color-inset);
+  border-radius: var(--radius-card);
+}
+.monitor-station .probe-panel :is(input, select) {
+  width: 100%;
+}
+@media (max-width: 760px) {
+  .monitor-jumps {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .monitor-jumps button {
+    overflow-wrap: anywhere;
+    padding: 0.3rem;
+  }
+  .monitor-station .traffic-volumes > div {
+    padding: 0.5rem;
+  }
+  .monitor-station .history-bounds {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.dashboard:has(.monitor-station) > .dashboard-heading {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.dashboard:has(.monitor-station) > .dashboard-body {
+  border-top: 0;
+}

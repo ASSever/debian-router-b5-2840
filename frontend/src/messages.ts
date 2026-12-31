@@ -1152,6 +1152,19 @@ export const russian: Readonly<Record<string, string>> = {
   indirect: "косвенный",
   "Connectivity checks": "Проверки доступности",
   "Edit targets": "Изменить цели",
+  "LAN history": "История LAN",
+  "Resources and rates": "Ресурсы и скорости",
+  "Start, UTC": "Начало, UTC",
+  "End, UTC (exclusive)": "Конец, UTC (не включая)",
+  "Bucket width": "Интервал",
+  "{seconds} s": "{seconds} с",
+  "Measured volume": "Измеренный объём за период",
+  "Mean rate in the selected interval":
+    "Средняя скорость в выбранном интервале",
+  "Saving monitor settings…": "Сохраняем настройки мониторинга…",
+  "Checking saved targets…": "Проверяем сохранённые цели…",
+  "Save not confirmed. Check the current targets before editing again.":
+    "Сохранение не подтверждено. Перед повторным редактированием проверьте текущие цели.",
   "Monitor settings saved.": "Настройки мониторинга сохранены.",
   "Configuration changed. Cancel and reopen the editor.":
     "Настройки уже изменились. Отмените правки и откройте редактор снова.",
