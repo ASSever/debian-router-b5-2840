@@ -1,13 +1,15 @@
-import { useState } from "react";
+import type { ReactNode } from "react";
 import { NavLink } from "react-router";
 import { useLocale } from "./locale";
-import { sectionAt, sections } from "./sections";
+import { sections } from "./sections";
 import { Glyph, SectionMenu, ReviewOperation } from "./Workbench";
 import { usePanelDialog } from "./usePanelDialog";
 
-type Section = NonNullable<ReturnType<typeof sectionAt>>;
-
-export default function PocketNavigation({ section }: { section?: Section }) {
+export default function PocketNavigation({
+  children,
+}: {
+  children: (dismiss: () => void) => ReactNode;
+}) {
   const { t } = useLocale();
   const {
     dialog: menuDialog,
@@ -21,9 +23,6 @@ export default function PocketNavigation({ section }: { section?: Section }) {
     active: openedActive,
     open: openedOpen,
   } = usePanelDialog();
-  const [visited, setVisited] = useState<Section[]>([]);
-  if (section && !visited.some((s) => s.path === section.path))
-    setVisited([...visited, section]);
   return (
     <nav className="pocket-bar" aria-label={t("Quick access")}>
       <NavLink to={sections.overview.path} end>
@@ -76,13 +75,7 @@ export default function PocketNavigation({ section }: { section?: Section }) {
         }}
       >
         <SheetTitle name="Open sections" dismiss={openedDismiss} />
-        <div className="work-group">
-          {visited.map((item) => (
-            <NavLink replace end key={item.path} to={item.path}>
-              {t(item.title)}
-            </NavLink>
-          ))}
-        </div>
+        {children(openedDismiss)}
       </dialog>
     </nav>
   );

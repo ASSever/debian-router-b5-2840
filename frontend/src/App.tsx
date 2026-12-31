@@ -1,5 +1,5 @@
-import { createPortal } from "react-dom";
-import PocketNavigation from "./PocketNavigation";
+import { createPortal, flushSync } from "react-dom";
+import OpenSections from "./OpenSections";
 import { visibleInterval } from "./visibleInterval";
 import {
   CompactInspector,
@@ -267,7 +267,10 @@ export default function App() {
   return (
     <LocaleProvider>
       <AuthProvider>
-        <RouterProvider router={router} />
+        <RouterProvider
+          router={router}
+          flushSync={(commit) => void flushSync(commit)}
+        />
       </AuthProvider>
     </LocaleProvider>
   );
@@ -487,7 +490,10 @@ function RouterApp() {
         </h1>
         <AdministratorSession
           toolbar={desktop ? toolbar : null}
-          onSignedIn={() => void navigate("/", { replace: true })}
+          onSignedIn={() =>
+            // Commit the landing route before the new session opens tabs.
+            void navigate("/", { replace: true, flushSync: true })
+          }
         />
         {!accessScreen && path === undefined && (
           <p>
@@ -583,10 +589,10 @@ function RouterApp() {
                     <CompactInspector section={currentPage} />,
                     sideSlot,
                   )}
-                {pocket &&
+                {workbench &&
                   quickSlot &&
                   createPortal(
-                    <PocketNavigation section={currentPage} />,
+                    <OpenSections section={currentPage} pocket={pocket} />,
                     quickSlot,
                   )}
                 <RouteRequests key={path}>
@@ -759,9 +765,8 @@ function RouterApp() {
           <SectionInspector section={currentPage} />
         </aside>
       )}
-      {pocket ? (
-        <div className="quick-slot" ref={setQuickSlot} />
-      ) : (
+      {workbench && <div className="quick-slot" ref={setQuickSlot} />}
+      {!pocket && (
         <footer className="page-footer">
           {desktop ? (
             <>

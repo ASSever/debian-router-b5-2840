@@ -30,9 +30,13 @@ export function usePanelDialog() {
   useLayoutEffect(() => {
     const element = dialog.current;
     if (!active || !element) return;
+    element.dataset.panelDialog = id;
     element.showModal();
     element.querySelector<HTMLElement>("[data-initial-focus]")?.focus();
-    return () => element.close();
-  }, [active]);
+    return () => {
+      delete element.dataset.panelDialog;
+      element.close();
+    };
+  }, [active, id]);
   return { dialog, open, dismiss, active };
 }

@@ -621,6 +621,8 @@ test("session expiry drops a blocked transition and all previous edits", async (
   page,
 }) => {
   const { state, name, dialog, link } = await deviceFixture(page);
+  await page.getByLabel("Panel layout").selectOption("workstation");
+  await expect(page.locator(".open-sections a")).toHaveCount(1);
   await name.fill("Previous session");
   await link.click();
   await expect(dialog).toBeVisible();
@@ -628,11 +630,14 @@ test("session expiry drops a blocked transition and all previous edits", async (
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(dialog).toHaveCount(0);
   await expect(name).toHaveCount(0);
+  await expect(page.locator(".open-sections")).toHaveCount(0);
   state.name = "Next user";
   await page
     .getByLabel("Administrator password", { exact: true })
     .fill("only-a-fixture");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.locator(".open-sections a")).toHaveCount(1);
+  await expect(page.locator(".open-sections a")).toHaveText("Overview");
   await page.getByRole("link", { name: "Devices", exact: true }).click();
   await page.getByRole("button", { name: "Next user" }).click();
   await page.getByRole("button", { name: "Edit device profile" }).click();
@@ -984,3 +989,108 @@ test(
   "settings file can be replaced without navigation and only a fresh preview is shown",
   checkSettingsFile,
 );
+
+test("opened sections keep a single live editor across tabs, history and rotation", async ({
+  page,
+}, info) => {
+  const { name, state } = await deviceFixture(page);
+  const strip = page.locator(".open-sections");
+  const tabs = strip.locator("a");
+  const nav = page.locator("#page-navigation");
+  const title = page.locator("main h1");
+  const warning = page.getByRole("dialog", { name: "Unsaved changes" });
+  const timer = page.locator("#network-transaction [role=timer]");
+  const sentinel = "Pending workstation draft";
+  const close = strip.getByRole("button", { name: "Close section Devices" });
+  const layout = page.getByLabel("Panel layout");
+  await layout.selectOption("workstation");
+  await expect(tabs).toHaveCount(1);
+  await nav.locator('[href="/containers"]').click();
+  await nav.locator('[href="/devices"]').click();
+  await expect(title).toHaveText("Devices");
+  await expect(tabs).toHaveCount(2);
+  await page.getByRole("button", { name: "Printer" }).click();
+  await page.getByRole("button", { name: "Edit device profile" }).click();
+  await name.fill(sentinel);
+  await timer.evaluate((el) => el.setAttribute("data-probe", "same"));
+  const remain = async () => {
+    await expect(warning).toBeVisible();
+    await warning.getByText("Stay on this page").click();
+    await expect(warning).toHaveCount(0);
+    await expect(name).toHaveValue(sentinel);
+    await expect(name).toBeFocused();
+    await expect(timer).toHaveAttribute("data-probe", "same");
+    await expect(tabs).toHaveCount(2);
+    expect(state.writes).toBe(0);
+  };
+  await close.press("Enter");
+  await expect(warning).toBeVisible();
+  await expect(timer).not.toHaveText((await timer.textContent())!);
+  await remain();
+  await strip.locator('[href="/containers"]').click();
+  await remain();
+  await page.goBack();
+  await remain();
+  await page.getByRole("button", { name: "Laptop" }).click();
+  await remain();
+  await page.locator(".work-search").click();
+  await page.locator(".section-search input").fill("internet");
+  await page.locator(".section-search input").press("Enter");
+  await remain();
+  await page.getByLabel("Language").selectOption("ru");
+  await expect(strip.locator("[aria-current]")).toHaveText("Устройства");
+  await expect(page.getByLabel("Имя устройства", { exact: true })).toHaveValue(
+    sentinel,
+  );
+  if (info.project.name === "chromium") {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await nav.evaluate((el) => (el.scrollTop = 0));
+    await page.screenshot({ path: info.outputPath("open-tabs-ru.png") });
+  }
+  await page.getByLabel("Язык").selectOption("en");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const more = page
+    .locator(".pocket-bar")
+    .getByRole("button", { name: "Opened" });
+  await more.click();
+  await expect(tabs).toHaveCount(2);
+  await close.click();
+  await remain();
+  await page.locator(".navigation-toggle").click();
+  await nav.locator('[href="/vpn"]').click();
+  await remain();
+  await more.click();
+  await strip.locator('[href="/containers"]').click();
+  await remain();
+  await more.click();
+  await strip.getByRole("button", { name: "Close section Containers" }).click();
+  await expect(tabs).toHaveCount(1);
+  await expect(tabs).toBeFocused();
+  await expect(warning).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(tabs).toHaveCount(1);
+  await expect(name).toHaveValue(sentinel);
+  await close.click();
+  await warning.getByText("Discard changes and continue").click();
+  await expect(title).toHaveText("Overview");
+  await expect(name).toHaveCount(0);
+  await expect(tabs).toHaveCount(1);
+  await expect(strip.locator("button")).toHaveCount(0);
+  await page.goBack();
+  await expect(title).toHaveText("Devices");
+  await page.goForward();
+  await expect(title).toHaveText("Overview");
+  await expect(tabs).toHaveCount(2);
+  await strip.locator('[href="/devices"]').click();
+  await expect(title).toHaveText("Devices");
+  await close.click();
+  await expect(title).toHaveText("Overview");
+  await expect(tabs).toHaveCount(1);
+  expect(state.writes).toBe(0);
+  expect(
+    await page.evaluate(() =>
+      JSON.stringify([history.state, localStorage, sessionStorage]),
+    ),
+  ).not.toContain(sentinel);
+});

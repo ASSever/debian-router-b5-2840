@@ -1,5 +1,10 @@
 import DialogNetworkLink from "./DialogNetworkLink";
-import { useBlocker, type BlockerFunction } from "react-router";
+import {
+  useBlocker,
+  useLocation,
+  useNavigate,
+  type BlockerFunction,
+} from "react-router";
 import {
   Fragment,
   useCallback,
@@ -37,6 +42,8 @@ function warn(event: BeforeUnloadEvent) {
 
 export default function DraftGuard({ children }: { children: ReactNode }) {
   const { t } = useLocale();
+  const location = useLocation();
+  const navigate = useNavigate();
   const [entries] = useState(() => new Set<Draft>());
   const [item, setItem] = useState<Switch>();
   const [saving, setSaving] = useState(false);
@@ -83,7 +90,8 @@ export default function DraftGuard({ children }: { children: ReactNode }) {
         entries.size > 0 &&
         (currentLocation.pathname !== nextLocation.pathname ||
           currentLocation.search !== nextLocation.search ||
-          currentLocation.hash !== nextLocation.hash),
+          currentLocation.hash !== nextLocation.hash ||
+          currentLocation.state?.deviceRef !== nextLocation.state?.deviceRef),
       [entries],
     ),
   );
@@ -92,6 +100,18 @@ export default function DraftGuard({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     if (!open) {
       if (restoreFocus.current) {
+        // A search or pocket sheet owns one same-address history entry.
+        // Return through it before focusing a field inside the inert page.
+        const layer = document.querySelector<HTMLDialogElement>(
+          "dialog[open][data-panel-dialog]",
+        );
+        if (
+          layer &&
+          layer.dataset.panelDialog === location.state?.panelDialog
+        ) {
+          void navigate(-1);
+          return;
+        }
         restoreFocus.current = false;
         const target = focus.current?.deref();
         if (target?.isConnected) target.focus();
@@ -101,7 +121,7 @@ export default function DraftGuard({ children }: { children: ReactNode }) {
     const element = dialog.current!;
     element.showModal();
     return () => element.close();
-  }, [open]);
+  }, [open, location, navigate]);
 
   function stay() {
     // Keep the dialog open until the router has committed its reset.
