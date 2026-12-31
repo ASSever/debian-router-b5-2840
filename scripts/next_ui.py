@@ -1,0 +1,14 @@
+"""Show the owner's separate UI window without advancing the V2 roadmap."""
+from release_policy import JOURNAL, ROOT, ui_candidate
+
+
+if __name__ == "__main__":
+    try:
+        candidate = ui_candidate((ROOT / JOURNAL).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"Invalid UI register: {error}") from error
+    if candidate is None:
+        print("UI window complete. Stop before UI-25.")
+    else:
+        key, status, title, criterion = candidate
+        print(f"Next: {key} [{status}] {title}\nAcceptance: {criterion}")

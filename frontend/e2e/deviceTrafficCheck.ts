@@ -1,6 +1,10 @@
-import { expect, type Page } from "@playwright/test";
+import { captureBaseline } from "./baseline";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 
-export async function checkDeviceTraffic({ page }: { page: Page }) {
+export async function checkDeviceTraffic(
+  { page }: { page: Page },
+  info: TestInfo,
+) {
   await page.route("**/api/auth/session", (r) =>
     r.fulfill({ json: { authenticated: true, must_change_password: false } }),
   );
@@ -91,6 +95,7 @@ export async function checkDeviceTraffic({ page }: { page: Page }) {
     "Conflicting sources: LAN neighbors, DHCP reservations",
   );
   await expect(card).toContainText("Latest continuous window");
+  await captureBaseline(page, info, "device-en", card);
   await expect(card).toContainText("840 B");
   await expect(card).toContainText("A LAN counter reset");
   expect(reads).toEqual([devices[0].device_id]);

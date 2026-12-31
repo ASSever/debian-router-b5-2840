@@ -172,8 +172,8 @@ test ! -e missing
             p.validate_request(env | dict(CANDIDATE=p.CYCLE, ACCEPTED="b" * 64), source, step, tags)
         installer = Path("install.sh").read_bytes()
         notes = Path(p.NOTES).read_text()
-        version, actual = re.fullmatch(r"# Debian Router (\S+) · Шаг (\d+)", notes.splitlines()[0]).groups()
-        for v, n in [(version, int(actual) + 1), ("1.1.0-rc.99999", int(actual))]:
+        version, actual = re.fullmatch(r"# Debian Router (\S+) · Шаг (\d+|UI-\d{2})", notes.splitlines()[0]).groups()
+        for v, n in [(version, "invalid"), ("1.1.0-rc.99999", actual)]:
             with self.assertRaises(ValueError):
                 p.validate_notes(v, n, notes, installer, Path("README.md").read_text())
 
@@ -307,6 +307,44 @@ test ! -e missing
         with self.assertRaises(ValueError):
             p.validate_notes(env["CANDIDATE"], 206, "# Debian Router 1.1.0-rc.60 · Шаг 205\n", b"", "")
 
+    def test_ui_window_is_bounded_and_preserves_the_numeric_selector(self):
+        from scripts import release_policy as p
+
+        _, example = self.extended_journal()
+        numeric = example(216, p.DEFERRAL_215).replace("| 216 | b5-pending", "| 216 | planned")
+        cards = re.findall(r"^### (UI-\d\d)\. (.+)$", Path("docs/roadmap-ui.md").read_text(), re.M)
+        tags = {p.BASE_TAG: p.BASE_SOURCE, p.UI_BASE_TAG: p.UI_BASE_SOURCE}
+
+        def candidate(index):
+            rows = [numeric, '<a id="ui-series"></a>', '## UI', p.UI_WINDOW]
+            for n, (key, title) in enumerate(cards, 1):
+                status = "verified" if n < index else "b5-pending" if n == index else "planned"
+                rows.append(f"| {key} | {status} | {title} | [Карточка {key}](roadmap-ui.md#{key.lower()}) |")
+            return "\n".join(rows)
+
+        for n in range(1, 25):
+            journal = candidate(n)
+            self.assertEqual(p.next_step(journal)[1][:2], ("184", "b5-pending"))
+            self.assertEqual(p.release_step(journal, tags), f"UI-{n:02}")
+            with self.assertRaises(ValueError):
+                p.release_step(journal.replace(f"| UI-{n:02} | b5-pending", f"| UI-{n:02} | planned"), tags)
+        valid = candidate(2)
+        for before, after in [
+            (p.UI_WINDOW, ""), (p.UI_WINDOW, p.UI_WINDOW * 2), (p.DEFERRAL_215, p.DEFERRAL_205),
+            ("| 215 | verified", "| 215 | planned"), ("| 216 | planned", "| 216 | b5-pending"),
+            ("| UI-01 | verified", "| UI-01 | planned"), ("| UI-03 | planned", "| UI-03 | verified"),
+            ("| UI-03 | planned", "| UI-03 | b5-pending"), ("| UI-48 |", "| UI-49 |"),
+            ("#ui-01", "#ui-02"), ("| UI-04 |", "| UI-05 |"), (p.BASE_ARCHIVE, "bad"),
+        ]:
+            with self.subTest(before=before), self.assertRaises(ValueError):
+                p.release_step(valid.replace(before, after), tags)
+        for invalid in [candidate(25), candidate(48), valid + "\n" + valid.splitlines()[-1]]:
+            with self.assertRaises(ValueError):
+                p.release_step(invalid, tags)
+        for tag in tags:
+            with self.assertRaises(ValueError):
+                p.release_step(valid, tags | {tag: "0" * 40})
+
     def test_release_channel(self):
         from scripts.release_policy import WORKFLOW, validate_request
 
@@ -359,7 +397,7 @@ test ! -e missing
         installer = Path("install.sh").read_bytes()
         readme = Path("README.md").read_text()
         notes = Path("docs/release-next.md").read_text()
-        title = re.fullmatch(r"# Debian Router (\S+) · Шаг (\d+)", notes.splitlines()[0])
+        title = re.fullmatch(r"# Debian Router (\S+) · Шаг (\d+|UI-\d{2})", notes.splitlines()[0])
         self.assertIsNotNone(title)
         version, step = title.groups()
         validate_notes(version, step, notes, installer, readme)

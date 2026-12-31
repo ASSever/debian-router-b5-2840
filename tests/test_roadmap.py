@@ -130,6 +130,63 @@ class PlanTests(unittest.TestCase):
                 validate_v2(self.plan, self.journal.replace(row, replacement))
 
 
+class WorkstationTests(unittest.TestCase):
+    def setUp(self):
+        self.plan = (ROOT / "docs/roadmap-ui.md").read_text(encoding="utf-8")
+        self.journal = (ROOT / "docs/roadmap.md").read_text(encoding="utf-8")
+
+    def test_ui_register_and_sources(self):
+        from scripts.release_policy import ui_candidate
+
+        ui_candidate(self.journal)
+        anchors = re.findall(r'^<a id="ui-(\d+)"></a>$', self.plan, re.M)
+        self.assertEqual(anchors, [f"{i:02}" for i in range(1, 49)])
+        for link in re.findall(r"\]\(([^)#]+)(?:#[^)]*)?\)", self.plan):
+            if not link.startswith("https://"):
+                self.assertTrue((ROOT / "docs" / link).is_file(), link)
+        for card in self.plan.split('### UI-')[1:]:
+            self.assertIn("Критерий и испытания", card)
+            self.assertIn("Возврат.", card)
+
+    def test_navigation_has_a_mobile_scenario_for_each_served_path(self):
+        server = (ROOT / "backend/cmd/router-api/http_api.go").read_text()
+        pages = server.split('mux.Handle("GET /{$}", ui)')[1].split('mux.Handle("GET "+path, ui)')[0]
+        paths = ["/"] + re.findall(r'"(/[\w-]+)"', pages)
+        self.assertEqual(len(set(paths)), 15)
+        mobile = (ROOT / "frontend/e2e/mobileMatrix.ts").read_text()
+        scenarios = re.findall(r'^  "(/[\w-]*)": \{', mobile, re.M)
+        self.assertCountEqual(paths, scenarios)
+        # registeredPages checks the rendered React links against the same cases.
+        for path in paths:
+            self.assertIn(f"| {path} |", self.plan)
+
+    def test_api_inventory(self):
+        directory = ROOT / "backend/cmd/router-api"
+        sources = [f.read_text() for f in directory.glob("*.go") if not f.name.endswith("_test.go")]
+        constants = dict(re.findall(r'const (\w+Route)\s*=\s*"([^"]+)"', "\n".join(sources)))
+        actual = []
+        for source in sources:
+            actions = []
+            for line in source.splitlines():
+                if "for _, action := range []string{" in line:
+                    actions = re.findall(r'"(\w+)"', line)
+                match = re.search(r'mux\.Handle(?:Func)?\("(\w+) ([^"]*)"(?:\+(\w+))?,', line)
+                if not match:
+                    continue
+                method, prefix, suffix = match.groups()
+                if suffix == "path":  # UI document handler
+                    continue
+                endings = actions if suffix == "action" else [constants[suffix] if suffix else ""]
+                for ending in endings:
+                    if (prefix + ending).startswith("/api/"):
+                        actual.append((method, prefix + ending))
+        declared = []
+        for path, methods in re.findall(r"^\| `(/api/[^ ]+)` \| (.+) \|$", self.plan, re.M):
+            declared.extend((verb, path) for verb in re.findall(r"\[([A-Z]+)\]", methods))
+        self.assertEqual(len(declared), len(set(declared)))
+        self.assertCountEqual(actual, declared)
+
+
 class NextStepTests(unittest.TestCase):
     def test_v2_selection_through_completion(self):
         rows = roadmap_rows(220)
