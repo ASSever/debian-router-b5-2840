@@ -265,6 +265,38 @@ test("one administrator session protects every section across two tabs", async (
   expect(await interfaceStatus()).toBe(401);
 });
 
+test("workstation loads only local assets under the real content policy", async ({
+  page,
+}) => {
+  const external: string[] = [];
+  await page.addInitScript(() => {
+    document.addEventListener("securitypolicyviolation", () => {
+      document.documentElement.dataset.policyViolation = "yes";
+    });
+  });
+  await page.goto("/");
+  const origin = new URL(page.url()).origin;
+  page.on("request", (request) => {
+    if (new URL(request.url()).origin !== origin)
+      external.push(request.resourceType());
+  });
+  await page.locator(".panel-choice select").selectOption("workstation");
+  const response = await page.reload();
+  expect(response?.headers()["content-security-policy"]).toContain(
+    "style-src 'self'",
+  );
+  await expect(page.locator(".page-shell")).toHaveCSS(
+    "background-color",
+    "rgb(14, 19, 27)",
+  );
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await expect(page.locator("html")).not.toHaveAttribute(
+    "data-policy-violation",
+    "yes",
+  );
+  expect(external).toEqual([]);
+});
+
 test("known pages reload and mobile navigation works by keyboard and browser history", async ({
   page,
 }) => {

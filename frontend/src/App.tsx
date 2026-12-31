@@ -343,14 +343,26 @@ function RouterApp() {
         {t("Skip to page content")}
       </button>
       <header className="topbar">
-        <Link className="brand" to="/" aria-label={t("Debian Router home")}>
+        <Link
+          className="brand"
+          to="/"
+          aria-label={t(
+            mode === "workstation" ? "B5 Router OS home" : "Debian Router home",
+          )}
+        >
           <span className="brand-mark" aria-hidden="true">
             <span />
             <span />
             <span />
           </span>
           <span className="brand-name">
-            {mode === "workstation" ? "B5 Router OS" : "Debian Router"}
+            {mode === "workstation" ? (
+              <>
+                <span>B5</span> Router OS
+              </>
+            ) : (
+              "Debian Router"
+            )}
           </span>
         </Link>
         <label className="panel-choice">

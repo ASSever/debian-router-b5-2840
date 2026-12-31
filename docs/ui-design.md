@@ -6,6 +6,10 @@ The Russian messages live in `frontend/src/messages.ts`. Present values with the
 
 The dark theme uses shared tokens for surfaces, controls, cards, focus, tables, errors, dialogs and pending changes. Error messages have an alert role. Routine feedback uses a status role, and countdown values use a timer role to avoid announcing every tick. The restore dialog uses the native browser modal and returns focus to its opener on close.
 
+Choose **Workstation (preview)** under **Panel layout** for the compact theme. The tab stores the preview choice in `sessionStorage` under `debian-router.panel`. Open `/?ui=classic` on the same trusted host to clear the preview choice and load the classic panel. Neither action cancels a pending operation.
+
+Keep the [preview styles](../frontend/src/workstation.css) within `[data-shell="workstation"]`. Use the system font stack, tabular figures and local assets. Preserve 44 px touch targets and mobile input text of at least 16 px. The [theme checks](../frontend/e2e/themeCheck.ts) measure representative color pairs, layout and focus. Compare the synthetic overview and device captures at 1440 and 390 px in each mode. Keep screenshots of real clients and sessions out of public test artifacts.
+
 Check both languages at 320, 360, 390, 768, 1024 and 1440 CSS pixels. Verify that the document width stays within the viewport, keyboard focus stays visible and error text appears as an alert in the accessibility tree. Open and dismiss the restore dialog without submitting a file. On a physical phone, also check navigation, switching and retaining the language after a reload.
 
 ## Touch and the visible viewport

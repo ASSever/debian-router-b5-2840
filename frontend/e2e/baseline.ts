@@ -9,6 +9,7 @@ export async function captureBaseline(
 ) {
   if (info.project.name !== "chromium") return;
   const initial = page.viewportSize()!;
+  const choice = page.locator(".panel-choice select");
   try {
     for (const [width, height] of [
       [1440, 900],
@@ -20,6 +21,15 @@ export async function captureBaseline(
         path: info.outputPath(`${name}-${width}.png`),
         animations: "disabled",
       });
+      await choice.selectOption("workstation");
+      if (target) await target.scrollIntoViewIfNeeded();
+      else await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({
+        path: info.outputPath(`preview-${name}-${width}.png`),
+        animations: "disabled",
+      });
+      await choice.selectOption("classic");
+      await choice.blur();
     }
   } finally {
     await page.setViewportSize(initial);

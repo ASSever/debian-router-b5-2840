@@ -662,6 +662,7 @@ export const russian: Readonly<Record<string, string>> = {
   "Skip to page content": "Перейти к содержимому страницы",
   Classic: "Классический",
   "Panel layout": "Вид панели",
+  "B5 Router OS home": "Главная B5 Router OS",
   Observation: "Наблюдение",
   Network: "Сеть",
   "Traffic and protection": "Трафик и защита",
