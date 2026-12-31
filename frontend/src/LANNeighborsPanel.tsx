@@ -1,4 +1,6 @@
-import { useCallback, useState } from "react";
+import { useCallback, useContext, useState } from "react";
+import { InspectorHost } from "./inspectorHost";
+import ObjectTable from "./ObjectTable";
 import { usePanelRead } from "./usePanelRead";
 import PanelReadNotice from "./PanelReadNotice";
 import { useLocale } from "./locale";
@@ -20,6 +22,7 @@ type Snapshot = {
 
 export default function LANNeighborsPanel() {
   const { t, language } = useLocale();
+  const host = useContext(InspectorHost);
   const [previous, setSnapshot] = useState<Snapshot>();
 
   const receive = useCallback((data: Snapshot) => {
@@ -81,7 +84,50 @@ export default function LANNeighborsPanel() {
           })}
         </p>
       )}
-      {!!snapshot?.entries.length && (
+      {snapshot && host !== undefined && (
+        <ObjectTable
+          host={host}
+          title="LAN neighbors"
+          search="Search neighbors"
+          rows={snapshot.entries}
+          keyOf={(row) =>
+            JSON.stringify([
+              snapshot.interface,
+              row.ifindex,
+              row.address,
+              row.zone,
+              row.mac,
+            ])
+          }
+          stale={!!read.error}
+          columns={[
+            {
+              label: "IP address",
+              value: (row) => row.address + (row.zone ? "%" + row.zone : ""),
+            },
+            { label: "MAC address", value: (row) => row.mac || "—" },
+            { label: "Interface index", value: (row) => String(row.ifindex) },
+            {
+              label: "NUD state",
+              value: (row) =>
+                row.state === "unknown" ? t("Unknown") : row.state,
+            },
+          ]}
+          filters={[
+            {
+              label: "Address family",
+              all: "All families",
+              value: (row) => (row.address.includes(":") ? "IPv6" : "IPv4"),
+            },
+            {
+              label: "NUD state",
+              all: "All states",
+              value: (row) => row.state,
+            },
+          ]}
+        />
+      )}
+      {host === undefined && !!snapshot?.entries.length && (
         <div className="lan-neighbors-table">
           <table className="ui-table" aria-label={t("LAN neighbors")}>
             <thead>

@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router";
 
 // The router owns the history index. Add a same-URL entry for the sheet and
 // replace it on selection. A draft can still block the destination.
-export function usePanelDialog() {
+export function usePanelDialog(modal = true) {
   const [id] = useState(() => crypto.randomUUID());
   const dialog = useRef<HTMLDialogElement>(null);
   const location = useLocation();
@@ -29,7 +29,7 @@ export function usePanelDialog() {
 
   useLayoutEffect(() => {
     const element = dialog.current;
-    if (!active || !element) return;
+    if (!active || !modal || !element) return;
     element.dataset.panelDialog = id;
     element.showModal();
     element.querySelector<HTMLElement>("[data-initial-focus]")?.focus();
@@ -37,6 +37,6 @@ export function usePanelDialog() {
       delete element.dataset.panelDialog;
       element.close();
     };
-  }, [active, id]);
+  }, [active, id, modal]);
   return { dialog, open, dismiss, active };
 }

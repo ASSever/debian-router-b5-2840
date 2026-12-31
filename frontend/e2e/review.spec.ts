@@ -1,3 +1,4 @@
+import { checkObjects } from "./objectCheck";
 import { checkRead } from "./readCheck";
 import { edgeTargets, mobileForms, unavailablePages } from "./mobileReview";
 import { checkActions } from "./deviceActionsCheck";
@@ -1097,3 +1098,8 @@ test("opened sections keep a single live editor across tabs, history and rotatio
 });
 
 test("read states and isolated POST follow the visible route only", checkRead);
+
+test(
+  "object inspector follows keys and returns to a row or filter",
+  checkObjects,
+);
