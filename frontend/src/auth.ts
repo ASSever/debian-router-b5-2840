@@ -5,7 +5,10 @@ import { apiFetch, type ApiRequest } from "./api";
 export type Access =
   "checking" | "signed-out" | "must-change" | "signed-in" | "unavailable";
 
+export type DeviceSelection = { deviceId?: string; isolated?: string };
+
 type Auth = {
+  deviceLinks: Map<string, DeviceSelection>;
   access: Access;
   busy: boolean;
   sessionKey: number;

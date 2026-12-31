@@ -1,6 +1,6 @@
 import { sections } from "./sections";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Link } from "react-router";
+import DeviceLink from "./DeviceLink";
 import { AuthContext, useAuth } from "./auth";
 import type { ApiRequest } from "./api";
 import { useLocale } from "./locale";
@@ -94,9 +94,9 @@ export default function DeviceOrigin({
   return (
     <DeviceOriginContext.Provider value={current}>
       <section className="static-wan-form" aria-label={t("Selected client")}>
-        <Link to={sections.devices.path} state={{ deviceId: id }}>
+        <DeviceLink to={sections.devices.path} state={{ deviceId: id }}>
           {t("Back to device card")}
-        </Link>
+        </DeviceLink>
         {current ? (
           <p>
             {t("Selected client")} · <bdi>{current.name || current.zone}</bdi> ·{" "}

@@ -156,5 +156,49 @@ export async function checkActions({ page }: { page: Page }) {
     "192.0.2.99",
   );
   await expect(card.getByText("Review firewall and forwards")).toHaveCount(0);
+  // A restored document must revalidate the session and lose the old device
+  // binding. A stale Back entry must never open the shared unscoped editor.
+  await page.getByLabel("Panel layout").selectOption("workstation");
+  expect(
+    await page.evaluate(() => JSON.stringify(history.state)),
+  ).not.toContain(device.device_id);
+  await page.route("**/api/auth/session", (r) =>
+    r.fulfill({ status: 401, json: { error: "unauthorized" } }),
+  );
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new PageTransitionEvent("pagehide", { persisted: true }),
+    );
+    window.dispatchEvent(
+      new PageTransitionEvent("pageshow", { persisted: true }),
+    );
+  });
+  await expect(page.locator(".session-screen")).toBeVisible();
+  await expect(note).toHaveCount(0);
+  await expect(card).toHaveCount(0);
+  await json("network/transaction", {
+    server_time: new Date().toISOString(),
+    can_confirm: false,
+    transaction: {
+      id: "a".repeat(32),
+      stage: "pending",
+      kind: "static-wan",
+      deadline: new Date(Date.now() + 90000).toISOString(),
+    },
+  });
+  await json("auth/login", { must_change_password: false });
+  await json("auth/session", {
+    authenticated: true,
+    must_change_password: false,
+  });
+  await page.locator(".dashboard-login input").fill("fixture");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.locator("h1")).toHaveText("Overview");
+  await page.goBack();
+  await expect(page.locator(".expired-selection")).toBeVisible();
+  await expect(page.locator("#network-transaction [role=timer]")).toBeVisible();
+  await expect(page.locator("body")).not.toContainText(mac);
+  await expect(apply).toHaveCount(0);
+  await expect(note).toHaveCount(0);
   expect(writes).toBe(0);
 }

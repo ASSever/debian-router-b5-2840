@@ -15,7 +15,7 @@ import {
   requireOK,
   type ApiRequest,
 } from "./api";
-import { AuthContext, type Access } from "./auth";
+import { AuthContext, type Access, type DeviceSelection } from "./auth";
 
 const SESSION_CHANNEL = "router-admin-session";
 const SESSION_CHANGED = "session-changed";
@@ -41,6 +41,7 @@ async function passwordAccess(
 export default function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState(() => ({
     access: "checking" as Access,
+    deviceLinks: new Map<string, DeviceSelection>(),
     scope: new AbortController(),
     key: 0,
   }));
@@ -55,6 +56,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     current.current.scope.abort();
     const next = {
       access,
+      deviceLinks: new Map<string, DeviceSelection>(),
       scope: new AbortController(),
       key: current.current.key + 1,
     };
@@ -95,6 +97,15 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     const recheck = () => {
       if (!document.hidden) void refresh();
     };
+    const leave = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      probe.current?.abort();
+      probe.current = null;
+      update("checking");
+    };
+    const resume = (event: PageTransitionEvent) => {
+      if (event.persisted) void refresh(true);
+    };
     if (typeof BroadcastChannel !== "undefined") {
       channel.current = new BroadcastChannel(SESSION_CHANNEL);
       channel.current.onmessage = ({ data }: MessageEvent<unknown>) => {
@@ -103,10 +114,14 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     }
     void refresh();
     window.addEventListener("focus", recheck);
+    window.addEventListener("pagehide", leave);
+    window.addEventListener("pageshow", resume);
     document.addEventListener("visibilitychange", recheck);
     const stop = visibleInterval(recheck, 15_000);
     return () => {
       window.removeEventListener("focus", recheck);
+      window.removeEventListener("pagehide", leave);
+      window.removeEventListener("pageshow", resume);
       document.removeEventListener("visibilitychange", recheck);
       stop();
       channel.current?.close();
@@ -116,7 +131,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
       action.current?.abort();
       current.current.scope.abort();
     };
-  }, [refresh]);
+  }, [refresh, update]);
 
   const runAction = async (send: (signal: AbortSignal) => Promise<Access>) => {
     if (action.current) return;
@@ -181,6 +196,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider
       value={{
         access: session.access,
+        deviceLinks: session.deviceLinks,
         sessionKey: session.key,
         api,
         busy,

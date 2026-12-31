@@ -195,6 +195,8 @@ test("one administrator session protects every section across two tabs", async (
   expect(await dashboardStatus()).toBe(401);
   expect(await interfaceStatus()).toBe(401);
 
+  await page.getByLabel("Panel layout").selectOption("workstation");
+  await expect(page.locator("nav")).toHaveCount(0);
   await signIn(page, randomBytes(24).toString("base64url"));
   await expect(
     admin(page).getByText("The administrator password is incorrect."),
@@ -205,6 +207,8 @@ test("one administrator session protects every section across two tabs", async (
   await expect(admin(peer).getByLabel("New password")).toBeVisible();
   expect(await dashboardStatus()).toBe(403);
   expect(await interfaceStatus()).toBe(403);
+  await expect(page.locator("nav")).toHaveCount(0);
+  await expect(admin(page).getByLabel("New password")).toBeVisible();
   await replacePassword(page, initial, password);
   await expect(
     admin(peer).getByRole("button", { name: "Sign in", exact: true }),
@@ -219,6 +223,7 @@ test("one administrator session protects every section across two tabs", async (
   await expect(
     page.getByRole("region", { name: "Router availability" }),
   ).toBeVisible();
+  await page.getByLabel("Panel layout").selectOption("classic");
   for (const tab of [page, peer]) await expectProtected(tab, true);
   expect(await dashboardStatus()).toBe(200);
   expect(await interfaceStatus()).toBe(200);
@@ -254,12 +259,18 @@ test("one administrator session protects every section across two tabs", async (
       session: Object.entries(sessionStorage),
     })),
   ).toEqual({ local: [["debian-router.locale", "en"]], session: [] });
+  await peer.locator(".panel-choice select").selectOption("workstation");
+  await peer.getByLabel("PPPoE password").fill("fixture-that-must-disappear");
   await admin(page)
     .getByRole("button", { name: "Sign out", exact: true })
     .click();
   await expect(
     admin(peer).getByRole("button", { name: "Sign in", exact: true }),
   ).toBeVisible();
+  await peer.goBack();
+  await expect(peer.locator("nav")).toHaveCount(0);
+  await expect(peer.locator("input[type=password]")).toHaveValue("");
+  await peer.locator(".panel-choice select").selectOption("classic");
   for (const tab of [page, peer]) await expectProtected(tab, false);
   expect(await dashboardStatus()).toBe(401);
   expect(await interfaceStatus()).toBe(401);

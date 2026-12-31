@@ -1,6 +1,6 @@
 import { ruleAnchor, sections } from "./sections";
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router";
+import DeviceLink from "./DeviceLink";
 import { useLocale } from "./locale";
 import { useApi } from "./auth";
 import { different, useUnsaved } from "./drafts";
@@ -39,13 +39,13 @@ function Links({
       {rules.map((r) => (
         <li key={r.id}>
           {guided ? (
-            <Link
+            <DeviceLink
               to={sections.routing.path + "#" + ruleAnchor(r.id)}
               state={{ isolated: device }}
             >
               {r.id} · {r.destination} · {r.protocol.toUpperCase()} ·{" "}
               {r.profile}
-            </Link>
+            </DeviceLink>
           ) : (
             <a href={sections.routing.path + "#" + ruleAnchor(r.id)}>
               {r.id} · {r.destination} · {r.protocol.toUpperCase()}
@@ -142,12 +142,12 @@ export function IsolatedClients({ initial = "" }: { initial?: string }) {
                   {t("Other group members")} · {others.join(", ") || "—"}
                 </p>
                 <Links policy={view.policy} device={selected} guided />
-                <Link
+                <DeviceLink
                   to={sections.routing.path + "#path-add"}
                   state={{ isolated: selected }}
                 >
                   {t("Edit rules for this client")}
-                </Link>
+                </DeviceLink>
               </section>
             ) : (
               <p role="alert">{t(stale)}</p>
@@ -741,9 +741,9 @@ export default function PathEditor({ focus = "" }: { focus?: string } = {}) {
           <p>
             {t("Selected client")} · <bdi>{focus}</bdi>
           </p>
-          <Link to={sections.devices.path} state={{ isolated: focus }}>
+          <DeviceLink to={sections.devices.path} state={{ isolated: focus }}>
             {t("Back to device card")}
-          </Link>
+          </DeviceLink>
           {lost && <p role="alert">{t(stale)}</p>}
         </>
       )}

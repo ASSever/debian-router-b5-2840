@@ -1566,6 +1566,7 @@ export const russian: Readonly<Record<string, string>> = {
   "Add static route": "Добавить статический маршрут",
   "Address:": "Адрес:",
   "Administrator password": "Пароль администратора",
+  "Router access": "Вход в панель",
   "Administrator session": "Сеанс администратора",
   Allow: "Разрешить",
   "Another change is in progress. Wait for it to finish.":

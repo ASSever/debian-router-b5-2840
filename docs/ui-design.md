@@ -49,3 +49,10 @@ The browser regression uses Playwright 1.65.2. The manual audit uses the WCAG 2.
 3. On an installed test panel, use a fresh, trusted session per profile. Call `registeredPages(page)`, navigate through its links and check the heading and focus on each transition. Run `exerciseMobile(page, path, touch)` on populated pages. Use touch at 390×844, 360×780 and 768×1024, then keyboard at 1440×900. Limit API traffic during the walk to reads. Count requests and inspect failed responses and retries without logging headers or payloads. Sign out and check rejection before the next login. Record the browser build, emulation profile and physical hardware separately. WebKit emulation does not establish Safari behaviour on iOS.
 
 Keep wide tables of plot values scrollable inside their own focusable region. Use the same samples as the plot. A missing interval and a measured zero have different meanings. With row cards at 760 CSS pixels or less, retain table headers and repeat the localized label for each visible value. Use native constraints with an accessible field message and leave room for feedback before the user submits.
+
+
+### Вход и выбор клиента
+
+Рабочая станция до входа оставляет выбор вида и языка, форму администратора и проверку API. Временный пароль заменяется в этой же форме. После смены пароля войдите заново. Доступность API характеризует связь с панелью. Статус подключений и служб проверяйте после входа на обзоре.
+
+При переходе из карточки к общему редактору в историю попадает случайная ссылка. Соответствие клиенту хранится в памяти вкладки для последних 256 переходов текущего сеанса. Выход, отзыв доступа, перезагрузка страницы и восстановление документа из кэша требуют повторного выбора клиента. Если ссылка устарела, откройте «Устройства» и снова выберите карточку. Пока клиент не подтверждён, связанный редактор недоступен. Действующие операции с таймером остаются доступны после авторизации.
