@@ -662,6 +662,10 @@ export const russian: Readonly<Record<string, string>> = {
   "Skip to page content": "Перейти к содержимому страницы",
   Classic: "Классический",
   "Panel layout": "Вид панели",
+  Observation: "Наблюдение",
+  Network: "Сеть",
+  "Traffic and protection": "Трафик и защита",
+  Administration: "Администрирование",
   "Workstation (preview)": "Рабочая станция (тест)",
   "The panel could not be displayed": "Не удалось показать панель",
   "Check any operation in progress before trying again.":

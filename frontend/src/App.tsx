@@ -16,6 +16,13 @@ import MQTTPanel from "./MQTTPanel";
 import DDNSPanel from "./DDNSPanel";
 import { useLocale } from "./locale";
 import { observeViewport } from "./visibleViewport";
+import {
+  acceptsDevice,
+  pages,
+  portClientId,
+  sectionAt,
+  sections,
+} from "./sections";
 import { usePanelMode } from "./panelMode";
 import LocaleProvider from "./LocaleProvider";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -24,7 +31,6 @@ import {
   createBrowserRouter,
   RouterProvider,
   Link,
-  matchRoutes,
   NavLink,
   useLocation,
   useNavigate,
@@ -228,24 +234,6 @@ async function requestHealth(
   }
 }
 
-const pages = [
-  { path: "/", title: "Overview" },
-  { path: "/internet", title: "Internet" },
-  { path: "/lan", title: "LAN" },
-  { path: "/devices", title: "Devices" },
-  { path: "/firewall", title: "Firewall" },
-  { path: "/routing", title: "Routing" },
-  { path: "/proxy", title: "Proxy" },
-  { path: "/vpn", title: "VPN" },
-  { path: "/monitoring", title: "Monitoring" },
-  { path: "/services", title: "Services" },
-  { path: "/ddns", title: "DDNS" },
-  { path: "/mqtt", title: "MQTT" },
-  { path: "/containers", title: "Containers" },
-  { path: "/diagnostics", title: "Diagnostics" },
-  { path: "/system", title: "System" },
-].map((page) => ({ ...page, caseSensitive: true }));
-
 const router = createBrowserRouter([
   { path: "*", element: <RouterApp />, errorElement: <PanelRecovery /> },
 ]);
@@ -283,7 +271,7 @@ function RouterApp() {
   const authorized = access === "signed-in";
   const location = useLocation();
   const navigate = useNavigate();
-  const currentPage = matchRoutes(pages, location)?.at(-1)?.route;
+  const currentPage = sectionAt(location.pathname);
   const path = currentPage?.path;
   const [restoreStatus, setRestoreStatus] = useState<string[]>([]);
   const [internetCheck, setInternetCheck] = useState<{
@@ -480,10 +468,7 @@ function RouterApp() {
               <RouteRequests key={path}>
                 <DeviceOrigin
                   id={
-                    authorized &&
-                    ["/internet", "/firewall", "/routing", "/vpn"].includes(
-                      path ?? "",
-                    )
+                    authorized && acceptsDevice(path)
                       ? location.state?.deviceId
                       : undefined
                   }
@@ -498,7 +483,7 @@ function RouterApp() {
                         {authorized ? (
                           <div className="ui-page">
                             <p>
-                              <Link to="/diagnostics">
+                              <Link to={sections.diagnostics.path}>
                                 {t("WAN status and diagnostics")}
                               </Link>
                             </p>
@@ -524,11 +509,7 @@ function RouterApp() {
                             <DeviceRegistryPanel
                               deviceId={location.state?.deviceId}
                               isolated={location.state?.isolated}
-                              igdFocus={
-                                new URLSearchParams(location.search).get(
-                                  "igd",
-                                ) ?? ""
-                              }
+                              igdFocus={portClientId(location.search)}
                             />
                             <DHCPReservationsPanel />
                             <DHCPLeasesPanel />
@@ -605,18 +586,13 @@ function RouterApp() {
                           </div>
                         )}
                       </>
-                    ) : path &&
-                      path !== "/" &&
-                      path !== "/internet" &&
-                      path !== "/monitoring" &&
-                      path !== "/services" ? (
+                    ) : currentPage?.guest === "locked" ? (
                       <p>
                         {t("Sign in as administrator to view this section.")}
                       </p>
                     ) : null}
                     {((path === "/" && authorized) ||
-                      path === "/monitoring" ||
-                      path === "/services") && (
+                      currentPage?.guest === "dashboard") && (
                       <Dashboard
                         authorized={authorized}
                         sessionKey={sessionKey}

@@ -1,3 +1,4 @@
+import { deviceTargets } from "./sections";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useApi } from "./auth";
@@ -175,7 +176,7 @@ function Actions({ device, ips }: { device: Device; ips: string[] }) {
                 <p>{t("Device rules require an active zone policy.")}</p>
               )}
               {editable && config.revision ? (
-                <Link to="/firewall" state={state}>
+                <Link to={deviceTargets.firewall} state={state}>
                   {t("Review firewall and forwards")}
                 </Link>
               ) : (
@@ -201,7 +202,7 @@ function Actions({ device, ips }: { device: Device; ips: string[] }) {
                 </p>
               ))}
               {editable && routing.revision ? (
-                <Link to="/routing" state={state}>
+                <Link to={deviceTargets.routing} state={state}>
                   {t("Review shared routing policies")}
                 </Link>
               ) : (
@@ -240,7 +241,7 @@ function Actions({ device, ips }: { device: Device; ips: string[] }) {
                 </p>
               )}
               {queue.revision && (
-                <Link to="/internet" state={state}>
+                <Link to={deviceTargets.internet} state={state}>
                   {t("Review client limits")}
                 </Link>
               )}
@@ -268,7 +269,7 @@ function Actions({ device, ips }: { device: Device; ips: string[] }) {
                       " · " +
                       (client.kill_switch || unknown)}
               </p>
-              <Link to="/vpn" state={state}>
+              <Link to={deviceTargets.vpn} state={state}>
                 {t("Review VPN selection")}
               </Link>
             </>

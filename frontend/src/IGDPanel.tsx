@@ -1,3 +1,4 @@
+import { portClientLink, sections } from "./sections";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useNetworkTransaction } from "./networkTransaction";
@@ -419,11 +420,13 @@ export default function IGDPanel({
                           c.ip,
                         )}
                       {!devices ? (
-                        <Link to={"/devices?igd=" + c.id}>
+                        <Link to={portClientLink(c.id)}>
                           {t("Open device")}
                         </Link>
                       ) : (
-                        <Link to="/firewall">{t("UPnP settings")}</Link>
+                        <Link to={sections.firewall.path}>
+                          {t("UPnP settings")}
+                        </Link>
                       )}
                     </div>
                     {!error && !rows.length && (

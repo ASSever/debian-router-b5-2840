@@ -1,3 +1,4 @@
+import { sections } from "./sections";
 import {
   useCallback,
   useEffect,
@@ -314,7 +315,9 @@ export default function ConfigurationOperationProvider({
                   (system ? (
                     <a href="#settings-file">{t("Export settings again")}</a>
                   ) : (
-                    <Link to="/system">{t("Export settings again")}</Link>
+                    <Link to={sections.system.path}>
+                      {t("Export settings again")}
+                    </Link>
                   ))}
               </div>
             </>

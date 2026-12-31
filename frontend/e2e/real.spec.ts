@@ -268,15 +268,24 @@ test("one administrator session protects every section across two tabs", async (
 test("known pages reload and mobile navigation works by keyboard and browser history", async ({
   page,
 }) => {
+  test.setTimeout(90_000);
   await page.goto("/");
   for (const { path, title } of await registeredPages(page)) {
-    expect((await page.goto(path))?.status()).toBe(200);
-    await expect(
-      page.getByRole("heading", { name: title, level: 1 }),
-    ).toBeVisible();
+    for (const url of path === "/" ? [path] : [path, path + "/"]) {
+      expect((await page.goto(url))?.status()).toBe(200);
+      const heading = page.getByRole("heading", { name: title, level: 1 });
+      await expect(heading).toBeVisible();
+      expect((await page.reload())?.status()).toBe(200);
+      await expect(heading).toBeVisible();
+    }
   }
-  expect((await page.reload())?.status()).toBe(200);
-  for (const path of ["/api/unknown", "/assets/missing.js", "/lan/unknown"]) {
+  for (const path of [
+    "/api/unknown",
+    "/assets/missing.js",
+    "/lan/unknown",
+    "/LAN",
+    "/unknown",
+  ]) {
     const reply = await page.evaluate(async (url) => {
       const response = await fetch(url);
       return {
