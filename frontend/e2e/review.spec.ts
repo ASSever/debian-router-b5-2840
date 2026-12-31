@@ -1,4 +1,4 @@
-import { mobileForms, unavailablePages } from "./mobileReview";
+import { edgeTargets, mobileForms, unavailablePages } from "./mobileReview";
 import { checkActions } from "./deviceActionsCheck";
 import { checkDeviceTraffic } from "./deviceTrafficCheck";
 import { checkTopology } from "./topologyCheck";
@@ -215,6 +215,7 @@ test("routing exposes its firewall dependency and restores focus after a read", 
 });
 
 test.describe("mobile matrix", () => {
+  test("distinguish a last-pixel target from a real overlay", edgeTargets);
   test.use({ hasTouch: true });
   test.setTimeout(150000);
   test(

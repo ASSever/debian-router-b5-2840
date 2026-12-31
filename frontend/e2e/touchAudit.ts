@@ -40,16 +40,17 @@ export function measureTargets() {
   for (const [i, { rect: r, kind, wrapper }] of boxes.entries()) {
     if (Math.min(r.width, r.height) < 43.99)
       small.push(kind + "_" + Math.floor(r.width) + "x" + Math.floor(r.height));
-    const x = r.left + r.width / 2,
-      y = r.top + r.height / 2;
-    if (
-      x > 0 &&
-      y > 0 &&
-      x < root.clientWidth &&
-      y < root.clientHeight &&
-      !wrapper.contains(document.elementFromPoint(x, y))
-    )
-      covered++;
+    // Hit the pixel containing the centre. Rounding 799.5 up in an 800px
+    // viewport would query a point outside the page and report a false cover.
+    const x = Math.floor(r.left + r.width / 2),
+      y = Math.floor(r.top + r.height / 2);
+    if (x >= 0 && y >= 0 && x < root.clientWidth && y < root.clientHeight) {
+      const top = document.elementFromPoint(x, y);
+      if (!wrapper.contains(top)) {
+        covered++;
+        collisions.push(`${kind}@${x},${y}-under-${top?.localName ?? "none"}`);
+      }
+    }
     for (const other of boxes.slice(i + 1)) {
       const t = other.rect;
       if (

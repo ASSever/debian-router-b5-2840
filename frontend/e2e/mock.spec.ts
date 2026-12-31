@@ -1,9 +1,10 @@
-import { mobileForms, unavailablePages } from "./mobileReview";
+import { edgeTargets, mobileForms, unavailablePages } from "./mobileReview";
 import { checkReservationBatch } from "./reservationBatchCheck";
 import { checkSettingsFile } from "./settingsFileCheck";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 test.describe("mobile matrix", () => {
+  test("distinguish a last-pixel target from a real overlay", edgeTargets);
   test.use({ hasTouch: true });
   test("route coverage and service outages", unavailablePages);
   test("empty, long and invalid rows", mobileForms);

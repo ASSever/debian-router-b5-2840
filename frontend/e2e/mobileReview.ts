@@ -2,6 +2,20 @@ import { expect, type Page } from "@playwright/test";
 import { mobileCases, registeredPages, requireCoverage } from "./mobileMatrix";
 import { measureTargets } from "./touchAudit";
 
+export async function edgeTargets({ page }: { page: Page }) {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.setContent(
+    '<!doctype html><button style="position:fixed;left:100px;top:777px;width:120px;height:45px">Action</button>',
+  );
+  expect((await page.evaluate(measureTargets)).covered).toBe(0);
+  await page.evaluate(() => {
+    const cover = document.createElement("div");
+    cover.style.cssText = "position:fixed;inset:auto 0 0;height:4px;z-index:5";
+    document.body.append(cover);
+  });
+  expect((await page.evaluate(measureTargets)).covered).toBe(1);
+}
+
 export async function unavailablePages({ page }: { page: Page }) {
   const writes: string[] = [];
   const seen = new Set<string>();
@@ -53,8 +67,18 @@ export async function unavailablePages({ page }: { page: Page }) {
       await expect(page.locator("html")).toHaveAttribute("lang", lang);
       for (const width of lang === "en" ? [320, 768, 1440] : [1440, 768, 320]) {
         await page.setViewportSize({ width, height: 800 });
+        // Let the resize event and the resulting layout reach the screen.
+        await page.evaluate(
+          () =>
+            new Promise<void>((done) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => done())),
+            ),
+        );
         const report = await page.evaluate(measureTargets);
-        expect(report, lang + " " + path + " 503 " + width).toMatchObject({
+        expect(
+          report,
+          `${lang} ${path} 503 ${width} ${report.examples.join(", ")}`,
+        ).toMatchObject({
           small: 0,
           overlaps: 0,
           covered: 0,
