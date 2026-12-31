@@ -1612,6 +1612,8 @@ export const russian: Readonly<Record<string, string>> = {
   Back: "Назад",
   Opened: "Открытые",
   "Open sections": "Открытые разделы",
+  "Open section {name}": "Открыть раздел «{name}»",
+  "Close section {name}": "Закрыть раздел «{name}»",
   "Router access": "Вход в панель",
   "Administrator session": "Сеанс администратора",
   Allow: "Разрешить",

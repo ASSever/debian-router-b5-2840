@@ -34,7 +34,7 @@ export function measureTargets() {
     const pane = modal
       ? null
       : wrapper.closest<HTMLElement>(
-          ":is([data-desk],[data-pocket]) > :is(.main-content, .work-menu, .work-inspector)",
+          ":is([data-desk],[data-pocket]) > :is(.main-content, .work-menu, .work-inspector), [data-desk] .open-sections",
         );
     return [{ wrapper, rect, kind, pane }];
   });
@@ -48,11 +48,17 @@ export function measureTargets() {
     // Hit the pixel containing the centre. Rounding 799.5 up in an 800px
     // viewport would query a point outside the page and report a false cover.
     let y = Math.floor(r.top + r.height / 2);
-    const x = Math.floor(r.left + r.width / 2);
+    let x = Math.floor(r.left + r.width / 2);
     // Off-screen rows in a scroll pane may project onto the toolbar or footer.
     // Bring their centres into view, prove they can be hit and undo the scroll.
     const clip = pane?.getBoundingClientRect();
     const previous = pane?.scrollTop ?? 0;
+    const left = pane?.scrollLeft ?? 0;
+    if (pane && clip && (x < clip.left || x >= clip.right)) {
+      pane.scrollLeft += x - clip.left - clip.width / 2;
+      const moved = wrapper.getBoundingClientRect();
+      x = Math.floor(moved.left + moved.width / 2);
+    }
     if (pane && clip && (y < clip.top || y >= clip.bottom)) {
       pane.scrollTop += y - clip.top - clip.height / 2;
       const moved = wrapper.getBoundingClientRect();
@@ -64,6 +70,7 @@ export function measureTargets() {
     ) {
       const top = document.elementFromPoint(x, y);
       if (pane && pane.scrollTop !== previous) pane.scrollTop = previous;
+      if (pane && pane.scrollLeft !== left) pane.scrollLeft = left;
       if (!wrapper.contains(top)) {
         covered++;
         collisions.push(`${kind}@${x},${y}-under-${top?.localName ?? "none"}`);
@@ -76,7 +83,19 @@ export function measureTargets() {
         pane !== other.pane ? other.pane?.getBoundingClientRect() : undefined;
       const ownClip = pane !== other.pane ? clip : undefined;
       if (
-        Math.min(r.right, t.right) - Math.max(r.left, t.left) > 0.5 &&
+        Math.min(
+          r.right,
+          t.right,
+          ownClip?.right ?? Infinity,
+          otherClip?.right ?? Infinity,
+        ) -
+          Math.max(
+            r.left,
+            t.left,
+            ownClip?.left ?? -Infinity,
+            otherClip?.left ?? -Infinity,
+          ) >
+          0.5 &&
         Math.min(
           r.bottom,
           t.bottom,

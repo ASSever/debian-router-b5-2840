@@ -89,7 +89,7 @@
 [data-pocket] .management-card > .dashboard-actions button {
   padding-inline: 0.5rem;
 }
-.quick-slot {
+[data-pocket] .quick-slot {
   background: var(--menu);
   border-top: 1px solid var(--color-line);
 }
