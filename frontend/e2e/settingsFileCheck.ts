@@ -4,7 +4,7 @@ export async function checkSettingsFile({ page }: { page: Page }) {
   const requests: string[] = [];
   let attempt = 0;
   const receipt = "p1.1234567890." + "a".repeat(64);
-  const selected = "change-again.yaml";
+  const selected = "change-again-" + "x".repeat(132) + ".yaml";
   await page.route("**/api/**", (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -61,6 +61,7 @@ export async function checkSettingsFile({ page }: { page: Page }) {
       requests.push(req.method() + " " + url.pathname);
     return route.fulfill({ status: 503, json: { error: "unavailable" } });
   });
+  await page.setViewportSize({ width: 320, height: 740 });
   await page.goto("/system");
   const files = page.getByRole("region", {
     name: "Settings file",
@@ -77,6 +78,11 @@ export async function checkSettingsFile({ page }: { page: Page }) {
   });
   await check.press("Enter");
   await expect(files.getByRole("alert")).toContainText("Line 2, column 9");
+  expect(
+    await files.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  ).toBe(true);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(files.locator(".settings-name")).toContainText(selected);
   await page.getByRole("combobox", { name: "Language" }).selectOption("ru");
   await expect(
     page.locator(".settings-files").getByRole("alert"),

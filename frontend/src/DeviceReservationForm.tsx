@@ -1,3 +1,4 @@
+import FieldInput from "./FieldInput";
 import { useUnsaved } from "./drafts";
 import { useState, type FormEvent } from "react";
 import { lookup, useReservations, type Reservation } from "./dhcpReservations";
@@ -102,7 +103,7 @@ export default function DeviceReservationForm({
               </label>
               <label className="static-wan-field">
                 {t("Reserved IPv4 address")}
-                <input
+                <FieldInput
                   required
                   maxLength={15}
                   autoComplete="off"

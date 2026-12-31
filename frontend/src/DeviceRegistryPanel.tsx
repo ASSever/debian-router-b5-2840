@@ -1,3 +1,4 @@
+import FieldInput from "./FieldInput";
 import { visibleInterval } from "./visibleInterval";
 import { different, useUnsaved } from "./drafts";
 import { useEffect, useRef, useState } from "react";
@@ -298,7 +299,7 @@ export default function DeviceRegistryPanel({
             <tbody>
               {rows.map((device) => (
                 <tr key={deviceKey(device)}>
-                  <td>
+                  <td data-label={t("Device")}>
                     <button
                       type="button"
                       disabled={saving}
@@ -320,11 +321,13 @@ export default function DeviceRegistryPanel({
                       {device.name || device.mac}
                     </button>
                   </td>
-                  <td>
+                  <td data-label={t("IP address")}>
                     {device.addresses.map((address) => address.ip).join(", ") ||
                       "—"}
                   </td>
-                  <td>{t(presenceLabels[device.presence])}</td>
+                  <td data-label={t("Device presence")}>
+                    {t(presenceLabels[device.presence])}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -391,7 +394,7 @@ export default function DeviceRegistryPanel({
               </label>
               <label className="static-wan-field">
                 {t("Offline threshold in minutes (0 disables estimates)")}
-                <input
+                <FieldInput
                   type="number"
                   min={0}
                   max={10080}

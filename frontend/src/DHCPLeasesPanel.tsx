@@ -199,11 +199,13 @@ export default function DHCPLeasesPanel() {
           <tbody>
             {rows.map((lease) => (
               <tr key={lease.address}>
-                <td>{lease.address}</td>
-                <td>{lease.hostname || "—"}</td>
-                <td>{lease.mac}</td>
-                <td>{lease.client_id || "—"}</td>
-                <td>
+                <td data-label={t("IP address")}>{lease.address}</td>
+                <td data-label={t("Hostname")}>{lease.hostname || "—"}</td>
+                <td data-label={t("MAC address")}>{lease.mac}</td>
+                <td data-label={t("DHCP client identifier")}>
+                  {lease.client_id || "—"}
+                </td>
+                <td data-label={t("Lease expiry")}>
                   {lease.expires_at === null
                     ? t("Unlimited lease")
                     : date.format(lease.expires_at * 1000)}

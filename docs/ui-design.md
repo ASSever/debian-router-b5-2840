@@ -17,3 +17,31 @@ Run [the packaged browser test](../tests/browser-e2e.py) with matching API and w
 On a long System page, open Restore archive and rotate with the password field focused. With the keyboard open, scroll inside the dialog to Preview changes and Cancel. Cancel without selecting a file and verify focus returns. In a pending transaction use Cancel and review network change to move to its banner without submitting either form. This shortcut does not extend the deadline. The automated test models a shorter VisualViewport with a top offset and simulated insets. It cannot verify the behaviour of an actual keyboard, the cutout or system autofill.
 
 The browser regression uses Playwright 1.65.2. The manual audit uses the WCAG 2.2 criteria for reflow, text and control contrast, visible focus, and status messages. [Playwright](https://playwright.dev/docs/intro) · [WCAG 2.2](https://www.w3.org/TR/2023/REC-WCAG22-20231005/)
+
+## Responsive page matrix
+
+[The scenario registry](../frontend/e2e/mobileMatrix.ts) reads the links rendered by the page navigator and checks a one-to-one match before the first action. Register a landmark and a safe action for each new page. A duplicate path, a missing scenario or an obsolete one fails the check. Run each row in English and Russian. Use the same actions at phone, tablet and desktop widths.
+
+| Page | Action with data | Content to inspect |
+| --- | --- | --- |
+| `/` | Expand values, focus and scroll, then close | Time, both rates and units |
+| `/internet` | Follow Diagnostics and go back | Ports, profiles and check results |
+| `/lan` | Focus a LAN field | Addresses and prefix lengths |
+| `/devices` | Focus search and check client names | IPv6, leases, neighbours, DHCP reservations and UPnP |
+| `/firewall` | Refresh UPnP | Rule inputs, owner and port |
+| `/routing` | Refresh the rules | IPv6 routes and long diagnostic output |
+| `/proxy` | Focus the subscription field | Long names and editor width |
+| `/vpn` | Request status | Peer and profile controls |
+| `/monitoring` | Open and close the data table | Both directions, gaps, times and traffic groups |
+| `/services` | Read the service list | Status and long descriptions |
+| `/ddns` | Open Add and cancel | Host name and action row |
+| `/mqtt` | Open Edit and cancel | Broker fields and action row |
+| `/containers` | Read the Portainer section | Availability, including an absent service |
+| `/diagnostics` | Change the probe selection and restore it | Output and long addresses |
+| `/system` | Switch the settings format and restore it | File name, error, operation status and comparison |
+
+1. [Packaged browser checks](../tests/browser-e2e.py) exercise the API and web build together. For each page at 320, 360, 390, 768, 1024 and 1440 CSS pixels, check the landmark, width, row labels and touch geometry before and after expanding available details.
+2. Build the production UI in `frontend` and run `npx playwright test -c playwright.review.config.ts` with Chromium, Firefox and WebKit installed. [The mobile cases](../frontend/e2e/mobileReview.ts) include a missing route scenario and read failures at 320, 768 and 1440 on each page. The client fixture also exercises empty and long rows, rotation with a draft, cancellation, focus and inline validation. The separate [file test](../frontend/e2e/settingsFileCheck.ts) uses synthetic content. Never select a real backup for that test.
+3. On an installed test panel, use a fresh, trusted session per profile. Call `registeredPages(page)`, navigate through its links and check the heading and focus on each transition. Run `exerciseMobile(page, path, touch)` on populated pages. Use touch at 390×844, 360×780 and 768×1024, then keyboard at 1440×900. Limit API traffic during the walk to reads. Count requests and inspect failed responses and retries without logging headers or payloads. Sign out and check rejection before the next login. Record the browser build, emulation profile and physical hardware separately. WebKit emulation does not establish Safari behaviour on iOS.
+
+Keep wide tables of plot values scrollable inside their own focusable region. Use the same samples as the plot. A missing interval and a measured zero have different meanings. With row cards at 760 CSS pixels or less, retain table headers and repeat the localized label for each visible value. Use native constraints with an accessible field message and leave room for feedback before the user submits.

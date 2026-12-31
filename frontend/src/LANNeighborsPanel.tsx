@@ -95,13 +95,13 @@ export default function LANNeighborsPanel() {
             <tbody>
               {snapshot.entries.map((entry) => (
                 <tr key={entry.address}>
-                  <td>
+                  <td data-label={t("IP address")}>
                     {entry.address}
                     {entry.zone ? "%" + entry.zone : ""}
                   </td>
-                  <td>{entry.mac || "—"}</td>
-                  <td>{entry.ifindex}</td>
-                  <td>
+                  <td data-label={t("MAC address")}>{entry.mac || "—"}</td>
+                  <td data-label={t("Interface index")}>{entry.ifindex}</td>
+                  <td data-label={t("NUD state")}>
                     {entry.state === "unknown" ? t("Unknown") : entry.state}
                   </td>
                 </tr>

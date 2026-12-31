@@ -1,3 +1,4 @@
+import FieldInput from "./FieldInput";
 import { useUnsaved, different } from "./drafts";
 import { useLocale } from "./locale";
 import { useState, useRef, useId, type ReactNode, type FormEvent } from "react";
@@ -146,11 +147,11 @@ function Table() {
           )}
         </p>
       )}
-      <form onSubmit={submit}>
+      <form key={editing?.mac ?? "new"} onSubmit={submit}>
         <div className="static-wan-fields">
           <label className="static-wan-field">
             {t("Client MAC address")}
-            <input
+            <FieldInput
               required
               autoComplete="off"
               disabled={disabled}
@@ -163,7 +164,7 @@ function Table() {
           </label>
           <label className="static-wan-field">
             {t("Reserved IPv4 address")}
-            <input
+            <FieldInput
               required
               autoComplete="off"
               disabled={disabled}
