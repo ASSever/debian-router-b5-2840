@@ -1,3 +1,7 @@
+import AuthProvider from "./AuthProvider";
+import { useAuth } from "./auth";
+import LANNeighborsPanel from "./LANNeighborsPanel";
+import { exchange } from "./pathDraft";
 import { NetworkTransactionContext } from "./networkTransaction";
 import {
   act,
@@ -23,6 +27,7 @@ const retry = "Refresh firewall status";
 const routes = "Refresh routing data";
 
 afterEach(() => {
+  Reflect.deleteProperty(document, "hidden");
   cleanup();
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -254,4 +259,146 @@ it("recovers only the missing rule set and keeps typed text on a counter refresh
     firewall + "/rules",
     firewall + "/rules",
   ]);
+});
+
+it("replaces a hidden in-flight read once, ignoring its late success", async () => {
+  const now = new Date().toISOString();
+  function snapshot(address: string) {
+    return {
+      interface: "example",
+      observed_at: now,
+      truncated: false,
+      entries: [{ address, ifindex: 1, state: "stale" }],
+    };
+  }
+  let ready!: () => void;
+  const delayed = new Promise<void>((resolve) => {
+    ready = resolve;
+  });
+  const parsing = vi.fn(async () => {
+    await delayed;
+    return snapshot("192.0.2.1");
+  });
+  const send = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Object.assign(Response.json({}), { json: parsing }))
+    .mockResolvedValueOnce(Response.json(snapshot("192.0.2.2")));
+  vi.stubGlobal("fetch", send);
+  render(<LANNeighborsPanel />);
+  await waitFor(() => expect(parsing).toHaveBeenCalledOnce());
+  function hidden(hidden: boolean) {
+    Object.defineProperty(document, "hidden", {
+      value: hidden,
+      configurable: true,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }
+  hidden(true);
+  expect(send.mock.calls[0][1]?.signal?.aborted).toBe(true);
+  expect(send).toHaveBeenCalledOnce();
+  hidden(false);
+  hidden(false);
+  expect(await screen.findByText("192.0.2.2")).toBeVisible();
+  await act(async () => {
+    ready();
+    await delayed;
+  });
+  expect(screen.queryByText("192.0.2.1")).toBeNull();
+  hidden(true);
+  hidden(false);
+  expect(send).toHaveBeenCalledTimes(2);
+});
+
+it("keeps the previous observation when the next payload is malformed and hides it on denial", async () => {
+  const initial = {
+    interface: "example",
+    observed_at: new Date().toISOString(),
+    entries: [],
+    truncated: false,
+  };
+  const send = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json(initial))
+    .mockResolvedValueOnce(Response.json({ ...initial, entries: [null] }))
+    .mockResolvedValueOnce(
+      Response.json({ ...initial, observed_at: "invalid" }),
+    )
+    .mockResolvedValueOnce(new Response("", { status: 403 }));
+  vi.stubGlobal("fetch", send);
+  render(<LANNeighborsPanel />);
+  expect(
+    await screen.findByText("No LAN neighbors in the router cache."),
+  ).toBeVisible();
+  for (const status of [2, 3]) {
+    fireEvent.click(button("Refresh neighbors"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("out of date");
+    expect(screen.getByText(/example/)).toBeVisible();
+    expect(send).toHaveBeenCalledTimes(status);
+  }
+  fireEvent.click(button("Refresh neighbors"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("permission");
+  expect(screen.queryByText(/example/)).toBeNull();
+  expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("cancels a queued POST read before transmission and never schedules a write", async () => {
+  Object.defineProperty(document, "hidden", {
+    value: true,
+    configurable: true,
+  });
+  const request = vi.fn(async () => new Response("", { status: 409 }));
+  const controller = new AbortController();
+  const read = exchange(request, controller.signal, { mode: "read" });
+  expect(request).not.toHaveBeenCalled();
+  controller.abort();
+  await expect(read).rejects.toMatchObject({ kind: "aborted" });
+  Reflect.deleteProperty(document, "hidden");
+  document.dispatchEvent(new Event("visibilitychange"));
+  expect(request).not.toHaveBeenCalled();
+});
+
+it("does not restore access from a session probe started before a panel reported 401", async () => {
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const granted = () =>
+    Response.json({ authenticated: true, must_change_password: false });
+  const send = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(granted())
+    .mockImplementationOnce(async () => {
+      await hold;
+      return granted();
+    })
+    .mockResolvedValueOnce(new Response("", { status: 401 }));
+  vi.stubGlobal("fetch", send);
+  function State() {
+    const { access, api } = useAuth();
+    return (
+      <button
+        onClick={() =>
+          void api("/api/network/lan/neighbors").catch(() => undefined)
+        }
+      >
+        {access}
+      </button>
+    );
+  }
+  render(
+    <AuthProvider>
+      <State />
+    </AuthProvider>,
+  );
+  const action = await screen.findByText("signed-in");
+  fireEvent.focus(window);
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  fireEvent.click(action);
+  expect(await screen.findByText("signed-out")).toBeVisible();
+  await act(async () => {
+    release();
+    await hold;
+  });
+  expect(action).toHaveTextContent("signed-out");
+  expect(send).toHaveBeenCalledTimes(3);
 });

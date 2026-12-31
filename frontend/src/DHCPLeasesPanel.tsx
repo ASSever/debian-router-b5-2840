@@ -1,6 +1,7 @@
 import { visibleInterval } from "./visibleInterval";
-import { useEffect, useState } from "react";
-import { useApi } from "./auth";
+import { useCallback, useEffect, useState } from "react";
+import { usePanelRead } from "./usePanelRead";
+import PanelReadNotice from "./PanelReadNotice";
 import { useLocale } from "./locale";
 
 type Lease = {
@@ -48,34 +49,40 @@ function compare(a: Lease, b: Lease, key: SortKey): number {
 
 export default function DHCPLeasesPanel() {
   const { t, language } = useLocale();
-  const api = useApi();
-  const [snapshot, setSnapshot] = useState<Snapshot>();
-  const [failed, setFailed] = useState(false);
-  const [refresh, setRefresh] = useState(0);
+  const [previous, setSnapshot] = useState<Snapshot>();
   const [search, setSearch] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("address");
   const [descending, setDescending] = useState(false);
   const [serverTime, setServerTime] = useState(0);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    void api("/api/network/lan/leases", {
-      signal: controller.signal,
-      timeoutMs: 8_000,
-    })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Cannot read DHCP leases");
-        const data: Snapshot = await response.json();
-        if (!controller.signal.aborted) {
-          setServerTime(Date.parse(data.observed_at));
-          setSnapshot(data);
-        }
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setFailed(true);
-      });
-    return () => controller.abort();
-  }, [api, refresh]);
+  const receive = useCallback((data: Snapshot) => {
+    const observed = Date.parse(data?.observed_at);
+    if (
+      !Number.isFinite(observed) ||
+      (data.source_updated_at !== null &&
+        !Number.isFinite(Date.parse(data.source_updated_at))) ||
+      !Number.isSafeInteger(data.skipped_rows) ||
+      data.skipped_rows < 0 ||
+      !Array.isArray(data.entries) ||
+      !data.entries.every(
+        (row) =>
+          typeof row?.address === "string" &&
+          typeof row.mac === "string" &&
+          (row.client_id === undefined || typeof row.client_id === "string") &&
+          (row.hostname === undefined || typeof row.hostname === "string") &&
+          (row.expires_at === null ||
+            (Number.isSafeInteger(row.expires_at) &&
+              Number.isFinite(new Date(row.expires_at * 1000).getTime()))),
+      )
+    )
+      throw new Error("Invalid leases");
+    setServerTime(observed);
+    setSnapshot(data);
+  }, []);
+  const read = usePanelRead("/api/network/lan/leases", receive, {
+    timeoutMs: 8_000,
+  });
+  const snapshot = read.denied ? undefined : previous;
 
   useEffect(() => {
     if (!snapshot) return;
@@ -147,40 +154,37 @@ export default function DHCPLeasesPanel() {
           />
           {t("Descending")}
         </label>
-        <button
-          type="button"
-          disabled={!snapshot && !failed}
-          onClick={() => {
-            setSnapshot(undefined);
-            setFailed(false);
-            setRefresh((old) => old + 1);
-          }}
-        >
-          {t("Refresh leases")}
-        </button>
       </div>
-      {failed && <p role="alert">{t("DHCP leases are unavailable.")}</p>}
-      {!snapshot && !failed && <p role="status">{t("Loading DHCP leases…")}</p>}
-      {snapshot && !snapshot.source_updated_at && (
-        <p>{t("The DHCP lease file is not present.")}</p>
-      )}
+      <PanelReadNotice
+        read={read}
+        loading="Loading DHCP leases…"
+        failure="DHCP leases are unavailable."
+        refresh="Refresh leases"
+        stale={!!snapshot}
+        empty={
+          snapshot && !snapshot.source_updated_at
+            ? "The DHCP lease file is not present."
+            : active?.length === 0
+              ? "No active DHCP leases."
+              : rows?.length === 0
+                ? "No matching DHCP leases."
+                : undefined
+        }
+        partial={
+          snapshot?.skipped_rows
+            ? {
+                text: "Skipped invalid lease rows: {count}",
+                values: { count: snapshot.skipped_rows },
+              }
+            : undefined
+        }
+      />
       {snapshot?.source_updated_at && (
         <p>
           {t("Lease file updated {time}", {
             time: date.format(new Date(snapshot.source_updated_at)),
           })}
         </p>
-      )}
-      {!!snapshot?.skipped_rows && (
-        <p>
-          {t("Skipped invalid lease rows: {count}", {
-            count: snapshot.skipped_rows,
-          })}
-        </p>
-      )}
-      {active?.length === 0 && <p>{t("No active DHCP leases.")}</p>}
-      {!!active?.length && rows?.length === 0 && (
-        <p>{t("No matching DHCP leases.")}</p>
       )}
       {!!rows?.length && (
         <table

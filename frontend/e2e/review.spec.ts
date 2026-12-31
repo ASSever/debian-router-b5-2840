@@ -1,3 +1,4 @@
+import { checkRead } from "./readCheck";
 import { edgeTargets, mobileForms, unavailablePages } from "./mobileReview";
 import { checkActions } from "./deviceActionsCheck";
 import { checkDeviceTraffic } from "./deviceTrafficCheck";
@@ -1094,3 +1095,5 @@ test("opened sections keep a single live editor across tabs, history and rotatio
     ),
   ).not.toContain(sentinel);
 });
+
+test("read states and isolated POST follow the visible route only", checkRead);

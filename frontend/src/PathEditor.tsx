@@ -1,5 +1,5 @@
 import { ruleAnchor, sections } from "./sections";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import DeviceLink from "./DeviceLink";
 import { useLocale } from "./locale";
 import { useApi } from "./auth";
@@ -64,27 +64,17 @@ export function IsolatedClients({ initial = "" }: { initial?: string }) {
   const [selected, select] = useState(initial);
   const [view, setView] = useState<View | null>();
   const card = useRef<HTMLElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!started) return;
     const c = new AbortController();
-    // This read uses POST, so explicitly wait for a visible page.
-    function read() {
-      if (document.hidden) return;
-      document.removeEventListener("visibilitychange", read);
-      exchange(api, c.signal, { mode: "read" })
-        .then((next) => {
-          if (!c.signal.aborted) setView(next);
-        })
-        .catch(() => {
-          if (!c.signal.aborted) setView(null);
-        });
-    }
-    document.addEventListener("visibilitychange", read);
-    read();
-    return () => {
-      document.removeEventListener("visibilitychange", read);
-      c.abort();
-    };
+    void exchange(api, c.signal, { mode: "read" })
+      .then((next) => {
+        if (!c.signal.aborted) setView(next);
+      })
+      .catch(() => {
+        if (!c.signal.aborted) setView(null);
+      });
+    return () => c.abort();
   }, [api, started]);
   useEffect(() => {
     if (selected && view) card.current?.focus();
@@ -165,7 +155,7 @@ export function DevicePaths({ device }: { device: string }) {
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(false);
   const ref = useRef<AbortController | null>(null);
-  useEffect(() => () => ref.current?.abort(), []);
+  useLayoutEffect(() => () => ref.current?.abort(), []);
   async function read() {
     const c = new AbortController();
     ref.current = c;
@@ -702,7 +692,8 @@ export default function PathEditor({ focus = "" }: { focus?: string } = {}) {
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [base]);
-  useEffect(() => {
+  // Cancel a queued read in the same commit that removes the editor.
+  useLayoutEffect(() => {
     const id = location.hash.slice(1);
     function readLink() {
       if (

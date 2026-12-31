@@ -1,3 +1,4 @@
+import { waitForTab } from "./waitForTab";
 import type { ApiRequest } from "./api";
 import type { Review, Row } from "./configurationFile";
 import { different } from "./drafts";
@@ -56,6 +57,9 @@ export async function exchange(
   signal: AbortSignal,
   body: Record<string, unknown>,
 ): Promise<View> {
+  // Only mode=read is passive. Never queue a review or an apply for later.
+  if (body.mode === "read" && document.hidden) await waitForTab(signal);
+  signal.throwIfAborted();
   const started = Date.now();
   const response = await api(endpoint, {
     signal,
@@ -81,6 +85,8 @@ export async function exchange(
     !Array.isArray(v.destinations)
   )
     throw new Error(offline);
+  if (body.mode === "read" && document.hidden) await waitForTab(signal);
+  signal.throwIfAborted();
   return { ...v, started };
 }
 export function applies(policy: Policy, r: Rule, key: string) {

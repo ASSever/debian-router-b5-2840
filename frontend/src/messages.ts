@@ -1940,6 +1940,8 @@ export const russian: Readonly<Record<string, string>> = {
     "Не удалось сохранить профиль устройства.",
   "ARP and NDP states describe the router's neighbor cache. Device connectivity is not checked here.":
     "Состояния ARP и NDP взяты из кэша соседей маршрутизатора. Подключение устройства здесь не проверяется.",
+  "The source changed. Read the data again.":
+    "Источник изменился. Загрузите данные заново.",
   "Refresh neighbors": "Обновить список соседей",
   "LAN neighbors are unavailable.": "Не удалось получить соседей LAN.",
   "Loading LAN neighbors…": "Загрузка списка соседей LAN…",
@@ -2214,6 +2216,7 @@ export const russian: Readonly<Record<string, string>> = {
   "Too many requests. Wait before refreshing.":
     "Слишком много запросов. Подождите перед обновлением.",
   "You can refresh now.": "Теперь можно повторить запрос.",
+  "The displayed data may be out of date.": "Показанные данные могли устареть.",
   "The displayed settings may be out of date.":
     "Показанные настройки могут быть устаревшими.",
   "Loading routing settings…": "Загрузка настроек маршрутизации…",

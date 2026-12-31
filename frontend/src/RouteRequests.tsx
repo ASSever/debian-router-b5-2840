@@ -1,23 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, type ReactNode } from "react";
 import { AuthContext, useAuth } from "./auth";
 import { ApiError, type ApiRequest } from "./api";
-
-// A one-off read (including a self-scheduling poll) can become due while
-// the tab is hidden. Wait without a timer or a request timeout until visible.
-function waitForTab(signal: AbortSignal) {
-  return new Promise<void>((resolve, reject) => {
-    function check() {
-      if (document.hidden && !signal.aborted) return;
-      document.removeEventListener("visibilitychange", check);
-      signal.removeEventListener("abort", check);
-      if (signal.aborted) reject(new ApiError("aborted"));
-      else resolve();
-    }
-    document.addEventListener("visibilitychange", check);
-    signal.addEventListener("abort", check);
-    check();
-  });
-}
+import { waitForTab } from "./waitForTab";
 
 // Key this boundary by the committed route, below session and transaction
 // providers. A cancelled navigation must leave the current readers intact.

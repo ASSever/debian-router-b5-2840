@@ -53,6 +53,9 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
 
   const update = useCallback((access: Access) => {
     if (access === current.current.access) return;
+    // A previous session probe must not undo a newer 401 or password challenge.
+    probe.current?.abort();
+    probe.current = null;
     current.current.scope.abort();
     const next = {
       access,

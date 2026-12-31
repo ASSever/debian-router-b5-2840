@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { useApi } from "./auth";
+import { useCallback, useState } from "react";
+import { usePanelRead } from "./usePanelRead";
+import PanelReadNotice from "./PanelReadNotice";
 import { useLocale } from "./locale";
 
 type Neighbor = {
@@ -19,27 +20,30 @@ type Snapshot = {
 
 export default function LANNeighborsPanel() {
   const { t, language } = useLocale();
-  const api = useApi();
-  const [snapshot, setSnapshot] = useState<Snapshot>();
-  const [failed, setFailed] = useState(false);
-  const [refresh, setRefresh] = useState(0);
+  const [previous, setSnapshot] = useState<Snapshot>();
 
-  useEffect(() => {
-    const controller = new AbortController();
-    void api("/api/network/lan/neighbors", {
-      signal: controller.signal,
-      timeoutMs: 5_000,
-    })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Cannot read LAN neighbors");
-        const data: Snapshot = await response.json();
-        if (!controller.signal.aborted) setSnapshot(data);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setFailed(true);
-      });
-    return () => controller.abort();
-  }, [api, refresh]);
+  const receive = useCallback((data: Snapshot) => {
+    if (
+      !Number.isFinite(Date.parse(data?.observed_at)) ||
+      typeof data.interface !== "string" ||
+      typeof data.truncated !== "boolean" ||
+      !Array.isArray(data.entries) ||
+      !data.entries.every(
+        (row) =>
+          typeof row?.address === "string" &&
+          Number.isSafeInteger(row.ifindex) &&
+          typeof row.state === "string" &&
+          (row.zone === undefined || typeof row.zone === "string") &&
+          (row.mac === undefined || typeof row.mac === "string"),
+      )
+    )
+      throw new Error("Invalid neighbors");
+    setSnapshot(data);
+  }, []);
+  const read = usePanelRead("/api/network/lan/neighbors", receive, {
+    timeoutMs: 5_000,
+  });
+  const snapshot = read.denied ? undefined : previous;
 
   return (
     <section className="static-wan-form" aria-label={t("LAN neighbors")}>
@@ -49,21 +53,23 @@ export default function LANNeighborsPanel() {
           "ARP and NDP states describe the router's neighbor cache. Device connectivity is not checked here.",
         )}
       </p>
-      <button
-        type="button"
-        disabled={!snapshot && !failed}
-        onClick={() => {
-          setSnapshot(undefined);
-          setFailed(false);
-          setRefresh((old) => old + 1);
-        }}
-      >
-        {t("Refresh neighbors")}
-      </button>
-      {failed && <p role="alert">{t("LAN neighbors are unavailable.")}</p>}
-      {!snapshot && !failed && (
-        <p role="status">{t("Loading LAN neighbors…")}</p>
-      )}
+      <PanelReadNotice
+        read={read}
+        loading="Loading LAN neighbors…"
+        failure="LAN neighbors are unavailable."
+        refresh="Refresh neighbors"
+        stale={!!snapshot}
+        partial={
+          snapshot?.truncated
+            ? "Only the first 256 LAN neighbors are shown."
+            : undefined
+        }
+        empty={
+          snapshot?.entries.length === 0
+            ? "No LAN neighbors in the router cache."
+            : undefined
+        }
+      />
       {snapshot && (
         <p>
           {snapshot.interface} ·{" "}
@@ -74,12 +80,6 @@ export default function LANNeighborsPanel() {
             }).format(new Date(snapshot.observed_at)),
           })}
         </p>
-      )}
-      {snapshot?.truncated && (
-        <p role="status">{t("Only the first 256 LAN neighbors are shown.")}</p>
-      )}
-      {snapshot?.entries.length === 0 && (
-        <p>{t("No LAN neighbors in the router cache.")}</p>
       )}
       {!!snapshot?.entries.length && (
         <div className="lan-neighbors-table">
