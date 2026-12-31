@@ -5,6 +5,7 @@ import { checkTopology } from "./topologyCheck";
 import { checkReservationBatch } from "./reservationBatchCheck";
 import { checkFileOperation } from "./fileOperationCheck";
 import { checkSettingsFile } from "./settingsFileCheck";
+import { checkTheme } from "./themeCheck";
 import { expect, test } from "@playwright/test";
 
 test(
@@ -33,6 +34,8 @@ test(
   "file operation recovers after a lost response and reload",
   checkFileOperation,
 );
+
+test("workstation colors, keyboard focus, touch targets and zoom", checkTheme);
 
 test(
   "Device traffic follows the selected identity and distinguishes zero from gaps",

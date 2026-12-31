@@ -1,0 +1,280 @@
+/* Every override belongs to the preview. Keep the system font and zoom settings local. */
+[data-shell="workstation"] {
+  --color-bg: #0e131b;
+  --color-inset: var(--color-bg);
+  --color-surface: #161e29;
+  --raised: #1c2633;
+  --menu: #121923;
+  --tabs: #111822;
+  --color-line: #283647;
+  --color-control-line: #627891;
+  --color-ink: #e3eaf3;
+  --color-muted: #91a1b6;
+  --color-blue: #70a5ff;
+  --color-blue-dark: #adcbff;
+  --color-on-accent: #0e131b;
+  --color-focus: #94bdff;
+  --color-selected: #243c5e;
+  --primary: #3065ba;
+  --primary-hover: #386dbf;
+  --color-green: #4bd7a6;
+  --color-green-bg: #12352e;
+  --color-amber: #f0bb68;
+  --color-amber-bg: #362c1c;
+  --color-red: #f27d83;
+  --color-red-bg: #391e29;
+  --color-danger-line: #bd6069;
+  --color-warning-line: #ad8545;
+  --color-chart-rx: var(--color-blue);
+  --color-chart-tx: var(--color-green);
+  --space-2: 0.5rem;
+  --space-3: 0.625rem;
+  --space-4: 0.75rem;
+  --space-6: 1rem;
+  --radius-control: 5px;
+  --radius-card: 7px;
+  --radius-notice: 6px;
+  --shadow-card: none;
+  --mono: Consolas, "SFMono-Regular", "Liberation Mono", monospace;
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font:
+    0.8125rem/1.45 "Segoe UI",
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  accent-color: var(--color-blue);
+}
+
+[data-shell="workstation"]
+  :is(
+    code,
+    pre,
+    time,
+    [role="timer"],
+    .topology-rate,
+    .dashboard-resources dd
+  ) {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-shell="workstation"] h1 {
+  font-size: 1.4375rem;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+  line-height: 1.25;
+  margin-bottom: 0.5rem;
+}
+[data-shell="workstation"] :is(h2, h3, h4) {
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  letter-spacing: normal;
+  font-weight: 600;
+}
+[data-shell="workstation"] :is(h3, h4, .management-card > h2) {
+  font-size: 0.8125rem;
+}
+[data-shell="workstation"] .eyebrow {
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--color-muted);
+}
+[data-shell="workstation"] .topbar {
+  min-height: 50px;
+  padding: 2px 1rem;
+  gap: 0.25rem 1rem;
+}
+[data-shell="workstation"] .brand {
+  font-size: 0.8125rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+[data-shell="workstation"] .brand-mark {
+  display: none;
+}
+[data-shell="workstation"] .brand-name span {
+  color: var(--color-blue);
+}
+[data-shell="workstation"] :is(.panel-choice, .locale-control) {
+  font-size: 0.75rem;
+  color: var(--color-muted);
+}
+[data-shell="workstation"] .panel-choice {
+  margin-left: auto;
+}
+[data-shell="workstation"] .navigation-shell {
+  margin-block: 0.5rem;
+}
+[data-shell="workstation"] .page-navigation {
+  gap: 2px;
+}
+[data-shell="workstation"] .page-navigation a {
+  font-size: 0.75rem;
+  color: #b6c5d8;
+  border-radius: var(--radius-control);
+  padding: 0.25rem 0.5625rem;
+}
+[data-shell="workstation"] .page-navigation a:hover {
+  background: var(--raised);
+  color: var(--color-ink);
+}
+[data-shell="workstation"] .page-navigation a[aria-current="page"] {
+  color: #c9dfff;
+  background: var(--color-selected);
+  box-shadow: inset 2px 0 var(--color-blue);
+}
+[data-shell="workstation"] .page-footer {
+  min-height: 30px;
+  padding: 0.25rem 1rem;
+  gap: 0.5rem;
+  font-size: 0.6875rem;
+  background: var(--menu);
+}
+[data-shell="workstation"] .main-content {
+  padding-block: 1rem 2rem;
+}
+[data-shell="workstation"] .ui-page:not([hidden]) {
+  gap: var(--space-4);
+}
+[data-shell="workstation"] :is(.dashboard-heading, .dashboard-body) {
+  padding: var(--space-4);
+}
+[data-shell="workstation"]
+  :is(
+    .topology-node,
+    .topology-lan > div,
+    .dashboard-resources div,
+    .dashboard-services li
+  ) {
+  border-radius: var(--radius-notice);
+}
+[data-shell="workstation"] .topology-hub {
+  --color-muted: #bfd0e4;
+}
+[data-shell="workstation"] .topology-node strong {
+  font-size: 0.9375rem;
+}
+[data-shell="workstation"]
+  :is(
+    .topology-node small,
+    .topology-signals span,
+    .topology-lan span,
+    .topology-hint
+  ) {
+  font-size: 0.75rem;
+}
+[data-shell="workstation"] :is(.status-badge, .status-message) {
+  border-radius: var(--radius-control);
+  font-size: 0.75rem;
+}
+[data-shell="workstation"]
+  :is(
+    input:not([type="checkbox"], [type="radio"], [type="range"]),
+    select,
+    textarea
+  ) {
+  border-radius: var(--radius-control);
+  background: var(--color-inset);
+  color: var(--color-ink);
+}
+:where([data-shell="workstation"]) button:where(:not([class])) {
+  border: 1px solid var(--color-control-line);
+  color: var(--color-ink);
+  background: var(--raised);
+  padding: 0.3125rem 0.625rem;
+  cursor: pointer;
+}
+[data-shell="workstation"] button[aria-pressed="true"] {
+  background: var(--color-selected);
+  border-color: var(--color-blue);
+}
+[data-shell="workstation"]
+  :is(button, .refresh-button, .primary-button, .danger-button) {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.35;
+  border-radius: var(--radius-control);
+}
+[data-shell="workstation"]
+  :is(
+    .refresh-button,
+    .topology-access button,
+    .primary-button,
+    .danger-button
+  ) {
+  padding: 0.3125rem 0.6875rem;
+}
+[data-shell="workstation"] :is(.refresh-button, .topology-access button) {
+  color: var(--color-ink);
+  background: var(--raised);
+}
+[data-shell="workstation"]
+  :is(.refresh-button, button:not([class])):hover:not(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
+  background: var(--color-selected);
+  border-color: var(--color-blue);
+}
+[data-shell="workstation"]
+  :is(.primary-button, .dashboard-login button[type="submit"]):not(:disabled) {
+  background: var(--primary);
+  border-color: var(--color-blue);
+  color: #fff;
+}
+[data-shell="workstation"]
+  :is(.primary-button, .dashboard-login button[type="submit"]):hover:not(
+    :disabled
+  ) {
+  background: var(--primary-hover);
+}
+[data-shell="workstation"]
+  :is(.refresh-button, .primary-button, button:not([class])):active:not(
+    :disabled
+  ) {
+  box-shadow: inset 0 0 0 1px var(--color-focus);
+}
+[data-shell="workstation"] :is(button:disabled, button[aria-disabled="true"]) {
+  border-color: var(--color-line);
+  background: var(--menu);
+  color: var(--color-muted);
+  cursor: not-allowed;
+  opacity: 1;
+}
+[data-shell="workstation"] :focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+@media (max-width: 760px) {
+  [data-shell="workstation"] {
+    font-size: 0.875rem;
+  }
+  [data-shell="workstation"] .topbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 0.5rem 0.75rem;
+    column-gap: 0.5rem;
+  }
+  [data-shell="workstation"] .brand {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  [data-shell="workstation"] .panel-choice {
+    margin: 0;
+  }
+  [data-shell="workstation"] .panel-choice select {
+    width: 100%;
+    padding-inline: 0.3125rem;
+  }
+  [data-shell="workstation"] .locale-control select {
+    padding-inline: 0.3125rem;
+  }
+  [data-shell="workstation"] :is(input, select, textarea) {
+    font-size: max(16px, 1rem);
+  }
+  [data-shell="workstation"] .main-content {
+    padding-top: 0.5rem;
+  }
+}
