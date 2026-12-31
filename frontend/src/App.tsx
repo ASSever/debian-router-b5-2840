@@ -752,24 +752,34 @@ function RouterApp() {
                         ) : null}
                         {((path === "/" && authorized) ||
                           currentPage?.guest === "dashboard") && (
-                          <Dashboard
-                            authorized={authorized}
-                            sessionKey={sessionKey}
-                            view={
-                              path === "/"
-                                ? "overview"
-                                : path === "/services"
-                                  ? "services"
-                                  : "monitoring"
-                            }
-                            health={health.status}
-                            checkedAt={health.checkedAt ?? undefined}
-                            internetCheck={
-                              internetCheck?.sessionKey === sessionKey
-                                ? internetCheck.result
+                          <InspectorHost.Provider
+                            value={
+                              workbench && path === "/"
+                                ? docked
+                                  ? objectSlot
+                                  : null
                                 : undefined
                             }
-                          />
+                          >
+                            <Dashboard
+                              authorized={authorized}
+                              sessionKey={sessionKey}
+                              view={
+                                path === "/"
+                                  ? "overview"
+                                  : path === "/services"
+                                    ? "services"
+                                    : "monitoring"
+                              }
+                              health={health.status}
+                              checkedAt={health.checkedAt ?? undefined}
+                              internetCheck={
+                                internetCheck?.sessionKey === sessionKey
+                                  ? internetCheck.result
+                                  : undefined
+                              }
+                            />
+                          </InspectorHost.Provider>
                         )}
                       </DraftSection>
                     </DeviceOrigin>

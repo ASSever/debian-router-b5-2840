@@ -1756,6 +1756,17 @@ export const russian: Readonly<Record<string, string>> = {
   "Current traffic counters are unavailable.":
     "Текущие счётчики трафика недоступны.",
   Dashboard: "Панель состояния",
+  "System monitor": "Системный монитор",
+  "IPs with counters": "IP со счётчиками",
+  "Network map": "Топология",
+  "Network ports": "Сетевые порты",
+  "Port role": "Роль",
+  "Link state": "Состояние",
+  "Link speed": "Скорость",
+  "An IP with traffic counters does not identify a unique device.":
+    "У одного устройства может быть несколько IP со счётчиками трафика.",
+  "Link speed is negotiated capacity. RX and TX are sampled bytes per second.":
+    "Скорость соединения согласована портами. RX и TX показывают измеренные байты в секунду.",
   "Dashboard data is unavailable. Retrying…":
     "Данные панели недоступны. Повторяем запрос…",
   deactivating: "останавливается",

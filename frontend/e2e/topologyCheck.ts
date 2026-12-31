@@ -2,7 +2,7 @@ import { captureBaseline } from "./baseline";
 import { expect, type Page, type TestInfo } from "@playwright/test";
 
 const at = "2026-01-21T12:00:00Z";
-function sample(scenario: string) {
+export function sample(scenario: string) {
   const observed = (state: string, source = "metrics") => ({
     state,
     source,
