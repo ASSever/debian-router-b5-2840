@@ -1,0 +1,118 @@
+[data-registry] > .lan-neighbors-table {
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+[data-registry] > .lan-neighbors-table :is(td, th) {
+  font-size: 0.75rem;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+[data-registry] > .lan-neighbors-table thead {
+  background: var(--raised);
+}
+[data-registry] > .lan-neighbors-table tbody tr {
+  cursor: pointer;
+}
+[data-registry] > .lan-neighbors-table tbody tr:hover {
+  background: var(--raised);
+}
+.page-shell [data-registry] > .lan-neighbors-table .ui-table tr[data-selected] {
+  color: var(--color-ink);
+  background: var(--color-selected);
+  box-shadow: inset 2px 0 var(--color-blue);
+}
+[data-registry] > .lan-neighbors-table .ui-table button {
+  padding: 0.25rem 0.4rem;
+  min-height: 44px;
+  background: transparent;
+  color: var(--color-blue-dark);
+  border: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+[data-registry] > .lan-neighbors-table small {
+  display: block;
+  color: var(--color-muted);
+  font: 0.75rem var(--mono);
+}
+[data-registry] > .lan-neighbors-table [data-selected] small {
+  color: #c9dfff;
+}
+[data-registry] > .lan-neighbors-table small.binding-warning,
+.profile-inspector .binding-warning {
+  color: var(--color-amber);
+  font-family: inherit;
+}
+[data-registry] .registry-count {
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
+.profile-inspector .inspector-part {
+  padding-block: 0.75rem;
+}
+.profile-inspector .inspector-part dl {
+  margin-block: 0 0.75rem;
+}
+.profile-inspector .registry-address {
+  display: grid;
+  gap: 0.25rem;
+  margin-block: 0.625rem;
+  padding: 0.625rem;
+  background: var(--color-inset);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+}
+.registry-address span {
+  color: var(--color-muted);
+}
+.profile-inspector > :is(button, .profile-confirmed) {
+  margin: 0 0.875rem 0.875rem;
+  max-width: calc(100% - 1.75rem);
+}
+[data-shell="workstation"] .profile-inspector .profile-editor {
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0 0.5rem 0.5rem;
+  padding: 0.625rem;
+}
+.profile-inspector :is(.static-wan-field, .static-wan-actions) {
+  min-width: 0;
+}
+.profile-inspector .static-wan-actions button {
+  max-width: 100%;
+  white-space: normal;
+}
+@media (min-width: 761px) {
+  [data-registry] > .lan-neighbors-table .ui-table td {
+    padding-block: 0.25rem;
+  }
+  [data-registry] > .lan-neighbors-table th:nth-child(2) {
+    width: 17%;
+  }
+}
+
+[data-registry] .registry-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  align-items: end;
+  gap: 0.625rem;
+  padding: 0.75rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+}
+[data-registry] .registry-filters :is(input, select) {
+  min-height: 44px;
+  min-width: 0;
+  width: 100%;
+}
+[data-registry] .registry-filters .static-wan-field {
+  font-weight: 400;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  min-width: 0;
+}
+[data-registry] > .lan-neighbors-table tbody button:disabled {
+  cursor: default;
+}

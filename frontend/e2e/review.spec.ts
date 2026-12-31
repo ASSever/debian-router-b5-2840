@@ -1,6 +1,7 @@
 import { checkHistory } from "./historyCheck";
 import { checkMonitor } from "./systemMonitorCheck";
 import { checkStrip } from "./operationStripCheck";
+import { checkRegistry } from "./registryCheck";
 import { checkProfile } from "./profileCheck";
 import { checkObjects } from "./objectCheck";
 import { checkRead } from "./readCheck";
@@ -1050,6 +1051,11 @@ test("opened sections keep a single live editor across tabs, history and rotatio
   await remain();
   await strip.locator('[href="/containers"]').click();
   await remain();
+  // First Back docks the same editor inside the card without leaving Devices.
+  await page.goBack();
+  await expect(page.locator("#selected-device .profile-editor")).toBeVisible();
+  await expect(name).toHaveValue(sentinel);
+  await expect(warning).toHaveCount(0);
   await page.goBack();
   await remain();
   await page.getByRole("button", { name: "Laptop" }).click();
@@ -1129,6 +1135,11 @@ test(
 );
 
 test("pinned operation links preserve network and file owners", checkStrip);
+test(
+  "registry keeps zone and MAC across reorder, conflict and disappearance",
+  checkRegistry,
+);
+
 test(
   "history rejects shifted buckets and confirms target changes by readback",
   checkHistory,

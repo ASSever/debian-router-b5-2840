@@ -1,3 +1,6 @@
+import RegistryProfile from "./RegistryProfile";
+import { usePanelDialog } from "./usePanelDialog";
+import "./registry.css";
 import DeviceProfileEditor from "./DeviceProfileEditor";
 import { visibleInterval } from "./visibleInterval";
 import { DraftContext } from "./drafts";
@@ -50,18 +53,78 @@ const sourceLabels: Record<string, string> = {
 };
 const deviceKey = (profile: Profile) => profile.zone + "/" + profile.mac;
 
+type Filters = { search: string; filter: string };
+function validKey(row: Device) {
+  return (
+    typeof row.zone === "string" &&
+    typeof row.mac === "string" &&
+    /^[a-zA-Z0-9_.-]{1,15}$/.test(row.zone) &&
+    /^[0-9a-f][02468ace](:[0-9a-f]{2}){5}$/.test(row.mac) &&
+    row.mac !== "00:00:00:00:00:00" &&
+    Number.isSafeInteger(row.revision) &&
+    row.revision >= 0
+  );
+}
+
+// An ambiguous zone/MAC pair or ID must never resolve to the first row.
+function indexDevices(rows: Device[]) {
+  const byKey = new Map<string, Device | null>();
+  const byId = new Map<string, Device | null>();
+  for (const row of rows) {
+    const key = deviceKey(row);
+    byKey.set(key, byKey.has(key) || !validKey(row) ? null : row);
+    if (row.device_id)
+      byId.set(row.device_id, byId.has(row.device_id) ? null : row);
+  }
+  function unreliable(row: Device) {
+    return (
+      byKey.get(deviceKey(row)) !== row ||
+      Boolean(row.device_id && byId.get(row.device_id) !== row)
+    );
+  }
+  function resolve(choice?: Device, id?: string) {
+    const row = choice
+      ? byKey.get(deviceKey(choice))
+      : id
+        ? byId.get(id)
+        : undefined;
+    if (
+      !row ||
+      unreliable(row) ||
+      (choice && choice.device_id !== row.device_id)
+    )
+      return;
+    return row;
+  }
+  return { resolve, unreliable };
+}
+
 export default function DeviceRegistryPanel({
   igdFocus = "",
   deviceId = "",
   isolated = "",
-}: { igdFocus?: string; deviceId?: string; isolated?: string } = {}) {
+  host,
+  filters,
+  updateFilters,
+}: {
+  igdFocus?: string;
+  deviceId?: string;
+  isolated?: string;
+  host?: HTMLDivElement | null;
+  filters: Filters;
+  updateFilters: (value: Filters) => void;
+}) {
   const { t, language } = useLocale();
   const api = useApi();
   const { list: reservations } = useReservations();
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [refresh, setRefresh] = useState(0);
-  const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState("all");
+  const { search, filter } = filters;
+  const panel = usePanelDialog(host === null);
+  const registry = host !== undefined;
+  const source = useRef<HTMLButtonElement | null>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const previous = useRef(false);
   const [choice, setChoice] = useState<Device>();
   const card = useRef<HTMLElement>(null);
   const { switchItem } = useContext(DraftContext);
@@ -109,19 +172,42 @@ export default function DeviceRegistryPanel({
     };
   }, [read, refresh, reservations]);
 
-  const found = snapshot?.devices.find((device) =>
-    choice
-      ? deviceKey(device) === deviceKey(choice)
-      : deviceId && device.device_id === deviceId,
-  );
+  const devices = snapshot?.devices ?? [];
+  const { resolve, unreliable } = indexDevices(devices);
+  const found = resolve(choice, deviceId);
   if (found && !choice) setChoice(found);
   const selected = found ?? choice;
   const selection = selected ? deviceKey(selected) : "";
   const stale =
     !found || readFailed || !!snapshot?.stale || !!snapshot?.truncated;
+  const conflict = selected?.addresses.some((a) => a.confidence === "conflict");
+  const inspecting = registry && panel.active;
   useEffect(() => {
-    if (selection) card.current?.focus();
-  }, [selection]);
+    if (
+      previous.current &&
+      !inspecting &&
+      !document.querySelector("dialog[open]")
+    ) {
+      if (source.current?.isConnected) source.current.focus();
+      else field.current?.focus();
+    }
+    previous.current = inspecting;
+  }, [inspecting]);
+  useEffect(() => {
+    if (selection && (!registry || (deviceId && !panel.active)))
+      card.current?.focus();
+  }, [selection, registry, deviceId, panel.active]);
+
+  function choose(device: Device, button: HTMLButtonElement) {
+    if (saving || unreliable(device)) return;
+    const show = () => {
+      source.current = button;
+      setChoice(device);
+      if (registry && !panel.active) panel.open(button);
+    };
+    if (selection === deviceKey(device) && found) show();
+    else switchItem("device", show);
+  }
 
   const term = search.trim().toLowerCase();
   const rows = snapshot?.devices.filter(
@@ -144,29 +230,37 @@ export default function DeviceRegistryPanel({
   });
 
   return (
-    <section className="static-wan-form" aria-label={t("Device registry")}>
+    <section
+      className="static-wan-form"
+      data-registry={registry || undefined}
+      aria-label={t("Device registry")}
+    >
       <h3>{t("Device registry")}</h3>
-      <IGDPanel devices focus={igdFocus} />
-      <IsolatedClients initial={isolated} />
       {(choice || deviceId) && snapshot && !found && (
         <p role="alert">
           {t("The router no longer has this device in the registry.")}
         </p>
       )}
-      <div className="static-wan-fields">
+      <div className="static-wan-fields registry-filters">
         <label className="static-wan-field">
           {t("Search devices")}
           <input
             type="search"
+            autoComplete="off"
+            ref={field}
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) =>
+              updateFilters({ filter, search: event.target.value })
+            }
           />
         </label>
         <label className="static-wan-field">
           {t("Device presence")}
           <select
             value={filter}
-            onChange={(event) => setFilter(event.target.value)}
+            onChange={(event) =>
+              updateFilters({ search, filter: event.target.value })
+            }
           >
             <option value="all">{t("All devices")}</option>
             {Object.entries(presenceLabels).map(([key, label]) => (
@@ -180,6 +274,19 @@ export default function DeviceRegistryPanel({
           {t("Refresh devices")}
         </button>
       </div>
+      {registry && snapshot && (
+        <p className="registry-count" role="status">
+          {t("Rows shown: {visible} of {total}", {
+            visible: rows?.length ?? 0,
+            total: devices.length,
+          })}
+        </p>
+      )}
+      {devices.some(unreliable) && (
+        <p role="alert">
+          {t("Check the client identity. Editing ambiguous rows is disabled.")}
+        </p>
+      )}
       {readFailed && (
         <p role="alert">{t("The device registry is unavailable.")}</p>
       )}
@@ -211,40 +318,64 @@ export default function DeviceRegistryPanel({
       {rows?.length === 0 && <p>{t("No matching devices.")}</p>}
       {!!rows?.length && (
         <div className="lan-neighbors-table">
-          <table className="ui-table">
+          <table className="ui-table" aria-label={t("Device registry")}>
             <thead>
               <tr>
                 <th scope="col">{t("Device")}</th>
+                {registry && <th scope="col">{t("Network zone")}</th>}
                 <th scope="col">{t("IP address")}</th>
                 <th scope="col">{t("Device presence")}</th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((device) => (
-                <tr key={deviceKey(device)}>
+              {rows.map((device, index) => (
+                <tr
+                  key={
+                    unreliable(device) ? "invalid:" + index : deviceKey(device)
+                  }
+                  data-selected={(registry && found === device) || undefined}
+                  onClick={(event) => {
+                    if (
+                      !registry ||
+                      (event.target as Element).closest("button") ||
+                      window.getSelection()?.toString()
+                    )
+                      return;
+                    const button = event.currentTarget.querySelector("button");
+                    if (button) choose(device, button);
+                  }}
+                >
                   <td data-label={t("Device")}>
                     <button
                       type="button"
-                      disabled={saving}
+                      disabled={saving || unreliable(device)}
                       aria-expanded={deviceKey(device) === selection}
                       aria-controls={
                         deviceKey(device) === selection
                           ? "selected-device"
                           : undefined
                       }
-                      onClick={() => {
-                        if (selection === deviceKey(device)) return;
-                        switchItem("device", () => {
-                          setChoice(device);
-                        });
-                      }}
+                      aria-haspopup={host === null ? "dialog" : undefined}
+                      onClick={(event) => choose(device, event.currentTarget)}
                     >
                       {device.name || device.mac}
                     </button>
+                    {registry && device.name && <small>{device.mac}</small>}
                   </td>
+                  {registry && (
+                    <td data-label={t("Network zone")}>{device.zone}</td>
+                  )}
                   <td data-label={t("IP address")}>
                     {device.addresses.map((address) => address.ip).join(", ") ||
                       "—"}
+                    {registry &&
+                      device.addresses.some(
+                        (a) => a.confidence === "conflict",
+                      ) && (
+                        <small className="binding-warning">
+                          {t("Conflicting bindings")}
+                        </small>
+                      )}
                   </td>
                   <td data-label={t("Device presence")}>
                     {t(presenceLabels[device.presence])}
@@ -259,6 +390,7 @@ export default function DeviceRegistryPanel({
         <section
           ref={card}
           tabIndex={-1}
+          key={selection + ":" + (selected.device_id ?? "")}
           id="selected-device"
           aria-label={t("Device details")}
         >
@@ -282,16 +414,24 @@ export default function DeviceRegistryPanel({
             refresh={refresh + profileVersion}
             stale={stale}
           />
-          <DeviceProfileEditor
-            key={"profile:" + selection}
-            current={readFailed ? undefined : found}
-            onBusy={setSaving}
-            readBack={async () =>
-              (await read(undefined, true))?.devices.find(
-                (row) => deviceKey(row) === selection,
-              )
-            }
-          />
+          <RegistryProfile
+            host={host}
+            panel={panel}
+            device={selected}
+            stale={stale}
+            missing={!found}
+          >
+            <DeviceProfileEditor
+              key={"profile:" + selection}
+              current={stale ? undefined : found}
+              onBusy={setSaving}
+              readBack={async () => {
+                const result = await read(undefined, true);
+                if (result && !result.stale && !result.truncated)
+                  return indexDevices(result.devices).resolve(selected);
+              }}
+            />
+          </RegistryProfile>
 
           <DeviceReservationForm
             key={reservations?.zone + "/" + deviceKey(selected)}
@@ -306,9 +446,9 @@ export default function DeviceRegistryPanel({
           <DeviceActions
             key={deviceKey(selected) + ":" + (refresh + profileVersion)}
             device={selected}
-            stale={stale}
+            stale={stale || !!conflict}
           />
-          {!stale && (
+          {!stale && !conflict && (
             <DevicePaths
               key={deviceKey(selected)}
               device={deviceKey(selected)}
@@ -316,6 +456,8 @@ export default function DeviceRegistryPanel({
           )}
         </section>
       )}
+      <IGDPanel devices focus={igdFocus} />
+      <IsolatedClients initial={isolated} />
     </section>
   );
 }
