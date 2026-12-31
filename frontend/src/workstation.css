@@ -278,3 +278,28 @@
     padding-top: 0.5rem;
   }
 }
+
+[data-shell="workstation"] .panel-read {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+[data-shell="workstation"] .panel-read [role="status"] {
+  margin: 0;
+  color: var(--color-muted);
+}
+[data-shell="workstation"] .panel-read[data-read="partial"] [role="status"] {
+  padding-left: 0.5rem;
+  color: var(--color-amber);
+  border-left: 2px solid currentColor;
+}
+[data-shell="workstation"] .panel-read [role="alert"] {
+  flex: 1 1 16rem;
+  min-width: 0;
+  margin: 0;
+}
+[data-shell="workstation"] .panel-read .refresh-button {
+  max-width: 100%;
+  white-space: normal;
+}

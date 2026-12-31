@@ -205,13 +205,15 @@ export default function RoutingPanel({
             ? "Could not refresh IPv6 diagnostics."
             : "Could not load routing settings."
         }
+        empty={
+          snapshot?.observed_routes?.length === 0
+            ? "No routes in the kernel table."
+            : undefined
+        }
         refresh="Refresh routing data"
         stale={!!routes}
         busy={busy}
       />
-      {snapshot?.observed_routes?.length === 0 && (
-        <p role="status">{t("No routes in the kernel table.")}</p>
-      )}
       {routes && (
         <section aria-label={t("IPv6 diagnostics")} aria-busy={refreshing}>
           <h5>{t("IPv6 diagnostics")}</h5>

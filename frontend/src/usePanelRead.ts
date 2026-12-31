@@ -2,13 +2,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, requireOK } from "./api";
 import { useApi } from "./auth";
 
-type Options = { revision?: string | null; paused?: boolean };
+type Options = {
+  revision?: string | null;
+  paused?: boolean;
+  timeoutMs?: number;
+};
 type ReadResult = { key: object; error?: ApiError; limited?: boolean };
 
 export function usePanelRead<T>(
   path: string,
   receive: (value: T, initial: boolean) => void,
-  { revision, paused = false }: Options = {},
+  { revision, paused = false, timeoutMs = 20_000 }: Options = {},
 ) {
   const api = useApi();
   const [attempt, setAttempt] = useState(0);
@@ -21,18 +25,31 @@ export function usePanelRead<T>(
 
   useEffect(() => {
     if (key.paused) return;
-    const controller = new AbortController();
-    const { signal } = controller;
+    let controller: AbortController | undefined;
+    let settled = false;
     let timer: number | undefined;
-    async function read() {
+    // A hidden page cancels an outstanding GET. Only an interrupted read
+    // resumes. A completed request, including an error, waits for user action.
+    function visibility() {
+      if (settled) return;
+      if (document.hidden) {
+        controller?.abort();
+        controller = undefined;
+      } else if (!controller) {
+        controller = new AbortController();
+        void read(controller.signal);
+      }
+    }
+    async function read(signal: AbortSignal) {
       try {
         const response = await requireOK(
-          await key.api(key.path, { method: "GET", signal, timeoutMs: 20_000 }),
+          await key.api(key.path, { method: "GET", signal, timeoutMs }),
         );
         const data = await response.json();
         if (signal.aborted) return;
         receive(data, !loaded.current);
         loaded.current = true;
+        settled = true;
         setResult({ key });
       } catch (reason) {
         if (signal.aborted) return;
@@ -42,6 +59,7 @@ export function usePanelRead<T>(
           error.kind === "rate-limited"
             ? (error.retryAfterSeconds ?? 5) * 1000
             : 0;
+        settled = true;
         setResult({ key, error, limited: delay > 0 });
         // Only unlock the button. Never schedule a request on the user's behalf.
         if (delay > 0 && delay <= 2_147_483_647) {
@@ -51,12 +69,14 @@ export function usePanelRead<T>(
         }
       }
     }
-    void read();
+    document.addEventListener("visibilitychange", visibility);
+    visibility();
     return () => {
-      controller.abort();
+      document.removeEventListener("visibilitychange", visibility);
+      controller?.abort();
       window.clearTimeout(timer);
     };
-  }, [key, receive]);
+  }, [key, receive, timeoutMs]);
 
   const loading = result?.key !== key;
   const error = loading ? undefined : result.error;
