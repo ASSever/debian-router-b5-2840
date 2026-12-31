@@ -46,7 +46,7 @@ export function sectionAt(pathname: string) {
   return matchRoutes(pages, pathname)?.at(-1)?.route;
 }
 
-// A device link carries identity in history state, never in the query string.
+// Identity stays in memory. DeviceLink places only an opaque reference in history.
 export const deviceTargets = {
   firewall: sections.firewall.path,
   routing: sections.routing.path,

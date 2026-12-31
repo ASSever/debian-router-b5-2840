@@ -7,6 +7,7 @@ import "./touch.css";
 import "./responsive.css";
 import "./workstation.css";
 import "./session.css";
+import "./workbench.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

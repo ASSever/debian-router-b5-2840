@@ -5,6 +5,7 @@ import { checkTopology } from "./topologyCheck";
 import { checkReservationBatch } from "./reservationBatchCheck";
 import { checkFileOperation } from "./fileOperationCheck";
 import { checkSettingsFile } from "./settingsFileCheck";
+import { checkWorkbench } from "./workbenchCheck";
 import { checkSession } from "./sessionCheck";
 import { checkTheme } from "./themeCheck";
 import { expect, test } from "@playwright/test";
@@ -39,6 +40,11 @@ test(
 test(
   "workstation access from a private route exposes only session and API status",
   checkSession,
+);
+
+test(
+  "desktop menu and local search cover each registered page",
+  checkWorkbench,
 );
 
 test("workstation colors, keyboard focus, touch targets and zoom", checkTheme);

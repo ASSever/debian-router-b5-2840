@@ -1,5 +1,6 @@
 import { useLocale, type Message } from "./locale";
-import { useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
+import { useRef, useState, type FormEvent } from "react";
 
 import { ApiError } from "./api";
 import { useAuth } from "./auth";
@@ -28,12 +29,15 @@ function message(error: unknown): Message {
 
 export default function AdministratorSession({
   onSignedIn,
+  toolbar,
 }: {
   onSignedIn?: () => void;
+  toolbar?: HTMLDivElement | null;
 }) {
   const { t, message: localize } = useLocale();
   const { access, busy, refresh, signIn, changePassword, signOut, sessionKey } =
     useAuth();
+  const currentPassword = useRef<HTMLInputElement>(null);
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState<{ key: number; text: Message }>();
   const [editKey, setEditKey] = useState<number>();
@@ -71,8 +75,32 @@ export default function AdministratorSession({
     }
   };
 
+  const actions = access === "signed-in" && !editing && (
+    <div className="dashboard-actions">
+      <button
+        type="button"
+        className="refresh-button"
+        onClick={() => {
+          setEditKey(sessionKey);
+          requestAnimationFrame(() => currentPassword.current?.focus());
+        }}
+        disabled={busy}
+      >
+        {t("Change password")}
+      </button>
+      <button
+        type="button"
+        className="refresh-button"
+        onClick={() => void logout()}
+        disabled={busy}
+      >
+        {t("Sign out")}
+      </button>
+    </div>
+  );
   return (
     <section
+      hidden={!!toolbar && !!actions && error?.key !== sessionKey}
       className="status-card management-card"
       aria-labelledby="administrator-title"
     >
@@ -88,26 +116,7 @@ export default function AdministratorSession({
           </button>
         </div>
       )}
-      {access === "signed-in" && !editing && (
-        <div className="dashboard-actions">
-          <button
-            type="button"
-            className="refresh-button"
-            onClick={() => setEditKey(sessionKey)}
-            disabled={busy}
-          >
-            {t("Change password")}
-          </button>
-          <button
-            type="button"
-            className="refresh-button"
-            onClick={() => void logout()}
-            disabled={busy}
-          >
-            {t("Sign out")}
-          </button>
-        </div>
-      )}
+      {toolbar && actions ? createPortal(actions, toolbar) : actions}
       {(access === "signed-out" || changing) && (
         <form
           key={access}
@@ -127,6 +136,7 @@ export default function AdministratorSession({
               : t("Administrator password")}
             <input
               required
+              ref={currentPassword}
               name="password"
               type="password"
               autoComplete="current-password"

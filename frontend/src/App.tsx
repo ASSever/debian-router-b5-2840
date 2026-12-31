@@ -1,4 +1,11 @@
 import { visibleInterval } from "./visibleInterval";
+import {
+  CompactInspector,
+  MenuControl,
+  SectionInspector,
+  SectionMenu,
+  SectionSearch,
+} from "./Workbench";
 import DeviceOrigin from "./DeviceOrigin";
 import RouteRequests from "./RouteRequests";
 import ConfigurationFiles from "./ConfigurationFiles";
@@ -264,11 +271,30 @@ export default function App() {
   );
 }
 
+function useDesktopWidth() {
+  const [wide, setWide] = useState(
+    () => window.matchMedia?.("(min-width: 1024px)").matches ?? false,
+  );
+  useEffect(() => {
+    const media = window.matchMedia?.("(min-width: 1024px)");
+    if (!media) return;
+    const update = () => setWide(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  return wide;
+}
+
 function RouterApp() {
   const { t, language, locale, changeLocale } = useLocale();
   const [mode, setMode] = usePanelMode();
   const { access, sessionKey, sessionRevoked, deviceLinks } = useAuth();
   const authorized = access === "signed-in";
+  const wide = useDesktopWidth();
+  const desktop = mode === "workstation" && authorized && wide;
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
+  const [collapsedAt, collapse] = useState<number>();
+  const collapsed = desktop && collapsedAt === sessionKey;
   const location = useLocation();
   const navigate = useNavigate();
   const currentPage = sectionAt(location.pathname);
@@ -350,7 +376,12 @@ function RouterApp() {
   }[health.status];
 
   return (
-    <div className="page-shell" data-shell={mode}>
+    <div
+      className="page-shell"
+      data-shell={mode}
+      data-desk={desktop || undefined}
+      data-collapsed={collapsed || undefined}
+    >
       <button
         type="button"
         className="skip-navigation"
@@ -359,6 +390,12 @@ function RouterApp() {
         {t("Skip to page content")}
       </button>
       <header className="topbar">
+        {desktop && (
+          <MenuControl
+            collapsed={collapsed}
+            toggle={() => collapse(collapsed ? undefined : sessionKey)}
+          />
+        )}
         <Link
           className="brand"
           to="/"
@@ -381,6 +418,12 @@ function RouterApp() {
             )}
           </span>
         </Link>
+        {desktop && (
+          <SectionSearch
+            key={sessionKey}
+            onSamePage={() => heading.current?.focus()}
+          />
+        )}
         <label className="panel-choice">
           <span>{t("Panel layout")}</span>
           <select
@@ -413,9 +456,19 @@ function RouterApp() {
             </option>
           </select>
         </label>
+        {desktop && (
+          <>
+            <CompactInspector section={currentPage} />
+            <div className="work-session" ref={setToolbar} />
+          </>
+        )}
       </header>
 
-      {!accessScreen && <PageNavigation key={location.key} />}
+      {desktop ? (
+        <SectionMenu />
+      ) : (
+        !accessScreen && <PageNavigation key={location.key} />
+      )}
       <main
         className={
           accessScreen
@@ -425,10 +478,16 @@ function RouterApp() {
               : "main-content"
         }
       >
+        {desktop && currentPage && (
+          <p className="work-crumb">
+            {t(currentPage.group)} <span>/</span> {pageTitle}
+          </p>
+        )}
         <h1 ref={heading} tabIndex={-1}>
           {pageTitle}
         </h1>
         <AdministratorSession
+          toolbar={desktop ? toolbar : null}
           onSignedIn={() => void navigate("/", { replace: true })}
         />
         {!accessScreen && path === undefined && (
@@ -676,9 +735,37 @@ function RouterApp() {
         )}
       </main>
 
+      {desktop && (
+        <aside className="work-inspector" aria-label={t("Inspector")}>
+          <SectionInspector section={currentPage} />
+        </aside>
+      )}
       <footer className="page-footer">
-        <span>{mode === "workstation" ? "B5 Router OS" : "Debian Router"}</span>
-        <span>{t("Local device status")}</span>
+        {desktop ? (
+          <>
+            <span className="work-connected">{t("Active session")}</span>
+            {health.checkedAt && (
+              <span>
+                {t("Last API check")}{" "}
+                <time dateTime={health.checkedAt.toISOString()}>
+                  {formatTime(health.checkedAt, language)}
+                </time>{" "}
+                · {t(statusLabel)}
+              </span>
+            )}
+            <span className="work-route">
+              <code>{path ?? "—"}</code>
+            </span>
+            <span>Ctrl / ⌘ K · {t("Search sections")}</span>
+          </>
+        ) : (
+          <>
+            <span>
+              {mode === "workstation" ? "B5 Router OS" : "Debian Router"}
+            </span>
+            <span>{t("Local device status")}</span>
+          </>
+        )}
       </footer>
     </div>
   );
