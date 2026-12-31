@@ -1,3 +1,4 @@
+import { checkMonitor } from "./systemMonitorCheck";
 import { checkStrip } from "./operationStripCheck";
 import { checkProfile } from "./profileCheck";
 import { checkObjects } from "./objectCheck";
@@ -1127,3 +1128,7 @@ test(
 );
 
 test("pinned operation links preserve network and file owners", checkStrip);
+test(
+  "system monitor shares the sampled sources and separates gaps from zero",
+  checkMonitor,
+);

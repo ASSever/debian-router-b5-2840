@@ -1,10 +1,13 @@
+import { InspectorHost } from "./inspectorHost";
+import SystemMonitor from "./SystemMonitor";
+import RatePlot from "./RatePlot";
 import { sections } from "./sections";
 import { visibleInterval } from "./visibleInterval";
 import ServicePanel from "./ServicePanel";
 import MonitorPanel from "./MonitorPanel";
 import ChartTable from "./ChartTable";
 import { useLocale } from "./locale";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useContext } from "react";
 import { Link as PageLink } from "react-router";
 import type { ApiRequest } from "./api";
 import { useApi } from "./auth";
@@ -20,7 +23,8 @@ import {
   type WanProfile,
 } from "./wanProfile";
 
-import ObservationSummary, { type Overview } from "./ObservationSummary";
+import ObservationSummary from "./ObservationSummary";
+import type { Overview } from "./observations";
 import TrafficHistory from "./TrafficHistory";
 import "./dashboard.css";
 
@@ -45,7 +49,7 @@ type Link = {
   addresses: string[];
 };
 
-type Point = {
+export type Point = {
   sampled_at: string;
   traffic_available: boolean;
   interfaces: Rate[];
@@ -231,20 +235,53 @@ function DashboardContent({
   }, [api, overview]);
 
   const stale = Boolean(unavailable || history?.stale);
+  const host = useContext(InspectorHost);
+  const snapshot =
+    overview && history?.sources && history.ports && history.at
+      ? {
+          sources: history.sources,
+          ports: history.ports,
+          at: history.at,
+          limited: history.limited === true,
+        }
+      : null;
+  const workstation = snapshot && host !== undefined;
+  const latest = history?.points.at(-1);
   return (
     <>
-      {overview && history?.sources && history.ports && history.at && (
+      {snapshot && history && (
         <ObservationSummary
-          snapshot={{
-            sources: history.sources,
-            ports: history.ports,
-            at: history.at,
-            limited: history.limited === true,
-          }}
+          snapshot={snapshot}
           lost={unavailable}
-          sample={history.points.at(-1)}
+          sample={latest}
           protocol={wanStatus ? t(wanProtocols[wanStatus.protocol]) : undefined}
-        />
+        >
+          {workstation ? (
+            <SystemMonitor
+              snapshot={snapshot}
+              host={host}
+              sample={latest}
+              version={history.version}
+              lost={unavailable}
+              stale={stale}
+            >
+              {latest && (
+                <TrafficChart
+                  title={t("Interface traffic")}
+                  points={
+                    history.chart ? [...history.chart, latest] : history.points
+                  }
+                  kind="interfaces"
+                  labels={["RX", "TX"]}
+                  preferred={
+                    snapshot.ports.wan?.device ?? latest.system.wan?.name
+                  }
+                  lines
+                />
+              )}
+            </SystemMonitor>
+          ) : undefined}
+        </ObservationSummary>
       )}
       {overview && (
         <RouterAvailability
@@ -270,7 +307,14 @@ function DashboardContent({
       {!history && !unavailable && (
         <p role="status">{t("Loading measurements…")}</p>
       )}
-      {history && <Measurements history={history} stale={stale} view={view} />}
+      {history && (
+        <Measurements
+          history={history}
+          stale={stale}
+          view={view}
+          movedChart={!!workstation}
+        />
+      )}
     </>
   );
 }
@@ -438,10 +482,12 @@ function RouterAvailability({
 
 function Measurements({
   history,
+  movedChart,
   stale,
   view,
 }: {
   history: History;
+  movedChart: boolean;
   stale: boolean;
   view: View;
 }) {
@@ -620,13 +666,15 @@ function Measurements({
               {t("Current traffic counters are unavailable.")}
             </p>
           )}
-          <TrafficChart
-            title={t("Interface traffic")}
-            points={series}
-            kind="interfaces"
-            labels={["RX", "TX"]}
-            preferred={view === "overview" ? system.wan?.name : undefined}
-          />
+          {!movedChart && (
+            <TrafficChart
+              title={t("Interface traffic")}
+              points={series}
+              kind="interfaces"
+              labels={["RX", "TX"]}
+              preferred={view === "overview" ? system.wan?.name : undefined}
+            />
+          )}
           <TrafficChart
             title={t("LAN client traffic")}
             points={series}
@@ -645,12 +693,14 @@ function TrafficChart({
   kind,
   labels,
   preferred,
+  lines = false,
 }: {
   title: string;
   points: RatePoint[];
   kind: "interfaces" | "clients";
   labels: [string, string];
   preferred?: string;
+  lines?: boolean;
 }) {
   const { t, measure, language } = useLocale();
   const [selected, setSelected] = useState("");
@@ -681,7 +731,7 @@ function TrafficChart({
   const latest = data[data.length - 1];
 
   return (
-    <figure className="dashboard-chart">
+    <figure className="dashboard-chart" data-lines={lines || undefined}>
       <figcaption>
         <h3>{title}</h3>
         {name && (
@@ -715,34 +765,38 @@ function TrafficChart({
             aria-label={t("{title} saved samples", { title })}
             role="img"
           >
-            {data.map(({ time, rx, tx }, index) => (
-              <div
-                key={`${time}-${index}`}
-                className="dashboard-slot"
-                style={{
-                  left: `${((Date.parse(time) - first) / span) * (100 - tickWidth)}%`,
-                  width: `${tickWidth}%`,
-                }}
-                title={`${new Date(time).toLocaleTimeString(language)} · ${labels[0]} ${measure(rx, "B/s")} · ${labels[1]} ${measure(tx, "B/s")}`}
-              >
-                {[rx, tx].map(
-                  (value, direction) =>
-                    value !== null && (
-                      <span
-                        key={direction}
-                        className={`dashboard-bar dashboard-bar-${direction}`}
-                        data-rate={value === 0 ? "zero" : undefined}
-                        style={{
-                          height:
-                            value === 0
-                              ? "2px"
-                              : `${Math.max(2, (value / max) * 100)}%`,
-                        }}
-                      />
-                    ),
-                )}
-              </div>
-            ))}
+            {lines ? (
+              <RatePlot samples={data} max={max} />
+            ) : (
+              data.map(({ time, rx, tx }, index) => (
+                <div
+                  key={`${time}-${index}`}
+                  className="dashboard-slot"
+                  style={{
+                    left: `${((Date.parse(time) - first) / span) * (100 - tickWidth)}%`,
+                    width: `${tickWidth}%`,
+                  }}
+                  title={`${new Date(time).toLocaleTimeString(language)} · ${labels[0]} ${measure(rx, "B/s")} · ${labels[1]} ${measure(tx, "B/s")}`}
+                >
+                  {[rx, tx].map(
+                    (value, direction) =>
+                      value !== null && (
+                        <span
+                          key={direction}
+                          className={`dashboard-bar dashboard-bar-${direction}`}
+                          data-rate={value === 0 ? "zero" : undefined}
+                          style={{
+                            height:
+                              value === 0
+                                ? "2px"
+                                : `${Math.max(2, (value / max) * 100)}%`,
+                          }}
+                        />
+                      ),
+                  )}
+                </div>
+              ))
+            )}
           </div>
           <ChartTable
             title={title}
