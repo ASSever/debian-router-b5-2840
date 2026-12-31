@@ -1,6 +1,6 @@
 import { deviceTargets } from "./sections";
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
+import DeviceLink from "./DeviceLink";
 import { useApi } from "./auth";
 import { useLocale } from "./locale";
 import { useReservations } from "./dhcpReservations";
@@ -176,9 +176,9 @@ function Actions({ device, ips }: { device: Device; ips: string[] }) {
                 <p>{t("Device rules require an active zone policy.")}</p>
               )}
               {editable && config.revision ? (
-                <Link to={deviceTargets.firewall} state={state}>
+                <DeviceLink to={deviceTargets.firewall} state={state}>
                   {t("Review firewall and forwards")}
-                </Link>
+                </DeviceLink>
               ) : (
                 <p>
                   {t("A pending change or missing revision prevents editing.")}
@@ -202,9 +202,9 @@ function Actions({ device, ips }: { device: Device; ips: string[] }) {
                 </p>
               ))}
               {editable && routing.revision ? (
-                <Link to={deviceTargets.routing} state={state}>
+                <DeviceLink to={deviceTargets.routing} state={state}>
                   {t("Review shared routing policies")}
-                </Link>
+                </DeviceLink>
               ) : (
                 <p>
                   {t("A pending change or missing revision prevents editing.")}
@@ -241,9 +241,9 @@ function Actions({ device, ips }: { device: Device; ips: string[] }) {
                 </p>
               )}
               {queue.revision && (
-                <Link to={deviceTargets.internet} state={state}>
+                <DeviceLink to={deviceTargets.internet} state={state}>
                   {t("Review client limits")}
-                </Link>
+                </DeviceLink>
               )}
             </>
           )}
@@ -269,9 +269,9 @@ function Actions({ device, ips }: { device: Device; ips: string[] }) {
                       " · " +
                       (client.kill_switch || unknown)}
               </p>
-              <Link to={deviceTargets.vpn} state={state}>
+              <DeviceLink to={deviceTargets.vpn} state={state}>
                 {t("Review VPN selection")}
-              </Link>
+              </DeviceLink>
             </>
           )}
         </>

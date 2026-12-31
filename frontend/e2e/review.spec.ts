@@ -5,6 +5,7 @@ import { checkTopology } from "./topologyCheck";
 import { checkReservationBatch } from "./reservationBatchCheck";
 import { checkFileOperation } from "./fileOperationCheck";
 import { checkSettingsFile } from "./settingsFileCheck";
+import { checkSession } from "./sessionCheck";
 import { checkTheme } from "./themeCheck";
 import { expect, test } from "@playwright/test";
 
@@ -33,6 +34,11 @@ test.beforeEach(async ({ page }) => {
 test(
   "file operation recovers after a lost response and reload",
   checkFileOperation,
+);
+
+test(
+  "workstation access from a private route exposes only session and API status",
+  checkSession,
 );
 
 test("workstation colors, keyboard focus, touch targets and zoom", checkTheme);

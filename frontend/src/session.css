@@ -1,0 +1,126 @@
+/* Workstation access has no object, section or device data. */
+[data-shell="workstation"] .main-content.session-screen {
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  width: min(100% - 2rem, 26rem);
+  padding-block: 1.5rem;
+  overflow-wrap: anywhere;
+}
+.session-screen h1 {
+  padding: 1rem 1.25rem;
+  margin: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-top: 2px solid var(--color-blue);
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+}
+[data-shell="workstation"] .session-screen h1 {
+  margin-bottom: 0;
+}
+[data-shell="workstation"] .session-screen .management-card {
+  margin: 0;
+  padding: 1rem 1.25rem 1.25rem;
+  justify-items: stretch;
+  border-top: none;
+  border-radius: 0;
+}
+.session-screen .management-card > h2 {
+  margin: 0;
+  color: var(--color-muted);
+  font-weight: 500;
+}
+.session-screen .dashboard-login {
+  max-width: none;
+  justify-items: stretch;
+  gap: 1rem;
+}
+.session-screen .dashboard-login p {
+  margin: 0;
+}
+.session-screen .dashboard-login input {
+  background: var(--color-bg);
+  padding-inline: 0.75rem;
+}
+[data-shell="workstation"]
+  .management-card
+  :is([role="alert"], [role="status"]) {
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  background: var(--color-green-bg);
+  color: var(--color-green);
+  border-radius: var(--radius-control);
+}
+[data-shell="workstation"] .management-card [role="alert"] {
+  color: var(--color-red);
+  background: var(--color-red-bg);
+}
+.session-screen .api-check .status-card {
+  padding: 0.625rem 1.25rem;
+  border-top: none;
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+  background: var(--menu);
+}
+.session-screen .api-check :is(.card-heading, .card-footer) {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  justify-content: space-between;
+  padding: 0;
+  border: none;
+  min-height: 0;
+}
+.session-screen
+  .api-check
+  :is(.eyebrow, .status-message--online, .status-message--checking) {
+  display: none;
+}
+.session-screen .api-check h2 {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+.session-screen .api-check .status-badge {
+  padding: 0;
+  background: none;
+}
+.session-screen .api-check .card-footer {
+  margin-top: 0.375rem;
+}
+.session-screen .api-check :is(.last-checked, .polling-note) {
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  margin: 0;
+}
+.session-screen .api-check .polling-note {
+  margin-top: 0.75rem;
+  text-align: center;
+}
+[data-shell="workstation"] .management-card:has(> .dashboard-actions) {
+  gap: 0.25rem 0.625rem;
+  padding: 0.25rem 0.625rem;
+  background: var(--menu);
+}
+[data-shell="workstation"] .management-card > .dashboard-actions {
+  gap: 0.5rem;
+}
+.expired-selection {
+  padding: 1rem;
+}
+.expired-selection a {
+  display: inline-flex;
+  min-height: 44px;
+  min-width: 44px;
+  align-items: center;
+}
+@media (max-width: 480px) {
+  [data-shell="workstation"] .main-content.session-screen {
+    justify-content: flex-start;
+    padding-block: 1rem;
+  }
+  [data-shell="workstation"]
+    .session-screen
+    :is(h1, .management-card, .api-check .status-card) {
+    padding-inline: 0.875rem;
+  }
+}
