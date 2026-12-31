@@ -4,13 +4,14 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, it, expect, vi } from "vitest";
 import VPNPanel from "./VPNPanel";
 const { showModal, close } = HTMLDialogElement.prototype;
 afterEach(() => {
-  Object.assign(HTMLDialogElement.prototype, { showModal, close });
   cleanup();
+  Object.assign(HTMLDialogElement.prototype, { showModal, close });
   vi.unstubAllGlobals();
 });
 it("renders stale status without offering a secret or a change", async () => {
@@ -103,10 +104,9 @@ it("keeps the stopped client blocked until a separate decision and revokes an ab
   );
   expect(screen.getByText("Direct traffic blocked")).toBeVisible();
   fireEvent.click(button);
-  const password = await screen.findByLabelText(
-    "Confirm administrator password",
-  );
-  expect(screen.getByRole("checkbox")).toBeRequired();
+  const dialog = within(await screen.findByRole("dialog"));
+  const password = dialog.getByLabelText("Confirm administrator password");
+  expect(dialog.getByRole("checkbox")).toBeRequired();
   fireEvent.change(password, { target: { value: "fixture" } });
   fireEvent(window, new Event("pagehide"));
   expect(screen.queryByLabelText("Confirm administrator password")).toBeNull();
@@ -132,11 +132,11 @@ it("never substitutes a running interface for a successful DNS probe", async () 
 it("reports a conflicting apply once and requires fresh state", async () => {
   const fetch = setup(true);
   fireEvent.click(await screen.findByText("Stop client"));
-  fireEvent.change(
-    await screen.findByLabelText("Confirm administrator password"),
-    { target: { value: "fixture" } },
-  );
-  fireEvent.click(screen.getByText("Confirm action"));
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.change(dialog.getByLabelText("Confirm administrator password"), {
+    target: { value: "fixture" },
+  });
+  fireEvent.click(dialog.getByText("Confirm action"));
   const conflict = await screen.findByRole("alert");
   expect(conflict).toHaveTextContent("Reload VPN status.");
   await waitFor(() => expect(conflict).toHaveFocus());
