@@ -462,6 +462,88 @@ async function deviceFixture(page: import("@playwright/test").Page) {
   };
 }
 
+test("panel choice preserves the same draft and decision timer", async ({
+  page,
+}) => {
+  const { name, state, link, dialog } = await deviceFixture(page);
+  const layout = page.getByLabel("Panel layout");
+  await expect(layout).toHaveValue("classic");
+  const timer = page.locator("#network-transaction [role=timer]");
+  await expect(timer).toBeVisible();
+  await timer.evaluate((node) => node.setAttribute("data-probe", "same"));
+  await name.fill("Unsaved printer");
+  for (const mode of ["workstation", "classic", "workstation"]) {
+    await layout.selectOption(mode);
+    await expect(page.locator(".page-shell")).toHaveAttribute(
+      "data-shell",
+      mode,
+    );
+    await expect(timer).toHaveAttribute("data-probe", "same");
+    await expect(name).toHaveValue("Unsaved printer");
+  }
+  await link.click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByText("Discard changes and continue").click();
+  await expect(page.locator("h1")).toHaveText("Internet");
+  await page.reload();
+  await expect(layout).toHaveValue("workstation");
+  await page.goto("/?ui=classic");
+  await expect(layout).toHaveValue("classic");
+  await expect(timer).toBeVisible();
+  await page.goto("/devices");
+  await expect(layout).toHaveValue("classic");
+  expect(state.writes).toBe(0);
+});
+
+test("panel choice works in memory when the tab rejects storage", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "sessionStorage", {
+      get() {
+        throw new DOMException("Blocked", "SecurityError");
+      },
+    });
+  });
+  await page.goto("/devices?igd=a#ports");
+  await page.getByLabel("Language").selectOption("ru");
+  const layout = page.getByLabel("Вид панели");
+  await expect(layout).toHaveValue("classic");
+  await layout.selectOption("workstation");
+  await expect(page.locator(".brand-name")).toHaveText("B5 Router OS");
+  await expect(page).toHaveURL(/devices\?igd=a#ports$/);
+  await page.reload();
+  await expect(layout).toHaveValue("classic");
+  await expect(page.locator("input[name=password]")).toBeVisible();
+});
+
+test("a broken preview offers a direct classic entry before rendering it again", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const set = Element.prototype.setAttribute;
+    Element.prototype.setAttribute = function (name, value) {
+      if (name === "data-shell" && value === "workstation")
+        throw new Error("synthetic render fault");
+      set.call(this, name, value);
+    };
+  });
+  await page.goto("/");
+  await page.evaluate(() =>
+    sessionStorage.setItem("debian-router.panel", "workstation"),
+  );
+  await page.reload();
+  const recovery = page.getByRole("link", { name: "Open the classic panel" });
+  await expect(recovery).toHaveAttribute("href", "/?ui=classic");
+  await expect(page.locator("body")).not.toContainText(
+    "synthetic render fault",
+  );
+  await recovery.press("Enter");
+  await expect(page.getByLabel("Panel layout")).toHaveValue("classic");
+  await expect(page.locator("input[name=password]")).toBeVisible();
+  await expect(page.locator("#page-navigation")).toHaveCount(1);
+});
+
 test("dirty forms survive cancellation, timer updates and a failed save", async ({
   page,
 }) => {

@@ -16,6 +16,7 @@ import MQTTPanel from "./MQTTPanel";
 import DDNSPanel from "./DDNSPanel";
 import { useLocale } from "./locale";
 import { observeViewport } from "./visibleViewport";
+import { usePanelMode } from "./panelMode";
 import LocaleProvider from "./LocaleProvider";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -245,7 +246,24 @@ const pages = [
   { path: "/system", title: "System" },
 ].map((page) => ({ ...page, caseSensitive: true }));
 
-const router = createBrowserRouter([{ path: "*", element: <RouterApp /> }]);
+const router = createBrowserRouter([
+  { path: "*", element: <RouterApp />, errorElement: <PanelRecovery /> },
+]);
+
+function PanelRecovery() {
+  const { t } = useLocale();
+  return (
+    <main className="main-content">
+      <h1>{t("The panel could not be displayed")}</h1>
+      <p role="alert">
+        {t("Check any operation in progress before trying again.")}
+      </p>
+      <a className="refresh-button" href="/?ui=classic">
+        {t("Open the classic panel")}
+      </a>
+    </main>
+  );
+}
 
 export default function App() {
   useEffect(observeViewport, []);
@@ -260,6 +278,7 @@ export default function App() {
 
 function RouterApp() {
   const { t, language, locale, changeLocale } = useLocale();
+  const [mode, setMode] = usePanelMode();
   const { access, sessionKey, sessionRevoked } = useAuth();
   const authorized = access === "signed-in";
   const location = useLocation();
@@ -327,7 +346,7 @@ function RouterApp() {
   }[health.status];
 
   return (
-    <div className="page-shell">
+    <div className="page-shell" data-shell={mode}>
       <button
         type="button"
         className="skip-navigation"
@@ -342,8 +361,26 @@ function RouterApp() {
             <span />
             <span />
           </span>
-          <span className="brand-name">Debian Router</span>
+          <span className="brand-name">
+            {mode === "workstation" ? "B5 Router OS" : "Debian Router"}
+          </span>
         </Link>
+        <label className="panel-choice">
+          <span>{t("Panel layout")}</span>
+          <select
+            value={mode}
+            onChange={(event) =>
+              setMode(
+                event.target.value === "workstation"
+                  ? "workstation"
+                  : "classic",
+              )
+            }
+          >
+            <option value="classic">{t("Classic")}</option>
+            <option value="workstation">{t("Workstation (preview)")}</option>
+          </select>
+        </label>
         <label className="locale-control">
           <span>{t("Language")}</span>
           <select

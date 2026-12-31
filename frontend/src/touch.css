@@ -131,10 +131,12 @@ label input:is([type="checkbox"], [type="radio"]) {
     padding: 0.5rem 1rem;
     gap: 0.5rem;
   }
+  .topbar .panel-choice,
   .topbar .locale-control {
     margin-left: auto;
     max-width: 100%;
   }
+  .topbar .panel-choice span,
   .topbar .locale-control span {
     position: absolute;
     width: 1px;
