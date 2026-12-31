@@ -25,8 +25,14 @@ async function replacePassword(
   peer: Page,
   current: string,
   replacement: string,
+  editing = false,
 ) {
   const panel = admin(page);
+  // Opening the optional editor moves focus on the next animation frame.
+  if (editing)
+    await expect(
+      panel.getByLabel("Current administrator password"),
+    ).toBeFocused();
   try {
     await panel.getByLabel("Current administrator password").fill(current);
     await panel.getByLabel("New password").fill(replacement);
@@ -35,16 +41,22 @@ async function replacePassword(
   }
   // Measure propagation to the peer after the server revokes the session.
   // Never retry this write or include credentials in a failure diagnostic.
-  const [response] = await Promise.all([
-    page.waitForResponse(
+  const submit = panel.getByRole("button", {
+    name: "Change password",
+    exact: true,
+  });
+  await expect(submit).toBeEnabled();
+  const [request] = await Promise.all([
+    page.waitForRequest(
       (r) =>
         new URL(r.url()).pathname === "/api/auth/password" &&
-        r.request().method() === "PUT",
-      { timeout: 10_000 },
+        r.method() === "PUT",
+      { timeout: 5000 },
     ),
-    panel.getByRole("button", { name: "Change password", exact: true }).click(),
+    editing ? submit.press("Enter") : submit.click(),
   ]);
-  expect(response.status()).toBe(204);
+  const response = await request.response();
+  expect(response?.status()).toBe(204);
   await Promise.all(
     [page, peer].map((tab) =>
       expect(
@@ -245,7 +257,7 @@ test("one administrator session protects every section across two tabs", async (
   await admin(page)
     .getByRole("button", { name: "Change password", exact: true })
     .click();
-  await replacePassword(page, peer, password, replacement);
+  await replacePassword(page, peer, password, replacement, true);
   for (const tab of [page, peer]) await expectProtected(tab, false);
   expect(await dashboardStatus()).toBe(401);
 
