@@ -43,6 +43,13 @@ export async function unavailablePages({ page }: { page: Page }) {
   expect(() =>
     requireCoverage([...registry.map((r) => r.path), "/missing-mobile-case"]),
   ).toThrow("Missing mobile scenario: /missing-mobile-case");
+  const paths = registry.map((row) => row.path);
+  expect(() =>
+    requireCoverage(paths, {
+      ...mobileCases,
+      "/devices": { ...mobileCases["/devices"], action: "" },
+    }),
+  ).toThrow("Missing panel or action: /devices");
   for (const lang of ["en", "ru"]) {
     await page.locator(".locale-control select").selectOption(lang);
     await expect(page.locator("html")).toHaveAttribute("lang", lang);

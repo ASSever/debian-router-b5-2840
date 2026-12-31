@@ -1,3 +1,4 @@
+import { captureBaseline } from "./baseline";
 import { expect, type Page, type TestInfo } from "@playwright/test";
 
 const at = "2026-01-21T12:00:00Z";
@@ -150,6 +151,7 @@ export async function checkTopology({ page }: { page: Page }, info: TestInfo) {
   await page.locator(".locale-control select").selectOption("ru");
   await expect(marker).toContainText("со слов оператора");
   await capture("normal");
+  await captureBaseline(page, info, "overview-ru");
   await marker.locator("button").click();
   await expect(marker).toHaveAttribute("data-marked", "false");
   await page.locator(".locale-control select").selectOption("en");

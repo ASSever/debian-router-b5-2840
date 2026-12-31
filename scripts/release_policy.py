@@ -38,6 +38,9 @@ HARDWARE_WINDOWS = {
 BASE_TAG = "v1.1.0-rc.39"
 BASE_SOURCE = "9d3eaa9b4cad6ccb161ae1a9cf015b5afea05ff3"
 BASE_ARCHIVE = "8482706db2db37069d93b99158f99af10bf5409e3bf9d4c19c6f87ff4f52fd1f"
+UI_WINDOW = "Владелец сохранил отсрочку аппаратной приёмки 184 только для окна UI-01–24 после 215."
+UI_BASE_TAG = "v1.1.0-rc.71"
+UI_BASE_SOURCE = "2653b984ac07fed88a80a92903001b4775a5bcbd"
 
 
 def deferred_candidate(journal):
@@ -86,8 +89,46 @@ def deferred_candidate(journal):
     return current
 
 
+def ui_candidate(journal, tags=None):
+    """Keep the original V2 selector and require its complete, closed 215 window."""
+    require(DEFERRAL_215 in journal and deferred_candidate(journal) is None,
+            "Expected all steps through 215 except the deferred hardware acceptance")
+    if tags is not None:
+        require(tags.get(BASE_TAG) == BASE_SOURCE and tags.get(UI_BASE_TAG) == UI_BASE_SOURCE,
+                "Missing or moved base release")
+    anchor = '<a id="ui-series"></a>'
+    require(journal.count(anchor) == journal.count(UI_WINDOW) == 1, "Missing or ambiguous UI window")
+    section = journal.split(anchor)[1].split("\n## ", 2)
+    require(len(section) >= 2 and UI_WINDOW in section[1], "Missing UI window decision")
+    plan = (ROOT / "docs/roadmap-ui.md").read_text(encoding="utf-8")
+    cards = re.findall(r"^### (UI-\d\d)\. (.+)$", plan, re.M)
+    require([key for key, _ in cards] == [f"UI-{n:02}" for n in range(1, 49)], "Invalid UI plan")
+    rows = [line for line in journal.splitlines() if re.match(r"^\s*\|\s*UI-", line)]
+    require(len(rows) == len(cards), "Incomplete or duplicate UI register")
+    register = set(section[1].splitlines())
+    current = None
+    for i, (line, (key, title)) in enumerate(zip(rows, cards), start=1):
+        require(line in register, "UI row outside its register")
+        cells = [part.strip() for part in line.split("|")]
+        require(len(cells) == 6 and not cells[0] and not cells[-1] and cells[1] == key
+                and cells[3] == title and cells[4].count(f"[Карточка {key}](roadmap-ui.md#{key.lower()})") == 1,
+                f"Invalid {key} row")
+        status = cells[2]
+        if current is None and i <= 24:
+            require(status in ("planned", "b5-pending", "verified"), "Invalid UI status")
+            if status != "verified":
+                current = (key, status, title, cells[4])
+        else:
+            require(status == "planned", "Out-of-order or unapproved UI step")
+    return current
+
+
 def release_step(journal, tags=None):
     _, pending = next_step(journal)
+    if UI_WINDOW in journal:
+        candidate = ui_candidate(journal, tags)
+        require(candidate and candidate[1] == "b5-pending", "Expected an approved UI release candidate")
+        return candidate[0]
     if re.search(r"^\|\s*184\s*\|\s*b5-pending\s*\|", journal, re.M):
         pending = deferred_candidate(journal)
         if tags is not None:

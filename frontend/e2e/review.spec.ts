@@ -622,6 +622,8 @@ test("LAN and WAN undo clear warnings and expired secrets never return", async (
   const secret = page.getByLabel("PPPoE password", { exact: true });
   const marker = "fixture-" + Date.now();
   await secret.fill(marker);
+  await expect(address).toHaveValue("198.51.100.1/24");
+  await expect(secret).toHaveValue(marker);
   const devices = page.getByRole("link", { name: "Devices", exact: true });
   await devices.click();
   await expect(dialog).toContainText("Forms with unsaved changes: 2.");

@@ -88,14 +88,20 @@ export const mobileCases: Record<
   },
 };
 
-export function requireCoverage(paths: string[]) {
+export function requireCoverage(
+  paths: string[],
+  cases: typeof mobileCases = mobileCases,
+) {
   for (const path of paths) {
-    if (!Object.hasOwn(mobileCases, path))
+    if (!Object.hasOwn(cases, path))
       throw new Error("Missing mobile scenario: " + path);
+    const item = cases[path];
+    if (!item.panel.trim() || !item.action.trim())
+      throw new Error("Missing panel or action: " + path);
   }
   if (
     new Set(paths).size !== paths.length ||
-    Object.keys(mobileCases).some((path) => !paths.includes(path))
+    Object.keys(cases).some((path) => !paths.includes(path))
   )
     throw new Error("Mobile scenarios differ from the navigation registry");
 }
