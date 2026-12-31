@@ -1928,6 +1928,18 @@ export const russian: Readonly<Record<string, string>> = {
     "Порог офлайна в минутах (0 отключает оценку)",
   "Save device profile": "Сохранить профиль устройства",
   "Edit device profile": "Изменить профиль устройства",
+  "Current profile revision": "Текущая ревизия профиля",
+  "Sending profile…": "Отправляем профиль…",
+  "Reading the saved profile…": "Сверяем профиль с роутером…",
+  "No changes": "Нет изменений",
+  "Enter a whole number from 0 to 10080.":
+    "Введите целое число от 0 до 10 080.",
+  "Profile saved and verified at revision {revision}.":
+    "Профиль сохранён и проверен. Ревизия {revision}.",
+  "Save not confirmed. Check the current profile before editing again.":
+    "Сохранение не подтверждено. Перед новой правкой проверьте текущий профиль.",
+  "Discard draft and edit current profile":
+    "Отбросить черновик и открыть текущий профиль",
   "Check the name, comment and offline threshold.":
     "Проверьте имя, комментарий и порог офлайна.",
   "The router no longer has this device in the registry.":
