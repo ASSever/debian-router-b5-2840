@@ -1,3 +1,4 @@
+import DialogNetworkLink from "./DialogNetworkLink";
 import { BackupReport, type Report } from "./BackupReport";
 import { useLocale } from "./locale";
 import { jsonBody } from "./api";
@@ -293,6 +294,10 @@ export default function RestoreBackup({
           </div>
           {error && <p role="alert">{t(error)}</p>}
         </form>
+        <DialogNetworkLink
+          cancel={() => dialog.current?.close()}
+          disabled={busy}
+        />
       </dialog>
     </>
   );

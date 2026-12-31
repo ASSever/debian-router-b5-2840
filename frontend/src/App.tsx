@@ -15,6 +15,7 @@ import ContainersPanel from "./ContainersPanel";
 import MQTTPanel from "./MQTTPanel";
 import DDNSPanel from "./DDNSPanel";
 import { useLocale } from "./locale";
+import { observeViewport } from "./visibleViewport";
 import LocaleProvider from "./LocaleProvider";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -247,6 +248,7 @@ const pages = [
 const router = createBrowserRouter([{ path: "*", element: <RouterApp /> }]);
 
 export default function App() {
+  useEffect(observeViewport, []);
   return (
     <LocaleProvider>
       <AuthProvider>

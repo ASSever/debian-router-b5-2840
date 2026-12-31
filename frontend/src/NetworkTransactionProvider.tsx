@@ -241,7 +241,12 @@ function TransactionBanner({
 
   if (current && !transaction) return null;
   return (
-    <section className="pending-banner" aria-label={t("Network transaction")}>
+    <section
+      id="network-transaction"
+      tabIndex={-1}
+      className="pending-banner"
+      aria-label={t("Network transaction")}
+    >
       <div role="status">
         {transaction && current && (
           <p>

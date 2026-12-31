@@ -1,5 +1,8 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Cancel and review network change": "Отменить и перейти к изменению сети",
+  "Actions for {mac}": "Действия для {mac}",
+  Actions: "Действия",
   "Other confirmed LAN clients in scope":
     "Другие подтверждённые клиенты этой LAN",
   "Selected client": "Выбранный клиент",
