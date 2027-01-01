@@ -73,3 +73,38 @@ func TestPanelPrivateSettings(t *testing.T) {
 		t.Fatal("old credential remains")
 	}
 }
+
+func TestFailedProfileRenameKeepsPublisher(t *testing.T) {
+	m := manager{dir: t.TempDir()}
+	if err := m.load(); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	c := Change{Revision: m.cfg.Revision, Settings: Empty().Settings, Credentials: &Secret{Username: "test", Password: "sample"}}
+	c.Settings.Broker = "mqtts://test.example.test:8883"
+	if result := m.apply(ctx, c); result.Error != "" {
+		t.Fatal(result.Error)
+	}
+	before, auth := m.cfg, m.auth
+	c.Revision = before.Revision
+	c.Credentials = &Secret{Username: "other", Password: "replacement"}
+	// A directory at the destination forces Rename to fail even under root.
+	path := filepath.Join(m.dir, "settings.json")
+	if err := os.Rename(path, path+".before"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	stopped := false
+	m.done = make(chan struct{})
+	m.cancel = func() { stopped = true; close(m.done) }
+	result := m.apply(ctx, c)
+	if result.Error != "save_failed" || stopped || m.cfg != before || m.auth != auth {
+		t.Fatal("failed write disturbed the previous publisher")
+	}
+	files, err := filepath.Glob(filepath.Join(m.dir, "secret-*"))
+	if err != nil || len(files) != 1 || filepath.Base(files[0]) != "secret-"+before.Key {
+		t.Fatal("unexpected credential files after failed rename")
+	}
+}

@@ -697,7 +697,7 @@ function RouterApp() {
                             )}
                             {path === "/mqtt" && (
                               <div className="ui-page">
-                                <MQTTPanel />
+                                <MQTTPanel workstation={workbench} />
                               </div>
                             )}
                             {path === "/vpn" && (

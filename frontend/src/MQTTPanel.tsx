@@ -1,68 +1,127 @@
+import { useState, useRef, useEffect } from "react";
 import DraftForm from "./DraftForm";
-import { useState } from "react";
 import { useSettings } from "./useSettings";
 import { useLocale } from "./locale";
+import {
+  type Data,
+  validPanel,
+  sameProfile,
+  validateSettings,
+} from "./mqttProfile";
+import "./mqttPanel.css";
 
-type Settings = {
-  broker: string;
-  client_id: string;
-  topic_prefix: string;
-  interval_seconds: number;
-  ca: string;
-  enabled: boolean;
-  plain_lan: boolean;
-  home_assistant_discovery: boolean;
-};
-type Data = {
-  settings: Settings;
-  revision: string;
-  state: string;
-  published?: string;
-  manual: boolean;
-  configured: boolean;
-};
-
-export default function MQTTPanel() {
-  const { t } = useLocale();
-  const { data, stale, busy, message, apply, setMessage } =
-    useSettings<Data>("/api/mqtt");
+function clearPasswords(form: HTMLFormElement) {
+  for (const el of form.querySelectorAll<HTMLInputElement>(
+    "input[type=password]",
+  ))
+    el.value = "";
+}
+const tested = "Connection verified. No settings saved.";
+export default function MQTTPanel({
+  workstation = false,
+}: {
+  workstation?: boolean;
+}) {
+  const { t, language } = useLocale();
+  const {
+    data,
+    stale,
+    busy,
+    message,
+    apply,
+    setMessage,
+    reading,
+    refresh,
+    uncertain,
+    resetResult,
+  } = useSettings<Data>("/api/mqtt", validPanel);
   const [draft, setDraft] = useState<Data>();
-  const s = draft?.settings;
+  const editor = useRef<HTMLFieldSetElement>(null);
+  const edit = useRef<HTMLButtonElement>(null);
+  const returning = useRef(false);
+  const conflict = !!draft && draft.revision !== data?.revision;
+  const locked = busy || stale || conflict || uncertain;
+  const s = draft?.settings,
+    active = data?.settings;
+  if (data?.manual && draft) setDraft(undefined);
+  useEffect(() => {
+    if (draft) editor.current?.querySelector("input")?.focus();
+    else if (returning.current) {
+      edit.current?.focus();
+      returning.current = false;
+    }
+  }, [draft]);
+  useEffect(() => {
+    const form = editor.current?.form;
+    if (form && (conflict || stale)) clearPasswords(form);
+  }, [conflict, stale]);
   async function send(form: HTMLFormElement, test: boolean) {
-    if (!draft) return;
+    if (!draft || !s || locked || reading || data?.manual) return;
     const f = new FormData(form);
+    clearPasswords(form);
     const field = (k: string) => String(f.get(k) ?? "").trim();
     const settings = {
       broker: field("broker"),
       client_id: field("client_id"),
       topic_prefix: field("topic_prefix"),
       interval_seconds: Number(field("interval")),
-      ca: field("ca"),
+      ca: field("ca") === s.ca.trim() ? s.ca : field("ca"),
       plain_lan: f.has("plain"),
       enabled: f.has("enabled"),
       home_assistant_discovery: f.has("discovery"),
     };
-    const credentials =
-      field("username") || f.get("key")
-        ? { username: field("username"), password: f.get("key") }
-        : undefined;
-    for (const el of form.querySelectorAll<HTMLInputElement>(
-      "input[type=password]",
-    ))
-      el.value = "";
-    if (
-      (await apply(
-        { revision: draft.revision, settings, credentials, test },
-        f.get("password"),
-        test,
-      )) &&
-      !test
-    )
+
+    const username = field("username"),
+      password = String(f.get("key") ?? "");
+    const problem = validateSettings(settings);
+    if (problem) {
+      setMessage(problem);
+      return;
+    }
+    const needPair =
+      !draft.configured || settings.broker !== s.broker || settings.ca !== s.ca;
+    if ((needPair || username || password) && (!username || !password)) {
+      setMessage("Enter both broker credentials for this endpoint.");
+      return;
+    }
+    const credentials = username ? { username, password } : undefined;
+    const ok = await apply(
+      { revision: draft.revision, settings, credentials, test },
+      f.get("password"),
+      test,
+      (result, source) => {
+        if (result.manual || result.tested !== (test && source === "write"))
+          return false;
+        return test
+          ? result.revision === draft.revision &&
+              result.configured === draft.configured &&
+              sameProfile(s, result.settings)
+          : result.configured &&
+              result.revision !== draft.revision &&
+              sameProfile(settings, result.settings);
+      },
+    );
+    if (ok && !test) {
       setDraft(undefined);
+      setMessage("Profile saved. Check publication separately.");
+    }
   }
+  const status = stale ? "stale" : data?.state;
   return (
-    <section className="probe-panel" aria-label="MQTT">
-      <h2>MQTT · Home Assistant</h2>
+    <section
+      className={workstation ? "probe-panel mqtt-workspace" : "probe-panel"}
+      aria-label="MQTT"
+    >
+      <div className="dashboard-heading">
+        <h2>MQTT · Home Assistant</h2>
+        <button
+          data-mqtt-refresh=""
+          disabled={busy || reading}
+          onClick={refresh}
+        >
+          {t(reading ? "Refreshing…" : "Refresh MQTT")}
+        </button>
+      </div>
       {stale ? (
         <p role="alert">{t("Service status unavailable. Retrying…")}</p>
       ) : !data ? (
@@ -71,47 +130,103 @@ export default function MQTTPanel() {
       {data?.manual ? (
         <p>{t("Manual configuration is read-only.")}</p>
       ) : (
-        data && (
+        data &&
+        active && (
           <>
             <div className="probe-grid">
-              <article data-mqtt={data.state}>
-                <strong>{t(data.state)}</strong>
-                <p>{data.settings.broker || t("No broker configured")}</p>
+              <article>
+                <strong>{t("Broker settings")}</strong>
+                <p>
+                  {active.broker ? (
+                    <code>{active.broker}</code>
+                  ) : (
+                    t("No broker configured")
+                  )}
+                </p>
+                <dl>
+                  <div>
+                    <dt>{t("Client ID")}</dt>
+                    <dd>
+                      <code>{active.client_id}</code>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>{t("Interval (seconds)")}</dt>
+                    <dd>{active.interval_seconds}</dd>
+                  </div>
+                  <div>
+                    <dt>Discovery</dt>
+                    <dd>{t(active.home_assistant_discovery ? "Yes" : "No")}</dd>
+                  </div>
+                  {data.configured && (
+                    <div>
+                      <dt>TLS</dt>
+                      <dd>{t(active.plain_lan ? "No" : "Yes")}</dd>
+                    </div>
+                  )}
+                </dl>
+                <button
+                  ref={edit}
+                  data-edit="mqtt"
+                  hidden={!!draft}
+                  disabled={stale || busy || reading}
+                  onClick={() => {
+                    returning.current = true;
+                    resetResult();
+                    setDraft(data);
+                  }}
+                >
+                  {t("Edit")}
+                </button>
+              </article>
+              <article data-mqtt={status}>
+                <strong>{t("Status publication")}</strong>
+                <p role="status" className="mqtt-state">
+                  {stale ? t("Status unavailable") : t(data.state)}
+                </p>
                 <dl>
                   <div>
                     <dt>{t("Last publication")}</dt>
                     <dd>
-                      {data.published
-                        ? new Date(data.published).toLocaleString()
-                        : "—"}
+                      {data.published ? (
+                        <time dateTime={data.published}>
+                          {new Date(data.published).toLocaleString(language)}
+                        </time>
+                      ) : (
+                        t("No publication confirmed")
+                      )}
                     </dd>
                   </div>
-                  <div>
-                    <dt>Discovery</dt>
-                    <dd>
-                      {data.settings.home_assistant_discovery
-                        ? t("Yes")
-                        : t("No")}
-                    </dd>
-                  </div>
+                  {data.configured && (
+                    <>
+                      <div>
+                        <dt>{t("Status topic")}</dt>
+                        <dd>
+                          <code>{active.topic_prefix}/status</code>
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>{t("Availability topic")}</dt>
+                        <dd>
+                          <code>{active.topic_prefix}/availability</code>
+                        </dd>
+                      </div>
+                    </>
+                  )}
                 </dl>
-                {!draft && (
-                  <button
-                    disabled={stale || busy}
-                    data-edit="mqtt"
-                    onClick={() => {
-                      setMessage("");
-                      setDraft(data);
-                    }}
-                  >
-                    {t("Edit")}
-                  </button>
-                )}
+                <p>
+                  {t(
+                    "A broker acknowledgement does not confirm processing by Home Assistant.",
+                  )}
+                </p>
               </article>
             </div>
             {draft && s && (
               <DraftForm
                 autoComplete="off"
+                onChange={() => {
+                  if (!uncertain && message) setMessage("");
+                }}
                 onSubmit={(e) => {
                   e.preventDefault();
                   void send(
@@ -122,7 +237,7 @@ export default function MQTTPanel() {
                   );
                 }}
               >
-                <fieldset disabled={busy || stale}>
+                <fieldset ref={editor} disabled={locked}>
                   <legend>{t("Broker settings")}</legend>
                   <div className="probe-editor">
                     <label>
@@ -171,7 +286,6 @@ export default function MQTTPanel() {
                         type="password"
                         maxLength={128}
                         autoComplete="new-password"
-                        required={!draft.configured}
                       />
                     </label>
                     <label>
@@ -181,7 +295,6 @@ export default function MQTTPanel() {
                         type="password"
                         maxLength={512}
                         autoComplete="new-password"
-                        required={!draft.configured}
                       />
                     </label>
                   </div>
@@ -251,34 +364,54 @@ export default function MQTTPanel() {
                       "The connection test uses a temporary client ID and publishes nothing. Re-enter passwords before saving.",
                     )}
                   </p>
-                  <div className="dashboard-actions">
-                    <button type="submit" value="test">
-                      {t("Test connection")}
-                    </button>
-                    <button
-                      type="submit"
-                      className="primary-button"
-                      value="save"
-                    >
-                      {t("Apply")}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDraft(undefined);
-                        setMessage("");
-                      }}
-                    >
-                      {t("Cancel")}
-                    </button>
-                  </div>
                 </fieldset>
+                {conflict && (
+                  <p role="alert">
+                    {t("Settings changed. Reopen the editor.")}
+                  </p>
+                )}
+                {message && (
+                  <p role={message === tested ? "status" : "alert"}>
+                    {t(message)}
+                  </p>
+                )}
+                <div className="dashboard-actions">
+                  <button
+                    type="submit"
+                    value="test"
+                    disabled={locked || reading}
+                  >
+                    {t("Test connection")}
+                  </button>
+                  <button
+                    type="submit"
+                    className="primary-button"
+                    value="save"
+                    disabled={locked || reading}
+                  >
+                    {t("Apply")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setDraft(undefined);
+                      resetResult();
+                    }}
+                  >
+                    {t("Cancel")}
+                  </button>
+                </div>
               </DraftForm>
+            )}
+            {!draft && message && (
+              <p data-mqtt-result="" role="status">
+                {t(message)}
+              </p>
             )}
           </>
         )
       )}
-      {message && <p role="status">{t(message)}</p>}
     </section>
   );
 }
