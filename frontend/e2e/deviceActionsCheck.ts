@@ -26,6 +26,15 @@ export async function checkActions({ page }: { page: Page }) {
     authenticated: true,
     must_change_password: false,
   });
+  await page.route("**/api/network/transaction", (r) =>
+    r.fulfill({
+      json: {
+        transaction: null,
+        can_confirm: false,
+        server_time: new Date().toISOString(),
+      },
+    }),
+  );
   await json("network/lan/reservations", {
     zone: "lan",
     entries: [],

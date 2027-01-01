@@ -153,14 +153,24 @@ it("never resends an unsuccessful mutation when the read is retried", async () =
     )
     .mockResolvedValueOnce(Response.json({ enabled: false, wan: "wan" }));
   vi.stubGlobal("fetch", send);
-  render(<FirewallPanel />);
+  render(
+    <NetworkTransactionContext.Provider
+      value={{ active: false, blocked: false, refresh: vi.fn() }}
+    >
+      <FirewallPanel />
+    </NetworkTransactionContext.Provider>,
+  );
   await waitFor(() =>
     expect(button("Apply firewall and NAT temporarily")).toBeEnabled(),
   );
   fireEvent.click(button("Apply firewall and NAT temporarily"));
   expect(await screen.findByRole("alert")).toBeVisible();
+  expect(button("Apply firewall and NAT temporarily")).toBeDisabled();
   fireEvent.click(button(retry));
-  await waitFor(() => expect(send).toHaveBeenCalledTimes(3));
+  await waitFor(() =>
+    expect(button("Apply firewall and NAT temporarily")).toBeEnabled(),
+  );
+  expect(send).toHaveBeenCalledTimes(3);
   expect(send.mock.calls.map(([, opts]) => opts?.method)).toEqual([
     "GET",
     "POST",
@@ -208,13 +218,13 @@ it("ignores an old non-cooperative read that fails after a newer revision", asyn
   const view = render(panel("confirmed"));
   await waitFor(() => expect(parsing).toHaveBeenCalledOnce());
   view.rerender(panel("rolled-back"));
-  expect(await screen.findByText("WAN wan-new")).toBeVisible();
+  expect(await screen.findByText("wan-new")).toBeVisible();
   await act(async () => {
     finish();
     await late;
   });
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(screen.getByText("WAN wan-new")).toBeVisible();
+  expect(screen.getByText("wan-new")).toBeVisible();
   expect(send).toHaveBeenCalledTimes(2);
 });
 
@@ -236,7 +246,13 @@ it("recovers only the missing rule set and keeps typed text on a counter refresh
     return send(url, options);
   });
   vi.stubGlobal("fetch", fetchRules);
-  render(<FirewallPanel />);
+  render(
+    <NetworkTransactionContext.Provider
+      value={{ active: false, blocked: false, refresh: vi.fn() }}
+    >
+      <FirewallPanel />
+    </NetworkTransactionContext.Provider>,
+  );
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Could not load firewall rules.",
   );

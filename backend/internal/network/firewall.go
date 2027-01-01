@@ -877,6 +877,27 @@ func (m *StaticWANManager) restoreFirewall(ctx context.Context) error {
 	return removeRegularFile(m.firewallPath())
 }
 
+// A first activation may reconfigure both links for a saved IPv6 profile.
+// networkd can remove both policy rules after the tables are populated.
+// Reconcile the candidate while the independent rollback is still armed.
+// A zone migration only owns the filter and must not touch routing.
+func (m *StaticWANManager) refreshFirewallActivation(ctx context.Context, record staticWANRecord) error {
+	if record.FirewallZones {
+		return nil
+	}
+	if record.FirewallExpiry == nil || !m.now().Before(*record.FirewallExpiry) || record.FirewallRules || record.Routing {
+		return ErrStaticWANTransaction
+	}
+	state, err := m.readFirewall()
+	if err != nil {
+		return err
+	}
+	if state == nil || state.ZoneRevision != firewallZonesRevision || !m.installedFirewallZones(ctx) {
+		return ErrFirewallUnavailable
+	}
+	return m.syncFirewallRoute(ctx, state)
+}
+
 // MaintainFirewall tracks WAN DHCP, static and point-to-point route changes.
 func (m *StaticWANManager) MaintainFirewall(ctx context.Context) {
 	ticker := time.NewTicker(3 * time.Second)
@@ -936,16 +957,10 @@ func (m *StaticWANManager) MaintainFirewall(ctx context.Context) {
 				}
 				if journal.Kind == "firewall" && m.now().Before(journal.Deadline) {
 					_, record, err := m.loadTransaction(journal.ID)
-					if err != nil || record.FirewallZones {
-						return err
-					}
-					// WAN can reacquire DHCP after IPv6 reconfigures its link.
-					// Refresh the candidate's route while confirmation is pending.
-					route, err := m.preferredWAN(task)
 					if err != nil {
 						return err
 					}
-					return m.syncClientRoute(task, route)
+					return m.refreshFirewallActivation(task, record)
 				}
 				if journal.Kind != "roles" && journal.Kind != "pppoe" {
 					active, err := m.pendingWANModeChange(journal)

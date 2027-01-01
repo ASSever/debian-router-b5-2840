@@ -2,8 +2,11 @@ package network
 
 import (
 	"context"
+	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestFirewallSelectsUsableWANInsteadOfWiFiDefault(t *testing.T) {
@@ -157,5 +160,65 @@ func TestFirewallForwardVerdictsPrecedeGenericWANAcceptance(t *testing.T) {
 	offline := string(renderFirewall(defaultLAN, rules, firewallIngress{}, nil, false))
 	if strings.Contains(offline, "dnat ip to") || !strings.Contains(offline, "ct status dnat counter drop") {
 		t.Fatal("WAN disappearance did not disable DNAT")
+	}
+}
+
+func TestPendingFirewallRepairsMissingPolicyRuleOnlyForActivation(t *testing.T) {
+	now := time.Now()
+	deadline := now.Add(time.Minute)
+	record := staticWANRecord{FirewallExpiry: &deadline}
+	interrupted := errors.New("stop at rule add")
+	m := &StaticWANManager{statePath: filepath.Join(t.TempDir(), "transactions"), now: func() time.Time { return now }}
+	var rule, mutation string
+	m.run = func(_ context.Context, path string, args ...string) (string, error) {
+		cmd := strings.Join(args, " ")
+		if path == "/usr/bin/systemd-run" {
+			_, cmd, _ = strings.Cut(cmd, " -- ")
+			switch cmd {
+			case "/usr/sbin/nft list set inet debian_router_edge zoned_ingress":
+				return "", nil
+			case "/usr/sbin/ip -4 rule add priority 24224 iif enp2s0 lookup 24224":
+				mutation = cmd
+				return "", interrupted
+			}
+		} else if path == "/usr/sbin/ip" {
+			switch cmd {
+			case "-4 -json route show default":
+				return `[{"dst":"default","dev":"enp1s0","gateway":"192.0.2.1"}]`, nil
+			case "-4 -json route show table all":
+				return `[{"table":24224,"dst":"default","dev":"enp1s0","gateway":"192.0.2.1","metric":10},{"table":24224,"dst":"default","type":"unreachable","metric":32767}]`, nil
+			case "-4 -json route show table main dev enp1s0 scope link":
+				return "[]", nil
+			case "-4 -json rule show":
+				return rule, nil
+			}
+		}
+		t.Fatalf("unexpected command %s %s", path, cmd)
+		return "", nil
+	}
+	ctx := context.Background()
+	if err := m.refreshFirewallActivation(ctx, record); !errors.Is(err, ErrFirewallUnavailable) {
+		t.Fatalf("missing state: %v", err)
+	}
+	if err := writeJSONFile(m.firewallPath(), &firewallState{Boot: "test", Interfaces: map[string]forwardingSnapshot{}, ZoneRevision: firewallZonesRevision}); err != nil {
+		t.Fatal(err)
+	}
+	migration := record
+	migration.FirewallZones = true
+	if err := m.refreshFirewallActivation(ctx, migration); err != nil {
+		t.Fatalf("migration: %v", err)
+	}
+	rule = `[{"priority":24224,"src":"all","iif":"wlp3s0","table":"main"}]`
+	if err := m.refreshFirewallActivation(ctx, record); err == nil || mutation != "" {
+		t.Fatalf("foreign priority: %v %s", err, mutation)
+	}
+	rule = "[]"
+	if err := m.refreshFirewallActivation(ctx, record); !errors.Is(err, interrupted) || mutation == "" {
+		t.Fatalf("missing rule: %v %s", err, mutation)
+	}
+	mutation = ""
+	now = deadline
+	if err := m.refreshFirewallActivation(ctx, record); !errors.Is(err, ErrStaticWANTransaction) || mutation != "" {
+		t.Fatalf("expired: %v %s", err, mutation)
 	}
 }
