@@ -77,7 +77,7 @@ export function useSettings<T extends { revision: string }>(
     change: unknown,
     password: FormDataEntryValue | null,
     test = false,
-    verify?: (data: T) => boolean,
+    verify?: (data: T, source: "write" | "read") => boolean,
   ) {
     if (busy || stale || inFlight.current || reading || (verify && uncertain))
       return false;
@@ -94,10 +94,10 @@ export function useSettings<T extends { revision: string }>(
       );
       const next = validate(await r.json());
       if (verify) {
-        if (!verify(next)) throw Error();
+        if (!verify(next, "write")) throw Error();
         const response = await requireOK(await api(url, { timeoutMs: 8000 }));
         const current = validate(await response.json());
-        if (current.revision !== next.revision || !verify(current))
+        if (current.revision !== next.revision || !verify(current, "read"))
           throw Error();
         checked.current = true;
         setData(current);

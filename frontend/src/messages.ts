@@ -1088,6 +1088,27 @@ export const russian: Readonly<Record<string, string>> = {
     "Не удалось подключиться. Проверьте брокер, сертификат и учётную запись.",
   "Connection verified. No settings saved.":
     "Подключение проверено. Настройки не сохранены.",
+  "Refresh MQTT": "Обновить статус MQTT",
+  "Profile saved. Check publication separately.":
+    "Профиль сохранён. Проверьте результат публикации отдельно.",
+  "Status publication": "Публикация состояния",
+  "No publication confirmed": "Нет подтверждённых публикаций",
+  "Status unavailable": "Статус недоступен",
+  "Status topic": "Тема состояния",
+  "Availability topic": "Тема доступности",
+  "A broker acknowledgement does not confirm processing by Home Assistant.":
+    "Брокер подтверждает приём сообщения. Обработку в Home Assistant проверьте отдельно.",
+  "Use 1–23 letters A–Z, digits, hyphens or underscores for the client ID.":
+    "Для ID клиента используйте от 1 до 23 символов из латинских букв, цифр, дефисов и подчёркиваний.",
+  "Use a topic prefix without wildcards or the reserved homeassistant root.":
+    "Исключите подстановочные знаки и зарезервированный корень homeassistant из префикса тем.",
+  "Use a private IP on port 1883 without a CA, or choose TLS.":
+    "Укажите частный IP с портом 1883 без сертификата или выберите TLS.",
+  "Enter one CA certificate in PEM format without a private key.":
+    "Укажите один сертификат CA в формате PEM без закрытого ключа.",
+  "Enter both broker credentials for this endpoint.":
+    "Для этого адреса нужны логин и пароль брокера.",
+  restore_failed: "Не удалось восстановить профиль",
   "No broker configured": "Брокер не настроен",
   "Last publication": "Последняя публикация",
   "Broker settings": "Настройки брокера",

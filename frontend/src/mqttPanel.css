@@ -1,0 +1,101 @@
+.mqtt-workspace {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mqtt-workspace .dashboard-heading {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mqtt-workspace .probe-grid,
+.mqtt-workspace .probe-editor {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 276px), 1fr));
+  gap: 12px;
+}
+.mqtt-workspace .probe-grid {
+  margin-block: 12px;
+}
+.mqtt-workspace article {
+  min-width: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  padding: 12px;
+}
+.mqtt-workspace article dl {
+  display: block;
+}
+.mqtt-workspace dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--color-line);
+  padding-block: 6px;
+}
+.mqtt-workspace :is(dt, article > p:last-child) {
+  color: var(--color-muted);
+}
+.mqtt-workspace dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.mqtt-workspace .mqtt-state {
+  border-inline-start: 3px solid var(--color-blue);
+  padding: 8px 10px;
+  background: var(--color-inset);
+}
+.mqtt-workspace [data-mqtt="online"] .mqtt-state {
+  border-color: var(--color-green);
+}
+.mqtt-workspace
+  :is([data-mqtt$="_failed"], [data-mqtt="disconnected"], [data-mqtt="stale"])
+  .mqtt-state {
+  border-color: var(--color-red);
+}
+.mqtt-workspace form {
+  border: 1px solid var(--color-blue);
+  border-radius: var(--radius-control);
+  padding: 12px;
+}
+.mqtt-workspace fieldset {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+}
+.mqtt-workspace legend {
+  max-width: 100%;
+  margin-bottom: 10px;
+  font-weight: 600;
+}
+.mqtt-workspace .probe-editor label {
+  display: grid;
+  gap: 4px;
+  align-content: space-between;
+}
+.mqtt-workspace :is(input, label, textarea, code) {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.mqtt-workspace textarea {
+  width: 100%;
+  white-space: pre-wrap;
+}
+.mqtt-workspace fieldset > label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-block: 8px;
+}
+.mqtt-workspace fieldset > label:not(:has(input[type="checkbox"])) {
+  align-items: stretch;
+  flex-direction: column;
+}
+.mqtt-workspace .dashboard-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}

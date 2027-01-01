@@ -1,3 +1,4 @@
+import { checkMQTT } from "./mqttCheck";
 import { checkDDNS } from "./ddnsCheck";
 import { checkServices } from "./serviceCheck";
 import { checkMeasurements } from "./measurementCheck";
@@ -23,6 +24,7 @@ import { checkSession } from "./sessionCheck";
 import { checkTheme } from "./themeCheck";
 import { expect, test } from "@playwright/test";
 
+test("MQTT connection, profile and publication are distinct", checkMQTT);
 test("DDNS profile does not claim publication", checkDDNS);
 test("service registry restricts monitor and verifies readback", checkServices);
 test("diagnostic tools bound journal and file downloads", checkMeasurements);

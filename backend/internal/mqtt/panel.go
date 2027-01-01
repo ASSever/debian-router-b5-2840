@@ -256,8 +256,16 @@ func (m *manager) apply(ctx context.Context, c Change) Panel {
 		}
 	}
 	before, oldAuth := m.cfg, m.auth
+	// Save only fails before the atomic rename. Keep the current publisher
+	// alive in that case, even if the filesystem has no space for a rollback.
+	if managed.Save(m.dir, "settings.json", next) != nil {
+		if next.Key != before.Key {
+			os.Remove(filepath.Join(m.dir, "secret-"+next.Key))
+		}
+		return Panel{Error: "save_failed"}
+	}
 	m.stop()
-	if managed.Save(m.dir, "settings.json", next) != nil || m.load() != nil || m.cfg != next {
+	if m.load() != nil || m.cfg != next {
 		var restoreErr error
 		if before.Key != "" {
 			restoreErr = managed.Save(m.dir, "settings.json", before)
