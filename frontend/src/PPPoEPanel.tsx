@@ -1,240 +1,237 @@
-import { visibleInterval } from "./visibleInterval";
+import { useState, type FormEvent } from "react";
 import { useUnsaved } from "./drafts";
-import { knownMessage, useLocale } from "./locale";
-import { useEffect, useState, type FormEvent } from "react";
-import { ApiError, jsonBody, requireOK, type ApiRequest } from "./api";
+import { useLocale } from "./locale";
+import { ApiError, jsonBody, requireOK } from "./api";
 import { useApi } from "./auth";
 import { useNetworkTransaction } from "./networkTransaction";
 import type { WanProfile } from "./wanProfile";
+import { pppLimit, type LineStatus } from "./useWANLine";
+import { sessionLabels, sessionPath, usePPPoESession } from "./usePPPoESession";
 
-type PPPoEStatus = {
-  state:
-    | "disconnected"
-    | "connecting"
-    | "connected"
-    | "auth_failed"
-    | "no_peer"
-    | "reconnecting";
-  interface: string;
-  configured: boolean;
-  address?: string;
-  peer_address?: string;
-  mtu?: number;
-  mru?: number;
+type Draft = {
+  revision?: number;
+  username: string;
+  password: string;
+  keep: boolean;
+  mtu: string;
+  mru: string;
 };
 
-const labels: Record<PPPoEStatus["state"], string> = {
-  disconnected: "Disconnected",
-  connecting: "Connecting…",
-  connected: "Connected",
-  auth_failed: "Authentication failed. Check the PPPoE login and password.",
-  no_peer: "No PPPoE server answered on the WAN cable.",
-  reconnecting: "Reconnecting…",
+const messages: Record<string, string> = {
+  network_change_conflict:
+    "This change conflicts with the active network settings or transaction.",
+  dhcp_wan_revision_conflict:
+    "The WAN profile changed. Review it and try again.",
+  pppoe_no_saved_password:
+    "Enter a PPPoE password. The saved password is unavailable.",
+  invalid_pppoe_line_size: "Check PPPoE MTU and MRU against the Ethernet MTU.",
+  pppoe_requires_ipv6_profile_disabled:
+    "Disable managed routed IPv6 before switching to PPPoE.",
+  dhcp_wan_management_required: "A separate management connection is required.",
 };
-
-function object(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object";
-}
-
-function postJSON(
-  api: ApiRequest,
-  path: string,
-  body: unknown,
-): Promise<Response> {
-  return api(path, { ...jsonBody(body), method: "POST", timeoutMs: 25_000 });
-}
 
 export default function PPPoEPanel({
   profile,
+  line,
+  refreshProfile,
 }: {
   profile: WanProfile | null;
+  line: LineStatus | undefined;
+  refreshProfile: () => void;
 }) {
   const { t } = useLocale();
   const api = useApi();
-  const {
-    active: transactionActive,
-    blocked,
-    refresh: refreshTransaction,
-  } = useNetworkTransaction();
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [keepPassword, setKeepPassword] = useState(false);
-  const [mtu, setMTU] = useState<number | null>(null);
-  const [mru, setMRU] = useState<number | null>(null);
-  const [status, setStatus] = useState<PPPoEStatus | "loading" | null>(
-    "loading",
-  );
+  const transaction = useNetworkTransaction();
+  const [edit, setEdit] = useState<Draft>();
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
-  const configured =
-    profile?.protocol === "pppoe" &&
-    status !== null &&
-    status !== "loading" &&
-    status.configured;
-  const useSavedPassword = configured && keepPassword;
-  const savedLink =
-    status && status !== "loading" && status.configured ? status : null;
+  const { status, refresh } = usePPPoESession(profile?.revision, busy);
+  const configured = profile?.protocol === "pppoe" && status?.configured;
+  const defaults: Draft = {
+    revision: profile?.revision,
+    username: "",
+    password: "",
+    keep: false,
+    mtu: status?.mtu?.toString() ?? "",
+    mru: status?.mru?.toString() ?? "",
+  };
+  const draft = edit ?? defaults;
+  const { username, password, keep, mtu, mru } = draft;
+  const stale = !!edit && !!profile && edit.revision !== profile.revision;
+  if (stale && (keep || password))
+    setEdit({ ...edit, password: "", keep: false });
+  useUnsaved(!!edit);
+  const max = line && profile ? pppLimit(line, profile) : 1492;
+  const invalid =
+    max < 1280 ||
+    [mtu, mru].some(
+      (v) =>
+        v !== "" &&
+        (!Number.isInteger(Number(v)) || Number(v) < 1280 || Number(v) > max),
+    );
+  const locked =
+    transaction.blocked ||
+    busy ||
+    !line ||
+    line.revision !== profile?.revision ||
+    profile.physical_carrier !== true ||
+    !status ||
+    status.configured !== (profile.protocol === "pppoe");
+  const useSaved = !!configured && keep && !stale;
+  const disabled =
+    locked ||
+    !line?.can_apply ||
+    !profile?.can_switch_ipv4 ||
+    invalid ||
+    stale ||
+    (keep && !useSaved);
+  const editingDisabled = busy || transaction.active || stale;
 
-  useUnsaved(
-    !!username.trim() ||
-      !!password ||
-      keepPassword ||
-      (mtu !== null && mtu !== (savedLink?.mtu ?? 0)) ||
-      (mru !== null && mru !== (savedLink?.mru ?? 0)),
-  );
-
-  useEffect(() => {
-    let active = true;
-    const refresh = () => {
-      void api("/api/network/wan/pppoe", {})
-        .then(async (response) => {
-          const value: unknown = await response.json();
-          if (
-            active &&
-            response.ok &&
-            object(value) &&
-            typeof value.state === "string" &&
-            Object.hasOwn(labels, value.state) &&
-            typeof value.configured === "boolean" &&
-            (value.address === undefined ||
-              typeof value.address === "string") &&
-            (value.peer_address === undefined ||
-              typeof value.peer_address === "string")
-          ) {
-            setStatus(value as PPPoEStatus);
-          } else if (active) {
-            setStatus(null);
-          }
-        })
-        .catch(() => {
-          if (active) setStatus(null);
-        });
-    };
-    refresh();
-    const stop = visibleInterval(refresh, 3000);
-    return () => {
-      active = false;
-      stop();
-    };
-  }, [api]);
-
-  async function apply(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (
-      blocked ||
-      busy ||
-      !profile?.can_switch_ipv4 ||
-      profile.physical_carrier !== true
-    )
-      return;
-    setBusy(true);
+  function change(patch: Partial<Draft>) {
+    if (editingDisabled) return;
+    const updated = { ...draft, ...patch };
     setFeedback("");
-    setPassword("");
-    setKeepPassword(false);
-    try {
-      await requireOK(
-        await postJSON(api, "/api/network/wan/pppoe", {
+    setEdit(
+      updated.username ||
+        updated.password ||
+        updated.keep ||
+        updated.mtu !== defaults.mtu ||
+        updated.mru !== defaults.mru
+        ? updated
+        : undefined,
+    );
+  }
+
+  async function send(reconnect: boolean) {
+    if (!profile || locked || (reconnect ? !configured : disabled || !edit))
+      return;
+    const body = reconnect
+      ? { revision: profile.revision }
+      : {
           username,
           revision: profile.revision,
-          ...(mtu || savedLink?.mtu ? { mtu: mtu ?? savedLink?.mtu } : {}),
-          ...(mru || savedLink?.mru ? { mru: mru ?? savedLink?.mru } : {}),
-          ...(useSavedPassword ? { keep_password: true } : { password }),
+          ...(mtu || status?.mtu ? { mtu: Number(mtu) } : {}),
+          ...(mru || status?.mru ? { mru: Number(mru) } : {}),
+          ...(useSaved ? { keep_password: true } : { password }),
+        };
+    setBusy(true);
+    setFeedback("");
+    if (!reconnect) setEdit({ ...draft, password: "", keep: false });
+    try {
+      await requireOK(
+        await api(sessionPath + (reconnect ? "/reconnect" : ""), {
+          ...jsonBody(body),
+          method: "POST",
+          timeoutMs: 25_000,
         }),
       );
+      if (reconnect) setFeedback("Reconnect requested.");
+      else setEdit(undefined);
     } catch (error) {
-      if (
-        error instanceof ApiError &&
-        error.code === "network_change_conflict"
-      ) {
-        setFeedback(
-          "This change conflicts with the active network settings or transaction.",
-        );
-      } else if (error instanceof ApiError && error.status === undefined) {
-        setFeedback(
-          "The apply response was lost. Check the router's transaction state.",
-        );
-      } else if (
-        error instanceof ApiError &&
-        error.code === "dhcp_wan_revision_conflict"
-      ) {
-        setFeedback("The WAN profile changed. Review it and try again.");
-      } else if (
-        error instanceof ApiError &&
-        error.code === "pppoe_no_saved_password"
-      ) {
-        setFeedback(
-          "Enter a PPPoE password. The saved password is unavailable.",
-        );
-      } else if (
-        error instanceof ApiError &&
-        error.code === "invalid_pppoe_line_size"
-      ) {
-        setFeedback("Check PPPoE MTU and MRU against the Ethernet MTU.");
-      } else if (
-        error instanceof ApiError &&
-        error.code === "pppoe_requires_ipv6_profile_disabled"
-      ) {
-        setFeedback("Disable managed routed IPv6 before switching to PPPoE.");
-      } else if (
-        error instanceof ApiError &&
-        error.code === "dhcp_wan_management_required"
-      ) {
-        setFeedback("A separate management connection is required.");
-      } else {
-        setFeedback("PPPoE could not be applied.");
-      }
+      const code = error instanceof ApiError ? error.code : "";
+      setFeedback(
+        error instanceof ApiError && error.status === undefined
+          ? "The apply response was lost. Check the router's transaction state."
+          : (messages[code ?? ""] ??
+              (reconnect
+                ? "PPPoE reconnect failed."
+                : "PPPoE could not be applied.")),
+      );
     } finally {
-      refreshTransaction();
+      transaction.refresh();
+      refreshProfile();
+      refresh();
       setBusy(false);
     }
   }
 
-  async function reconnect() {
-    if (!profile || !configured || blocked || busy) return;
-    setBusy(true);
-    setFeedback("");
-    try {
-      const response = await postJSON(api, "/api/network/wan/pppoe/reconnect", {
-        revision: profile.revision,
-      });
-      if (!response.ok) throw new Error("PPPoE reconnect failed.");
-      setFeedback("Reconnect requested.");
-    } catch (error) {
-      setFeedback(knownMessage(error, "PPPoE reconnect failed."));
-    } finally {
-      setBusy(false);
-    }
+  function apply(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void send(false);
   }
 
   return (
-    <section className="static-wan-card" aria-labelledby="pppoe-title">
-      <p className="eyebrow">{t("WAN CONFIGURATION")}</p>
-      <h2 id="pppoe-title">PPPoE</h2>
-      <p className="port-description">
-        {t("Connect the WAN port using your provider's PPPoE account.")}
-      </p>
-      <p className="port-feedback" role="status">
-        {t("Session:") + " "}
+    <section
+      className="static-wan-card wan-pppoe"
+      aria-labelledby="pppoe-title"
+    >
+      <div className="wan-heading">
+        <h2 id="pppoe-title">{t("PPPoE session")}</h2>
+        <button
+          type="button"
+          className="refresh-button"
+          disabled={busy || status === undefined}
+          onClick={refresh}
+        >
+          {t("Refresh PPPoE")}
+        </button>
+      </div>
+      <p className="port-feedback" role={status === null ? "alert" : "status"}>
         {t(
-          status === "loading"
+          status === undefined
             ? "Reading status…"
             : status
-              ? labels[status.state]
+              ? sessionLabels[status.state]
               : "PPPoE status unavailable",
         )}
-        {status && status !== "loading" && status.address
-          ? ` (${status.address})`
-          : ""}
       </p>
-      <form className="static-wan-form" onSubmit={(event) => void apply(event)}>
+      {status && (
+        <dl className="dashboard-resources wan-facts">
+          <div>
+            <dt>{t("Interface")}</dt>
+            <dd>{status.interface}</dd>
+          </div>
+          <div>
+            <dt>{t("IP address")}</dt>
+            <dd>{status.address || t("None")}</dd>
+          </div>
+          <div>
+            <dt>{t("Peer address")}</dt>
+            <dd>{status.peer_address || t("Unavailable")}</dd>
+          </div>
+          <div>
+            <dt>MTU · MRU</dt>
+            <dd>
+              {status.mtu ?? t("Default")} · {status.mru ?? t("Default")}
+            </dd>
+          </div>
+        </dl>
+      )}
+      <div className="static-wan-actions">
+        <button
+          type="button"
+          className="refresh-button"
+          disabled={locked || !configured}
+          onClick={() => void send(true)}
+        >
+          {t("Reconnect PPPoE")}
+        </button>
+      </div>
+      {configured && (
+        <p className="static-wan-note">
+          {t(
+            "Reconnect interrupts the current session and uses only the saved account.",
+          )}
+        </p>
+      )}
+      <form className="static-wan-form wan-account" onSubmit={apply}>
+        <h3>{t("PPPoE account")}</h3>
+        <p className="static-wan-note">
+          {t("Connect the WAN port using your provider's PPPoE account.")}
+        </p>
+        {stale && (
+          <p role="alert">
+            {t("The WAN profile changed. Review it and try again.")}
+          </p>
+        )}
         <div className="static-wan-fields">
           <label className="static-wan-field">
             {t("PPPoE login")}
             <input
               autoComplete="off"
               value={username}
-              onChange={(event) => setUsername(event.target.value)}
-              disabled={busy || transactionActive}
+              onChange={({ target }) => change({ username: target.value })}
+              disabled={editingDisabled}
               maxLength={256}
               required
             />
@@ -245,47 +242,51 @@ export default function PPPoEPanel({
               type="password"
               autoComplete="new-password"
               value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              disabled={busy || transactionActive || useSavedPassword}
+              onChange={({ target }) =>
+                change({ password: target.value, keep: false })
+              }
+              disabled={editingDisabled || useSaved}
               maxLength={256}
-              required={!useSavedPassword}
+              required={!useSaved}
             />
           </label>
-          <label className="static-wan-field">
-            {t("PPPoE MTU")}
-            <input
-              type="number"
-              min="1280"
-              max="1492"
-              placeholder={t("Default")}
-              value={(mtu ?? savedLink?.mtu) || ""}
-              onChange={(event) => setMTU(Number(event.target.value))}
-              disabled={busy || transactionActive}
-            />
-          </label>
-          <label className="static-wan-field">
-            {t("PPPoE MRU")}
-            <input
-              type="number"
-              min="1280"
-              max="1492"
-              placeholder={t("Default")}
-              value={(mru ?? savedLink?.mru) || ""}
-              onChange={(event) => setMRU(Number(event.target.value))}
-              disabled={busy || transactionActive}
-            />
-          </label>
+          {(["mtu", "mru"] as const).map((field) => (
+            <label key={field} className="static-wan-field">
+              {t(field === "mtu" ? "PPPoE MTU" : "PPPoE MRU")}
+              <input
+                type="number"
+                min="1280"
+                max={max}
+                placeholder={t("Default")}
+                value={draft[field]}
+                onChange={({ target }) => change({ [field]: target.value })}
+                disabled={editingDisabled}
+                aria-describedby="pppoe-limit"
+              />
+            </label>
+          ))}
         </div>
+        <p
+          id="pppoe-limit"
+          className="static-wan-note"
+          role={invalid ? "alert" : undefined}
+        >
+          {t(
+            invalid
+              ? messages.invalid_pppoe_line_size
+              : "MTU and MRU must fit the current line. Maximum {max} bytes.",
+            { max },
+          )}
+        </p>
         {configured && (
-          <label>
+          <label className="wan-keep">
             <input
               type="checkbox"
-              checked={keepPassword}
-              disabled={busy || transactionActive}
-              onChange={(event) => {
-                setKeepPassword(event.target.checked);
-                setPassword("");
-              }}
+              checked={useSaved}
+              disabled={editingDisabled}
+              onChange={({ target }) =>
+                change({ keep: target.checked, password: "" })
+              }
             />{" "}
             {t("Keep the saved PPPoE password")}
           </label>
@@ -298,43 +299,30 @@ export default function PPPoEPanel({
           )}
         </p>
         <div className="static-wan-actions">
-          <button
-            className="primary-button"
-            disabled={
-              busy ||
-              blocked ||
-              !profile?.can_switch_ipv4 ||
-              profile.physical_carrier !== true
-            }
-          >
+          <button type="submit" className="primary-button" disabled={disabled}>
             {t(
               configured
                 ? "Update PPPoE account temporarily"
                 : "Apply temporarily",
             )}
           </button>
+          <button
+            className="secondary-button"
+            type="button"
+            disabled={busy || !edit}
+            onClick={() => {
+              setEdit(undefined);
+              setFeedback("");
+            }}
+          >
+            {t("Discard account edits")}
+          </button>
         </div>
       </form>
-      <button
-        type="button"
-        className="refresh-button"
-        disabled={
-          busy || blocked || !configured || profile?.physical_carrier !== true
-        }
-        onClick={() => void reconnect()}
-      >
-        {t("Reconnect PPPoE")}
-      </button>
       {feedback && (
         <p
           className="static-wan-feedback"
-          role={
-            feedback === "Reconnect requested." ||
-            feedback ===
-              "The apply response was lost. Check the router's transaction state."
-              ? "status"
-              : "alert"
-          }
+          role={feedback === "Reconnect requested." ? "status" : "alert"}
         >
           {t(feedback)}
         </p>

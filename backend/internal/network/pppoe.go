@@ -164,16 +164,13 @@ func (m *PPPoEManager) Apply(ctx context.Context, config PPPoEConfig) (PPPoETran
 			config.Password = previous.Password
 			config.KeepPassword = false
 		}
-		line := input.line
-		if line != nil {
-			profile := *line
-			profile.Protocol, profile.Static = "pppoe", nil
-			line = &profile
+		line, err := m.sessionLine(input, len(oldOptions) > 0)
+		if err != nil {
+			return err
 		}
 		if err := m.setPPPoELink(&config, input, line); err != nil {
 			return err
 		}
-		var err error
 		transaction, err = m.startTransaction(ctx, oldOptions, nil, line, func(_ string) error {
 			return m.applyProfile(ctx, config, line, len(oldOptions) > 0)
 		})

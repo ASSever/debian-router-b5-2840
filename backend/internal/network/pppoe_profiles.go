@@ -120,6 +120,29 @@ func (m *PPPoEManager) validateSourceProfile(input wanProfileInput, activePPPoE 
 	return ErrWANMode
 }
 
+// Start a new session on the existing line override mechanism. Replacing
+// the base file would change its group on rollback: the agent deliberately
+// cannot chown a new inode to root. Keep older flat sessions editable.
+func (m *PPPoEManager) sessionLine(input wanProfileInput, editing bool) (*wanLineProfile, error) {
+	if input.line != nil {
+		line := *input.line
+		line.Protocol, line.Static = "pppoe", nil
+		return &line, nil
+	}
+	if editing || m.base == nil {
+		return nil, nil
+	}
+	if active, err := wanLineActive(m.configPath); err != nil || active {
+		return nil, ErrWANMode
+	}
+	line, err := m.base.lineCandidate(input, WANLineConfig{})
+	if err != nil {
+		return nil, err
+	}
+	line.Protocol, line.Static = "pppoe", nil
+	return &line, nil
+}
+
 func (m *PPPoEManager) Leave(ctx context.Context, change PPPoELeave) (PPPoETransaction, error) {
 	if err := ValidatePPPoELeave(change); err != nil {
 		return PPPoETransaction{}, err
@@ -166,7 +189,7 @@ func (m *PPPoEManager) Leave(ctx context.Context, change PPPoELeave) (PPPoETrans
 				return err
 			}
 			if line != nil {
-				return m.base.installWANLine(ctx, *line, 0644, false)
+				return m.base.installWANLine(ctx, *line, 0644, m.base.canRemoveLineOverride(*line))
 			}
 			return m.writeWANProfile(ctx, content)
 		})

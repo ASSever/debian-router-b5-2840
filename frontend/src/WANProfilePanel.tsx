@@ -1,5 +1,6 @@
 import { visibleInterval } from "./visibleInterval";
 import { useEffect, useState } from "react";
+import { useWANLine } from "./useWANLine";
 import WANLinePanel from "./WANLinePanel";
 import WANDHCPProviderPanel from "./WANDHCPProviderPanel";
 import { jsonBody } from "./api";
@@ -153,6 +154,21 @@ export default function WANProfilePanel({
     };
   }, [api, attempt, active, updating]);
 
+  const line = useWANLine(current);
+  const transport = (
+    <>
+      <WANLinePanel
+        profile={current}
+        line={line}
+        refreshProfile={refreshProfile}
+      />
+      <PPPoEPanel
+        profile={current}
+        line={line.current}
+        refreshProfile={refreshProfile}
+      />
+    </>
+  );
   const none = t("None");
   return (
     <div className={workstation ? "wan-profiles" : "wan-classic"}>
@@ -386,9 +402,9 @@ export default function WANProfilePanel({
         </summary>
         <StaticWANPanel profile={current} workstation={workstation} />
         <WANDHCPProviderPanel profile={current} />
-        <WANLinePanel profile={current} />
-        <PPPoEPanel profile={current} />
+        {!workstation && transport}
       </details>
+      {workstation && transport}
     </div>
   );
 }

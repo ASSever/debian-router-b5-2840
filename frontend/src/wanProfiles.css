@@ -81,7 +81,8 @@
 }
 .wan-profiles .wan-lease,
 .wan-profiles .wan-draft,
-.wan-profiles .wan-provider {
+.wan-profiles .wan-provider,
+.wan-profiles .wan-account {
   display: grid;
   gap: 10px;
   min-width: 0;
@@ -118,7 +119,25 @@
 .wan-profiles [role="alert"] {
   overflow-wrap: anywhere;
 }
+.wan-profiles .wan-keep {
+  display: flex;
+  gap: 10px;
+  min-height: 44px;
+  align-items: center;
+}
+.wan-profiles .wan-heading .panel-read {
+  margin: 0;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.wan-profiles .wan-line .static-wan-field input[aria-invalid="true"] {
+  border-color: var(--color-danger-line);
+}
 @media (max-width: 620px) {
+  .wan-profiles .wan-heading .panel-read,
+  .wan-profiles .wan-heading .panel-read button {
+    width: 100%;
+  }
   .wan-profiles .wan-heading > button,
   .wan-profiles .wan-lease > button,
   .wan-profiles .static-wan-actions > button {

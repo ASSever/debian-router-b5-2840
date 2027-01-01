@@ -1,3 +1,4 @@
+import { checkWanLine } from "./wanLineCheck";
 import { checkWanProfiles } from "./wanProfilesCheck";
 import { checkPortRoles } from "./portRolesCheck";
 import { checkContainers } from "./containersCheck";
@@ -26,6 +27,13 @@ import { checkWorkbench } from "./workbenchCheck";
 import { checkSession } from "./sessionCheck";
 import { checkTheme } from "./themeCheck";
 import { expect, test } from "@playwright/test";
+
+test("Ethernet settings and PPPoE share a revision but keep independent drafts", async ({
+  page,
+}, info) => {
+  test.setTimeout(80000);
+  await checkWanLine({ page }, info);
+});
 
 test("WAN profile, saved draft and lease stay distinct", async ({
   page,
