@@ -233,7 +233,7 @@ it("recovers only the missing rule set and keeps typed text on a counter refresh
     if (url === firewall) return Response.json({ enabled: true });
     if (url === routing) return Response.json(empty);
     return Response.json({
-      rules: { forwards: [], allow: [], block: [] },
+      rules: { revision: "a".repeat(64), forwards: [], allow: [], block: [] },
       counters: null,
     });
   });

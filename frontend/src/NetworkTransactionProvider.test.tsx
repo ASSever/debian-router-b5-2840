@@ -282,3 +282,18 @@ it("keeps actions disabled during an outage and recovers on focus", async () => 
   await advance();
   expect(restore()).toBeEnabled();
 });
+
+it("keeps a fresh journal when the firewall form catches up with the new operation", async () => {
+  const { state, mount, journal } = fixture("firewall");
+  mount();
+  await advance();
+  expect(confirm()).toBeEnabled();
+  journal.mockClear();
+  state.formID = state.id = other;
+  fireEvent(window, new Event("online"));
+  expect(confirm()).toBeDisabled();
+  await advance();
+  expect(journal).toHaveBeenCalledTimes(1);
+  expect(confirm()).toBeEnabled();
+  expect(screen.getAllByRole("timer")).toHaveLength(2);
+});

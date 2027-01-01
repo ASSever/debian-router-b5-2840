@@ -1,3 +1,4 @@
+import { checkFirewallRules } from "./firewallRulesCheck";
 import { checkFirewallZones } from "./firewallZonesCheck";
 import { checkLanDNS } from "./lanDNSCheck";
 import { checkLanSegments } from "./lanSegmentsCheck";
@@ -1232,4 +1233,11 @@ test("Firewall zones, explicit client routes and safe decisions", async ({
 }, info) => {
   test.setTimeout(95000);
   await checkFirewallZones({ page }, info);
+});
+
+test("Rule table preserves drafts, validates ranges and protects decisions", async ({
+  page,
+}, info) => {
+  test.setTimeout(95000);
+  await checkFirewallRules({ page }, info);
 });

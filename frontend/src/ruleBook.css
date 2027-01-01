@@ -1,0 +1,147 @@
+.rule-workspace {
+  container-type: inline-size;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rule-workspace [hidden] {
+  display: none;
+}
+.rule-workspace .rule-book {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: left;
+  background: var(--color-surface);
+}
+.rule-book caption {
+  text-align: left;
+  padding: 8px 0;
+  font-weight: 600;
+}
+.rule-book :is(td, th) {
+  border-bottom: 1px solid var(--color-line);
+  padding: 6px 8px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.rule-book :is(thead, small) {
+  color: var(--color-muted);
+}
+.rule-book td:not(:last-child) bdi,
+.rule-workspace code {
+  font-family: var(--font-mono, monospace);
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+}
+.rule-book [data-active="true"] {
+  background: var(--color-selected);
+}
+.rule-book [data-active="true"] small {
+  color: inherit;
+}
+.rule-book td span {
+  display: none;
+}
+.rule-book small {
+  display: block;
+}
+.rule-workspace button {
+  white-space: normal;
+  max-width: 100%;
+  min-height: 44px;
+  min-width: 44px;
+  overflow-wrap: anywhere;
+}
+.rule-workspace [data-editor] {
+  min-inline-size: 0;
+  scroll-margin-block: 110px;
+}
+.rule-workspace fieldset {
+  min-inline-size: 0;
+  max-width: 100%;
+  margin-inline: 0;
+}
+.rule-workspace label:has(> input[type="checkbox"]) {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.rule-workspace input[type="checkbox"] {
+  flex: none;
+}
+.rule-workspace :is(label, legend, textarea, input, select) {
+  max-width: 100%;
+}
+.rule-workspace textarea {
+  width: 100%;
+}
+.rule-workspace [data-editor]:focus-visible {
+  outline: 2px solid var(--color-accent, currentColor);
+  outline-offset: 2px;
+}
+@container (max-width:620px) {
+  .rule-book :is(thead, tr, tbody, th, td) {
+    display: block;
+  }
+  .rule-book thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .rule-book tr {
+    border-bottom: 1px solid var(--color-line);
+    padding: 6px 0;
+  }
+  .rule-book :is(th, td) {
+    border: 0;
+    padding: 3px 8px;
+  }
+  .rule-book td {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 8px;
+  }
+  .rule-book td span {
+    display: inline;
+    color: var(--color-muted);
+  }
+  .rule-book [data-active="true"] td span {
+    color: inherit;
+  }
+  .rule-workspace .static-wan-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rule-workspace :is(input, textarea, select) {
+    font-size: max(16px, 1em);
+  }
+}
+
+.rule-editors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 12px 0;
+}
+.rule-editors > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.rule-editors > :is([data-editor], section:has([data-editor]:not([hidden]))) {
+  order: -1;
+  flex-basis: 100%;
+}
+.rule-editors > section:not(:has([data-editor]:not([hidden]))) > :is(h4, p) {
+  display: none;
+}
+.rule-editors > section > fieldset {
+  margin-bottom: 10px;
+}
+.rule-editors fieldset fieldset label {
+  margin-inline-end: 8px;
+}

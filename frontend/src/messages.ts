@@ -1,5 +1,22 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  Rule: "Правило",
+  "Allow {allow} · Block {block}": "Разрешено {allow} · Заблокировано {block}",
+  "Forward {number} exceeds LAN port 65535.":
+    "Диапазон проброса №{number} выходит за пределы порта LAN 65535.",
+  "Forward {number} exceeds the limit of 128 port and protocol pairs.":
+    "Проброс №{number} превышает общий лимит в 128 пар порта и протокола.",
+  "{port} is reserved by forwards {earlier} and {number}.":
+    "Порт {port} занят пробросами №{earlier} и №{number}.",
+  "Rules changed. Compare revisions before discarding this draft.":
+    "Правила изменились. Сравните ревизии перед сбросом черновика.",
+  "Server revision": "Ревизия на сервере",
+  "Draft revision": "Исходная ревизия черновика",
+  "Discard draft and reload rules": "Сбросить черновик и загрузить правила",
+  "Back to selected rule": "Вернуться к выбранной строке",
+  "Use client address {address}": "Подставить адрес клиента {address}",
+  "This target does not match the selected client.":
+    "Адрес назначения не совпадает с адресом выбранного клиента.",
   "Zone set detected in nftables": "Набор зон найден в nftables",
   "The zone set alone cannot verify all rules. Test permitted and blocked traffic with new connections.":
     "Наличие набора зон не гарантирует работу всех правил. Проверьте разрешённый и запрещённый трафик на новых соединениях.",

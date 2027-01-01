@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect } from "react";
+import { createContext, useContext, useEffect, useRef } from "react";
 
 export const transactionPath = "/api/network/transaction";
 
@@ -110,10 +110,14 @@ export function useFormTransaction(area: "lan" | "firewall", id?: string) {
   const canRollback =
     canConfirm || !!(matches && transaction?.stage === "failed");
 
-  // A form response can race a journal read, including after a lost apply reply.
+  // Only a form that arrives ahead of the journal needs a new lookup.
+  // Invalidating a matching snapshot here would interrupt navigation to its owner.
+  const previousForm = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (id) refresh();
-  }, [id, refresh]);
+    if (previousForm.current === id) return;
+    previousForm.current = id;
+    if (id && id !== transaction?.id) refresh();
+  }, [id, transaction?.id, refresh]);
 
   return {
     revision: transaction && `${transaction.id}/${transaction.stage}`,

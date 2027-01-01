@@ -45,7 +45,7 @@ export async function checkActions({ page }: { page: Page }) {
     policy_editable: true,
     device_states: [{ action: "block", reason: "manual" }],
     rules: {
-      revision: "abc",
+      revision: "a".repeat(64),
       allow: [],
       block: [],
       devices: [{ zone: "lan", mac, action: "block" }],
@@ -162,6 +162,18 @@ export async function checkActions({ page }: { page: Page }) {
     name: "Apply firewall rules temporarily",
   });
   await expect(apply).toBeEnabled();
+  const table = page.locator(".rule-book");
+  await expect(table.getByText("Selected client")).toHaveCount(3);
+  await table.getByRole("button", { name: "Port forward 1" }).click();
+  const address = page.getByRole("textbox", { name: "LAN IPv4 address" });
+  await address.fill("192.0.2.117");
+  await expect(table.getByText("Selected client")).toHaveCount(2);
+  await expect(
+    page.getByText("This target does not match the selected client."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Use client address " + ip }).click();
+  await expect(address).toHaveValue(ip);
+  await expect(table.getByText("Selected client")).toHaveCount(3);
   await page.route("**/api/network/firewall/rules", (r) => {
     if (r.request().method() !== "PUT") return r.fallback();
     return r.fulfill({

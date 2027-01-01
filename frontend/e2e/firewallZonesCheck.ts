@@ -86,7 +86,7 @@ export async function checkFirewallZones(
     }
     if (url === path + "/rules")
       return ok({
-        rules: { forwards: [], allow: [], block: [] },
+        rules: { revision: "a".repeat(64), forwards: [], allow: [], block: [] },
         counters: null,
       });
     if (url === "/api/network/routing") {
