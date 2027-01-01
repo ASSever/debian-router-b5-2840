@@ -1,3 +1,4 @@
+import { checkSQM } from "./sqmCheck";
 import { checkWanLine } from "./wanLineCheck";
 import { checkWanProfiles } from "./wanProfilesCheck";
 import { checkPortRoles } from "./portRolesCheck";
@@ -27,6 +28,13 @@ import { checkWorkbench } from "./workbenchCheck";
 import { checkSession } from "./sessionCheck";
 import { checkTheme } from "./themeCheck";
 import { expect, test } from "@playwright/test";
+
+test("SQM keeps readings, revisions and limits separate", async ({
+  page,
+}, info) => {
+  test.setTimeout(80000);
+  await checkSQM({ page }, info);
+});
 
 test("Ethernet settings and PPPoE share a revision but keep independent drafts", async ({
   page,

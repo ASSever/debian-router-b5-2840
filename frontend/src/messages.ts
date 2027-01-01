@@ -2598,6 +2598,33 @@ export const russian: Readonly<Record<string, string>> = {
   high: "Высокий",
   normal: "Обычный",
   low: "Низкий",
+  "Measured traffic": "Измеренный трафик",
+  "Last monitoring sample for this interface. The link capacity is unknown.":
+    "Последний замер мониторинга для интерфейса. Пропускная способность канала неизвестна.",
+  "Read traffic sample": "Получить замер трафика",
+  "Traffic sample unavailable.": "Замер трафика недоступен.",
+  "SQM result unknown. Read the queue again before making changes.":
+    "Результат операции SQM неизвестен. Обновите состояние очереди перед изменениями.",
+  "The router confirmed the SQM limits.": "Роутер подтвердил ограничения SQM.",
+  "The router confirmed SQM is off.": "Роутер подтвердил отключение SQM.",
+  "Queue management": "Управление очередями",
+  "Applying SQM…": "Применение настроек SQM…",
+  "Queue status": "Состояние очереди",
+  "Configured limits": "Заданные ограничения",
+  "The queue changed. Discard this draft before editing the new revision.":
+    "Очередь изменилась. Отмените правки и заполните форму для новой ревизии.",
+  "Check the network operation before enabling SQM.":
+    "Перед включением SQM проверьте состояние сетевой операции.",
+  "Queue limits": "Ограничения очереди",
+  "256–2,500,000 kbit/s per direction. Overhead from 0 to 128 bytes.":
+    "От 256 до 2 500 000 кбит/с в каждом направлении. Накладные расходы от 0 до 128 байт.",
+  "Up to 8 clients. Each limit starts at 128 kbit/s and cannot exceed its direction’s total.":
+    "До 8 клиентов. Лимит от 128 кбит/с до общего ограничения в каждом направлении.",
+  "Use a unique, nonzero unicast MAC for each client.":
+    "Укажите уникальный ненулевой одноадресный MAC для каждого клиента.",
+  "Applies immediately. Disable SQM to remove these limits.":
+    "Ограничения вступают в силу сразу. Для снятия ограничений отключите SQM.",
+  "Discard SQM draft": "Отменить правки SQM",
   "SQM status unavailable.": "Не удалось получить состояние SQM.",
   "SQM changed or the queue is busy. Refresh first.":
     "Состояние изменилось или очередь занята. Обновите данные.",

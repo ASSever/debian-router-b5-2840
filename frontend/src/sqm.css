@@ -1,0 +1,114 @@
+.sqm-workspace,
+.sqm-workspace .static-wan-form,
+.sqm-profile,
+.sqm-sample {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.sqm-workspace :is(h3, h4, p, dl, .static-wan-form) {
+  margin: 0;
+}
+.sqm-workspace :is(button, input, select, .static-wan-field, .panel-read) {
+  min-width: 0;
+  max-width: 100%;
+}
+.sqm-workspace :is(input, select) {
+  width: 100%;
+}
+.sqm-workspace .panel-read {
+  margin: 0;
+  flex-wrap: wrap;
+}
+.sqm-workspace .static-wan-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(204px, 100%), 1fr));
+}
+.sqm-workspace [aria-invalid="true"] {
+  border-color: var(--color-danger-line);
+}
+.sqm-workspace button {
+  justify-self: start;
+  white-space: normal;
+}
+.sqm-workspace [role="alert"] {
+  color: var(--color-red);
+}
+.sqm-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(164px, 100%), 1fr));
+  gap: 1px;
+  border: 1px solid var(--color-line);
+  background: var(--color-line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.sqm-facts > div {
+  background: var(--color-surface);
+  padding: 10px 12px;
+  min-width: 0;
+}
+.sqm-facts dt,
+.sqm-sample p:not(.sqm-rates),
+.sqm-workspace .static-wan-form > p:not([role]) {
+  color: var(--color-muted);
+}
+.sqm-facts dd {
+  margin: 4px 0 0;
+}
+.sqm-profile,
+.sqm-sample {
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  padding: 12px;
+  background: var(--color-surface);
+}
+.sqm-rates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-variant-numeric: tabular-nums;
+}
+.sqm-profile .sqm-rates + .sqm-rates {
+  border-top: 1px solid var(--color-line);
+  padding-top: 10px;
+}
+[data-shell="workstation"] .sqm-workspace {
+  margin: 0;
+  padding: 12px;
+}
+[data-shell="workstation"] .sqm-facts > div {
+  background: var(--menu);
+}
+[data-shell="workstation"] .sqm-facts dt {
+  font-size: 12px;
+}
+[data-shell="workstation"] .sqm-facts dd {
+  font:
+    13px/1.45 Consolas,
+    monospace;
+}
+@media (min-width: 761px) {
+  .sqm-sample {
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+    align-items: center;
+  }
+  .sqm-sample .sqm-rates {
+    grid-column: 1/-1;
+  }
+  .sqm-workspace .static-wan-fields button {
+    align-self: end;
+  }
+}
+@media (max-width: 760px) {
+  .sqm-workspace :is(.panel-read, button) {
+    width: 100%;
+  }
+  .sqm-workspace .static-wan-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sqm-rates {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
