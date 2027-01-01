@@ -306,7 +306,10 @@ func backupLAN(have, want map[string][]byte, names roles.Resolver, live bool) (*
 		}
 	}
 	for name, content := range bridgeFilesFor(lan.Bridge, mac) {
-		want[name] = content
+		if !matchesBridgeFile(name, have[name], content) {
+			return nil, errProfileSet
+		}
+		want[name] = have[name]
 	}
 	return lan, nil
 }

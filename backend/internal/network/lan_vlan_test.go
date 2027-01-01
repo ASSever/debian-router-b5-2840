@@ -3,6 +3,8 @@ package network
 import (
 	"bytes"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -77,5 +79,60 @@ func TestLANVLANOwnsExplicitMembershipAndWANPolicy(t *testing.T) {
 		if !strings.Contains(rules, rule) {
 			t.Errorf("missing %s", rule)
 		}
+	}
+}
+
+func TestTaggedOnlyDropsAccessPVIDAndRecognizesLegacyMember(t *testing.T) {
+	lan := testLANVLAN()
+	p := &lan.Bridge.VLAN.Ports[1]
+	p.Tagged = []int{20}
+	p.PVID = 0
+	lan, err := NormalizeLAN(lan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const name = "19-router-lan-member-enp3s0.network"
+	want := bridgeFiles(lan.Bridge)[name]
+	if !bytes.HasSuffix(want, []byte("[BridgeVLAN]\nVLAN=20\nPVID=no\n")) || bytes.Contains(want, []byte("EgressUntagged=")) {
+		t.Fatalf("unexpected tagged-only member: %s", want)
+	}
+	legacy := bytes.TrimSuffix(want, []byte("PVID=no\n"))
+	files := profileFixture(lan, nil)
+	foreign := bytes.ReplaceAll(legacy, []byte("VLAN=20\n"), []byte("VLAN=10\n"))
+	for _, item := range []struct {
+		raw   []byte
+		valid bool
+	}{
+		{want, true}, {legacy, true}, {foreign, false}, {bytes.TrimSuffix(legacy, []byte("\n")), false},
+		{append(bytes.Clone(legacy), []byte("PVID=20\n")...), false},
+		{append(bytes.Clone(want), []byte("# extra\n")...), false},
+	} {
+		files[ProfileDirectory+name] = item.raw
+		for _, live := range []bool{false, true} {
+			if (ValidateProfileSet(files, live) == nil) != item.valid {
+				t.Fatalf("profile membership with live=%t: %q", live, item.raw)
+			}
+		}
+	}
+	dir := t.TempDir()
+	m := StaticWANManager{configPath: filepath.Join(dir, wanBase)}
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, legacy, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.writeBridgeFiles(lan.Bridge, lan.Bridge); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("upgrade %q, %v", got, err)
+	}
+	if err := os.WriteFile(path, foreign, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.writeBridgeFiles(lan.Bridge, nil); !errors.Is(err, ErrLANBridgeConflict) {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, foreign) {
+		t.Fatal("foreign member lost")
 	}
 }

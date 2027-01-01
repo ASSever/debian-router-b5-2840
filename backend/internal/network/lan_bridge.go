@@ -168,6 +168,19 @@ func bridgeFilesFor(b *LANBridge, mac net.HardwareAddr) map[string][]byte {
 	return files
 }
 
+// Earlier tagged-only member files ended directly after the VLAN list.
+// Only accept that exact rendering of the expected, owned file. New
+// writes always use the explicit PVID reset, including during recovery.
+func matchesBridgeFile(name string, raw, expected []byte) bool {
+	if bytes.Equal(raw, expected) {
+		return true
+	}
+	const reset = "PVID=no\n"
+	return strings.HasPrefix(name, "19-router-lan-member-") && strings.HasSuffix(name, ".network") &&
+		bytes.HasSuffix(expected, []byte("\n"+reset)) &&
+		bytes.Equal(raw, expected[:len(expected)-len(reset)])
+}
+
 func sameLANBridge(a, b *LANBridge) bool {
 	return a == nil && b == nil || a != nil && b != nil && a.STP == b.STP &&
 		slices.Equal(a.Members, b.Members) && reflect.DeepEqual(a.VLAN, b.VLAN)
@@ -185,7 +198,7 @@ func (m *StaticWANManager) validateBridgeTransition(ctx context.Context, old, ne
 	previous := bridgeFiles(old)
 	for name, content := range previous {
 		raw, exists, _, err := readStaticWANFile(filepath.Join(filepath.Dir(m.configPath), name))
-		if err != nil || !exists || !bytes.Equal(raw, content) {
+		if err != nil || !exists || !matchesBridgeFile(name, raw, content) {
 			return ErrLANBridgeConflict
 		}
 	}
@@ -242,7 +255,7 @@ func (m *StaticWANManager) writeBridgeFiles(old, next *LANBridge) error {
 		if err != nil {
 			return err
 		}
-		if exists && !bytes.Equal(raw, content) && !bytes.Equal(raw, before[name]) {
+		if exists && !bytes.Equal(raw, content) && !matchesBridgeFile(name, raw, before[name]) {
 			return ErrLANBridgeConflict
 		}
 		if !exists || !bytes.Equal(raw, content) {
@@ -260,7 +273,7 @@ func (m *StaticWANManager) writeBridgeFiles(old, next *LANBridge) error {
 		if err != nil {
 			return err
 		}
-		if exists && !bytes.Equal(raw, content) {
+		if exists && !matchesBridgeFile(name, raw, content) {
 			return ErrLANBridgeConflict
 		}
 		if exists {

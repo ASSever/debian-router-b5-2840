@@ -81,7 +81,18 @@ export default function ExternalAP() {
           !Array.isArray(data.external_ap_ports))
       )
         throw new Error();
-      for (const p of data.external_ap_ports ?? []) portNetworks(data, p);
+      for (const p of data.external_ap_ports ?? []) {
+        if (
+          typeof p?.name !== "string" ||
+          typeof p.ready !== "boolean" ||
+          typeof p.forwarding !== "boolean" ||
+          !Number.isInteger(p.pvid) ||
+          (p.tagged != null &&
+            (!Array.isArray(p.tagged) || !p.tagged.every(Number.isInteger)))
+        )
+          throw new Error();
+        portNetworks(data, p);
+      }
       const first = data.external_ap_ports?.[0]?.name ?? "";
       select(
         data.external_ap_ports?.some((p) => p.name === selected)
@@ -96,23 +107,33 @@ export default function ExternalAP() {
     }
   }
   return (
-    <details className="static-wan-form" data-external-ap="">
-      <summary>{t("External access point")}</summary>
-      <p>
+    <details className="lan-ap" data-external-ap="">
+      <summary>
+        {t("External access point")} · {t("Local comparison")}
+      </summary>
+      <p className="lan-safety">
         {t(
-          "Use AP or bridge mode. Disable NAT and the AP DHCP server to prevent double NAT and competing leases.",
+          "Compare the saved port with the AP. This check sends no settings to either device.",
         )}
       </p>
-      <p>
-        {t(
-          "Use one uplink to avoid a loop. A trunk requires 802.1Q support on the AP and every switch. Map each SSID to its VLAN.",
-        )}
-      </p>
-      <p>
-        {t(
-          "Only the saved router profile is checked. The external AP is neither configured nor detected. Refresh after changes.",
-        )}
-      </p>
+      <details className="lan-ap-help">
+        <summary>{t("How to connect the access point")}</summary>
+        <p>
+          {t(
+            "Use AP or bridge mode. Disable NAT and the AP DHCP server to prevent double NAT and competing leases.",
+          )}
+        </p>
+        <p>
+          {t(
+            "Use one uplink to avoid a loop. A trunk requires 802.1Q support on the AP and every switch. Map each SSID to its VLAN.",
+          )}
+        </p>
+        <p>
+          {t(
+            "Only the saved router profile is checked. The external AP is neither configured nor detected. Refresh after changes.",
+          )}
+        </p>
+      </details>
       <button
         type="button"
         className="refresh-button"
@@ -151,7 +172,7 @@ export default function ExternalAP() {
           </p>
           <p>
             {port.tagged?.length ? "Trunk" : "Access"} · PVID{" "}
-            {filtered ? port.pvid || t("Tagged only") : "—"} · Tagged{" "}
+            {filtered ? port.pvid || t("Tagged only") : "—"} · {t("Tagged")}{" "}
             {(port.tagged ?? []).join(", ") || "—"}
           </p>
           {!filtered && (
@@ -162,12 +183,12 @@ export default function ExternalAP() {
             </p>
           )}
           {portNetworks(plan, port).map((n) => (
-            <div key={n.zone}>
+            <div className="lan-ap-network" key={n.zone}>
               <strong>
                 {n.role
                   ? t(n.role === "guest" ? "Guest VLAN" : "IoT VLAN")
                   : "LAN"}{" "}
-                {n.vid ?? ""} · {n.tagged ? "Tagged" : "Untagged"} · {n.zone}
+                {n.vid ?? ""} · {t(n.tagged ? "Tagged" : "Untagged")} · {n.zone}
               </strong>
               <p>
                 {n.address} · {t("Gateway")} {n.gateway}
