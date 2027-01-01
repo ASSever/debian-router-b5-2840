@@ -2,9 +2,16 @@ import { different, useUnsaved } from "./drafts";
 import { useLocale, type Message } from "./locale";
 import type { ApiRequest } from "./api";
 import { useApi } from "./auth";
-import { useFormTransaction } from "./networkTransaction";
+import { usePanelRead } from "./usePanelRead";
+import PanelReadNotice from "./PanelReadNotice";
+import { planSubnet, type AddressField } from "./lanSubnet";
+import "./lanProfile.css";
+import {
+  useFormTransaction,
+  useNetworkTransaction,
+} from "./networkTransaction";
 import FormCountdown from "./FormCountdown";
-import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import LANVLANFields from "./LANVLANFields";
 import { newVLANPlan, type VLANPlan } from "./lanVLANPlan";
 
@@ -80,7 +87,7 @@ type Conflict = { interfaces: string[]; prefix: string; suggestion?: Settings };
 
 class LANError extends Error {
   constructor(
-    code: string,
+    readonly code: string,
     readonly conflict?: Conflict,
   ) {
     const messages: Record<string, string> = {
@@ -128,7 +135,7 @@ async function request<T>(
 ): Promise<T> {
   const response = await api(endpoint + suffix, {
     timeoutMs: 22_000,
-    retryRead: !body,
+
     ...(body && {
       method: "POST",
       body: JSON.stringify(body),
@@ -145,82 +152,198 @@ async function request<T>(
   return data;
 }
 
+function normalizedOptions(dhcp?: DHCP): DHCP | undefined {
+  if (!dhcp) return undefined;
+  return {
+    enabled: dhcp.enabled,
+    lease_seconds: dhcp.lease_seconds,
+    gateway: dhcp.gateway?.trim() || undefined,
+    dns: dhcp.dns?.some((value) => value.trim()) ? dhcp.dns : undefined,
+    domain: dhcp.domain?.trim() || undefined,
+    ntp: dhcp.ntp?.some((value) => value.trim()) ? dhcp.ntp : undefined,
+  };
+}
+
+// Compare the sorted bridge members, segments and port tags returned by preview.
+function normalizedBridge(bridge: Settings["bridge"]) {
+  if (!bridge) return undefined;
+  const { vlan } = bridge;
+  return {
+    ...bridge,
+    members: [...bridge.members].sort(),
+    vlan: vlan && {
+      segments: [...vlan.segments].sort((a, b) => a.vid - b.vid),
+      ports: vlan.ports
+        .map((port) => ({
+          ...port,
+          tagged: [...port.tagged].sort((a, b) => a - b),
+        }))
+        .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
+    },
+  };
+}
+function validTransaction(value: Transaction) {
+  return (
+    !!value &&
+    /^[a-f0-9]{32}$/.test(value.transaction_id) &&
+    Number.isFinite(Date.parse(value.expires_at))
+  );
+}
 export default function LANPanel() {
   const { t, message: localize } = useLocale();
   const api = useApi();
-  const [status, setStatus] = useState<Status | null>(null);
-  const [form, setForm] = useState<Draft>({
-    gateway: "",
-    mask: "",
-    pool_start: "",
-    pool_end: "",
-  });
+  const [status, setStatus] = useState<Status>();
+  const [draft, setDraft] = useState<{ base: Settings; fields: Draft }>();
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<Transaction | null>(null);
   const clock = useFormTransaction("lan", pending?.transaction_id);
-  const decision =
-    clock.decision?.id === status?.transition?.id
-      ? clock.decision?.stage
-      : null;
+  const { blocked } = useNetworkTransaction();
   const [message, setMessage] = useState<Message>("");
   const [suggestion, setSuggestion] = useState<Settings>();
   const [preview, setPreview] = useState<Preview>();
   const [confirmDHCPDisabled, setConfirmDHCPDisabled] = useState(false);
-  const [recheck, setRecheck] = useState(0);
-  const changed =
-    !!status && !pending && different(form, draftFrom(status.config));
-  useUnsaved(changed);
-  const receive = useEffectEvent((value: Status) => {
-    if (!changed || value.pending) {
-      setStatus(value);
-      setForm(draftFrom(value.config));
-      setPending(value.pending ?? null);
-    }
-  });
-
-  useEffect(() => {
-    if (clock.changing) return;
-    let active = true;
-    const timer = window.setTimeout(
-      () => {
-        void request<Status>(api)
-          .then((value) => {
-            if (!active) return;
-            setMessage((previous) =>
-              previous === "LAN status is unavailable." ? "" : previous,
-            );
-            receive(value);
-          })
-          .catch(() => {
-            if (active) setMessage("LAN status is unavailable.");
-          });
-      },
-      recheck > 0 ? 1500 : 0,
+  const [invalid, setInvalid] = useState<{
+    field: AddressField;
+    message: string;
+  }>();
+  const [uncertain, setUncertain] = useState(false);
+  const [accepted, setAccepted] = useState<Settings>();
+  const receive = useCallback((value: Status) => {
+    if (
+      !value?.config ||
+      typeof value.config.address !== "string" ||
+      typeof value.config.pool_start !== "string" ||
+      typeof value.config.pool_end !== "string" ||
+      !Array.isArray(value.addresses) ||
+      !value.addresses.every((item) => typeof item === "string") ||
+      typeof value.managed !== "boolean" ||
+      (value.pending && !validTransaction(value.pending)) ||
+      (value.config.bridge && !Array.isArray(value.config.bridge.members))
+    )
+      throw new Error();
+    setStatus(value);
+    // A lost apply reply may be followed by the same candidate in the
+    // pending profile. An unrelated local draft must survive that read.
+    if (value.pending)
+      setDraft((current) =>
+        current && !different(current.fields, draftFrom(value.config))
+          ? undefined
+          : current,
+      );
+    setPending(value.pending ?? null);
+    setAccepted(undefined);
+    setUncertain(false);
+    setMessage((old) =>
+      old ===
+      "LAN result unknown. Refresh the LAN and transaction before trying again."
+        ? ""
+        : old,
     );
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [api, recheck, clock.revision, clock.changing]);
-
+    setPreview(undefined);
+    setConfirmDHCPDisabled(false);
+    setSuggestion(undefined);
+  }, []);
+  const read = usePanelRead(endpoint, receive, {
+    revision: clock.revision,
+    paused: clock.changing,
+    retryRead: true,
+    timeoutMs: 10000,
+  });
+  const fresh = !!status && !read.loading && !read.error && !uncertain;
+  const decision =
+    fresh && clock.decision?.id === status?.transition?.id
+      ? clock.decision?.stage
+      : null;
+  const saved = status?.config;
+  const current = accepted ?? saved;
+  const form: Draft =
+    (!pending && draft?.fields) ||
+    (current
+      ? draftFrom(current)
+      : { gateway: "", mask: "", pool_start: "", pool_end: "" });
+  const dhcp = form.dhcp ?? legacyDHCP;
+  const stale = !!draft && !!saved && different(draft.base, saved);
+  const locked = busy || !!pending || !fresh || stale;
+  const subnet = planSubnet(form, dhcp.gateway);
+  const openLAN = lanURL + "/lan";
+  const canConfirm =
+    clock.canConfirm &&
+    fresh &&
+    !!status?.ready &&
+    !!status.managed &&
+    status.pending?.transaction_id === pending?.transaction_id &&
+    status.transition?.id === pending?.transaction_id &&
+    status.transition?.stage === "pending" &&
+    window.location.protocol === "https:" &&
+    window.location.port === "8443" &&
+    (window.location.hostname === "router.home.arpa" ||
+      window.location.hostname === form.gateway);
+  const canApply =
+    !!preview &&
+    !locked &&
+    !blocked &&
+    !preview.blocked_count &&
+    (preview.candidate.dhcp?.enabled !== false || confirmDHCPDisabled);
+  useUnsaved(!!draft);
+  function reset() {
+    setMessage("");
+    setInvalid(undefined);
+    setPreview(undefined);
+    setSuggestion(undefined);
+    setConfirmDHCPDisabled(false);
+  }
+  function setForm(next: Draft) {
+    if (!saved || stale) return;
+    reset();
+    setDraft(
+      different(next, draftFrom(saved))
+        ? { base: saved, fields: next }
+        : undefined,
+    );
+  }
   function recheckStatus() {
     clock.refresh();
-    setRecheck((old) => old + 1);
+    read.refresh();
   }
 
+  useEffect(() => {
+    if (invalid && !busy)
+      document.getElementById("lan-" + invalid.field)?.focus();
+  }, [invalid, busy]);
+  function fieldProps(field: AddressField) {
+    const error = invalid?.field === field;
+    return {
+      id: "lan-" + field,
+      "aria-invalid": error || undefined,
+      "aria-describedby": error ? "lan-input-error" : undefined,
+    };
+  }
   async function update(action: "preview" | "apply" | "confirm" | "rollback") {
+    if (busy) return;
+    if (action === "preview" && locked) return;
+    if (action === "apply" && !canApply) return;
     if (action === "confirm" || action === "rollback") {
-      if (!pending || !clock.allow(action)) return;
-      if (action === "confirm" && window.location.port !== "8443") return;
+      if (
+        !pending ||
+        !clock.allow(action) ||
+        (action === "confirm" && !canConfirm)
+      )
+        return;
     }
-    setBusy(true);
     setMessage("");
     setSuggestion(undefined);
+    setInvalid(undefined);
+    if (action === "preview" && "issue" in subnet) {
+      setPreview(undefined);
+      setInvalid(subnet.issue);
+      return;
+    }
+    setBusy(true);
     try {
       if (action === "preview") {
         setPreview(undefined);
         setConfirmDHCPDisabled(false);
-        const dhcp = form.dhcp && {
+        const options = form.dhcp && {
           ...form.dhcp,
           gateway: form.dhcp.gateway?.trim(),
           dns: form.dhcp.dns?.map((address) => address.trim()).filter(Boolean),
@@ -231,17 +354,29 @@ export default function LANPanel() {
           address: `${form.gateway.trim()}/${form.mask.trim()}`,
           pool_start: form.pool_start.trim(),
           pool_end: form.pool_end.trim(),
-          dhcp,
+          dhcp: options,
           bridge: form.bridge,
         });
-        setPreview(planned);
+        if (
+          !planned ||
+          !/^[a-f0-9]{64}$/.test(planned.revision) ||
+          !Number.isInteger(planned.blocked_count) ||
+          !Array.isArray(planned.blocked) ||
+          planned.blocked_count < planned.blocked.length ||
+          !("address" in subnet) ||
+          planned.endpoint?.url !== openLAN ||
+          planned.endpoint.subnet !== subnet.subnet ||
+          planned.endpoint.gateway !== form.gateway.trim() ||
+          planned.candidate?.address !== subnet.address ||
+          planned.candidate.pool_start !== form.pool_start.trim() ||
+          planned.candidate.pool_end !== form.pool_end.trim() ||
+          different(planned.candidate.dhcp, normalizedOptions(options)) ||
+          different(planned.candidate.bridge, normalizedBridge(form.bridge))
+        )
+          throw new Error();
         setForm(draftFrom(planned.candidate));
-      } else if (
-        action === "apply" &&
-        preview &&
-        !preview.blocked_count &&
-        (preview.candidate.dhcp?.enabled !== false || confirmDHCPDisabled)
-      ) {
+        setPreview(planned);
+      } else if (action === "apply" && preview) {
         const result = await request<Transaction>(api, "", {
           ...preview.candidate,
           revision: preview.revision,
@@ -249,7 +384,10 @@ export default function LANPanel() {
             confirm_dhcp_disabled: confirmDHCPDisabled,
           }),
         });
+        if (!validTransaction(result)) throw new Error();
+        setAccepted(preview.candidate);
         setPreview(undefined);
+        setDraft(undefined);
         setPending(result);
       } else if (pending) {
         await request(api, "/" + action, {
@@ -258,22 +396,34 @@ export default function LANPanel() {
         recheckStatus();
       }
     } catch (error) {
-      if (action === "apply") setPreview(undefined);
+      setPreview(undefined);
       const conflict = error instanceof LANError ? error.conflict : undefined;
       setSuggestion(conflict?.suggestion);
-      setMessage(
-        conflict
-          ? {
-              text: "The LAN overlaps {prefix} on {interfaces}.",
-              values: {
-                prefix: conflict.prefix,
-                interfaces: conflict.interfaces.join(", "),
-              },
-            }
-          : error instanceof LANError
-            ? error.message
-            : "The LAN request could not be completed.",
-      );
+      if (error instanceof LANError && error.code === "invalid_lan_pool") {
+        setInvalid({ field: "pool_start", message: error.message });
+      } else if (
+        action !== "preview" &&
+        (!(error instanceof LANError) || error.code === "lan_apply_failed")
+      ) {
+        setUncertain(true);
+        setMessage(
+          "LAN result unknown. Refresh the LAN and transaction before trying again.",
+        );
+      } else {
+        setMessage(
+          conflict
+            ? {
+                text: "The LAN overlaps {prefix} on {interfaces}.",
+                values: {
+                  prefix: conflict.prefix,
+                  interfaces: conflict.interfaces.join(", "),
+                },
+              }
+            : error instanceof LANError
+              ? error.message
+              : "The LAN request could not be completed.",
+        );
+      }
       if (action !== "preview") recheckStatus();
     } finally {
       setBusy(false);
@@ -284,22 +434,43 @@ export default function LANPanel() {
     event.preventDefault();
     void update("preview");
   }
-  const openLAN = status?.endpoint?.url ?? lanURL + "/lan";
-  const dhcp = form.dhcp ?? legacyDHCP;
   function changeDHCP(patch: Partial<DHCP>) {
-    setPreview(undefined);
-    setConfirmDHCPDisabled(false);
-    setForm({ ...form, dhcp: { ...dhcp, ...patch } });
+    const dhcpNext = { ...dhcp, ...patch };
+    setForm({
+      ...form,
+      dhcp:
+        !saved?.dhcp && !different(normalizedOptions(dhcpNext), legacyDHCP)
+          ? undefined
+          : dhcpNext,
+    });
   }
 
   return (
     <form
-      className="static-wan-form"
+      className="static-wan-form lan-profile"
       id="lan-review"
       tabIndex={-1}
       onSubmit={plan}
     >
-      <h3>{t("Network / LAN")}</h3>
+      <div className="wan-heading">
+        <h3>{t("Network / LAN")}</h3>
+        <PanelReadNotice
+          read={read}
+          loading="Loading…"
+          failure="LAN status is unavailable."
+          refresh="Refresh LAN status"
+          stale={!!status}
+          busy={busy}
+        />
+      </div>
+      {busy && <p role="status">{t("Waiting for the LAN response…")}</p>}
+      {stale && !pending && (
+        <p role="alert">
+          {t(
+            "The LAN changed. Review the current profile and discard the old draft.",
+          )}
+        </p>
+      )}
       {status?.interface && (
         <p>
           {t("Logical LAN")} · {status.interface} ·{" "}
@@ -340,10 +511,28 @@ export default function LANPanel() {
         </p>
       )}
       {status?.endpoint && !pending && (
-        <p>
-          {t("Gateway")} {status.endpoint.gateway} · {t("Subnet")}{" "}
-          {status.endpoint.subnet} · <a href={openLAN}>{openLAN}</a>
-        </p>
+        <dl className="lan-facts">
+          <div>
+            <dt>{t("Gateway")}</dt>
+            <dd>{status.endpoint.gateway}</dd>
+          </div>
+          <div>
+            <dt>{t("Subnet")}</dt>
+            <dd>{status.endpoint.subnet}</dd>
+          </div>
+          <div>
+            <dt>{t("DHCP pool")}</dt>
+            <dd>
+              {status.config.pool_start} – {status.config.pool_end}
+            </dd>
+          </div>
+          <div>
+            <dt>{t("Management URL")}</dt>
+            <dd>
+              <a href={openLAN}>{openLAN}</a>
+            </dd>
+          </div>
+        </dl>
       )}
       {status && !pending && (
         <p className="static-wan-note">
@@ -355,139 +544,54 @@ export default function LANPanel() {
               )}
         </p>
       )}
-      <div className="static-wan-fields">
-        {(
-          [
-            ["gateway", "LAN IPv4 gateway"],
-            ["mask", "LAN prefix or subnet mask"],
-            ["pool_start", "DHCP pool start"],
-            ["pool_end", "DHCP pool end"],
-          ] as const
-        ).map(([field, label]) => (
-          <label className="static-wan-field" key={field}>
-            {t(label)}
-            <input
-              required
-              autoComplete="off"
-              value={form[field]}
-              disabled={busy || !!pending || !status}
-              onChange={(event) => {
-                setPreview(undefined);
-                setSuggestion(undefined);
-                setForm({ ...form, [field]: event.target.value });
-              }}
-            />
-          </label>
-        ))}
-      </div>
-      <fieldset disabled={busy || !!pending || !status?.managed}>
-        <legend>{t("LAN bridge")}</legend>
-        <label>
-          <input
-            type="checkbox"
-            checked={!!form.bridge}
-            disabled={!!form.bridge?.vlan}
-            onChange={(event) => {
-              setPreview(undefined);
-              setForm({
-                ...form,
-                bridge: event.target.checked
-                  ? {
-                      members: status?.config.bridge?.members ?? [
-                        status?.interface ?? "",
-                      ],
-                      stp: true,
-                    }
-                  : undefined,
-              });
-            }}
-          />
-          {t("Use a managed LAN bridge")}
-        </label>
-        {form.bridge && (
-          <>
-            <label className="static-wan-field">
-              {t("Bridge Ethernet ports, separated by commas")}
+      <fieldset className="lan-addresses" disabled={locked}>
+        <legend>{t("Subnet and DHCP pool")}</legend>
+        <div className="static-wan-fields">
+          {(
+            [
+              ["gateway", "LAN IPv4 gateway"],
+              ["mask", "LAN prefix or subnet mask"],
+              ["pool_start", "DHCP pool start"],
+              ["pool_end", "DHCP pool end"],
+            ] as const
+          ).map(([field, label]) => (
+            <label className="static-wan-field" key={field}>
+              {t(label)}
               <input
-                autoComplete="off"
                 required
-                disabled={!!form.bridge.vlan}
-                value={form.bridge.members.join(",")}
+                autoComplete="off"
+                {...fieldProps(field)}
+                inputMode={field === "mask" ? "text" : "decimal"}
+                value={form[field]}
+                disabled={locked}
                 onChange={(event) => {
-                  setPreview(undefined);
-                  setForm({
-                    ...form,
-                    bridge: {
-                      members: event.target.value
-                        .split(",")
-                        .map((name) => name.trim()),
-                      stp: form.bridge?.stp ?? true,
-                    },
-                  });
+                  setForm({ ...form, [field]: event.target.value });
                 }}
               />
             </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={form.bridge.stp}
-                onChange={(event) => {
-                  setPreview(undefined);
-                  setForm({
-                    ...form,
-                    bridge: {
-                      ...form.bridge,
-                      members: form.bridge?.members ?? [],
-                      stp: event.target.checked,
-                    },
-                  });
-                }}
-              />
-              {t("Enable STP")}
-            </label>
-            {status?.config.bridge && (
-              <>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={!!form.bridge.vlan}
-                    onChange={(event) => {
-                      if (!form.bridge) return;
-                      setPreview(undefined);
-                      setForm({
-                        ...form,
-                        bridge: {
-                          ...form.bridge,
-                          vlan: event.target.checked
-                            ? newVLANPlan(form.bridge.members)
-                            : undefined,
-                        },
-                      });
-                    }}
-                  />
-                  {t("Configure isolated VLANs")}
-                </label>
-                {status.config.bridge.vlan && (
-                  <p>
-                    {t(status.vlan_ready ? "VLANs ready" : "VLANs not ready")}
-                  </p>
-                )}
-                {form.bridge.vlan && (
-                  <LANVLANFields
-                    plan={form.bridge.vlan}
-                    change={(vlan) => {
-                      if (!form.bridge) return;
-                      setPreview(undefined);
-                      setForm({ ...form, bridge: { ...form.bridge, vlan } });
-                    }}
-                  />
-                )}
-              </>
+          ))}
+        </div>
+        {!pending && (
+          <p>
+            {t(
+              "Enter a prefix length such as 24 or a subnet mask such as 255.255.255.0.",
             )}
-          </>
+          </p>
+        )}
+
+        {"subnet" in subnet && !pending && (
+          <p className="lan-projection">
+            {t("Local calculation")} · {subnet.subnet} ·{" "}
+            {t("Pool size: {count}", { count: subnet.size })}
+          </p>
+        )}
+        {invalid && (
+          <p id="lan-input-error" role="alert">
+            {t(invalid.message)}
+          </p>
         )}
       </fieldset>
-      <fieldset disabled={busy || !!pending || !status}>
+      <fieldset disabled={locked}>
         <legend>{t("LAN DHCP server")}</legend>
         <label>
           <input
@@ -515,6 +619,7 @@ export default function LANPanel() {
           <label className="static-wan-field">
             {t("DHCP advertised gateway")}
             <input
+              {...fieldProps("advertised")}
               value={dhcp.gateway ?? ""}
               placeholder={form.gateway}
               onChange={(event) => changeDHCP({ gateway: event.target.value })}
@@ -548,15 +653,110 @@ export default function LANPanel() {
           </label>
         </div>
       </fieldset>
-      {!pending && (
-        <p>
-          {t(
-            "Enter a prefix length such as 24 or a subnet mask such as 255.255.255.0.",
-          )}
-        </p>
-      )}
+      <fieldset disabled={locked || !status?.managed}>
+        <legend>{t("LAN bridge")}</legend>
+        <label>
+          <input
+            type="checkbox"
+            checked={!!form.bridge}
+            disabled={!!form.bridge?.vlan}
+            onChange={(event) => {
+              setForm({
+                ...form,
+                bridge: event.target.checked
+                  ? {
+                      members: status?.config.bridge?.members ?? [
+                        status?.interface ?? "",
+                      ],
+                      stp: true,
+                    }
+                  : undefined,
+              });
+            }}
+          />
+          {t("Use a managed LAN bridge")}
+        </label>
+        {form.bridge && (
+          <>
+            <label className="static-wan-field">
+              {t("Bridge Ethernet ports, separated by commas")}
+              <input
+                autoComplete="off"
+                required
+                disabled={!!form.bridge.vlan}
+                value={form.bridge.members.join(",")}
+                onChange={(event) => {
+                  setForm({
+                    ...form,
+                    bridge: {
+                      members: event.target.value
+                        .split(",")
+                        .map((name) => name.trim()),
+                      stp: form.bridge?.stp ?? true,
+                    },
+                  });
+                }}
+              />
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={form.bridge.stp}
+                onChange={(event) => {
+                  setForm({
+                    ...form,
+                    bridge: {
+                      ...form.bridge,
+                      members: form.bridge?.members ?? [],
+                      stp: event.target.checked,
+                    },
+                  });
+                }}
+              />
+              {t("Enable STP")}
+            </label>
+            {status?.config.bridge && (
+              <>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={!!form.bridge.vlan}
+                    onChange={(event) => {
+                      if (!form.bridge) return;
+                      setForm({
+                        ...form,
+                        bridge: {
+                          ...form.bridge,
+                          vlan: event.target.checked
+                            ? newVLANPlan(form.bridge.members)
+                            : undefined,
+                        },
+                      });
+                    }}
+                  />
+                  {t("Configure isolated VLANs")}
+                </label>
+                {status.config.bridge.vlan && (
+                  <p>
+                    {t(status.vlan_ready ? "VLANs ready" : "VLANs not ready")}
+                  </p>
+                )}
+                {form.bridge.vlan && (
+                  <LANVLANFields
+                    plan={form.bridge.vlan}
+                    change={(vlan) => {
+                      if (!form.bridge) return;
+                      setForm({ ...form, bridge: { ...form.bridge, vlan } });
+                    }}
+                  />
+                )}
+              </>
+            )}
+          </>
+        )}
+      </fieldset>
       {preview && (
-        <section aria-label={t("LAN change preview")}>
+        <section className="lan-preview" aria-label={t("LAN change preview")}>
           <h4>{t("LAN change preview")}</h4>
           <p>
             {t("Gateway")} · {preview.current?.address ?? t("Unmanaged")} →{" "}
@@ -611,7 +811,7 @@ export default function LANPanel() {
             </label>
           )}
           {preview.blocked_count > 0 ? (
-            <ul>
+            <ul role="alert">
               {preview.blocked.map(({ code, address }, index) => (
                 <li key={code + index}>
                   {address && address + " · "}
@@ -630,6 +830,11 @@ export default function LANPanel() {
             <p>{t("Existing reservations and port forwards remain valid.")}</p>
           )}
         </section>
+      )}
+      {preview && blocked && (
+        <p role="alert">
+          {t("Check the network operation before applying LAN settings.")}
+        </p>
       )}
       {pending ? (
         <div className="pending-banner" tabIndex={-1}>
@@ -652,6 +857,13 @@ export default function LANPanel() {
               </p>
             </>
           )}
+          {clock.canConfirm && !canConfirm && (
+            <p>
+              {t(
+                "Confirm from the new IPv4 LAN address over trusted HTTPS on port 8443. The management tunnel can restore the old settings.",
+              )}
+            </p>
+          )}
           <FormCountdown
             seconds={clock.seconds}
             canRollback={clock.canRollback}
@@ -671,9 +883,7 @@ export default function LANPanel() {
             <button
               className="primary-button"
               type="button"
-              disabled={
-                busy || !clock.canConfirm || window.location.port !== "8443"
-              }
+              disabled={busy || !canConfirm}
               onClick={() => void update("confirm")}
             >
               {t("Confirm LAN settings")}
@@ -689,23 +899,14 @@ export default function LANPanel() {
           </>
         ) : (
           <>
-            <button
-              type="submit"
-              className="refresh-button"
-              disabled={busy || !status}
-            >
+            <button type="submit" className="refresh-button" disabled={locked}>
               {t("Preview LAN change")}
             </button>
             {preview && (
               <button
                 type="button"
                 className="primary-button"
-                disabled={
-                  busy ||
-                  !!preview.blocked_count ||
-                  (preview.candidate.dhcp?.enabled === false &&
-                    !confirmDHCPDisabled)
-                }
+                disabled={!canApply}
                 onClick={() => void update("apply")}
               >
                 {t("Apply LAN temporarily")}
@@ -713,27 +914,34 @@ export default function LANPanel() {
             )}
           </>
         )}
-        {suggestion && (
+        {suggestion && !pending && (
           <button
+            disabled={locked}
             className="refresh-button"
             type="button"
             onClick={() => {
-              setForm({ ...draftFrom(suggestion), dhcp: form.dhcp });
-              setSuggestion(undefined);
-              setMessage("");
+              setForm({
+                ...draftFrom(suggestion),
+                dhcp: form.dhcp,
+                bridge: form.bridge,
+              });
             }}
           >
             {t("Use") + " "}
             {suggestion.address}
           </button>
         )}
-        {!status && !pending && !busy && (
+        {draft && !pending && (
           <button
             className="refresh-button"
             type="button"
-            onClick={() => setRecheck((old) => old + 1)}
+            disabled={busy}
+            onClick={() => {
+              reset();
+              setDraft(undefined);
+            }}
           >
-            {t("Refresh LAN status")}
+            {t("Discard LAN draft")}
           </button>
         )}
       </div>

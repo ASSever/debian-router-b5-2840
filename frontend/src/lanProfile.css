@@ -1,0 +1,131 @@
+.lan-profile {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.lan-profile :is(h3, h4, p, dl, .panel-read) {
+  margin: 0;
+}
+.lan-profile .panel-read {
+  flex-wrap: wrap;
+}
+.lan-profile :is(fieldset, .lan-preview, .lan-facts) {
+  margin: 0;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+}
+.lan-profile fieldset,
+.lan-profile .lan-preview {
+  display: grid;
+  gap: 10px;
+}
+.lan-profile fieldset,
+.lan-profile .lan-facts > div {
+  background: var(--color-surface);
+}
+.lan-profile .lan-preview {
+  background: var(--color-inset);
+  border-color: var(--color-blue);
+}
+.lan-profile legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+.lan-profile :is(legend, label, .panel-read, button) {
+  min-width: 0;
+  max-width: 100%;
+}
+.lan-profile label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.lan-profile input[type="checkbox"] {
+  flex-shrink: 0;
+}
+.lan-profile .static-wan-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(204px, 100%), 1fr));
+}
+.lan-profile .static-wan-field input:not([type="checkbox"]) {
+  min-width: 0;
+  width: 100%;
+}
+.lan-profile .lan-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 1px;
+  background: var(--color-line);
+  padding: 0;
+  overflow: hidden;
+}
+.lan-facts > div {
+  padding: 10px 12px;
+  min-width: 0;
+}
+.lan-facts dt,
+.lan-addresses > p:not([role]) {
+  color: var(--color-muted);
+}
+.lan-facts dd {
+  font:
+    13px/1.45 Consolas,
+    monospace;
+  margin: 4px 0 0;
+}
+.lan-profile .lan-addresses .lan-projection {
+  color: var(--color-blue);
+  font-variant-numeric: tabular-nums;
+}
+.lan-profile [aria-invalid="true"] {
+  border-color: var(--color-danger-line);
+}
+.lan-profile [role="alert"] {
+  color: var(--color-red);
+}
+.lan-profile .static-wan-actions {
+  flex-wrap: wrap;
+}
+[data-shell="workstation"] .lan-profile {
+  margin: 0;
+}
+[data-shell="workstation"] .lan-facts > div {
+  background: var(--menu);
+}
+[data-shell="workstation"] .lan-facts dt {
+  font-size: 12px;
+}
+@media (max-width: 760px) {
+  .lan-profile .static-wan-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lan-profile :is(.panel-read, button) {
+    width: 100%;
+  }
+}
+
+.lan-profile .lan-addresses .static-wan-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(232px, 100%), 1fr));
+}
+.lan-profile .static-wan-fields .static-wan-field {
+  align-content: end;
+}
+@media (min-width: 761px) {
+  .lan-profile .lan-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .lan-profile .lan-addresses .static-wan-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lan-profile .lan-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lan-facts > div:nth-child(n + 3) {
+    grid-column: 1/-1;
+  }
+}
