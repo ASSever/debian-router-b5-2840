@@ -33,7 +33,13 @@ import {
 } from "./sections";
 import { usePanelMode } from "./panelMode";
 import LocaleProvider from "./LocaleProvider";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import {
   createBrowserRouter,
@@ -220,7 +226,9 @@ function RouterApp() {
     document.title = `${pageTitle} — Debian Router`;
   }, [pageTitle]);
 
-  useEffect(() => {
+  // Focus the destination before it can accept input. A later effect could
+  // steal the first keystroke from a field that already received focus.
+  useLayoutEffect(() => {
     if (previousPath.current !== path) heading.current?.focus();
     previousPath.current = path;
   }, [path]);

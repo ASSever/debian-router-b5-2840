@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useApi } from "./auth";
 import { knownMessage, useLocale } from "./locale";
 import { useUnsaved } from "./drafts";
@@ -114,9 +114,29 @@ function Editor({ zone, close }: { zone: string; close: () => void }) {
     return () => controller.current?.abort();
   }, [api]);
 
+  // An import requests both the first row and a result notice. Focus only the
+  // final destination in this commit, before the next keystroke can arrive.
+  const [focusTarget, requestFocus] = useState<
+    { row: number } | { notice: true }
+  >();
+  useLayoutEffect(() => {
+    if (!focusTarget) return;
+    if ("notice" in focusTarget) {
+      feedback.current?.focus();
+      return;
+    }
+    const row = section.current?.querySelector(
+      '[data-row="' + focusTarget.row + '"]',
+    );
+    const input =
+      row?.querySelector<HTMLInputElement>("[aria-invalid=true]") ??
+      row?.querySelector<HTMLInputElement>("input");
+    input?.focus();
+  }, [focusTarget]);
+
   function notice(text: string, error = false) {
     setMessage({ text, error });
-    requestAnimationFrame(() => feedback.current?.focus());
+    requestFocus({ notice: true });
   }
   function invalidate() {
     setPlan(undefined);
@@ -125,13 +145,7 @@ function Editor({ zone, close }: { zone: string; close: () => void }) {
   }
   function focusRow(n: number) {
     setFilter("");
-    requestAnimationFrame(() => {
-      const row = section.current?.querySelector('[data-row="' + n + '"]');
-      const input =
-        row?.querySelector<HTMLInputElement>("[aria-invalid=true]") ??
-        row?.querySelector<HTMLInputElement>("input");
-      input?.focus();
-    });
+    requestFocus({ row: n });
   }
   function append(items: Item[]) {
     if (items.length + rows.length > 256) {

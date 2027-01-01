@@ -503,3 +503,41 @@ it("only looks up well-formed IDs and never infers a successful write from a par
     ).toBe(status === 404 ? "absent" : "uncertain");
   }
 });
+
+it("does not move the cursor out of the filter on the next frame after import", async () => {
+  const item = { mac, address: saved };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (url) =>
+      String(url).endsWith("/import")
+        ? Response.json({ items: [item] })
+        : list(),
+    ),
+  );
+  render(views());
+  await screen.findByText("No reservations.");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Edit multiple reservations" }),
+  );
+  const editor = within(
+    screen.getByRole("region", { name: "Edit multiple reservations" }),
+  );
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) =>
+    frames.push(fn),
+  );
+  enter(
+    editor.getByLabelText("Paste a reservation list"),
+    JSON.stringify({ items: [item] }),
+  );
+  fireEvent.click(editor.getByRole("button", { name: "Import pasted rows" }));
+  const imported = await editor.findByLabelText("MAC · row 1");
+  const filter = editor.getByLabelText("Filter addresses");
+  filter.focus();
+  act(() => {
+    for (const frame of frames.splice(0)) frame(performance.now());
+  });
+  expect(filter).toHaveFocus();
+  expect(imported).toHaveValue(mac);
+  expect(editor.getByLabelText("IPv4 · row 1")).toHaveValue(saved);
+});
