@@ -20,7 +20,15 @@ it("leaves failover off until a discovered port is explicitly selected", async (
   const fetch = vi
     .fn()
     .mockResolvedValueOnce(Response.json({ ...snapshot, backup_ports: [port] }))
-    .mockResolvedValueOnce(Response.json({ transaction_id: "tmp" }));
+    .mockResolvedValueOnce(
+      Response.json(
+        {
+          transaction_id: "e".repeat(32),
+          expires_at: new Date(Date.now() + 120000).toISOString(),
+        },
+        { status: 202 },
+      ),
+    );
   vi.stubGlobal("fetch", fetch);
   const pending = vi.fn();
   render(<RoutingPanel readOnly={false} onPending={pending} />);
@@ -50,4 +58,33 @@ it("reports missing hardware and unsupported modems even with firewall off", asy
   expect(await screen.findByText(/No spare Ethernet/)).toBeVisible();
   expect(screen.getByText(/Modems are not supported/)).toBeVisible();
   expect(screen.queryByLabelText("Spare Ethernet port")).toBeNull();
+});
+
+it("keeps the active profile intact until failover has been disabled and confirmed", async () => {
+  const backup_wan = {
+    ...port,
+    address: "198.51.100.2/24",
+    gateway: "198.51.100.1",
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValueOnce(
+      Response.json({
+        ...snapshot,
+        config: { ...snapshot.config, backup_wan },
+        backup_ports: [
+          { device: "enp9s1", device_id: "port-" + "a".repeat(32) },
+        ],
+      }),
+    ),
+  );
+  render(<RoutingPanel readOnly={false} onPending={vi.fn()} />);
+  const pick = await screen.findByLabelText("Spare Ethernet port");
+  expect(screen.getByText(/To change the port/)).toBeVisible();
+  expect(screen.queryByRole("option", { name: "enp9s1" })).toBeNull();
+  const address = () => screen.getByLabelText("Backup IPv4 address / prefix");
+  expect(address()).toHaveAttribute("readonly");
+  fireEvent.change(pick, { target: { value: "" } });
+  fireEvent.change(pick, { target: { value: port.device } });
+  expect(address()).toHaveValue(backup_wan.address);
 });

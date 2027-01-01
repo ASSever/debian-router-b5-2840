@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { useLocale } from "./locale";
+import { validEntry } from "./routingView";
 import { useApi } from "./auth";
 
-type ObservedRoute = {
+export type ObservedRoute = {
   family: string;
   destination: string;
   gateway?: string;
@@ -55,16 +56,37 @@ function RouteRows({ rows }: { rows: ObservedRoute[] }) {
                 {r.destination}
                 <small>{r.family}</small>
               </th>
-              <td>{r.gateway ?? "—"}</td>
               <td>
-                {r.interface}
-                <small>{r.device}</small>
+                <span>{t("Next hop")}</span>
+                <bdi>{r.gateway ?? "—"}</bdi>
               </td>
-              <td>{r.table}</td>
-              <td>{r.metric}</td>
-              <td>{r.protocol}</td>
-              <td>{r.scope}</td>
-              <td>{r.type}</td>
+              <td>
+                <span>{t("Interface")}</span>
+                <div>
+                  {r.interface}
+                  <small>{r.device}</small>
+                </div>
+              </td>
+              <td>
+                <span>{t("Table")}</span>
+                <bdi>{r.table}</bdi>
+              </td>
+              <td>
+                <span>{t("Metric")}</span>
+                <bdi>{r.metric}</bdi>
+              </td>
+              <td>
+                <span>{t("Protocol")}</span>
+                <bdi>{r.protocol}</bdi>
+              </td>
+              <td>
+                <span>{t("Scope")}</span>
+                <bdi>{r.scope}</bdi>
+              </td>
+              <td>
+                <span>{t("Type")}</span>
+                <bdi>{r.type}</bdi>
+              </td>
             </tr>
           ))}
         </tbody>
@@ -73,15 +95,26 @@ function RouteRows({ rows }: { rows: ObservedRoute[] }) {
   );
 }
 
-export default function RoutingTable({ data }: { data: RoutingTableData }) {
+export default function RoutingTable({
+  data,
+  refreshing,
+}: {
+  data: RoutingTableData;
+  refreshing: boolean;
+}) {
   const { t } = useLocale();
   const api = useApi();
   const [filter, setFilter] = useState("");
   const [family, setFamily] = useState("");
   const [source, setSource] = useState("");
   const [destination, setDestination] = useState("");
-  const [match, setMatch] = useState<ObservedRoute>();
-  const [message, setMessage] = useState("");
+  const [result, setResult] = useState<{
+    snapshot: RoutingTableData;
+    match?: ObservedRoute;
+    message?: string;
+  }>();
+  // A slow lookup belongs to its original kernel snapshot.
+  const current = !refreshing && result?.snapshot === data ? result : undefined;
   const [busy, setBusy] = useState(false);
   const visible = data.observed_routes?.filter(
     (r) =>
@@ -92,11 +125,13 @@ export default function RoutingTable({ data }: { data: RoutingTableData }) {
         .includes(filter.trim().toLowerCase()),
   );
   function reset() {
-    setMatch(undefined);
-    setMessage("");
+    setResult(undefined);
   }
   async function lookup(event: FormEvent) {
     event.preventDefault();
+    if (refreshing || busy || document.hidden) return;
+    const setMessage = (message: string) =>
+      setResult({ snapshot: data, message });
     reset();
     setBusy(true);
     try {
@@ -116,7 +151,9 @@ export default function RoutingTable({ data }: { data: RoutingTableData }) {
         return;
       }
       const { lookup }: RoutingTableData = await response.json();
-      if (lookup) setMatch(lookup);
+      if (lookup && validEntry(lookup))
+        setResult({ snapshot: data, match: lookup });
+      else if (lookup) setMessage("Route lookup failed.");
       else setMessage("No kernel match returned for this LAN client.");
     } catch {
       setMessage("Route lookup failed.");
@@ -125,7 +162,7 @@ export default function RoutingTable({ data }: { data: RoutingTableData }) {
     }
   }
   return (
-    <details>
+    <details id="kernel-table">
       <summary>{t("Kernel routing table")}</summary>
       <div className="static-wan-fields">
         <label className="static-wan-field">
@@ -145,6 +182,14 @@ export default function RoutingTable({ data }: { data: RoutingTableData }) {
           />
         </label>
       </div>
+      {visible && (
+        <p className="route-count">
+          {t("Displayed routes · {shown} of {total}", {
+            shown: visible.length,
+            total: data.observed_routes?.length ?? 0,
+          })}
+        </p>
+      )}
       {data.routes_truncated && (
         <p role="status">{t("Only the first 512 routes are shown.")}</p>
       )}
@@ -156,8 +201,13 @@ export default function RoutingTable({ data }: { data: RoutingTableData }) {
         <p>{t("No matching routes.")}</p>
       )}
       <form onSubmit={(event) => void lookup(event)}>
-        <fieldset disabled={busy}>
+        <fieldset disabled={busy || refreshing}>
           <legend>{t("Kernel lookup from LAN")}</legend>
+          <p>
+            {t(
+              "Kernel selection without a policy mark. This query sends no test traffic.",
+            )}
+          </p>
           <div className="static-wan-fields">
             <label className="static-wan-field">
               {t("LAN client IP")}
@@ -190,7 +240,8 @@ export default function RoutingTable({ data }: { data: RoutingTableData }) {
         </fieldset>
       </form>
       <div aria-live="polite">
-        {match && <RouteRows rows={[match]} />} {message && <p>{t(message)}</p>}
+        {current?.match && <RouteRows rows={[current.match]} />}{" "}
+        {current?.message && <p>{t(current.message)}</p>}
       </div>
     </details>
   );

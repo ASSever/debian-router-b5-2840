@@ -1,0 +1,143 @@
+.routing-workspace {
+  container-type: inline-size;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.routing-workspace :is([id], summary, button, input, select) {
+  scroll-margin-block: 110px;
+}
+.routing-workspace :is(summary, button, label:has(> input[type="checkbox"])) {
+  min-height: 44px;
+  min-width: 44px;
+  max-width: 100%;
+  white-space: normal;
+}
+.routing-workspace label:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.routing-workspace input[type="checkbox"] {
+  flex: none;
+}
+.routing-workspace :is(fieldset, legend, .static-wan-field, select, input) {
+  min-inline-size: 0;
+  max-width: 100%;
+}
+.routing-workspace fieldset {
+  margin-inline: 0;
+  border-color: var(--color-line);
+}
+.routing-workspace summary {
+  padding-block: 12px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.routing-workspace :is(summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-accent, currentColor);
+  outline-offset: 2px;
+}
+.routing-jumps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block: 8px 12px;
+}
+.route-overview {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.route-overview > div,
+.routing-workspace details {
+  padding: 8px 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 7px;
+}
+.route-overview b {
+  display: block;
+  margin-top: 4px;
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+}
+.route-overview span,
+.route-count,
+.routing-workspace .routing-table :is(small, thead, td span) {
+  color: var(--color-muted);
+}
+.routing-workspace details {
+  margin-block: 12px;
+  padding-block: 0;
+}
+.routing-workspace details[open] {
+  padding-block-end: 12px;
+}
+.routing-workspace .routing-table :is(td, th) {
+  padding: 6px 5px;
+  border-bottom: 1px solid var(--color-line);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.routing-workspace .routing-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--color-surface);
+}
+.routing-table td span {
+  display: none;
+}
+.routing-workspace :is(.routing-table tbody, code) {
+  font-family: var(--font-mono, monospace);
+  white-space: normal;
+}
+.routing-workspace .routing-table tbody tr:hover {
+  background: var(--color-selected);
+}
+.routing-workspace .static-wan-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 10px;
+}
+@container (max-width:740px) {
+  .route-overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .routing-table :is(table, tbody, tr, th) {
+    display: block;
+  }
+  .routing-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .routing-workspace .routing-table tbody th {
+    background: var(--color-selected);
+  }
+  .routing-workspace .routing-table td {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 8px;
+  }
+  .routing-table td span {
+    display: block;
+    font-family: var(--font-sans, sans-serif);
+  }
+  .routing-workspace :is(select, input:not([type="checkbox"])) {
+    font-size: 16px;
+    min-height: 44px;
+  }
+}
+@container (max-width:350px) {
+  .route-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .routing-workspace fieldset {
+    padding-inline: 6px;
+  }
+  .routing-jumps button {
+    flex: 1 1 124px;
+  }
+}

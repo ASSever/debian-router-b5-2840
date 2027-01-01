@@ -10,6 +10,7 @@ import FirewallPanel from "./FirewallPanel";
 import RoutingPanel from "./RoutingPanel";
 
 const snapshot = {
+  revision: "f".repeat(64),
   config: { ipv6: null, routes: [] },
   ipv6_active: false,
   ipv6_diagnostics: {
@@ -90,7 +91,7 @@ it("refreshes only the observations and removes stale information on failure", a
   expect(address).toHaveValue("fd00::2/64");
 });
 
-it("keeps the original form revision and submits auto without static addresses", async () => {
+it("preserves the original revision and refuses a stale draft", async () => {
   const fetch = vi
     .fn()
     .mockResolvedValueOnce(
@@ -119,9 +120,6 @@ it("keeps the original form revision and submits auto without static addresses",
     )
     .mockResolvedValueOnce(
       Response.json({ ...snapshot, revision: "b".repeat(64) }),
-    )
-    .mockResolvedValueOnce(
-      Response.json({ error: "routing_revision_conflict" }, { status: 409 }),
     );
   vi.stubGlobal("fetch", fetch);
   render(<RoutingPanel readOnly={false} onPending={vi.fn()} />);
@@ -143,13 +141,11 @@ it("keeps the original form revision and submits auto without static addresses",
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Routing settings changed",
   );
-  expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({
-    revision: "a".repeat(64),
-    ipv6_auto: true,
-    ipv6_ula: true,
-    ipv6: null,
-    routes: [],
-  });
+  expect(screen.getByText("Apply routing temporarily")).toBeDisabled();
+  expect(screen.getByLabelText(/Generate local IPv6/)).toBeChecked();
+  expect(screen.getByText("a".repeat(64))).toBeInTheDocument();
+  expect(screen.getByText("b".repeat(64))).toBeInTheDocument();
+  expect(fetch).toHaveBeenCalledTimes(2);
 });
 
 it("filters actual routes, looks up LAN traffic and preserves the edited metric", async () => {
@@ -186,7 +182,13 @@ it("filters actual routes, looks up LAN traffic and preserves the edited metric"
     .mockResolvedValueOnce(Response.json(value))
     .mockResolvedValueOnce(Response.json({ ...value, lookup: row }))
     .mockResolvedValueOnce(
-      Response.json({ transaction_id: "test" }, { status: 202 }),
+      Response.json(
+        {
+          transaction_id: "e".repeat(32),
+          expires_at: new Date(Date.now() + 120000).toISOString(),
+        },
+        { status: 202 },
+      ),
     );
   vi.stubGlobal("fetch", fetch);
   render(<RoutingPanel readOnly={false} onPending={vi.fn()} />);
@@ -219,5 +221,35 @@ it("filters actual routes, looks up LAN traffic and preserves the edited metric"
     ...value.config.routes[0],
     metric: 42,
     comment: "backup",
+  });
+});
+
+it("writes auto and ULA without static addresses after a same-revision refresh", async () => {
+  const pending = vi.fn();
+  const response = {
+    transaction_id: "7".repeat(32),
+    expires_at: new Date(Date.now() + 120000).toISOString(),
+  };
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json(snapshot))
+    .mockResolvedValueOnce(Response.json(snapshot))
+    .mockResolvedValueOnce(Response.json(response, { status: 202 }));
+  vi.stubGlobal("fetch", fetch);
+  render(<RoutingPanel readOnly={false} onPending={pending} />);
+  fireEvent.click(await screen.findByLabelText("Enable static IPv6"));
+  fireEvent.click(screen.getByLabelText(/Automatic IPv6 on Ethernet/));
+  fireEvent.click(screen.getByLabelText(/Generate local IPv6/));
+  fireEvent.click(screen.getByText("Refresh IPv6 diagnostics"));
+  const apply = screen.getByText("Apply routing temporarily");
+  await waitFor(() => expect(apply).toBeEnabled());
+  fireEvent.click(apply);
+  await waitFor(() => expect(pending).toHaveBeenCalledWith(response));
+  expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({
+    revision: snapshot.revision,
+    ipv6_auto: true,
+    ipv6_ula: true,
+    ipv6: null,
+    routes: [],
   });
 });

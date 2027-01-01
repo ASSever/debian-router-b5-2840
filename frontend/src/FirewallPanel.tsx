@@ -94,6 +94,7 @@ export default function FirewallPanel({
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const pending = status?.pending;
+  const [routingReady, setRoutingReady] = useState(false);
   const [rulesReady, setRulesReady] = useState(false);
   const network = useNetworkTransaction();
   const writing = useRef(false);
@@ -128,10 +129,15 @@ export default function FirewallPanel({
     !!status.zones?.length;
   const applyBlocked =
     blocked || !status?.wan || !!pending || (status.enabled && !migrate);
+  const pendingKind =
+    pending && network.clock?.transaction?.id === pending.transaction_id
+      ? network.clock.transaction.kind
+      : undefined;
   const confirmBlocked =
     busy ||
     stale ||
     !clock.canConfirm ||
+    (clock.decision?.kind === "routing" && !routingReady) ||
     (clock.decision?.kind === "firewall-rules" && !rulesReady);
 
   function showPending(value: FirewallTransaction) {
@@ -213,6 +219,13 @@ export default function FirewallPanel({
           )}
           {pending ? (
             <div className="pending-banner" tabIndex={-1}>
+              {clock.decision?.kind === "routing" && !routingReady && (
+                <p role="status">
+                  {t(
+                    "Refresh routing data and verify any configured static IPv6 or backup path before confirming.",
+                  )}
+                </p>
+              )}
               {!confirmBlocked && (
                 <p role="status">
                   {t(
@@ -285,9 +298,10 @@ export default function FirewallPanel({
       )}
       {status?.enabled && (
         <Fragment key={pending?.transaction_id ?? "confirmed"}>
-          {routing &&
-          !(pending && clock.decision?.kind === "firewall-rules") ? (
+          {(routing && pendingKind !== "firewall-rules") ||
+          pendingKind === "routing" ? (
             <RoutingPanel
+              onReady={setRoutingReady}
               readOnly={blocked || Boolean(pending)}
               onPending={showPending}
             />
