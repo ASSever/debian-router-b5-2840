@@ -6,6 +6,7 @@ import { checkProfile } from "./profileCheck";
 import { checkObjects } from "./objectCheck";
 import { checkRead } from "./readCheck";
 import { edgeTargets, mobileForms, unavailablePages } from "./mobileReview";
+import { checkReservationViews } from "./reservationViewsCheck";
 import { checkActions } from "./deviceActionsCheck";
 import { checkDeviceTraffic } from "./deviceTrafficCheck";
 import { checkTopology } from "./topologyCheck";
@@ -18,6 +19,10 @@ import { checkSession } from "./sessionCheck";
 import { checkTheme } from "./themeCheck";
 import { expect, test } from "@playwright/test";
 
+test(
+  "shared DHCP views distinguish current and reserved addresses",
+  checkReservationViews,
+);
 test(
   "device editors return by identity and freeze a missing owner without losing the note",
   checkActions,

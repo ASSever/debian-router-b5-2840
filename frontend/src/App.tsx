@@ -52,12 +52,9 @@ import WANProfilePanel from "./WANProfilePanel";
 import LANPanel from "./LANPanel";
 import LANSegments from "./LANSegments";
 import LANDNSPanel from "./LANDNSPanel";
-import DHCPReservationsPanel from "./DHCPReservationsPanel";
 import ReservationsProvider from "./ReservationsProvider";
-import DHCPLeasesPanel from "./DHCPLeasesPanel";
-import LANNeighborsPanel from "./LANNeighborsPanel";
 import IGDPanel from "./IGDPanel";
-import DeviceRegistryPanel from "./DeviceRegistryPanel";
+import DeviceWorkspace from "./DeviceWorkspace";
 import PathEditor from "./PathEditor";
 import ReservePanel from "./ReservePanel";
 import FirewallPanel from "./FirewallPanel";
@@ -660,7 +657,7 @@ function RouterApp() {
                             )}
                             {path === "/devices" && (
                               <div className="ui-page">
-                                <DeviceRegistryPanel
+                                <DeviceWorkspace
                                   host={
                                     workbench
                                       ? docked
@@ -676,19 +673,6 @@ function RouterApp() {
                                   isolated={device?.isolated}
                                   igdFocus={portClientId(location.search)}
                                 />
-                                <DHCPReservationsPanel />
-                                <DHCPLeasesPanel />
-                                <InspectorHost.Provider
-                                  value={
-                                    workbench
-                                      ? docked
-                                        ? objectSlot
-                                        : null
-                                      : undefined
-                                  }
-                                >
-                                  <LANNeighborsPanel />
-                                </InspectorHost.Provider>
                               </div>
                             )}
                             {(path === "/firewall" || path === "/routing") && (

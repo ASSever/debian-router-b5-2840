@@ -8,11 +8,12 @@ import ReservationEditor from "./ReservationEditor";
 
 const empty = { mac: "", address: "" };
 
-export default function DHCPReservationsPanel() {
+type Props = { findClient?: (mac: string) => void };
+export default function DHCPReservationsPanel({ findClient }: Props) {
   const { list } = useReservations();
   return (
     <>
-      <Table key={list?.zone} />
+      <Table key={list?.zone} findClient={findClient} />
       <ReservationEditor />
     </>
   );
@@ -48,7 +49,7 @@ function RowActions({ mac, children }: { mac: string; children: ReactNode }) {
   );
 }
 
-function Table() {
+function Table({ findClient }: Props) {
   const { t } = useLocale();
   const { list, busy, writing, stale, feedback, refresh, change } =
     useReservations();
@@ -84,8 +85,19 @@ function Table() {
       reset();
   }
   return (
-    <section className="static-wan-form" aria-label={t("DHCP reservations")}>
+    <section
+      className="static-wan-form"
+      id="device-reservations"
+      tabIndex={findClient ? -1 : undefined}
+      aria-label={t("DHCP reservations")}
+    >
       <h3>{t("DHCP reservations")}</h3>
+      {findClient && list && (
+        <p className="reservation-zone">
+          {t("Network zone")} · {list.zone} ·{" "}
+          {t("DHCP reservations: {count}", { count: list.entries.length })}
+        </p>
+      )}
       <p className="static-wan-note">
         {list?.managed === false
           ? t("Apply and confirm a LAN profile before managing reservations.")
@@ -110,9 +122,20 @@ function Table() {
         <ul className="reservation-list">
           {list.entries.map((entry) => (
             <li key={entry.mac}>
-              <span>
-                {entry.mac} · {entry.address}
-              </span>
+              {findClient ? (
+                <button
+                  type="button"
+                  className="find-client"
+                  aria-label={t("Find {mac} in registry", { mac: entry.mac })}
+                  onClick={() => findClient(entry.mac)}
+                >
+                  <bdi>{entry.mac}</bdi> · {entry.address}
+                </button>
+              ) : (
+                <span>
+                  {entry.mac} · {entry.address}
+                </span>
+              )}
               <RowActions mac={entry.mac}>
                 <button
                   type="button"
