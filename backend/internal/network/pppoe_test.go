@@ -246,3 +246,37 @@ func TestPPPoEEditKeepsPasswordOnlyOnRequestAndRestoresOldAccount(t *testing.T) 
 		t.Fatal("previous credential snapshot remains after rollback")
 	}
 }
+
+func TestSessionLinePreservesManagedBase(t *testing.T) {
+	m, path, _ := pppoeTestManager(t, nil, nil)
+	m.base = &StaticWANManager{configPath: path}
+	for _, protocol := range []string{"dhcp", "static"} {
+		input := wanProfileInput{
+			protocol: protocol, settings: wanLinkSettings{MAC: "02:00:00:00:00:01", MTU: 1500},
+			static: StaticWANConfig{Address: "192.0.2.3/24", Gateway: "192.0.2.1", DNS: []string{"192.0.2.1"}},
+		}
+		line, err := m.sessionLine(input, false)
+		if err != nil || line == nil || !line.valid() || line.mode() != "pppoe" || line.settings() != input.settings {
+			t.Fatalf("new session over %s: %+v, %v", protocol, line, err)
+		}
+	}
+	legacy, err := m.sessionLine(wanProfileInput{protocol: "pppoe"}, true)
+	if err != nil || legacy != nil {
+		t.Fatal("editing must not move an existing flat session")
+	}
+	if err := os.WriteFile(wanLinePath(path), []byte("not managed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.sessionLine(wanProfileInput{protocol: "dhcp"}, false); !errors.Is(err, ErrWANMode) {
+		t.Fatalf("unexpected line accepted: %v", err)
+	}
+}
+
+func TestSessionLineKeepsVLANWithoutEditingSource(t *testing.T) {
+	m := &PPPoEManager{}
+	old := wanLineProfile{Protocol: "dhcp", Config: WANLineConfig{VLANID: 27, Priority: 3}, Baseline: wanLinkSettings{MAC: "02:00:00:00:00:01", MTU: 1500}}
+	line, err := m.sessionLine(wanProfileInput{line: &old}, false)
+	if err != nil || line == nil || line.Config != old.Config || line.Baseline != old.Baseline || line.Protocol != "pppoe" || old.Protocol != "dhcp" {
+		t.Fatal("source or carrier changed")
+	}
+}

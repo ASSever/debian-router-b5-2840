@@ -1,5 +1,19 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "MTU and MRU must fit the current line. Maximum {max} bytes.":
+    "MTU и MRU ограничены параметрами линии. Максимум {max} байт.",
+  "Reconnect interrupts the current session and uses only the saved account.":
+    "Переподключение прервёт текущий сеанс и использует сохранённую учётную запись.",
+  "Check the link and traffic before confirming. The timer restores the previous line settings.":
+    "Перед подтверждением проверьте соединение и передачу данных. По таймеру вернутся прежние настройки линии.",
+  "Line and PPPoE changes are unavailable. Check the managed WAN profile and routed IPv6.":
+    "Изменения линии и PPPoE недоступны. Проверьте управление профилем WAN и маршрутизацию IPv6.",
+  "PPPoE account": "Учётная запись PPPoE",
+  "Discard account edits": "Отменить правки учётной записи",
+  "Discard line edits": "Отменить правки линии",
+  "Refresh PPPoE": "Обновить сеанс PPPoE",
+  "Refresh WAN line": "Обновить состояние линии",
+  "Peer address": "Адрес второй стороны",
   "Apply Static IPv4 temporarily": "Временно применить Static IPv4",
   "Refresh WAN profile": "Обновить профиль WAN",
   "The result is unknown. Check the network operation and the WAN profile before retrying.":
