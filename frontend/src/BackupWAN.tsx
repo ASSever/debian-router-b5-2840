@@ -37,7 +37,7 @@ export function BackupInfo({
 }) {
   const { t } = useLocale();
   return (
-    <section aria-busy={disabled}>
+    <section id="backup-observation" tabIndex={-1} aria-busy={disabled}>
       <h5>{t("WAN failover")}</h5>
       <p>{t("Ethernet and USB Ethernet only. Modems are not supported.")}</p>
       {!configured && !ports.length && (
@@ -78,13 +78,20 @@ export function BackupInfo({
 export default function BackupFields({
   ports,
   value,
+  original,
   change,
 }: {
   ports: SparePort[];
   value?: BackupConfig;
+  original?: BackupConfig;
   change: (next?: BackupConfig) => void;
 }) {
   const { t } = useLocale();
+  const missing =
+    value &&
+    !ports.some(
+      (p) => p.device === value.device && p.device_id === value.device_id,
+    );
   return (
     <>
       <legend>{t("Backup WAN")}</legend>
@@ -98,16 +105,32 @@ export default function BackupFields({
           "Clients switch after a failed check and return after three successful checks. Both paths down blocks client Internet access. Existing sessions may break.",
         )}
       </p>
+      {original && (
+        <p>
+          {t(
+            "To change the port or address, disable failover and confirm the restored port first.",
+          )}
+        </p>
+      )}
       <label className="static-wan-field">
         {t("Spare Ethernet port")}
         <select
-          value={value?.device ?? ""}
+          value={missing ? "#missing" : (value?.device ?? "")}
           onChange={(e) => {
             const port = ports.find((p) => p.device === e.target.value);
-            change(port ? { ...port, address: "", gateway: "" } : undefined);
+            change(
+              port
+                ? (original ?? { ...port, address: "", gateway: "" })
+                : undefined,
+            );
           }}
         >
           <option value="">{t("Failover disabled")}</option>
+          {missing && (
+            <option disabled value="#missing">
+              {value.device} · {t("Port unavailable")}
+            </option>
+          )}
           {ports.map((port) => (
             <option key={port.device_id} value={port.device}>
               {port.device}
@@ -120,6 +143,7 @@ export default function BackupFields({
           <label className="static-wan-field">
             {t("Backup IPv4 address / prefix")}
             <input
+              readOnly={!!original}
               required
               maxLength={18}
               value={value.address}
@@ -129,6 +153,7 @@ export default function BackupFields({
           <label className="static-wan-field">
             {t("Backup gateway and DNS server")}
             <input
+              readOnly={!!original}
               required
               maxLength={15}
               value={value.gateway}

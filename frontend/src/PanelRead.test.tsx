@@ -18,6 +18,7 @@ import RoutingPanel from "./RoutingPanel";
 const firewall = "/api/network/firewall";
 const routing = "/api/network/routing";
 const empty = {
+  revision: "f".repeat(64),
   config: { ipv6: null, routes: [] },
   observed_routes: [],
   ipv6_active: false,

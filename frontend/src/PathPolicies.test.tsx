@@ -22,7 +22,15 @@ it("sends a versioned gateway choice and never submits a disabled selector", asy
         config: { ipv6: null, routes: [] },
       }),
     )
-    .mockResolvedValueOnce(Response.json({ transaction_id: "test" }));
+    .mockResolvedValueOnce(
+      Response.json(
+        {
+          transaction_id: "e".repeat(32),
+          expires_at: new Date(Date.now() + 120000).toISOString(),
+        },
+        { status: 202 },
+      ),
+    );
   vi.stubGlobal("fetch", fetch);
   const pending = vi.fn();
   render(<RoutingPanel readOnly={false} onPending={pending} />);

@@ -1,3 +1,4 @@
+import { checkRoutingPage } from "./routingCheck";
 import { checkIGD } from "./igdCheck";
 import { checkFirewallRules } from "./firewallRulesCheck";
 import { checkFirewallZones } from "./firewallZonesCheck";
@@ -1248,4 +1249,10 @@ test("IGD keeps leases and permissions scoped across both views", async ({
 }, info) => {
   test.setTimeout(95000);
   await checkIGD({ page }, info);
+});
+
+test("routing keeps lookup and confirmation scoped to a current profile", async ({
+  page,
+}, info) => {
+  await checkRoutingPage({ page }, info);
 });

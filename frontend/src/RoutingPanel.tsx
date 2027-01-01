@@ -1,10 +1,19 @@
 import { useDraftBaseline } from "./drafts";
 import PanelReadNotice from "./PanelReadNotice";
 import { usePanelRead } from "./usePanelRead";
-import { knownMessage, useLocale } from "./locale";
-import type { ApiRequest } from "./api";
+import { useLocale } from "./locale";
+import { ApiError, requireOK, type ApiRequest } from "./api";
+import { useNetworkTransaction } from "./networkTransaction";
+import { routingReady, checkRouting, routeIssue } from "./routingView";
+import "./routingWorkspace.css";
 import { useApi } from "./auth";
-import { useCallback, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useState,
+  useLayoutEffect,
+  useRef,
+  type FormEvent,
+} from "react";
 import type { FirewallTransaction } from "./FirewallRulesPanel";
 import IPv6Diagnostics, { type IPv6Observation } from "./IPv6Diagnostics";
 
@@ -23,7 +32,7 @@ import RoutingTable, { type RoutingTableData } from "./RoutingTable";
 const endpoint = "/api/network/routing";
 const emptyIPv6 = { wan_address: "", wan_gateway: "", lan_prefix: "" };
 
-type Route = {
+export type Route = {
   destination: string;
   gateway: string;
   metric?: number;
@@ -51,43 +60,75 @@ export type Status = RoutingTableData & {
 };
 type Row = Route & { id: number };
 
-async function request<T>(api: ApiRequest, config: Config): Promise<T> {
+async function request(
+  api: ApiRequest,
+  config: Config,
+): Promise<FirewallTransaction> {
   const response = await api(endpoint, {
     timeoutMs: 20_000,
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(config),
   });
-  const data = await response.json();
-  if (!response.ok) {
-    const errors: Record<string, string> = {
-      invalid_routing:
-        "Check the destination prefixes and gateways. Use a separate /64 for LAN IPv6.",
-      routing_overlap: "The route or IPv6 prefix overlaps a connected network.",
-      routing_gateway_unreachable:
-        "Check the IPv4 next hop or the IPv6CP peer address on PPPoE.",
-      routing_requires_wan:
-        "Check the active WAN and MTU. PPPoE requires IPv6CP.",
-      routing_revision_conflict:
-        "Routing settings changed. Reload before applying.",
-      routing_resources_in_use:
-        "The route or routing resources are already in use.",
-      network_change_pending: "Finish the current network change first.",
-    };
-    throw new Error(errors[data.error] ?? "Routing settings are unavailable.");
-  }
+  const data = await (await requireOK(response)).json();
+  if (
+    response.status !== 202 ||
+    typeof data?.transaction_id !== "string" ||
+    !/^[a-f0-9]{32}$/.test(data.transaction_id) ||
+    typeof data.expires_at !== "string" ||
+    !Number.isFinite(Date.parse(data.expires_at))
+  )
+    throw new Error();
   return data;
 }
 
-export default function RoutingPanel({
-  diagnosticsOnly = false,
-  readOnly,
-  onPending,
-}: {
+function routingError(error: unknown) {
+  const code = error instanceof ApiError ? error.code : undefined;
+  const errors: Record<string, string> = {
+    invalid_routing:
+      "Check the destination prefixes and gateways. Use a separate /64 for LAN IPv6.",
+    routing_overlap: "The route or IPv6 prefix overlaps a connected network.",
+    routing_gateway_unreachable:
+      "Check the IPv4 next hop or the IPv6CP peer address on PPPoE.",
+    routing_requires_wan:
+      "Check the active WAN and MTU. PPPoE requires IPv6CP.",
+    routing_revision_conflict:
+      "Routing settings changed. Reload before applying.",
+    routing_resources_in_use:
+      "The route or routing resources are already in use.",
+    network_change_pending: "Finish the current network change first.",
+  };
+  return code && Object.hasOwn(errors, code)
+    ? errors[code]
+    : "Could not apply routing settings.";
+}
+
+type Props = {
   diagnosticsOnly?: boolean;
   readOnly: boolean;
   onPending(value: FirewallTransaction): void;
-}) {
+  onReady?: (ready: boolean) => void;
+};
+export default function RoutingPanel(props: Props) {
+  const [generation, setGeneration] = useState(0);
+  return (
+    <RouteEditor
+      key={generation}
+      {...props}
+      discard={() => setGeneration((n) => n + 1)}
+    />
+  );
+}
+function RouteEditor({
+  diagnosticsOnly = false,
+  readOnly,
+  onPending,
+  onReady,
+  discard,
+}: Props & { discard: () => void }) {
+  const network = useNetworkTransaction();
+  const writing = useRef(false);
+  const [locked, setLocked] = useState(false);
   const { t } = useLocale();
   const api = useApi();
   const [routes, setRoutes] = useState<Row[]>();
@@ -118,11 +159,7 @@ export default function RoutingPanel({
   });
   const receive = useCallback((value: Status, initial: boolean) => {
     const { config } = value;
-    if (
-      !Array.isArray(config?.routes) ||
-      (value.observed_routes != null && !Array.isArray(value.observed_routes))
-    )
-      throw new Error("Invalid routing data");
+    checkRouting(value);
     // A diagnostic refresh must not replace the draft or its original revision.
     if (initial) {
       setRoutes(config.routes.map((route, id) => ({ ...route, id })));
@@ -142,7 +179,31 @@ export default function RoutingPanel({
   const snapshot = read.error ? undefined : observed;
   const refreshing = read.loading;
   const refresh = read.refresh;
+  const conflict = !!snapshot && snapshot.revision !== revision;
+  const versioned =
+    typeof revision === "string" && /^[a-f0-9]{64}$/.test(revision);
+  const outdated = locked || conflict || !versioned;
   const blocked = readOnly || busy || refreshing || !!read.error;
+  const ports = original ? [original] : (snapshot?.backup_ports ?? []);
+  const issue =
+    routes && !read.error
+      ? routeIssue(t, routes, paths, enabled, auto, backup, ports)
+      : "";
+  const ready =
+    !!snapshot && !refreshing && !outdated && routingReady(snapshot);
+  useLayoutEffect(() => {
+    onReady?.(ready);
+    return () => onReady?.(false);
+  }, [onReady, ready]);
+
+  function jump(id: string) {
+    const target = document.getElementById(id);
+    if (!target) return;
+    if (target instanceof HTMLDetailsElement) target.open = true;
+    const dest = target.querySelector("summary") ?? target;
+    dest.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "start" });
+  }
 
   function editRoute(
     row: Row,
@@ -158,12 +219,22 @@ export default function RoutingPanel({
 
   async function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!routes || blocked) return;
+    if (
+      !routes ||
+      diagnosticsOnly ||
+      blocked ||
+      outdated ||
+      issue ||
+      writing.current ||
+      document.hidden
+    )
+      return;
+    writing.current = true;
     setBusy(true);
     setMessage("");
     try {
       onPending(
-        await request<FirewallTransaction>(api, {
+        await request(api, {
           ...(backup && { backup_wan: backup }),
           ...(paths.length > 0 && { paths }),
           routes: routes.map(
@@ -188,14 +259,25 @@ export default function RoutingPanel({
         }),
       );
     } catch (error) {
-      setMessage(knownMessage(error, "Could not apply routing settings."));
+      setMessage(routingError(error));
+      if (!(error instanceof ApiError && error.status === 400)) {
+        // A dropped reply can hide an active transaction. Reconcile both
+        // readers, and keep the original revision until explicit discard.
+        setLocked(true);
+        network.refresh();
+        read.refresh();
+      }
     } finally {
+      writing.current = false;
       setBusy(false);
     }
   }
 
   return (
-    <section aria-label={t("Static routes and IPv6")}>
+    <section
+      className="routing-workspace"
+      aria-label={t("Static routes and IPv6")}
+    >
       <h4>{t("Static routes and IPv6")}</h4>
       <PanelReadNotice
         read={read}
@@ -215,7 +297,99 @@ export default function RoutingPanel({
         busy={busy}
       />
       {routes && (
-        <section aria-label={t("IPv6 diagnostics")} aria-busy={refreshing}>
+        <div
+          className="routing-jumps"
+          role="group"
+          aria-label={t("Routing sections")}
+        >
+          {snapshot?.observed_routes !== undefined && (
+            <button
+              type="button"
+              className="refresh-button"
+              aria-controls="kernel-table"
+              onClick={() => jump("kernel-table")}
+            >
+              {t("Table and lookup")}
+            </button>
+          )}
+          <button
+            type="button"
+            className="refresh-button"
+            aria-controls="ipv6-observation"
+            onClick={() => jump("ipv6-observation")}
+          >
+            {t("IPv6 status")}
+          </button>
+          {snapshot && (
+            <button
+              type="button"
+              className="refresh-button"
+              aria-controls="backup-observation"
+              onClick={() => jump("backup-observation")}
+            >
+              {t("WAN paths")}
+            </button>
+          )}
+          {!diagnosticsOnly &&
+            [
+              ["static-routes", "Static routes"],
+              ["backup-settings", "Spare port"],
+              ["route-policies", "Policy rules"],
+              ["ipv6-settings", "IPv6 settings"],
+            ].map(([id, title]) => (
+              <button
+                type="button"
+                key={id}
+                className="refresh-button"
+                aria-controls={id}
+                onClick={() => jump(id)}
+              >
+                {t(title)}
+              </button>
+            ))}
+        </div>
+      )}
+      {snapshot && !refreshing && (
+        <div className="route-overview">
+          <div>
+            <span>{t("Kernel entries")}</span>
+            <b>
+              {snapshot.observed_routes?.length ?? "—"}
+              {snapshot.routes_truncated ? "+" : ""}
+            </b>
+          </div>
+          <div>
+            <span>{t("Static routes")}</span>
+            <b>{snapshot.config.routes.length}</b>
+          </div>
+          <div>
+            <span>{t("Routing policies")}</span>
+            <b>{snapshot.config.paths?.length ?? 0}</b>
+          </div>
+          <div>
+            <span>{t("Routed IPv6")}</span>
+            <b>
+              {t(
+                snapshot.config.ipv6_auto
+                  ? "Automatic"
+                  : snapshot.config.ipv6
+                    ? "Static"
+                    : "Disabled",
+              )}
+            </b>
+          </div>
+        </div>
+      )}
+      {snapshot && snapshot.observed_routes !== undefined && (
+        <RoutingTable data={snapshot} refreshing={refreshing} />
+      )}
+      {routes && (
+        <section
+          tabIndex={-1}
+          id="ipv6-observation"
+          aria-label={t("IPv6 diagnostics")}
+          aria-busy={refreshing}
+        >
           <h5>{t("IPv6 diagnostics")}</h5>
           {snapshot?.ipv6_diagnostics && (
             <IPv6Diagnostics
@@ -259,12 +433,46 @@ export default function RoutingPanel({
           </button>
         </section>
       )}
-      {snapshot && snapshot.observed_routes !== undefined && (
-        <RoutingTable data={snapshot} />
-      )}
       {routes && !diagnosticsOnly && (
-        <form onSubmit={(event) => void apply(event)}>
-          <fieldset disabled={blocked}>
+        <form
+          className="routing-profile"
+          onSubmit={(event) => void apply(event)}
+        >
+          <p>
+            {t(
+              "Apply the entire profile temporarily. Confirm or restore it in Firewall and NAT.",
+            )}
+          </p>
+          <details className="route-revision">
+            <summary>{t("Routing revisions")}</summary>
+            <div>
+              {t("Draft revision")} <code>{revision || "—"}</code>
+            </div>
+            <div>
+              {t("Server revision")} <code>{snapshot?.revision || "—"}</code>
+            </div>
+          </details>
+          {(!versioned || conflict) && (
+            <p role="alert">
+              {t("Routing settings changed. Reload before applying.")}
+            </p>
+          )}
+          {outdated && (
+            <button
+              className="refresh-button"
+              type="button"
+              onClick={discard}
+              disabled={readOnly || read.blocked || busy}
+            >
+              {t("Discard draft and reload routing")}
+            </button>
+          )}
+
+          <fieldset
+            tabIndex={-1}
+            id="static-routes"
+            disabled={blocked || outdated}
+          >
             <legend>{t("LAN routes via WAN")}</legend>
             <p>
               {t("Enter a destination prefix and a next hop on the WAN link.")}
@@ -374,17 +582,30 @@ export default function RoutingPanel({
               {t("Add static route")}
             </button>
           </fieldset>
-          <fieldset disabled={blocked}>
+          <fieldset
+            tabIndex={-1}
+            id="backup-settings"
+            disabled={blocked || outdated}
+          >
             <BackupFields
-              ports={original ? [original] : (snapshot?.backup_ports ?? [])}
+              original={original}
+              ports={ports}
               value={backup}
               change={setBackup}
             />
           </fieldset>
-          <fieldset disabled={blocked}>
+          <fieldset
+            tabIndex={-1}
+            id="route-policies"
+            disabled={blocked || outdated}
+          >
             <PathPolicies rows={paths} segments={segments} setRows={setPaths} />
           </fieldset>
-          <fieldset disabled={blocked}>
+          <fieldset
+            tabIndex={-1}
+            id="ipv6-settings"
+            disabled={blocked || outdated}
+          >
             <legend>{t("Routed IPv6")}</legend>
             <label>
               <input
@@ -474,17 +695,30 @@ export default function RoutingPanel({
               </p>
             )}
           </fieldset>
-          <button type="submit" className="primary-button" disabled={blocked}>
+          {issue && (
+            <p role="alert" className="route-issue">
+              {issue}
+            </p>
+          )}
+          <button
+            type="submit"
+            className="primary-button"
+            disabled={blocked || outdated || !!issue}
+          >
             {t("Apply routing temporarily")}
           </button>
         </form>
       )}
-      {message && (
-        <p className="static-wan-feedback" role="alert">
-          <span aria-hidden="true">⚠ </span>
-          {t(message)}
-        </p>
-      )}
+      {message &&
+        !(
+          conflict &&
+          message === "Routing settings changed. Reload before applying."
+        ) && (
+          <p className="static-wan-feedback" role="alert">
+            <span aria-hidden="true">⚠ </span>
+            {t(message)}
+          </p>
+        )}
     </section>
   );
 }

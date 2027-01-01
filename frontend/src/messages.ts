@@ -1,5 +1,42 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Routing sections": "Разделы маршрутизации",
+  "Table and lookup": "Таблица и поиск",
+  "IPv6 status": "Состояние IPv6",
+  "WAN paths": "Каналы WAN",
+  "Static routes": "Статические маршруты",
+  "Spare port": "Резервный порт",
+  "Policy rules": "Правила выбора пути",
+  "IPv6 settings": "Настройки IPv6",
+  "Kernel entries": "Маршруты ядра",
+  Automatic: "Автоматически",
+  Static: "Вручную",
+  "Apply the entire profile temporarily. Confirm or restore it in Firewall and NAT.":
+    "Весь профиль применяется временно. Подтвердите его или верните прежний в разделе «Межсетевой экран и NAT».",
+  "Routing revisions": "Ревизии маршрутизации",
+  "Discard draft and reload routing": "Сбросить черновик и загрузить маршруты",
+  "Refresh routing data and verify any configured static IPv6 or backup path before confirming.":
+    "Обновите данные маршрутизации. Перед подтверждением проверьте настроенный статический IPv6 или резервный канал.",
+  "Displayed routes · {shown} of {total}":
+    "Показано маршрутов · {shown} из {total}",
+  "Kernel selection without a policy mark. This query sends no test traffic.":
+    "Ядро выбирает путь без метки политики. Запрос не отправляет пробный трафик.",
+  "Backup WAN requires IPv6 routing, static routes and path rules to be off.":
+    "Для резерва WAN выключите маршрутизацию IPv6, удалите статические маршруты и правила выбора пути.",
+  "The selected spare port is no longer available. Review its identity.":
+    "Выбранный порт больше недоступен. Проверьте его идентификатор.",
+  "Route {number} uses a reserved metric.":
+    "В маршруте №{number} указана зарезервированная метрика.",
+  "Route {number} exceeds 96 UTF-8 bytes in the comment.":
+    "Комментарий маршрута №{number} превышает 96 байт в UTF-8.",
+  "Route {number} needs a next hop of the same address family.":
+    "В маршруте №{number} укажите шлюз того же семейства адресов.",
+  "Route {number} requires a static IPv6 profile.":
+    "Маршруту №{number} нужен статический профиль IPv6.",
+  "Choose a different priority for each policy.":
+    "Задайте уникальный приоритет для каждого правила.",
+  "To change the port or address, disable failover and confirm the restored port first.":
+    "Для смены порта или адреса сначала отключите резерв и подтвердите возврат порта.",
   Rule: "Правило",
   "Allow {allow} · Block {block}": "Разрешено {allow} · Заблокировано {block}",
   "Forward {number} exceeds LAN port 65535.":
