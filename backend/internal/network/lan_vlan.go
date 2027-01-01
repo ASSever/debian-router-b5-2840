@@ -138,6 +138,10 @@ func renderBridgeVLANs(port LANVLANPort) []byte {
 	}
 	if port.PVID != 0 {
 		out = fmt.Appendf(out, "PVID=%d\nEgressUntagged=%d\n", port.PVID, port.PVID)
+	} else {
+		// An omitted PVID preserves the previous access VLAN on a live
+		// networkd port. Explicitly drop it before checking membership.
+		out = append(out, "PVID=no\n"...)
 	}
 	return out
 }

@@ -4,7 +4,7 @@ import type { ApiRequest } from "./api";
 import { useApi } from "./auth";
 import { usePanelRead } from "./usePanelRead";
 import PanelReadNotice from "./PanelReadNotice";
-import { planSubnet, type AddressField } from "./lanSubnet";
+import { planSubnet } from "./lanSubnet";
 import "./lanProfile.css";
 import {
   useFormTransaction,
@@ -12,8 +12,8 @@ import {
 } from "./networkTransaction";
 import FormCountdown from "./FormCountdown";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import LANVLANFields from "./LANVLANFields";
-import { newVLANPlan, type VLANPlan } from "./lanVLANPlan";
+import LANBridgeFields, { BridgeSummary } from "./LANVLANFields";
+import { checkBridge, type Bridge, type TagInput } from "./lanVLANPlan";
 
 const endpoint = "/api/network/lan";
 const lanURL = "https://router.home.arpa:8443";
@@ -31,10 +31,14 @@ type Settings = {
   pool_start: string;
   pool_end: string;
   dhcp?: DHCP;
-  bridge?: { members: string[]; stp: boolean; vlan?: VLANPlan };
+  bridge?: Bridge;
 };
 const legacyDHCP: DHCP = { enabled: true, lease_seconds: 43200 };
-type Draft = Omit<Settings, "address"> & { gateway: string; mask: string };
+type Draft = Omit<Settings, "address" | "bridge"> & {
+  gateway: string;
+  mask: string;
+  bridge?: Bridge<TagInput>;
+};
 
 function draftFrom(config: Settings): Draft {
   const [gateway, mask] = config.address.split("/");
@@ -203,7 +207,8 @@ export default function LANPanel() {
   const [preview, setPreview] = useState<Preview>();
   const [confirmDHCPDisabled, setConfirmDHCPDisabled] = useState(false);
   const [invalid, setInvalid] = useState<{
-    field: AddressField;
+    field: string;
+    bridge?: boolean;
     message: string;
   }>();
   const [uncertain, setUncertain] = useState(false);
@@ -310,7 +315,7 @@ export default function LANPanel() {
     if (invalid && !busy)
       document.getElementById("lan-" + invalid.field)?.focus();
   }, [invalid, busy]);
-  function fieldProps(field: AddressField) {
+  function fieldProps(field: string) {
     const error = invalid?.field === field;
     return {
       id: "lan-" + field,
@@ -338,6 +343,13 @@ export default function LANPanel() {
       setInvalid(subnet.issue);
       return;
     }
+    const parsed =
+      action === "preview" ? checkBridge(form.bridge) : { value: undefined };
+    if ("issue" in parsed) {
+      setPreview(undefined);
+      setInvalid({ ...parsed.issue, bridge: true });
+      return;
+    }
     setBusy(true);
     try {
       if (action === "preview") {
@@ -355,7 +367,7 @@ export default function LANPanel() {
           pool_start: form.pool_start.trim(),
           pool_end: form.pool_end.trim(),
           dhcp: options,
-          bridge: form.bridge,
+          bridge: parsed.value,
         });
         if (
           !planned ||
@@ -371,7 +383,7 @@ export default function LANPanel() {
           planned.candidate.pool_start !== form.pool_start.trim() ||
           planned.candidate.pool_end !== form.pool_end.trim() ||
           different(planned.candidate.dhcp, normalizedOptions(options)) ||
-          different(planned.candidate.bridge, normalizedBridge(form.bridge))
+          different(planned.candidate.bridge, normalizedBridge(parsed.value))
         )
           throw new Error();
         setForm(draftFrom(planned.candidate));
@@ -585,7 +597,7 @@ export default function LANPanel() {
             {t("Pool size: {count}", { count: subnet.size })}
           </p>
         )}
-        {invalid && (
+        {invalid && !invalid.bridge && (
           <p id="lan-input-error" role="alert">
             {t(invalid.message)}
           </p>
@@ -653,111 +665,36 @@ export default function LANPanel() {
           </label>
         </div>
       </fieldset>
-      <fieldset disabled={locked || !status?.managed}>
-        <legend>{t("LAN bridge")}</legend>
-        <label>
-          <input
-            type="checkbox"
-            checked={!!form.bridge}
-            disabled={!!form.bridge?.vlan}
-            onChange={(event) => {
-              setForm({
-                ...form,
-                bridge: event.target.checked
-                  ? {
-                      members: status?.config.bridge?.members ?? [
-                        status?.interface ?? "",
-                      ],
-                      stp: true,
-                    }
-                  : undefined,
-              });
-            }}
-          />
-          {t("Use a managed LAN bridge")}
-        </label>
-        {form.bridge && (
-          <>
-            <label className="static-wan-field">
-              {t("Bridge Ethernet ports, separated by commas")}
-              <input
-                autoComplete="off"
-                required
-                disabled={!!form.bridge.vlan}
-                value={form.bridge.members.join(",")}
-                onChange={(event) => {
-                  setForm({
-                    ...form,
-                    bridge: {
-                      members: event.target.value
-                        .split(",")
-                        .map((name) => name.trim()),
-                      stp: form.bridge?.stp ?? true,
-                    },
-                  });
-                }}
-              />
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={form.bridge.stp}
-                onChange={(event) => {
-                  setForm({
-                    ...form,
-                    bridge: {
-                      ...form.bridge,
-                      members: form.bridge?.members ?? [],
-                      stp: event.target.checked,
-                    },
-                  });
-                }}
-              />
-              {t("Enable STP")}
-            </label>
-            {status?.config.bridge && (
-              <>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={!!form.bridge.vlan}
-                    onChange={(event) => {
-                      if (!form.bridge) return;
-                      setForm({
-                        ...form,
-                        bridge: {
-                          ...form.bridge,
-                          vlan: event.target.checked
-                            ? newVLANPlan(form.bridge.members)
-                            : undefined,
-                        },
-                      });
-                    }}
-                  />
-                  {t("Configure isolated VLANs")}
-                </label>
-                {status.config.bridge.vlan && (
-                  <p>
-                    {t(status.vlan_ready ? "VLANs ready" : "VLANs not ready")}
-                  </p>
-                )}
-                {form.bridge.vlan && (
-                  <LANVLANFields
-                    plan={form.bridge.vlan}
-                    change={(vlan) => {
-                      if (!form.bridge) return;
-                      setForm({ ...form, bridge: { ...form.bridge, vlan } });
-                    }}
-                  />
-                )}
-              </>
-            )}
-          </>
-        )}
+      <fieldset
+        id="lan-bridge"
+        tabIndex={-1}
+        disabled={locked || !status?.managed}
+      >
+        <LANBridgeFields
+          bridge={form.bridge}
+          saved={saved?.bridge}
+          device={status?.interface ?? ""}
+          ready={status?.vlan_ready}
+          change={(bridge) => setForm({ ...form, bridge })}
+          fieldProps={fieldProps}
+          issue={invalid?.bridge ? invalid : undefined}
+        />
       </fieldset>
       {preview && (
         <section className="lan-preview" aria-label={t("LAN change preview")}>
           <h4>{t("LAN change preview")}</h4>
+          {(preview.current?.bridge || preview.candidate.bridge) && (
+            <div className="lan-bridge-diff">
+              <BridgeSummary
+                bridge={preview.current?.bridge}
+                title="Current bridge"
+              />
+              <BridgeSummary
+                bridge={preview.candidate.bridge}
+                title="Proposed bridge"
+              />
+            </div>
+          )}
           <p>
             {t("Gateway")} · {preview.current?.address ?? t("Unmanaged")} →{" "}
             {preview.candidate.address} · {t("Subnet")}{" "}

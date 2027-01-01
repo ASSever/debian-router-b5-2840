@@ -2018,6 +2018,47 @@ export const russian: Readonly<Record<string, string>> = {
     "Введённые параметры совпадают с планом. Проверьте каждый SSID с клиентом.",
   "Mismatch. Check access/trunk, PVID and the exact list of tags.":
     "Параметры не совпадают. Проверьте режим access/trunk, PVID и точный список тегов.",
+  "A bridge cannot be a member of itself. Remove the loop.":
+    "Мост нельзя добавить в его собственный состав. Уберите петлю.",
+  "Use one to eight distinct Ethernet ports. Keep WAN and management separate.":
+    "Укажите от одного до восьми разных портов Ethernet. Оставьте WAN и управление вне моста.",
+  "Add a VLAN or turn off VLAN filtering.":
+    "Добавьте VLAN или выключите фильтрацию VLAN.",
+  "Use a unique VLAN ID from 2 to 4094. VLAN 1 is reserved for LAN.":
+    "Укажите уникальный ID VLAN от 2 до 4094. VLAN 1 занят основной LAN.",
+  "Use a configured VID, 1 for LAN or 0 for tagged only.":
+    "Введите ID сегмента, 1 для основной LAN или 0 для порта только с тегами.",
+  "List unique configured tags. Exclude VLAN 1 and the PVID. A tagged-only port needs a tag.":
+    "Укажите теги настроенных VLAN без повторов, VLAN 1 и PVID. Для порта только с тегами нужен хотя бы один тег.",
+  "Keep at least one untagged LAN port with PVID 1.":
+    "Оставьте хотя бы один порт LAN без тега с PVID 1.",
+  "Assign every segment to a port before previewing.":
+    "Назначьте каждому сегменту порт до предпросмотра.",
+  "Keep PVID 1 on a LAN port. Assign each isolated network to a port. A trunk carries multiple networks on one cable.":
+    "Сохраните PVID 1 на порту LAN. Назначьте порт каждой изолированной сети. Порт trunk передаёт несколько сетей по одному кабелю.",
+  "Clear port assignments before removal.":
+    "Перед удалением измените назначения портов.",
+  "No assigned ports": "Нет назначенных портов",
+  "Port membership": "Назначение портов",
+  "Allow STP to start forwarding, then renew the lease and verify LAN access.":
+    "Дождитесь, пока STP разрешит передачу, затем обновите аренду и проверьте доступ через LAN.",
+  "STP is off. Check for loops before connecting more than one port.":
+    "STP выключен. Перед подключением нескольких портов исключите петли.",
+  "This draft removes all isolated VLANs. Check port assignments and dependencies.":
+    "Этот черновик удалит все изолированные VLAN. Проверьте назначения портов и зависимости.",
+  "Single LAN port": "Один порт LAN",
+  "Current bridge": "Действующий мост",
+  "Proposed bridge": "Мост после применения",
+  Tagged: "С тегом",
+  Dependencies: "Зависимости",
+  "Active LAN": "Основная LAN",
+  "Review tagged ports, PVIDs, routes and firewall references. Only a fresh LAN preview can check the draft.":
+    "Проверьте теги портов, PVID, маршруты и правила межсетевого экрана. Сверьте черновик в новом предпросмотре LAN.",
+  "Go to bridge settings": "К настройкам моста",
+  "How to connect the access point": "Как подключить точку доступа",
+  "Local comparison": "Локальная сверка",
+  "Compare the saved port with the AP. This check sends no settings to either device.":
+    "Сравните сохранённый план порта с настройками точки. Сверка не отправляет настройки ни на одно устройство.",
   "LAN segments": "Сегменты LAN",
   "LAN bridge": "Мост LAN",
   "Linux bridges": "Мосты Linux",

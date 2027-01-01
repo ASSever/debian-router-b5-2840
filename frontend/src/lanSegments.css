@@ -1,0 +1,116 @@
+.lan-group-title,
+.lan-segment > header {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.lan-group-title > span {
+  flex: 1 1 200px;
+  color: var(--color-muted);
+}
+.lan-profile .lan-safety,
+.lan-profile .lan-ap-network {
+  padding: 10px 12px;
+  border-left: 3px solid var(--color-blue);
+  background: var(--color-inset);
+}
+.lan-profile .lan-bridge-diff {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(224px, 100%), 1fr));
+  gap: 10px;
+}
+.lan-profile .lan-bridge-summary {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+}
+.lan-profile .lan-bridge-summary p {
+  margin-top: 5px;
+}
+.lan-profile ul {
+  padding-inline-start: 20px;
+  margin-block: 4px;
+}
+.lan-segments .lan-segment,
+.lan-segments .lan-ap {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  min-width: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+}
+.lan-segments .lan-ap {
+  border-style: dashed;
+  background: var(--color-inset);
+}
+.lan-segments .lan-ap[open] > :not(summary) {
+  margin-block-start: 10px;
+}
+.lan-segments .lan-ap:not([open]) {
+  display: block;
+}
+.lan-segments .lan-ap .lan-safety {
+  background: var(--color-surface);
+}
+.lan-segment code {
+  color: var(--color-muted);
+}
+.lan-segments summary {
+  padding: 9px 0;
+  cursor: pointer;
+  line-height: 1.55;
+  min-height: 44px;
+  color: var(--color-blue);
+  font-weight: 600;
+}
+.lan-segments [data-removal] p {
+  margin-block: 6px;
+}
+.lan-profile :is(select, .static-wan-field, details, .lan-ap-network) {
+  max-width: 100%;
+  min-width: 0;
+}
+.lan-segments button {
+  justify-self: start;
+}
+#lan-bridge:focus {
+  outline: 2px solid var(--color-blue);
+  outline-offset: 2px;
+}
+#lan-bridge,
+.lan-profile [aria-invalid="true"] {
+  scroll-margin-block: 110px;
+}
+@media (min-width: 761px) {
+  .lan-segments .lan-segment .lan-facts {
+    grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .lan-segments button,
+  .lan-profile .lan-group-title button {
+    width: 100%;
+    min-height: 44px;
+  }
+  .lan-profile .lan-vlan,
+  .lan-profile [data-vlan-port],
+  .lan-segments .lan-segment,
+  .lan-segments .lan-ap {
+    padding: 8px;
+  }
+  .lan-segment .lan-facts > div {
+    padding: 8px;
+  }
+  .lan-segments .lan-facts dd {
+    font-size: 12px;
+  }
+}
+
+.lan-ap-help p + p {
+  margin-block-start: 8px;
+}

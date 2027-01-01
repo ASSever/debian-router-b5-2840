@@ -1,3 +1,4 @@
+import { checkLanSegments } from "./lanSegmentsCheck";
 import { checkLanProfile } from "./lanProfileCheck";
 import { checkSQM } from "./sqmCheck";
 import { checkWanLine } from "./wanLineCheck";
@@ -29,6 +30,13 @@ import { checkWorkbench } from "./workbenchCheck";
 import { checkSession } from "./sessionCheck";
 import { checkTheme } from "./themeCheck";
 import { expect, test } from "@playwright/test";
+
+test("LAN segment port assignments, bridge preview and local AP comparison", async ({
+  page,
+}, info) => {
+  test.setTimeout(95000);
+  await checkLanSegments({ page }, info);
+});
 
 test("LAN pool errors, protected previews, lost apply and recovery share one profile", async ({
   page,
