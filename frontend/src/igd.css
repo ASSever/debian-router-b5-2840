@@ -1,9 +1,10 @@
 .igd {
+  container-type: inline-size;
   display: grid;
   min-width: 0;
-  gap: 0.75rem;
-  padding-block: 1.1rem;
-  border-block-start: 1px solid currentColor;
+  gap: 10px;
+  padding-block: 14px;
+  border-block-start: 1px solid var(--color-line);
   overflow-wrap: anywhere;
 }
 .igd-head,
@@ -11,7 +12,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.65rem;
+  gap: 8px;
 }
 .igd-head {
   justify-content: space-between;
@@ -21,18 +22,32 @@
 .igd p {
   margin: 0;
 }
-.igd h3:focus,
-.igd-client:focus {
-  outline: 2px solid currentColor;
-  outline-offset: 3px;
-}
 .igd-state {
   font-weight: 650;
 }
+.igd-state[data-state="active"],
+.igd-lease[data-current="true"] p {
+  color: var(--color-green);
+}
+.igd-state:is([data-state="paused"], [data-state="unknown"]),
+.igd-lease[data-current="false"] p {
+  color: var(--color-amber);
+}
+.igd-summary,
+.igd-lease time,
+.igd-id {
+  color: var(--color-muted);
+}
+.igd-id,
+.igd-lease strong,
+.igd-lease time {
+  font-family: Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
 .igd-clients {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-  gap: 0.8rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
 }
 .igd-client,
 .igd-confirm,
@@ -40,22 +55,32 @@
   min-width: 0;
   display: grid;
   align-content: start;
-  gap: 0.6rem;
-  border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
-  border-radius: 0.7rem;
-  padding: 0.9rem;
+  gap: 6px;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  border-radius: 6px;
+  padding: 12px;
+  scroll-margin-block: 110px;
+}
+.igd-client[data-selected="true"] {
+  border-color: var(--color-blue);
+  background: var(--color-selected);
+}
+.igd-client[data-selected="true"] .igd-id {
+  color: inherit;
 }
 .igd-confirm {
-  border-color: currentColor;
+  border-color: var(--color-warning-line);
+  background: var(--color-amber-bg);
 }
 .igd-lease {
-  border: 0;
-  border-top: 1px solid currentColor;
-  border-radius: 0;
-  padding: 0.65rem 0 0;
+  background: var(--color-inset);
+  padding: 10px;
+  font-variant-numeric: tabular-nums;
 }
 .igd :is(button, a) {
   min-height: 44px;
+  min-width: 44px;
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -63,16 +88,16 @@
 .igd a {
   display: inline-flex;
   align-items: center;
-  color: inherit;
+  color: var(--color-blue-dark);
   text-underline-offset: 0.2em;
 }
 .igd button {
   font: inherit;
   color: inherit;
-  border: 1px solid currentColor;
-  border-radius: 0.5rem;
-  background: transparent;
-  padding: 0.5rem 0.85rem;
+  border: 1px solid var(--color-control-line);
+  border-radius: 5px;
+  background: var(--raised, var(--color-inset));
+  padding: 7px 10px;
   cursor: pointer;
 }
 .igd button:disabled {
@@ -80,9 +105,21 @@
   cursor: default;
 }
 .igd :is(button:not(:disabled), a):hover {
-  background: color-mix(in srgb, currentColor 8%, transparent);
+  background: var(--color-selected);
 }
-.igd :focus-visible {
-  outline: 3px solid currentColor;
-  outline-offset: 3px;
+.igd :focus-visible,
+.igd-client:focus,
+.igd h3:focus {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+@container (max-width:640px) {
+  .igd-clients {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .igd-client,
+  .igd-confirm,
+  .igd-lease {
+    padding: 9px;
+  }
 }

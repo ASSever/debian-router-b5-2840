@@ -565,7 +565,9 @@ function RouterApp() {
                               <div className="ui-page">
                                 <FirewallPanel routing={path === "/routing"} />
                                 {path === "/firewall" && authorized && (
-                                  <IGDPanel />
+                                  <IGDPanel
+                                    focus={portClientId(location.search)}
+                                  />
                                 )}
                                 {path === "/routing" && authorized && (
                                   <>

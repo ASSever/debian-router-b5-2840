@@ -1,202 +1,18 @@
 import { portClientLink, sections } from "./sections";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useNetworkTransaction } from "./networkTransaction";
-import { useApi } from "./auth";
 import { useLocale } from "./locale";
-import { visibleInterval } from "./visibleInterval";
+import useIGD from "./useIGD";
+import {
+  actions,
+  applicable,
+  clients,
+  secondsLeft,
+  statuses,
+  type Intent,
+} from "./igdPolicy";
 import "./igd.css";
-
-const endpoint = "/api/network/firewall/igd";
-const clients = [
-  {
-    id: "a",
-    name: "A",
-    ip: "192.0.2.10",
-    mac: "02:00:00:00:00:10",
-    key: "client_a",
-  },
-  {
-    id: "b",
-    name: "B",
-    ip: "192.0.2.11",
-    mac: "02:00:00:00:00:11",
-    key: "client_b",
-  },
-] as const;
-type Grant = {
-  ID: string;
-  Source: string;
-  Target: string;
-  Owner: string;
-  Protocol: "TCP" | "UDP";
-  External: number;
-  Internal: number;
-  Expires: string;
-};
-type View = {
-  state: "offline" | "off" | "active" | "paused";
-  revision: string;
-  permissions: null | { client_a: boolean; client_b: boolean };
-  now: string;
-  grants: Grant[] | null;
-};
-type Snapshot = View & { received: number };
-const actions = {
-  enable: "Enable UPnP",
-  disable: "Disable UPnP",
-  allow: "Allow requests",
-  deny: "Block new requests",
-  revoke: "Revoke lease",
-  reset: "Clear permissions",
-} as const;
-type Intent = {
-  action: keyof typeof actions;
-  device?: string;
-  id?: string;
-  label?: string;
-  revision: string;
-};
-const statuses = {
-  offline: "No isolated segment",
-  off: "UPnP is off",
-  active: "UPnP is on",
-  paused: "UPnP is paused",
-};
-function verified(data: View) {
-  return (
-    data &&
-    Object.hasOwn(statuses, data.state) &&
-    (data.state === "offline" || /^[a-f0-9]{64}$/.test(data.revision)) &&
-    (data.permissions === null ||
-      clients.every((c) => typeof data.permissions?.[c.key] === "boolean")) &&
-    Number.isFinite(Date.parse(data.now)) &&
-    (data.grants === null ||
-      (Array.isArray(data.grants) &&
-        data.grants.length <= 8 &&
-        data.grants.every(
-          (g) =>
-            data.state === "active" &&
-            clients.some(
-              (c) =>
-                c.ip === g.Source &&
-                c.ip === g.Target &&
-                c.mac === g.Owner &&
-                data.permissions?.[c.key],
-            ) &&
-            ["TCP", "UDP"].includes(g.Protocol) &&
-            [g.External, g.Internal].every(
-              (p) => Number.isInteger(p) && p >= 40000 && p <= 40009,
-            ) &&
-            /^[A-Z2-7]{26}$/.test(g.ID) &&
-            Date.parse(g.Expires) > Date.parse(data.now),
-        )))
-  );
-}
-
-function useIGD() {
-  const api = useApi();
-  const [data, setData] = useState<Snapshot>();
-  const [error, setError] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  const flight = useRef<AbortController | null>(null);
-  const writing = useRef(false);
-  const refresh = useCallback(
-    async (change?: Intent) => {
-      if (writing.current || (!change && flight.current)) return;
-      flight.current?.abort();
-      const controller = new AbortController();
-      flight.current = controller;
-      const { signal } = controller;
-      if (change) writing.current = true;
-      try {
-        if (change) {
-          const { action, revision, device, id } = change;
-          const saved = await api(endpoint, {
-            signal,
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              action,
-              revision,
-              device,
-              id,
-              confirm: true,
-            }),
-            timeoutMs: 6000,
-          });
-          if (signal.aborted) return;
-          setMessage(
-            saved.ok
-              ? "Change accepted. Checking the firewall…"
-              : saved.status === 409
-                ? "This record changed. Review the current list."
-                : "Change not confirmed. Check the current permissions.",
-          );
-          await saved.body?.cancel();
-        }
-        const response = await api(endpoint, { signal, timeoutMs: 6000 });
-        if (!response.ok) throw Error();
-        const current: View = await response.json();
-        if (!verified(current)) throw Error();
-        if (signal.aborted) return;
-        setData({ ...current, received: performance.now() });
-        setError(false);
-        setMessage((prev) =>
-          prev === "Change accepted. Checking the firewall…"
-            ? "Firewall status refreshed."
-            : prev,
-        );
-      } catch {
-        if (!signal.aborted) {
-          setError(true);
-          setMessage(
-            change
-              ? "Change not confirmed. Check the current permissions."
-              : "",
-          );
-        }
-      } finally {
-        if (flight.current === controller) {
-          flight.current = null;
-          writing.current = false;
-          setBusy(false);
-        }
-      }
-    },
-    [api],
-  );
-  useEffect(() => {
-    const visible = () => {
-      if (!document.hidden) void refresh();
-    };
-    const initial = window.setTimeout(visible, 0);
-    document.addEventListener("visibilitychange", visible);
-    return () => {
-      window.clearTimeout(initial);
-      document.removeEventListener("visibilitychange", visible);
-      flight.current?.abort();
-      flight.current = null;
-      writing.current = false;
-    };
-  }, [refresh]);
-  const observed = data?.state;
-  useEffect(() => {
-    if (!observed || observed === "offline") return;
-    return visibleInterval(
-      () => void refresh(),
-      observed === "active" ? 3000 : 6000,
-    );
-  }, [observed, refresh]);
-  function apply(change: Intent) {
-    if (writing.current) return;
-    setBusy(true);
-    setMessage("");
-    void refresh(change);
-  }
-  return { data, error, busy, message, refresh, apply };
-}
 
 export default function IGDPanel({
   devices = false,
@@ -205,10 +21,11 @@ export default function IGDPanel({
   devices?: boolean;
   focus?: string;
 }) {
-  const { t } = useLocale();
-  const { data, error, busy, message, refresh, apply } = useIGD();
+  const { t, language } = useLocale();
+  const { data, error, suspended, tick, busy, message, refresh, apply } =
+    useIGD();
   const [intent, setIntent] = useState<Intent>();
-  const [tick, setTick] = useState(0);
+
   const heading = useRef<HTMLHeadingElement>(null);
   const confirm = useRef<HTMLButtonElement>(null);
   const from = useRef<HTMLButtonElement | null>(null);
@@ -217,43 +34,66 @@ export default function IGDPanel({
   const state = data?.state;
   const { blocked: readOnly } = useNetworkTransaction();
   const present = !!data && state !== "offline";
+  const uncertain = error || suspended;
   const locked = (kind: Intent["action"]) =>
-    busy || !!intent || (kind !== "disable" && (error || readOnly));
+    busy || !!intent || (kind !== "disable" && (uncertain || readOnly));
   const cannotConfirm =
-    busy || (intent?.action !== "disable" && (readOnly || error));
+    busy || (intent?.action !== "disable" && (readOnly || uncertain));
   const grants = data?.grants ?? [];
-  const counting = grants.length > 0 && !error;
-  useEffect(() => {
-    if (counting)
-      return visibleInterval(() => setTick(performance.now()), 1000);
-  }, [counting]);
-  useEffect(() => {
+  const returning = useRef(false);
+  useLayoutEffect(() => {
     if (intent) confirm.current?.focus();
-  }, [intent]);
-  useEffect(() => {
-    if (present && focus && focused.current !== focus && entry.current) {
-      focused.current = focus;
-      entry.current.focus();
+    else if (returning.current) {
+      returning.current = false;
+      if (from.current?.isConnected && !from.current.disabled)
+        from.current.focus();
+      else heading.current?.focus();
     }
-  }, [present, focus]);
+  }, [intent]);
+  useLayoutEffect(() => {
+    if (!focus) focused.current = "";
+    if (
+      present &&
+      !uncertain &&
+      focus &&
+      focused.current !== focus &&
+      entry.current
+    ) {
+      focused.current = focus;
+      entry.current.focus({ preventScroll: true });
+      entry.current.scrollIntoView?.({ block: "center" });
+    }
+  }, [present, focus, uncertain]);
   function action(
     kind: Intent["action"],
     device?: string,
     id?: string,
     label?: string,
+    expires?: string,
   ) {
     return (
       <button
         type="button"
         disabled={locked(kind) || !present}
         onClick={(event) => {
-          if (!data || locked(kind) || !present) return;
+          if (!data || locked(kind) || !present || document.hidden) return;
+          if (
+            !applicable(
+              data,
+              { action: kind, device, id, expires, revision: data.revision },
+              performance.now(),
+            )
+          ) {
+            void refresh();
+            return;
+          }
           from.current = event.currentTarget;
           setIntent({
             action: kind,
             device,
             id,
             label,
+            expires,
             revision: data.revision,
           });
         }}
@@ -262,11 +102,15 @@ export default function IGDPanel({
       </button>
     );
   }
-  const stale =
-    !!intent &&
-    (!data ||
-      intent.revision !== data.revision ||
-      (!!intent.id && !grants.some((g) => g.ID === intent.id)));
+  const stale = !!intent && (!data || !applicable(data, intent, tick));
+  const allowLink = present && !uncertain && !busy && !intent;
+  const expiryTime = new Intl.DateTimeFormat(language, {
+    timeZone: "UTC",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  });
   return (
     <section className="igd" aria-label={t("UPnP port leases")}>
       <div className="igd-head">
@@ -286,10 +130,31 @@ export default function IGDPanel({
       )}
       {data && (
         <>
-          <p className="igd-state">
-            {error ? t("Verification unavailable") : t(statuses[data.state])}
+          <p
+            className="igd-state"
+            data-state={uncertain ? "unknown" : data.state}
+          >
+            {uncertain
+              ? t("Verification unavailable")
+              : t(statuses[data.state])}
             {present && " · " + t("Isolated LAN") + " · 192.0.2.0/24"}
           </p>
+          {present && !uncertain && (
+            <p className="igd-summary">
+              {t("Saved permissions · {count} of 2", {
+                count: clients.filter((c) => data.permissions?.[c.key]).length,
+              })}
+              {state === "active" && (
+                <>
+                  {" "}
+                  ·{" "}
+                  {grants.some((g) => secondsLeft(data, g, tick) === 0)
+                    ? t("Checking port leases…")
+                    : t("Verified leases · {count}", { count: grants.length })}
+                </>
+              )}
+            </p>
+          )}
           {!present && (
             <p>
               {t(
@@ -327,6 +192,11 @@ export default function IGDPanel({
                 </div>
               )}
             </>
+          )}
+          {devices && data && uncertain && (
+            <div className="igd-actions">
+              <Link to={sections.firewall.path}>{t("UPnP settings")}</Link>
+            </div>
           )}
           {message && <p role="status">{t(message)}</p>}
           {intent && (
@@ -366,7 +236,11 @@ export default function IGDPanel({
                   ref={confirm}
                   disabled={cannotConfirm || stale}
                   onClick={() => {
-                    if (!stale && !cannotConfirm) {
+                    if (data && !document.hidden && !stale && !cannotConfirm) {
+                      if (!applicable(data, intent, performance.now())) {
+                        void refresh();
+                        return;
+                      }
                       setIntent(undefined);
                       heading.current?.focus();
                       apply(intent);
@@ -378,12 +252,8 @@ export default function IGDPanel({
                 <button
                   type="button"
                   onClick={() => {
+                    returning.current = true;
                     setIntent(undefined);
-                    requestAnimationFrame(() => {
-                      if (from.current?.isConnected && !from.current.disabled)
-                        from.current.focus();
-                      else heading.current?.focus();
-                    });
                   }}
                 >
                   {t("Cancel")}
@@ -395,21 +265,37 @@ export default function IGDPanel({
             <div className="igd-clients">
               {clients.map((c) => {
                 const allowed = data.permissions?.[c.key] === true;
-                const rows = grants.filter((g) => g.Source === c.ip);
+                const rows = grants
+                  .filter((g) => g.Source === c.ip)
+                  .sort(
+                    (a, b) =>
+                      a.External - b.External ||
+                      a.Protocol.localeCompare(b.Protocol),
+                  );
                 return (
                   <article
                     className="igd-client"
+                    data-client={c.id}
+                    data-selected={allowLink && c.id === focus}
                     key={c.id}
                     tabIndex={-1}
                     ref={c.id === focus ? entry : undefined}
                     aria-label={t("Test device {name}", { name: c.name })}
                   >
                     <h4>{t("Test device {name}", { name: c.name })}</h4>
-                    <div>
+                    <div className="igd-id" dir="ltr">
                       <bdi>{c.ip}</bdi> · <bdi>{c.mac}</bdi>
                     </div>
                     <p>
-                      {t(allowed ? "Requests allowed" : "New requests blocked")}
+                      {t(
+                        !present || uncertain || state !== "active"
+                          ? allowed
+                            ? "Permission saved"
+                            : "No permission saved"
+                          : allowed
+                            ? "Requests allowed"
+                            : "New requests blocked",
+                      )}
                     </p>
                     <div className="igd-actions">
                       {present &&
@@ -419,50 +305,62 @@ export default function IGDPanel({
                           undefined,
                           c.ip,
                         )}
-                      {!devices ? (
-                        <Link to={portClientLink(c.id)}>
-                          {t("Open device")}
-                        </Link>
-                      ) : (
-                        <Link to={sections.firewall.path}>
-                          {t("UPnP settings")}
-                        </Link>
-                      )}
+                      {allowLink &&
+                        (!devices ? (
+                          <Link to={portClientLink(c.id)}>
+                            {t("Open device")}
+                          </Link>
+                        ) : (
+                          <Link to={sections.firewall.path + "?igd=" + c.id}>
+                            {t("UPnP settings")}
+                          </Link>
+                        ))}
                     </div>
-                    {!error && !rows.length && (
+                    {!uncertain && state === "active" && !rows.length && (
                       <p>{t("No temporary ports open.")}</p>
                     )}
                     {rows.map((g) => {
-                      const seconds = Math.max(
-                        0,
-                        Math.ceil(
-                          (Date.parse(g.Expires) -
-                            Date.parse(data.now) -
-                            Math.max(0, tick - data.received)) /
-                            1000,
-                        ),
-                      );
+                      const seconds = secondsLeft(data, g, tick);
                       return (
-                        <div key={g.ID} className="igd-lease">
+                        <div
+                          key={g.ID}
+                          className="igd-lease"
+                          data-current={!uncertain && seconds > 0}
+                        >
                           <strong dir="ltr">
                             {g.Protocol} · WAN {g.External} → {g.Target}:
                             {g.Internal}
                           </strong>
                           <div>{t("Requested by {ip}", { ip: g.Source })}</div>
+                          <time dateTime={g.Expires}>
+                            {t("Expires at {time} UTC", {
+                              time: expiryTime.format(Date.parse(g.Expires)),
+                            })}
+                          </time>
                           <p>
                             {t(
-                              error || seconds === 0
+                              uncertain
                                 ? "Verification unavailable"
-                                : "Kernel verified · {seconds} s left",
+                                : seconds === 0
+                                  ? "Checking port leases…"
+                                  : "Kernel verified · {seconds} s left",
                               { seconds },
                             )}
                           </p>
-                          {seconds > 0 &&
+                          {!uncertain &&
+                            seconds > 0 &&
                             action(
                               "revoke",
                               undefined,
                               g.ID,
-                              g.Protocol + " " + g.External,
+                              g.Protocol +
+                                " " +
+                                g.External +
+                                " → " +
+                                g.Target +
+                                ":" +
+                                g.Internal,
+                              g.Expires,
                             )}
                         </div>
                       );
