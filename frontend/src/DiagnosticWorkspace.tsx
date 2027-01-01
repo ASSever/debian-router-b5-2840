@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useLocation } from "react-router";
+import { knownService } from "./serviceRegistry";
 import { FailureReport } from "./AdministrationPanels";
 import { CheckSources } from "./ConnectionChecks";
 import MeasurementLab from "./MeasurementLab";
@@ -26,7 +28,9 @@ export default function DiagnosticWorkspace({
   onChecked: (result: InternetCheck) => void;
 }) {
   const { t } = useLocale();
-  const [view, setView] = useState<View>("connection");
+  const source: unknown = useLocation().state?.journalService;
+  const service = knownService(source) ? source : undefined;
+  const [view, setView] = useState<View>(service ? "journal" : "connection");
   const connection = (
     <>
       <WANDiagnosticPanel active onChecked={onChecked} />
@@ -68,7 +72,7 @@ export default function DiagnosticWorkspace({
           {connection}
         </>
       )}
-      {view === "journal" && <ServiceJournal />}
+      {view === "journal" && <ServiceJournal service={service} />}
       {(view === "pcap" || view === "lab") && (
         <MeasurementLab key={view} variant={view} />
       )}

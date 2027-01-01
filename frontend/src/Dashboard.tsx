@@ -345,7 +345,7 @@ function DashboardContent({
           )}
         </div>
       )}
-      {view === "services" && <ServicePanel />}
+      {view === "services" && <ServicePanel workstation={host !== undefined} />}
       {unavailable && (
         <p role="alert">{t("Dashboard data is unavailable. Retrying…")}</p>
       )}
