@@ -245,6 +245,8 @@ export default function DeviceRegistryPanel({
   return (
     <section
       className="static-wan-form"
+      id="device-registry"
+      tabIndex={registry ? -1 : undefined}
       data-registry={registry || undefined}
       aria-label={t("Device registry")}
     >
@@ -451,6 +453,7 @@ export default function DeviceRegistryPanel({
             key={reservations?.zone + "/" + deviceKey(selected)}
             zone={selected.zone}
             mac={selected.mac}
+            unavailable={stale || !!conflict}
             observedAddresses={
               stale
                 ? []

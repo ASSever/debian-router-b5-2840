@@ -1,3 +1,4 @@
+import { lookup, useReservations } from "./dhcpReservations";
 import { visibleInterval } from "./visibleInterval";
 import { useCallback, useEffect, useState } from "react";
 import { usePanelRead } from "./usePanelRead";
@@ -47,7 +48,26 @@ function compare(a: Lease, b: Lease, key: SortKey): number {
   }
 }
 
-export default function DHCPLeasesPanel() {
+function Assignment({ mac }: { mac: string }) {
+  const { t } = useLocale();
+  const { list, busy, stale } = useReservations();
+  const address = lookup(list, mac)?.address;
+  return (
+    <td data-label={t("Reserved IPv4 address")}>
+      {busy
+        ? t("Loading…")
+        : stale || !list
+          ? t("Unavailable")
+          : (address ?? "—")}
+    </td>
+  );
+}
+
+export default function DHCPLeasesPanel({
+  findClient,
+}: {
+  findClient?: (mac: string) => void;
+}) {
   const { t, language } = useLocale();
   const [previous, setSnapshot] = useState<Snapshot>();
   const [search, setSearch] = useState("");
@@ -117,7 +137,12 @@ export default function DHCPLeasesPanel() {
   });
 
   return (
-    <section className="static-wan-form" aria-label={t("Active DHCP leases")}>
+    <section
+      id="device-leases"
+      tabIndex={findClient ? -1 : undefined}
+      className="static-wan-form"
+      aria-label={t("Active DHCP leases")}
+    >
       <h3>{t("Active DHCP leases")}</h3>
       <p>
         {t(
@@ -194,6 +219,7 @@ export default function DHCPLeasesPanel() {
           <thead>
             <tr>
               <th scope="col">{t("IP address")}</th>
+              {findClient && <th scope="col">{t("Reserved IPv4 address")}</th>}
               <th scope="col">{t("Hostname")}</th>
               <th scope="col">{t("MAC address")}</th>
               <th scope="col">{t("DHCP client identifier")}</th>
@@ -204,8 +230,24 @@ export default function DHCPLeasesPanel() {
             {rows.map((lease) => (
               <tr key={lease.address}>
                 <td data-label={t("IP address")}>{lease.address}</td>
+                {findClient && <Assignment mac={lease.mac} />}
                 <td data-label={t("Hostname")}>{lease.hostname || "—"}</td>
-                <td data-label={t("MAC address")}>{lease.mac}</td>
+                <td data-label={t("MAC address")}>
+                  {findClient ? (
+                    <button
+                      type="button"
+                      className="find-client"
+                      aria-label={t("Find {mac} in registry", {
+                        mac: lease.mac,
+                      })}
+                      onClick={() => findClient(lease.mac)}
+                    >
+                      {lease.mac}
+                    </button>
+                  ) : (
+                    lease.mac
+                  )}
+                </td>
                 <td data-label={t("DHCP client identifier")}>
                   {lease.client_id || "—"}
                 </td>

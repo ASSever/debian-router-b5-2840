@@ -31,11 +31,15 @@ export function useReservations() {
   return state;
 }
 
-export function lookup(list: ReservationList | undefined, mac: string) {
-  const canonical = mac
+function canonicalMAC(mac: string) {
+  return mac
     .toLowerCase()
     .replaceAll("-", ":")
     .replace(/^(\w\w)(\w\w)\.(\w\w)(\w\w)\.(\w\w)(\w\w)$/, "$1:$2:$3:$4:$5:$6");
+}
+
+export function lookup(list: ReservationList | undefined, mac: string) {
+  const canonical = canonicalMAC(mac);
   return list?.entries.find((entry) => entry.mac === canonical);
 }
 
@@ -56,6 +60,43 @@ const messages: Record<string, string> = {
   network_change_pending: "Finish the pending LAN change first.",
 };
 
+function validIPv4(address: string) {
+  return (
+    /^(?:\d{1,3}\.){3}\d{1,3}$/.test(address) &&
+    address
+      .split(".")
+      .every((part) => Number(part) <= 255 && String(Number(part)) === part)
+  );
+}
+function validMAC(mac: string) {
+  return (
+    /^[a-f0-9][02468ace](?::[a-f0-9]{2}){5}$/.test(mac) &&
+    mac !== "00:00:00:00:00:00"
+  );
+}
+
+// Local checks cover only known assignments. Subnet, lease and owner checks
+// require fresh state on the router, including when a draft has been open.
+export function reservationProblem(list: ReservationList, change: Change) {
+  if (!change.desired) return;
+  const { mac, address } = change.desired;
+  const canonical = canonicalMAC(mac);
+  if (
+    !validMAC(canonical) ||
+    (mac.includes(":") && mac.includes("-")) ||
+    !validIPv4(address)
+  )
+    return messages.invalid_reservation;
+  const others = list.entries.filter(
+    (entry) => entry.mac !== change.previous?.mac,
+  );
+  if (
+    others.some((entry) => entry.mac === canonical || entry.address === address)
+  )
+    return messages.reservation_conflict;
+  if (others.length >= 128) return messages.reservation_limit;
+}
+
 export async function loadReservations(
   api: ApiRequest,
   signal?: AbortSignal,
@@ -73,12 +114,9 @@ export async function loadReservations(
     list.entries.some(
       (entry) =>
         typeof entry.mac !== "string" ||
-        !/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(entry.mac) ||
+        !validMAC(entry.mac) ||
         typeof entry.address !== "string" ||
-        !/^(?:\d{1,3}\.){3}\d{1,3}$/.test(entry.address) ||
-        entry.address
-          .split(".")
-          .some((part) => Number(part) > 255 || String(Number(part)) !== part),
+        !validIPv4(entry.address),
     ) ||
     new Set(list.entries.map((entry) => entry.mac)).size !==
       list.entries.length ||

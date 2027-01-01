@@ -5,7 +5,12 @@ import { useLocale } from "./locale";
 import type { usePanelDialog } from "./usePanelDialog";
 import { ReviewOperation } from "./Workbench";
 
-export type ClientSection = "client-traffic" | "client-actions";
+const destinations = {
+  "client-traffic": "Device traffic",
+  "client-reservation": "Device DHCP reservation",
+  "client-actions": "Client actions",
+} as const;
+export type ClientSection = keyof typeof destinations;
 
 type Props = {
   jump: (target: ClientSection) => void;
@@ -91,7 +96,7 @@ export default function RegistryProfile({
               </div>
               {!host && <ReviewOperation dismiss={dismiss} />}
               <div className="client-shortcuts">
-                {(["client-traffic", "client-actions"] as const).map(
+                {(Object.keys(destinations) as ClientSection[]).map(
                   (target) => (
                     <button
                       type="button"
@@ -101,11 +106,7 @@ export default function RegistryProfile({
                       aria-controls={target}
                       onClick={() => jump(target)}
                     >
-                      {t(
-                        target === "client-traffic"
-                          ? "Device traffic"
-                          : "Client actions",
-                      )}
+                      {t(destinations[target])}
                     </button>
                   ),
                 )}

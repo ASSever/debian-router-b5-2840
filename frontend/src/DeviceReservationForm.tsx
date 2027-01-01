@@ -4,7 +4,12 @@ import { useState, type FormEvent } from "react";
 import { lookup, useReservations, type Reservation } from "./dhcpReservations";
 import { useLocale } from "./locale";
 
-type Props = { zone: string; mac: string; observedAddresses: string[] };
+type Props = {
+  unavailable?: boolean;
+  zone: string;
+  mac: string;
+  observedAddresses: string[];
+};
 type Draft = {
   initial: string;
   observed: string;
@@ -16,6 +21,7 @@ export default function DeviceReservationForm({
   zone,
   mac,
   observedAddresses,
+  unavailable = false,
 }: Props) {
   const { t } = useLocale();
   const { list, busy, writing, stale, feedback, refresh, change } =
@@ -32,7 +38,7 @@ export default function DeviceReservationForm({
   const observed = draft?.observed ?? "";
   const confirmed = observedAddresses.includes(observed);
   const outdated = draft && draft.previous?.address !== existing?.address;
-  const disabled = busy || stale || !active;
+  const disabled = busy || stale || !active || unavailable;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!draft || disabled || outdated || !confirmed) return;
@@ -46,8 +52,20 @@ export default function DeviceReservationForm({
       setDraft(undefined);
   }
   return (
-    <section aria-label={t("Device DHCP reservation")}>
-      <h5>{t("Device DHCP reservation")}</h5>
+    <section
+      tabIndex={-1}
+      id="client-reservation"
+      aria-label={t("Device DHCP reservation")}
+    >
+      <h5>
+        {t("Device DHCP reservation")}
+        <span className="client-binding">
+          {zone} · {mac}
+        </span>
+      </h5>
+      {unavailable && (
+        <p role="status">{t("Cannot confirm this client. Reopen its card.")}</p>
+      )}
       {busy && !writing && (
         <p role="status">{t("Loading DHCP reservations…")}</p>
       )}
@@ -69,7 +87,7 @@ export default function DeviceReservationForm({
           <p>
             {t("Renew the client’s DHCP lease after changing its reservation.")}
           </p>
-          {observedAddresses.length === 0 && (
+          {!unavailable && observedAddresses.length === 0 && (
             <p>
               {t(
                 "A confirmed IPv4 address is required to add or edit a reservation.",

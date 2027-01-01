@@ -429,3 +429,33 @@ it("retains corrected rows on conflict, refreshes the card and verifies a single
   expect(checked).toBe(3);
   expect(applied).toBe(2);
 });
+
+it("rejects known address and canonical MAC clashes before either editor writes", async () => {
+  const request = vi.fn<typeof fetch>(async () => list([second]));
+  vi.stubGlobal("fetch", request);
+  render(views());
+  fireEvent.click(
+    await card().findByRole("button", { name: "Add reservation" }),
+  );
+  enter(card().getByLabelText("Reserved IPv4 address"), second.address);
+  fireEvent.click(card().getByRole("button", { name: "Save reservation" }));
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(card().getByRole("alert")).toHaveTextContent("already uses");
+  for (const id of [
+    other.replaceAll(":", "-"),
+    "0200.0000.0002",
+    "01:00:00:00:00:01",
+  ]) {
+    enter(table().getByLabelText("Client MAC address"), id);
+    enter(table().getByLabelText("Reserved IPv4 address"), saved);
+    fireEvent.click(table().getByRole("button", { name: "Add reservation" }));
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(table().getByRole("alert")).toHaveTextContent(
+      id.startsWith("01:") ? "unicast" : "already uses",
+    );
+  }
+  enter(card().getByLabelText("Reserved IPv4 address"), "192.0.2.001");
+  fireEvent.click(card().getByRole("button", { name: "Save reservation" }));
+  expect(card().getByRole("alert")).toHaveTextContent("usable IPv4");
+  expect(request).toHaveBeenCalledTimes(1);
+});

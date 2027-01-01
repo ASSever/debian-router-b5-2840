@@ -12,6 +12,7 @@ import {
   lookup,
   ReservationContext,
   ReservationError,
+  reservationProblem,
   type Change,
   type Feedback,
   type ReservationList,
@@ -168,6 +169,11 @@ export default function ReservationsProvider({
       (device && device.zone !== list.zone)
     )
       return false;
+    const problem = reservationProblem(list, input);
+    if (problem) {
+      setFeedback({ message: problem, error: true });
+      return false;
+    }
     if (previous && lookup(list, previous.mac)?.address !== previous.address) {
       await refresh({ error: true, message: changed });
       return false;

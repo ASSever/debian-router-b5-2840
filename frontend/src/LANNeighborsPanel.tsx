@@ -49,7 +49,12 @@ export default function LANNeighborsPanel() {
   const snapshot = read.denied ? undefined : previous;
 
   return (
-    <section className="static-wan-form" aria-label={t("LAN neighbors")}>
+    <section
+      id="device-neighbors"
+      tabIndex={host === undefined ? undefined : -1}
+      className="static-wan-form"
+      aria-label={t("LAN neighbors")}
+    >
       <h3>{t("LAN neighbors")}</h3>
       <p>
         {t(
