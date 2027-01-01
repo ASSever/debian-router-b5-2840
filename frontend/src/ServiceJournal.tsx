@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
+import { resolveService } from "./serviceRegistry";
 import { useApi } from "./auth";
 import { jsonBody, requireOK } from "./api";
 import { useLocale } from "./locale";
 import { categories, serviceUnit, journalPage } from "./diagnosticData";
 type JournalPage = ReturnType<typeof journalPage>;
 const endpoint = "/api/diagnostics/journal";
-export default function ServiceJournal() {
+export default function ServiceJournal({ service }: { service?: string }) {
   const api = useApi(),
     { t, language } = useLocale();
   const stamp = (time: string) => new Date(time).toLocaleString(language);
@@ -36,9 +37,12 @@ export default function ServiceJournal() {
           throw Error();
         if (!c.signal.aborted) {
           setUnits(names);
-          setUnit(
-            names.find((n) => n === "debian-router-api.service") || names[0],
-          );
+          const selected = service
+            ? resolveService(service, names)
+            : names.find((n) => n === "debian-router-api.service") || names[0];
+          setUnit(selected);
+          if (!selected)
+            setNotice("The selected service is not available in this journal.");
         }
       })
       .catch(() => {
@@ -54,7 +58,7 @@ export default function ServiceJournal() {
       job.current?.abort();
       job.current = null;
     };
-  }, [api, attempt]);
+  }, [api, attempt, service]);
   function clear() {
     setNotice("");
     setPage(undefined);
@@ -165,6 +169,11 @@ export default function ServiceJournal() {
                 setUnit(e.target.value);
               }}
             >
+              {!unit && (
+                <option value="" disabled>
+                  {t("Select a service")}
+                </option>
+              )}
               {units.map((x) => (
                 <option key={x}>{x}</option>
               ))}

@@ -1163,6 +1163,16 @@ export const russian: Readonly<Record<string, string>> = {
   pending: "Ожидание",
   error: "Ошибка",
   "Last sampled service status": "Последний снимок служб",
+  Status: "Состояние",
+  Journal: "Журнал",
+  "Select a service": "Выберите службу",
+  "The selected service is not available in this journal.":
+    "Выбранная служба недоступна в этом журнале.",
+  "Refresh services": "Обновить службы",
+  "Last service reading": "Последний ответ systemd",
+  "Applying service operation…": "Выполняется действие со службой…",
+  "Filter services": "Поиск по службам и связям",
+  "No matching services.": "Подходящих служб нет.",
   "Service control": "Управление службами",
   "Only the connectivity monitor can be changed here. Network and management services are protected.":
     "Здесь можно управлять только монитором доступности. Сетевые службы и службы управления защищены.",
@@ -1186,6 +1196,8 @@ export const russian: Readonly<Record<string, string>> = {
     "Не удалось восстановить службу. Проверьте её перед повтором.",
   "Service result unknown. Check the current state.":
     "Результат операции неизвестен. Проверьте текущее состояние.",
+  "Service state changed since the last action.":
+    "После операции состояние службы изменилось.",
   "Service state verified.": "Состояние службы проверено.",
   Yes: "Да",
   No: "Нет",

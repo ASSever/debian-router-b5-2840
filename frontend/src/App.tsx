@@ -752,7 +752,9 @@ function RouterApp() {
                           <InspectorHost.Provider
                             value={
                               workbench &&
-                              (path === "/" || path === "/monitoring")
+                              (path === "/" ||
+                                path === "/monitoring" ||
+                                path === "/services")
                                 ? docked
                                   ? objectSlot
                                   : null

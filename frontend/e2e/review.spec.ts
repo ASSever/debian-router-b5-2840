@@ -1,3 +1,4 @@
+import { checkServices } from "./serviceCheck";
 import { checkMeasurements } from "./measurementCheck";
 import { checkDiagnostics } from "./diagnosticCheck";
 import { checkHistory } from "./historyCheck";
@@ -21,6 +22,7 @@ import { checkSession } from "./sessionCheck";
 import { checkTheme } from "./themeCheck";
 import { expect, test } from "@playwright/test";
 
+test("service registry restricts monitor and verifies readback", checkServices);
 test("diagnostic tools bound journal and file downloads", checkMeasurements);
 
 test(
