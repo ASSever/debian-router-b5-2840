@@ -94,6 +94,7 @@ func portainerScope(scope string) bool {
 
 func listenerStates(data string, owns func(string) bool) (string, string) {
 	ui, tcp := "absent", "absent"
+	var httpsScope, tunnelScope string
 	for _, line := range strings.Split(strings.TrimSpace(data), "\n") {
 		if line == "" {
 			continue
@@ -108,16 +109,22 @@ func listenerStates(data string, owns func(string) bool) (string, string) {
 		case strings.HasSuffix(f[3], ":9443"):
 			if ui == "absent" && f[3] == "127.0.0.1:9443" && len(f) == 6 && owns(f[5]) {
 				ui = "local"
+				httpsScope = f[5]
 			} else {
 				ui = "review"
 			}
 		case strings.HasSuffix(f[3], ":8000"):
-			if f[3] != "127.0.0.1:8000" {
+			if f[3] != "127.0.0.1:8000" || len(f) != 6 || tunnelScope != "" {
 				ui = "review"
+			} else {
+				tunnelScope = f[5]
 			}
 		default:
 			ui = "review"
 		}
+	}
+	if tunnelScope != "" && tunnelScope != httpsScope {
+		ui = "review"
 	}
 	return ui, tcp
 }
