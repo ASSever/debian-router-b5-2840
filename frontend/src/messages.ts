@@ -2434,6 +2434,58 @@ export const russian: Readonly<Record<string, string>> = {
   "Enter a link-local gateway without %interface. B5 uses the active WAN.":
     "Введите link-local шлюз без %интерфейса. B5 использует активный WAN.",
   "LAN client traffic": "Трафик клиентов LAN",
+  "A DNSSEC check requires DNSSEC in the saved profile.":
+    "Для проверки сохраните профиль с включённым DNSSEC.",
+  "Cancel import": "Отменить импорт",
+  "Check exception names, duplicates and list size.":
+    "Проверьте имена исключений, повторы и размер списка.",
+  "Check the SHA-256 independently. Only the selected draft list will be replaced after review.":
+    "Сверьте SHA-256 по независимому каналу. После проверки можно заменить выбранный список в черновике.",
+  "Check the fallback policy for this transport.":
+    "Проверьте режим резерва для выбранного протокола.",
+  "Check the saved profile": "Проверка сохранённого профиля",
+  "DNS changed elsewhere. Your draft is preserved. Review the saved policy and discard the draft to edit it.":
+    "Настройки DNS на роутере изменились. Ввод сохранён. Сверьте действующую политику и сбросьте черновик, чтобы редактировать новую версию.",
+  "DNS draft": "Черновик DNS",
+  "DNS result unknown. Check the saved profile and network operation. No automatic retry.":
+    "Результат операции DNS неизвестен. Сверьте сохранённый профиль и сетевую операцию. Автоматического повтора не будет.",
+  "Enter 1 to 4096 distinct domain names, up to 128 KiB.":
+    "Укажите от 1 до 4096 разных доменных имён общим объёмом до 128 КиБ.",
+  "Enter a different numeric backup IP.":
+    "Укажите другой IP-адрес резервного сервера.",
+  "Enter the DNS name on the server certificate.":
+    "Укажите имя DNS из сертификата сервера.",
+  "Enter the numeric IP of the primary DNS server.":
+    "Укажите IP-адрес основного сервера DNS.",
+  "Finish or cancel the list import first.":
+    "Сначала завершите или отмените импорт списка.",
+  "If encryption fails, this backup receives DNS queries in clear text.":
+    "При сбое шифрования резервный сервер получит DNS-запросы в открытом виде.",
+  "Loading LAN DNS…": "Загрузка DNS для LAN…",
+  "Local DNS and access": "Локальные записи и доступ",
+  "Reading back the saved DNS profile…": "Сверка сохранённого профиля DNS…",
+  "Remove the backup IP or explicitly allow a fallback.":
+    "Удалите резервный IP или явно разрешите резерв.",
+  "Replace draft list": "Заменить список в черновике",
+  "Saved forwarding mode": "Сохранённый режим пересылки",
+  "Saving will turn off encrypted DNS for this profile.":
+    "После сохранения шифрование DNS для этого профиля отключится.",
+  "The saved profile differs from this draft. Check the router before continuing.":
+    "Сохранённый профиль отличается от черновика. Сверьте настройки роутера, прежде чем продолжать.",
+  "Unencrypted fallback": "Резерв без шифрования",
+  "Use up to 32 source networks.": "Допустимо до 32 подсетей источника.",
+  "Verified list": "Проверенный список",
+  "Wait for a stable network operation before changing LAN DNS.":
+    "Дождитесь проверки состояния сети и завершения сетевой операции перед изменением DNS для LAN.",
+  "Discard DNS draft": "Сбросить черновик DNS",
+  "Return SERVFAIL": "Вернуть SERVFAIL",
+  "Allow plaintext backup": "Разрешить открытый резерв",
+  "The dnsmasq policy removes resolver filters, split rules and DNSSEC from this profile.":
+    "При переходе на dnsmasq профиль потеряет фильтры резолвера, правила Split DNS и проверку DNSSEC.",
+  "Saving will remove the DNS filter and its lists.":
+    "После сохранения фильтр DNS и его списки будут удалены.",
+  "I have checked the DNS protections that will be disabled.":
+    "Я проверил, какие меры защиты DNS отключатся.",
   "LAN DNS": "DNS для LAN",
   "LAN DNS settings saved.": "Настройки DNS для LAN сохранены.",
   "LAN interface": "Интерфейс LAN",
