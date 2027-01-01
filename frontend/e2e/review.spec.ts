@@ -1,3 +1,4 @@
+import { checkFirewallZones } from "./firewallZonesCheck";
 import { checkLanDNS } from "./lanDNSCheck";
 import { checkLanSegments } from "./lanSegmentsCheck";
 import { checkLanProfile } from "./lanProfileCheck";
@@ -1225,3 +1226,10 @@ test(
   "system monitor shares the sampled sources and separates gaps from zero",
   checkMonitor,
 );
+
+test("Firewall zones, explicit client routes and safe decisions", async ({
+  page,
+}, info) => {
+  test.setTimeout(95000);
+  await checkFirewallZones({ page }, info);
+});

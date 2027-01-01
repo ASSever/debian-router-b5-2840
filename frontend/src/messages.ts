@@ -1,5 +1,51 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Zone set detected in nftables": "Набор зон найден в nftables",
+  "The zone set alone cannot verify all rules. Test permitted and blocked traffic with new connections.":
+    "Наличие набора зон не гарантирует работу всех правил. Проверьте разрешённый и запрещённый трафик на новых соединениях.",
+  "Local services": "Локальные службы",
+  "Replies, DHCP and ICMPv6. No management.":
+    "Ответы, DHCP и ICMPv6. Управление закрыто.",
+  "DHCP and DNS": "DHCP и DNS",
+  "Local policy. LAN gateway protected.":
+    "Локальная политика. Шлюз LAN защищён.",
+  "WAN with IPv4 NAT": "Выход в WAN с IPv4 NAT",
+  "WAN only by default": "По умолчанию только WAN",
+  "Replies and allowed forwards": "Ответы и разрешённые пробросы",
+  "Forwarding blocked": "Пересылка запрещена",
+  "No forwarding through LAN or WAN": "Пересылка через LAN и WAN запрещена",
+  "Unknown policy": "Неизвестная политика",
+  "Input to router": "Вход на роутер",
+  "Forwarding policy": "Пересылка",
+  "Base policy by interface. Device rules, inter-zone rules and forwarding exceptions can change the result.":
+    "Базовая политика по интерфейсам. Учитывайте правила устройств, обмена между зонами и пробросы.",
+  "Client routes": "Маршруты клиентов",
+  "Kernel snapshot of LAN table 24224 and main default routes. A default route may belong to management.":
+    "Снимок таблицы ядра 24224 для LAN и маршрутов по умолчанию из main. Один из выходов может обслуживать управление.",
+  "Reading client routes…": "Чтение маршрутов клиентов…",
+  "Client routes are unavailable.": "Не удалось получить маршруты клиентов.",
+  "Refresh client routes": "Обновить маршруты клиентов",
+  "The kernel route list was truncated.":
+    "Показана только часть маршрутов ядра.",
+  "No matching routes in this snapshot.": "В снимке нет подходящих маршрутов.",
+  "Hide client routes": "Скрыть маршруты клиентов",
+  "Show client routes": "Показать маршруты клиентов",
+  "Firewall profile off": "Профиль выключен",
+  "Temporary settings": "Временные настройки",
+  "Profile configured": "Профиль настроен",
+  "Firewall and IPv4 NAT": "Межсетевой экран и IPv4 NAT",
+  "Selected WAN": "Выбранный WAN",
+  "Zone revision": "Ревизия зон",
+  "No WAN route selected. Check the IPv4 gateway and the backup link.":
+    "Маршрут WAN не выбран. Проверьте шлюз IPv4 и резервный канал.",
+  "First use requires a confirmed LAN, a WAN default route and a free policy table. Management protection remains separate.":
+    "Для включения подтвердите LAN, проверьте маршрут по умолчанию через WAN и доступность таблицы 24224. Защита управления работает отдельно.",
+  "Zone defaults are not confirmed in the kernel. Check LAN, WAN and installed rules.":
+    "Зональная политика в ядре не подтверждена. Проверьте LAN, WAN и установленные правила.",
+  "Check the operation and reload the firewall status before retrying.":
+    "Перед повтором сверьте операцию и обновите состояние экрана.",
+  "Test a new LAN connection and a separate SSH login. Check that management is blocked from WAN.":
+    "Проверьте новое соединение из LAN и отдельный вход по SSH. Убедитесь, что управление со стороны WAN закрыто.",
   "MTU and MRU must fit the current line. Maximum {max} bytes.":
     "MTU и MRU ограничены параметрами линии. Максимум {max} байт.",
   "Reconnect interrupts the current session and uses only the saved account.":

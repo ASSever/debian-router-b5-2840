@@ -1,11 +1,15 @@
+import FirewallZones, { type Zone } from "./FirewallZones";
 import PanelReadNotice from "./PanelReadNotice";
 import { usePanelRead } from "./usePanelRead";
 import { knownMessage, useLocale } from "./locale";
 import type { ApiRequest } from "./api";
 import { useApi } from "./auth";
-import { useFormTransaction } from "./networkTransaction";
+import {
+  useFormTransaction,
+  useNetworkTransaction,
+} from "./networkTransaction";
 import FormCountdown from "./FormCountdown";
-import { Fragment, useCallback, useState } from "react";
+import { Fragment, useCallback, useRef, useState } from "react";
 import FirewallRulesPanel, {
   type FirewallTransaction,
 } from "./FirewallRulesPanel";
@@ -18,12 +22,23 @@ export type Status = {
   pending?: FirewallTransaction;
   zone_revision?: number;
   zones_active?: boolean;
-  zones?: {
-    name: string;
-    interfaces: string[];
-    role?: "guest" | "iot";
-  }[];
+  zones?: Zone[];
 };
+
+function validZones(zones: Zone[]) {
+  return (
+    Array.isArray(zones) &&
+    zones.every(
+      (zone) =>
+        zone &&
+        typeof zone.name === "string" &&
+        Array.isArray(zone.interfaces) &&
+        zone.interfaces.every((name) => typeof name === "string") &&
+        typeof zone.input === "string" &&
+        typeof zone.forward === "string",
+    )
+  );
+}
 
 async function request<T>(
   api: ApiRequest,
@@ -53,6 +68,18 @@ async function request<T>(
       details[data.error] ?? "Could not update firewall settings.",
     );
   }
+  const finish = path === "/confirm" || path === "/rollback";
+  if (
+    finish
+      ? response.status !== 200 ||
+        data?.status !== (path === "/confirm" ? "confirmed" : "rolled_back")
+      : response.status !== 202 ||
+        !/^[0-9a-f]{32}$/.test(data?.transaction_id) ||
+        !Number.isFinite(Date.parse(data?.expires_at))
+  )
+    throw new Error(
+      "Check the operation and reload the firewall status before retrying.",
+    );
   return data;
 }
 
@@ -67,30 +94,55 @@ export default function FirewallPanel({
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const pending = status?.pending;
+  const network = useNetworkTransaction();
+  const writing = useRef(false);
   const clock = useFormTransaction("firewall", pending?.transaction_id);
 
   const receive = useCallback((value: Status) => {
-    if (typeof value?.enabled !== "boolean")
+    if (
+      typeof value?.enabled !== "boolean" ||
+      (value.wan !== undefined && typeof value.wan !== "string") ||
+      (value.zone_revision !== undefined &&
+        !Number.isSafeInteger(value.zone_revision)) ||
+      (value.zones_active !== undefined &&
+        typeof value.zones_active !== "boolean") ||
+      (value.zones !== undefined && !validZones(value.zones)) ||
+      (value.pending !== undefined &&
+        !/^[0-9a-f]{32}$/.test(value.pending?.transaction_id))
+    )
       throw new Error("Invalid firewall status");
     setStatus(value);
+    setMessage("");
   }, []);
   const read = usePanelRead(endpoint, receive, {
     revision: clock.revision,
     paused: clock.changing,
   });
-  const blocked = busy || read.loading || !!read.error;
+  const stale = read.loading || !!read.error || !!message;
+  const blocked = busy || stale || network.blocked;
+  const migrate =
+    status?.enabled &&
+    status.zone_revision === 0 &&
+    status.zones_active === false &&
+    !!status.zones?.length;
+  const applyBlocked =
+    blocked || !status?.wan || !!pending || (status.enabled && !migrate);
+  const confirmBlocked = busy || stale || !clock.canConfirm;
 
   function showPending(value: FirewallTransaction) {
     setStatus((previous) => ({ ...previous, enabled: true, pending: value }));
   }
 
   async function update(action: "apply" | "migrate" | "confirm" | "rollback") {
-    if ((action === "apply" || action === "migrate") && blocked) return;
+    if (writing.current || document.hidden) return;
+    if ((action === "apply" || action === "migrate") && applyBlocked) return;
+    if (action === "confirm" && confirmBlocked) return;
     if (
       (action === "confirm" || action === "rollback") &&
       (!pending || !clock.allow(action))
     )
       return;
+    writing.current = true;
     setBusy(true);
     setMessage("");
     try {
@@ -110,12 +162,19 @@ export default function FirewallPanel({
             transaction_id: pending.transaction_id,
           });
         }
-        read.refresh();
       }
     } catch (error) {
-      setMessage(knownMessage(error, "Could not update firewall settings."));
+      setMessage(
+        knownMessage(
+          error,
+          "Check the operation and reload the firewall status before retrying.",
+        ),
+      );
     } finally {
+      // A new transaction stage triggers its own read, even after a lost reply.
+      // With an unchanged stage a rejected write needs an explicit status refresh.
       clock.refresh();
+      writing.current = false;
       setBusy(false);
     }
   }
@@ -137,99 +196,76 @@ export default function FirewallPanel({
         stale={!!status}
         busy={busy}
       />
-      <div hidden={routing && !pending}>
-        <h3>{t("Firewall and NAT")}</h3>
-        {status?.wan && <p>WAN {status.wan}</p>}
-        {!!status?.zones?.length && (
-          <>
-            <p>
-              {t(
-                status.zones_active
-                  ? "Firewall zone policy active"
-                  : status.zone_revision === 0
-                    ? "Legacy firewall policy"
-                    : "Firewall zone policy unavailable",
-              )}
-            </p>
-            <ul aria-label={t("Firewall zones")}>
-              {status.zones.map(({ name, interfaces, role }) => (
-                <li key={name}>
-                  {name === "management"
-                    ? t("Management zone")
-                    : name === "unknown"
-                      ? t("Unknown zone")
-                      : name.toUpperCase()}
-                  {" · "}
-                  {interfaces.join(", ") || "—"}
-                  {role &&
-                    ` · ${t(role === "guest" ? "Guest VLAN" : "IoT VLAN")}`}
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-        {pending ? (
-          <div className="pending-banner" tabIndex={-1}>
-            {clock.canConfirm && (
-              <p role="status">
-                {t("Verify traffic and management access before confirming.")}
-              </p>
-            )}
-            <FormCountdown
-              seconds={clock.seconds}
-              canRollback={clock.canRollback}
-              retry={() => {
-                read.refresh();
-                clock.refresh();
-              }}
+      {(!routing || pending) && (
+        <div>
+          <h3>{t("Firewall and NAT")}</h3>
+          {status && !read.denied && (
+            <FirewallZones
+              key={pending?.transaction_id ?? "saved"}
+              status={status}
+              stale={stale}
             />
-            <div className="static-wan-actions">
-              <button
-                type="button"
-                className="primary-button"
-                disabled={busy || !clock.canConfirm}
-                onClick={() => void update("confirm")}
-              >
-                {t("Confirm firewall")}
-              </button>
-              <button
-                type="button"
-                className="danger-button"
-                disabled={busy || !clock.canRollback}
-                onClick={() => void update("rollback")}
-              >
-                {t("Restore previous firewall")}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="static-wan-actions">
-            {status?.enabled ? (
-              status.zone_revision === 0 ? (
+          )}
+          {pending ? (
+            <div className="pending-banner" tabIndex={-1}>
+              {!confirmBlocked && (
+                <p role="status">
+                  {t(
+                    "Test a new LAN connection and a separate SSH login. Check that management is blocked from WAN.",
+                  )}
+                </p>
+              )}
+              <FormCountdown
+                seconds={clock.seconds}
+                canRollback={clock.canRollback}
+                retry={() => {
+                  read.refresh();
+                  clock.refresh();
+                }}
+              />
+              <div className="static-wan-actions">
                 <button
                   type="button"
                   className="primary-button"
-                  disabled={blocked || !status.wan}
-                  onClick={() => void update("migrate")}
+                  disabled={confirmBlocked}
+                  onClick={() => void update("confirm")}
                 >
-                  {t("Apply firewall zones temporarily")}
+                  {t("Confirm firewall")}
                 </button>
-              ) : (
-                <p>{t("Firewall and IPv4 NAT are configured.")}</p>
-              )
-            ) : (
-              <button
-                type="button"
-                className="primary-button"
-                disabled={blocked || !status?.wan}
-                onClick={() => void update("apply")}
-              >
-                {t("Apply firewall and NAT temporarily")}
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+                <button
+                  type="button"
+                  className="danger-button"
+                  disabled={busy || !clock.canRollback}
+                  onClick={() => void update("rollback")}
+                >
+                  {t("Restore previous firewall")}
+                </button>
+              </div>
+            </div>
+          ) : (
+            status &&
+            (!status.enabled || migrate) && (
+              <div className="static-wan-actions">
+                <button
+                  type="button"
+                  className="primary-button"
+                  disabled={applyBlocked}
+                  onClick={() => void update(migrate ? "migrate" : "apply")}
+                >
+                  {t(
+                    migrate
+                      ? "Apply firewall zones temporarily"
+                      : "Apply firewall and NAT temporarily",
+                  )}
+                </button>
+                {network.active && !busy && (
+                  <p>{t("Finish the current network change first.")}</p>
+                )}
+              </div>
+            )
+          )}
+        </div>
+      )}
       {routing && status && !status.enabled && (
         <RoutingPanel diagnosticsOnly readOnly onPending={showPending} />
       )}

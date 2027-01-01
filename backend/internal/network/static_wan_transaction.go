@@ -206,7 +206,8 @@ func (m *StaticWANManager) confirmNetworkChange(ctx context.Context, id, destina
 			exists, err := m.firewallTableExists(ctx)
 			matches = destination == "" && m.now().Before(*record.FirewallExpiry) && err == nil && exists
 		} else if record.FirewallExpiry != nil {
-			matches = destination == "" && m.now().Before(*record.FirewallExpiry) && m.firewallReady(ctx)
+			matches = destination == "" && m.now().Before(*record.FirewallExpiry) && m.firewallReady(ctx) &&
+				(record.FirewallZones || m.routingReady(ctx))
 		} else if record.LAN != nil {
 			matches = m.lanMatches(ctx, *record.LAN, destination)
 		} else if destination == "" {
