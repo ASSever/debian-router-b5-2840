@@ -1125,6 +1125,31 @@ export const russian: Readonly<Record<string, string>> = {
     "Действует ручная конфигурация. Редактирование в панели отключено.",
   "Publish up to six DNS records. Only enabled profiles send requests.":
     "Можно добавить до шести записей DNS. Запросы отправляют только включённые профили.",
+  "Check the profile ID and the full DNS name.":
+    "Проверьте идентификатор профиля и полное доменное имя.",
+  "Use HTTPS without credentials or a port. Use /nic/update for updates and / or /ip for address checks.":
+    "Укажите HTTPS без данных доступа и порта. Путь обновления /nic/update, проверки адреса / или /ip.",
+  "Check the outgoing interface.": "Проверьте исходящий интерфейс.",
+  "DynDNS2 needs A and at least 300 seconds.":
+    "Для DynDNS2 нужна запись A и интервал от 300 секунд.",
+  "Enter both provider credentials for this endpoint.":
+    "Для этого адреса нужны логин и пароль провайдера.",
+  "Refresh DDNS": "Обновить статус DDNS",
+  "Checking saved settings…": "Сверяем сохранённые настройки…",
+  "Profile removed. The provider record remains.":
+    "Профиль удалён. Запись у провайдера сохранена.",
+  "Profile saved. Check the provider result separately.":
+    "Профиль сохранён. Проверьте результат у провайдера отдельно.",
+  "Deleting the profile leaves the DNS record at the provider.":
+    "После удаления профиля DNS-запись останется у провайдера.",
+  "The first save starts the service and enables it on boot. Only enabled records are sent.":
+    "Первое сохранение запускает службу и включает её автозапуск. Отправляются только включённые записи.",
+  "Automatic updates paused. Check the provider response and credentials.":
+    "Автоматические обновления приостановлены. Проверьте ответ провайдера и данные доступа.",
+  seconds: "с",
+  "Provider result": "Результат у провайдера",
+  "Observed address": "Обнаруженный адрес",
+  state_write_failed: "Не удалось сохранить результат проверки",
   "Published address": "Опубликованный адрес",
   "Last update": "Последнее обновление",
   "Next retry": "Следующий повтор",
