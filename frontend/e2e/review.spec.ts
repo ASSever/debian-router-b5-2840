@@ -1,3 +1,4 @@
+import { checkLanDNS } from "./lanDNSCheck";
 import { checkLanSegments } from "./lanSegmentsCheck";
 import { checkLanProfile } from "./lanProfileCheck";
 import { checkSQM } from "./sqmCheck";
@@ -30,6 +31,13 @@ import { checkWorkbench } from "./workbenchCheck";
 import { checkSession } from "./sessionCheck";
 import { checkTheme } from "./themeCheck";
 import { expect, test } from "@playwright/test";
+
+test("LAN resolver protects fallback, list review, reads and DNS writes", async ({
+  page,
+}, info) => {
+  test.setTimeout(95000);
+  await checkLanDNS({ page }, info);
+});
 
 test("LAN segment port assignments, bridge preview and local AP comparison", async ({
   page,
