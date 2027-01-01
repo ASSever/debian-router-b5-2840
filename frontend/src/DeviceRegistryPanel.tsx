@@ -1,4 +1,4 @@
-import RegistryProfile from "./RegistryProfile";
+import RegistryProfile, { type ClientSection } from "./RegistryProfile";
 import { usePanelDialog } from "./usePanelDialog";
 import "./registry.css";
 import DeviceProfileEditor from "./DeviceProfileEditor";
@@ -125,6 +125,7 @@ export default function DeviceRegistryPanel({
   const source = useRef<HTMLButtonElement | null>(null);
   const field = useRef<HTMLInputElement>(null);
   const previous = useRef(false);
+  const destination = useRef<ClientSection | null>(null);
   const [choice, setChoice] = useState<Device>();
   const card = useRef<HTMLElement>(null);
   const { switchItem } = useContext(DraftContext);
@@ -182,21 +183,33 @@ export default function DeviceRegistryPanel({
     !found || readFailed || !!snapshot?.stale || !!snapshot?.truncated;
   const conflict = selected?.addresses.some((a) => a.confidence === "conflict");
   const inspecting = registry && panel.active;
+  function focusSection(target: ClientSection) {
+    const section = card.current?.querySelector<HTMLElement>("#" + target);
+    section?.focus({ preventScroll: true });
+    section?.scrollIntoView({ block: "start" });
+  }
+  function jump(target: ClientSection) {
+    if (host) focusSection(target);
+    else {
+      destination.current = target;
+      panel.dismiss();
+    }
+  }
   useEffect(() => {
     if (
       previous.current &&
       !inspecting &&
       !document.querySelector("dialog[open]")
     ) {
-      if (source.current?.isConnected) source.current.focus();
+      if (destination.current) focusSection(destination.current);
+      else if (source.current?.isConnected) source.current.focus();
       else field.current?.focus();
-    }
-    previous.current = inspecting;
-  }, [inspecting]);
-  useEffect(() => {
-    if (selection && (!registry || (deviceId && !panel.active)))
+    } else if (selection && (!registry || (deviceId && !inspecting))) {
       card.current?.focus();
-  }, [selection, registry, deviceId, panel.active]);
+    }
+    if (!inspecting) destination.current = null;
+    previous.current = inspecting;
+  }, [selection, registry, deviceId, inspecting]);
 
   function choose(device: Device, button: HTMLButtonElement) {
     if (saving || unreliable(device)) return;
@@ -417,6 +430,7 @@ export default function DeviceRegistryPanel({
           <RegistryProfile
             host={host}
             panel={panel}
+            jump={jump}
             device={selected}
             stale={stale}
             missing={!found}

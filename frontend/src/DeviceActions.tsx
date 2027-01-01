@@ -32,8 +32,18 @@ export default function DeviceActions({
   const ips = confirmedAddresses(device);
   const primary = !lanStale && list?.zone === device.zone;
   return (
-    <section aria-label={t("Client actions")} className="device-traffic">
-      <h5>{t("Client actions")}</h5>
+    <section
+      tabIndex={-1}
+      id="client-actions"
+      aria-label={t("Client actions")}
+      className="device-traffic client-actions"
+    >
+      <h5>
+        {t("Client actions")}
+        <span className="client-binding">
+          {device.zone} · {device.mac}
+        </span>
+      </h5>
       {stale || !device.device_id || !ips.length ? (
         <p role="status">{t("Cannot confirm this client. Reopen its card.")}</p>
       ) : !primary ? (
@@ -88,7 +98,10 @@ function Actions({ device, ips }: { device: Device; ips: string[] }) {
   }, [api, request]);
   const loading = request > 0 && !data;
   const { firewall, rules, routing, queue, client } = data ?? {};
-  const state = { deviceId: device.device_id };
+  const state = {
+    deviceId: device.device_id,
+    binding: { zone: device.zone, mac: device.mac, addresses: ips },
+  };
   const match = (mac?: string) => mac?.toLowerCase() === device.mac;
   const config = rules?.rules;
   const index =
@@ -135,145 +148,161 @@ function Actions({ device, ips }: { device: Device; ips: string[] }) {
               "Snapshot at last check. Shared rules can also affect this client.",
             )}
           </p>
-          <h6>{t("Device internet access")}</h6>
-          {firewall?.enabled === false ? (
-            <p>
-              {t(
-                "Firewall disabled. Access and forwarding cannot be confirmed.",
-              )}
-            </p>
-          ) : !config ? (
-            <p role="alert">{t("Firewall rules are unavailable.")}</p>
-          ) : (
-            <>
-              <p>
-                {index < 0
-                  ? t("No device restrictions configured.")
-                  : !access
-                    ? t("Effective rule unavailable")
-                    : t(
-                        access === "block"
-                          ? "Internet blocked"
-                          : "Subject to normal firewall rules",
+          <div className="client-checks">
+            <div>
+              <h6>{t("Device internet access")}</h6>
+              {firewall?.enabled === false ? (
+                <p>
+                  {t(
+                    "Firewall disabled. Access and forwarding cannot be confirmed.",
+                  )}
+                </p>
+              ) : !config ? (
+                <p role="alert">{t("Firewall rules are unavailable.")}</p>
+              ) : (
+                <>
+                  <p>
+                    {index < 0
+                      ? t("No device restrictions configured.")
+                      : !access
+                        ? t("Effective rule unavailable")
+                        : t(
+                            access === "block"
+                              ? "Internet blocked"
+                              : "Subject to normal firewall rules",
+                          )}
+                  </p>
+                  {policies.map((r, i) => (
+                    <p key={i}>
+                      {r.family} · {r.destination_zone} · {r.protocol} ·{" "}
+                      {r.destination_cidr || "*"} · {r.action}
+                    </p>
+                  ))}
+                  <h6>{t("Enabled forwards to confirmed addresses")}</h6>
+                  {forwards.length === 0 && <p>{t("No matching entries.")}</p>}
+                  {forwards.map((r, i) => (
+                    <p key={i}>
+                      {r.protocol} · {r.wan_port}
+                      {r.wan_end ? "–" + r.wan_end : ""} → {r.lan_address}:
+                      {r.lan_port}
+                    </p>
+                  ))}
+                  {!rules?.policy_editable && (
+                    <p>{t("Device rules require an active zone policy.")}</p>
+                  )}
+                  {editable && config.revision ? (
+                    <DeviceLink to={deviceTargets.firewall} state={state}>
+                      {t("Review firewall and forwards")}
+                    </DeviceLink>
+                  ) : (
+                    <p>
+                      {t(
+                        "A pending change or missing revision prevents editing.",
                       )}
-              </p>
-              {policies.map((r, i) => (
-                <p key={i}>
-                  {r.family} · {r.destination_zone} · {r.protocol} ·{" "}
-                  {r.destination_cidr || "*"} · {r.action}
-                </p>
-              ))}
-              <h6>{t("Enabled forwards to confirmed addresses")}</h6>
-              {forwards.length === 0 && <p>{t("No matching entries.")}</p>}
-              {forwards.map((r, i) => (
-                <p key={i}>
-                  {r.protocol} · {r.wan_port}
-                  {r.wan_end ? "–" + r.wan_end : ""} → {r.lan_address}:
-                  {r.lan_port}
-                </p>
-              ))}
-              {!rules?.policy_editable && (
-                <p>{t("Device rules require an active zone policy.")}</p>
-              )}
-              {editable && config.revision ? (
-                <DeviceLink to={deviceTargets.firewall} state={state}>
-                  {t("Review firewall and forwards")}
-                </DeviceLink>
-              ) : (
-                <p>
-                  {t("A pending change or missing revision prevents editing.")}
-                </p>
-              )}
-            </>
-          )}
-          <h6>{t("Routing policies")}</h6>
-          {!routing?.config ? (
-            <p>{t("Could not verify routing policies.")}</p>
-          ) : (
-            <>
-              {!paths.length && <p>{t("No matching entries.")}</p>}
-              {paths.map((r) => (
-                <p key={r.priority}>
-                  #{r.priority} · {r.mac || r.ip || "LAN"} → {r.destination} ·{" "}
-                  {r.protocol} ·{" "}
-                  {t(
-                    r.path === "direct" ? "Direct route" : "Alternate gateway",
+                    </p>
                   )}
-                </p>
-              ))}
-              {editable && routing.revision ? (
-                <DeviceLink to={deviceTargets.routing} state={state}>
-                  {t("Review shared routing policies")}
-                </DeviceLink>
+                </>
+              )}
+            </div>
+            <div>
+              <h6>{t("Routing policies")}</h6>
+              {!routing?.config ? (
+                <p>{t("Could not verify routing policies.")}</p>
               ) : (
-                <p>
-                  {t("A pending change or missing revision prevents editing.")}
-                </p>
-              )}
-            </>
-          )}
-          <h6>SQM</h6>
-          {!queue ? (
-            <p>{t("SQM status unavailable.")}</p>
-          ) : !queue.available ||
-            queue.lan !== device.zone ||
-            !queue.clients_available ? (
-            <p>{t("LAN classification unavailable.")}</p>
-          ) : (
-            <>
-              <p>
-                {limit
-                  ? t("Upload {up} · Download {down} kbit/s", {
-                      up: limit.up_kbit,
-                      down: limit.down_kbit,
-                    }) +
-                    " · " +
-                    limit.priority
-                  : t("No individual limit.")}
-              </p>
-              {queue.profile && (
-                <p>
-                  {t(
-                    queue.active
-                      ? "Review the active shared queue before changing limits."
-                      : "Configured queue is inactive.",
+                <>
+                  {!paths.length && <p>{t("No matching entries.")}</p>}
+                  {paths.map((r) => (
+                    <p key={r.priority}>
+                      #{r.priority} · {r.mac || r.ip || "LAN"} → {r.destination}{" "}
+                      · {r.protocol} ·{" "}
+                      {t(
+                        r.path === "direct"
+                          ? "Direct route"
+                          : "Alternate gateway",
+                      )}
+                    </p>
+                  ))}
+                  {editable && routing.revision ? (
+                    <DeviceLink to={deviceTargets.routing} state={state}>
+                      {t("Review shared routing policies")}
+                    </DeviceLink>
+                  ) : (
+                    <p>
+                      {t(
+                        "A pending change or missing revision prevents editing.",
+                      )}
+                    </p>
                   )}
-                </p>
+                </>
               )}
-              {queue.revision && (
-                <DeviceLink to={deviceTargets.internet} state={state}>
-                  {t("Review client limits")}
-                </DeviceLink>
+            </div>
+            <div>
+              <h6>SQM</h6>
+              {!queue ? (
+                <p>{t("SQM status unavailable.")}</p>
+              ) : !queue.available ||
+                queue.lan !== device.zone ||
+                !queue.clients_available ? (
+                <p>{t("LAN classification unavailable.")}</p>
+              ) : (
+                <>
+                  <p>
+                    {limit
+                      ? t("Upload {up} · Download {down} kbit/s", {
+                          up: limit.up_kbit,
+                          down: limit.down_kbit,
+                        }) +
+                        " · " +
+                        limit.priority
+                      : t("No individual limit.")}
+                  </p>
+                  {queue.profile && (
+                    <p>
+                      {t(
+                        queue.active
+                          ? "Review the active shared queue before changing limits."
+                          : "Configured queue is inactive.",
+                      )}
+                    </p>
+                  )}
+                  {queue.revision && (
+                    <DeviceLink to={deviceTargets.internet} state={state}>
+                      {t("Review client limits")}
+                    </DeviceLink>
+                  )}
+                </>
               )}
-            </>
-          )}
-          <h6>VPN</h6>
-          {!client || client.stale ? (
-            <p>{t("VPN status unavailable.")}</p>
-          ) : (
-            <>
-              <p>
-                {!selected
-                  ? t("No client profile selected.")
-                  : !vpnMatch
-                    ? t(
-                        "Selected VPN profile does not match this MAC and its confirmed addresses.",
-                      )
-                    : t(
-                        client.active
-                          ? "Client tunnel active"
-                          : "Client tunnel inactive",
-                      ) +
-                      " · " +
-                      selected.mode +
-                      " · " +
-                      (client.kill_switch || unknown)}
-              </p>
-              <DeviceLink to={deviceTargets.vpn} state={state}>
-                {t("Review VPN selection")}
-              </DeviceLink>
-            </>
-          )}
+            </div>
+            <div>
+              <h6>VPN</h6>
+              {!client || client.stale ? (
+                <p>{t("VPN status unavailable.")}</p>
+              ) : (
+                <>
+                  <p>
+                    {!selected
+                      ? t("No client profile selected.")
+                      : !vpnMatch
+                        ? t(
+                            "Selected VPN profile does not match this MAC and its confirmed addresses.",
+                          )
+                        : t(
+                            client.active
+                              ? "Client tunnel active"
+                              : "Client tunnel inactive",
+                          ) +
+                          " · " +
+                          selected.mode +
+                          " · " +
+                          (client.kill_switch || unknown)}
+                  </p>
+                  <DeviceLink to={deviceTargets.vpn} state={state}>
+                    {t("Review VPN selection")}
+                  </DeviceLink>
+                </>
+              )}
+            </div>
+          </div>
         </>
       )}
     </>

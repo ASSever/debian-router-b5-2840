@@ -123,8 +123,21 @@ export default function DeviceTraffic({
       ? lookup(list, mac)?.address
       : undefined;
   return (
-    <section className="device-traffic" aria-label={t("Device traffic")}>
-      <h5>{t("Addresses and current rates")}</h5>
+    <section
+      tabIndex={-1}
+      id="client-traffic"
+      className="device-traffic"
+      aria-label={t("Device traffic")}
+    >
+      {stale && (
+        <p role="status">{t("The displayed data may be out of date.")}</p>
+      )}
+      <h5>
+        {t("Addresses and current rates")}
+        <span className="client-binding">
+          {device.zone} · {device.mac}
+        </span>
+      </h5>
       {detail?.stale && (
         <p role="status">
           {t("Device observations are stale or unavailable.")}
@@ -256,11 +269,12 @@ export default function DeviceTraffic({
               )}
             </p>
           )}
-          {history.stale && history.total && (
-            <p className="device-warning">
-              {t("Attribution is stale or its time is unknown.")}
-            </p>
-          )}
+          {(history.stale || stale || detail?.stale || detail?.truncated) &&
+            history.total && (
+              <p className="device-warning">
+                {t("Attribution is stale or its time is unknown.")}
+              </p>
+            )}
           {history.reset && (
             <p className="device-warning">
               {t("A LAN counter reset during this period.")}

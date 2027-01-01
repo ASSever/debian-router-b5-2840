@@ -1,8 +1,14 @@
 import { sections } from "./sections";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import DeviceLink from "./DeviceLink";
-import { AuthContext, useAuth } from "./auth";
-import type { ApiRequest } from "./api";
+import { AuthContext, useAuth, type DeviceBinding } from "./auth";
+import { ApiError, type ApiRequest } from "./api";
 import { useLocale } from "./locale";
 import type { Device, Snapshot } from "./DeviceRegistryPanel";
 import { DeviceOriginContext, confirmedAddresses } from "./deviceOriginContext";
@@ -10,13 +16,16 @@ import { loadReservations } from "./dhcpReservations";
 
 export default function DeviceOrigin({
   id,
+  binding,
   children,
 }: {
   id?: string;
+  binding?: DeviceBinding;
   children: ReactNode;
 }) {
   const auth = useAuth();
   const { api } = auth;
+  const invalidated = useRef(false);
   const [changed, markChanged] = useState(false);
   const [others, setOthers] = useState<string[]>([]);
   const { t } = useLocale();
@@ -33,14 +42,29 @@ export default function DeviceOrigin({
         ]);
         if (!response.ok) throw new Error();
         const snap: Snapshot = await response.json();
-        const candidate = snap.devices.find(
-          (d) => d.device_id === id && d.zone === lan.zone,
-        );
+        // Compare the entire original binding but derive headers only from fresh data.
+        const candidates = snap.devices.filter((d) => d.device_id === id);
+        const candidate = candidates[0];
+        const addresses = candidate ? confirmedAddresses(candidate) : [];
         if (
-          !candidate ||
+          !binding ||
+          candidates.length !== 1 ||
+          candidate.zone !== lan.zone ||
+          candidate.zone !== binding.zone ||
+          candidate.mac !== binding.mac ||
           snap.stale ||
           snap.truncated ||
-          !confirmedAddresses(candidate).length
+          candidate.addresses.some((a) => a.confidence === "conflict") ||
+          !addresses.length ||
+          addresses.length !== binding.addresses.length ||
+          addresses.some((address, i) => address !== binding.addresses[i]) ||
+          snap.devices.some(
+            (d) =>
+              d !== candidate &&
+              d.zone === candidate.zone &&
+              (d.mac === candidate.mac ||
+                confirmedAddresses(d).some((ip) => addresses.includes(ip))),
+          )
         )
           throw new Error();
         if (!signal.aborted) {
@@ -62,7 +86,7 @@ export default function DeviceOrigin({
     }
     void resolve();
     return () => c.abort();
-  }, [api, id]);
+  }, [api, id, binding]);
   const current = item && item.device_id === id ? item : undefined;
   const scoped = useCallback<ApiRequest>(
     async (path, options = {}) => {
@@ -77,15 +101,20 @@ export default function DeviceOrigin({
       const vpn =
         method === "POST" &&
         ["/api/vpn/prepare", "/api/vpn/apply"].includes(path);
-      if (!current || (!policy && !vpn)) return api(path, options);
+      // Keep cancellation and recovery available, even after a binding conflict.
+      if (!policy && !vpn) return api(path, options);
+      if (!current || invalidated.current)
+        throw new ApiError("http", 409, "device_binding_changed");
       const headers = new Headers(options.headers);
       headers.set(
         "X-Router-Device",
         [current.device_id, ...confirmedAddresses(current)].join(" "),
       );
       const result = await api(path, { ...options, headers });
-      if (result.headers.get("X-Router-Device-Changed") === "1")
+      if (result.headers.get("X-Router-Device-Changed") === "1") {
+        invalidated.current = true;
         markChanged(true);
+      }
       return result;
     },
     [api, current],
@@ -100,7 +129,8 @@ export default function DeviceOrigin({
         {current ? (
           <p>
             {t("Selected client")} · <bdi>{current.name || current.zone}</bdi> ·{" "}
-            {current.mac}
+            {current.mac} · {current.zone} ·{" "}
+            {confirmedAddresses(current).join(", ")}
           </p>
         ) : (
           <p role="status">
