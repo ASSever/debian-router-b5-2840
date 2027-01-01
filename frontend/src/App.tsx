@@ -687,7 +687,7 @@ function RouterApp() {
                             )}
                             {path === "/ddns" && (
                               <div className="ui-page">
-                                <DDNSPanel />
+                                <DDNSPanel workstation={workbench} />
                               </div>
                             )}
                             {path === "/containers" && (

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { ApiError, requireOK, jsonBody } from "./api";
 import { useApi } from "./auth";
 
@@ -15,12 +15,32 @@ const errors: Record<string, string> = {
   service_protected: "This service is protected.",
 };
 
-export function useSettings<T extends { revision: string }>(url: string) {
+export function useSettings<T extends { revision: string }>(
+  url: string,
+  valid?: (value: T) => boolean,
+) {
   const api = useApi();
   const [data, setData] = useState<T>();
   const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [attempt, update] = useState(0);
+  const [uncertain, setUncertain] = useState(false);
+  const [reading, setReading] = useState(false);
+  const inFlight = useRef(false);
+  const checked = useRef(false);
+  const refresh = () => {
+    setReading(true);
+    update((n) => n + 1);
+  };
+  const resetResult = () => {
+    setMessage("");
+    setUncertain(false);
+  };
+  function validate(value: T) {
+    if (!value?.revision || (valid && !valid(value))) throw Error();
+    return value;
+  }
   useEffect(() => {
     if (busy) return;
     const c = new AbortController();
@@ -31,28 +51,37 @@ export function useSettings<T extends { revision: string }>(url: string) {
           await api(url, { signal: c.signal, timeoutMs: 8000 }),
         );
         const result: T = await response.json();
-        if (!result.revision) throw new Error();
-        if (!c.signal.aborted) {
+        if (!result?.revision || (valid && !valid(result))) throw new Error();
+        if (!c.signal.aborted && !inFlight.current) {
           setData(result);
           setStale(false);
         }
       } catch {
-        if (!c.signal.aborted) setStale(true);
+        if (!c.signal.aborted && !inFlight.current) setStale(true);
       }
-      if (!c.signal.aborted) timer = window.setTimeout(poll, 10000);
+      if (!c.signal.aborted) {
+        setReading(false);
+        timer = window.setTimeout(poll, 10000);
+      }
     }
-    void poll();
+    if (checked.current) {
+      checked.current = false;
+      timer = window.setTimeout(poll, 10000);
+    } else void poll();
     return () => {
       c.abort();
       window.clearTimeout(timer);
     };
-  }, [api, busy, url]);
+  }, [api, busy, url, attempt, valid]);
   async function apply(
     change: unknown,
     password: FormDataEntryValue | null,
     test = false,
+    verify?: (data: T) => boolean,
   ) {
-    if (busy || stale) return false;
+    if (busy || stale || inFlight.current || reading || (verify && uncertain))
+      return false;
+    inFlight.current = true;
     setBusy(true);
     setMessage("");
     try {
@@ -63,24 +92,56 @@ export function useSettings<T extends { revision: string }>(url: string) {
           ...jsonBody({ change, password, confirm: true }),
         }),
       );
-      const next: T = await r.json();
-      if (!next.revision) throw new Error();
-      setData(next);
+      const next = validate(await r.json());
+      if (verify) {
+        if (!verify(next)) throw Error();
+        const response = await requireOK(await api(url, { timeoutMs: 8000 }));
+        const current = validate(await response.json());
+        if (current.revision !== next.revision || !verify(current))
+          throw Error();
+        checked.current = true;
+        setData(current);
+      } else setData(next);
       setMessage(
         test ? "Connection verified. No settings saved." : "Settings saved.",
       );
       return true;
     } catch (e) {
+      if (
+        verify &&
+        (!(e instanceof ApiError) ||
+          !e.status ||
+          e.status >= 500 ||
+          e.status === 409)
+      ) {
+        setUncertain(true);
+        setStale(true);
+      }
       setMessage(
         e instanceof ApiError && e.status === 429
           ? "Too many attempts. Try again later."
-          : (e instanceof ApiError && e.code && errors[e.code]) ||
+          : (e instanceof ApiError &&
+              e.code &&
+              Object.hasOwn(errors, e.code) &&
+              errors[e.code]) ||
               "Service result unknown. Check the current state.",
       );
       return false;
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
-  return { data, stale, busy, message, apply, setMessage };
+  return {
+    data,
+    stale,
+    busy,
+    message,
+    apply,
+    setMessage,
+    refresh,
+    reading,
+    uncertain,
+    resetResult,
+  };
 }

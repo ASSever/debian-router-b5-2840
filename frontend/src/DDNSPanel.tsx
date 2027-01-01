@@ -1,55 +1,98 @@
 import DraftForm from "./DraftForm";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSettings } from "./useSettings";
 import { useLocale } from "./locale";
-
-type Row = {
-  id: string;
-  enabled: boolean;
-  type: string;
-  provider: string;
-  endpoint: string;
-  record: string;
-  device: string;
-  address_url: string;
-  interval_seconds: number;
-  allow_private: boolean;
-  configured: boolean;
-  status: {
-    result: string;
-    error?: string;
-    checked_at: string;
-    published_address?: string;
-    updated_at?: string;
-    retry_at?: string;
-  };
-};
-type Panel = { revision: string; rows: Row[]; manual: boolean };
+import {
+  matches,
+  validateProfile,
+  validPanel,
+  type Panel,
+  type Row,
+  type Profile,
+} from "./ddnsProfile";
+import "./ddnsPanel.css";
+const providerErrors = new Set([
+  "authentication_failed",
+  "provider_rejected",
+  "provider_transport_error",
+  "provider_http_error",
+  "provider_unavailable",
+  "address_source_error",
+  "rate_limited",
+  "invalid_provider_response",
+  "no_interface_address",
+  "multiple_interface_addresses",
+  "interface_unavailable",
+  "state_write_failed",
+]);
 type Edit = { revision: string; row?: Row; remove: boolean };
-
-export default function DDNSPanel() {
-  const { t } = useLocale();
-  const { data, stale, busy, message, apply, setMessage } =
-    useSettings<Panel>("/api/ddns");
+function clearPasswords(form: HTMLFormElement) {
+  for (const el of form.querySelectorAll<HTMLInputElement>(
+    "input[type=password]",
+  ))
+    el.value = "";
+}
+export default function DDNSPanel({
+  workstation = false,
+}: {
+  workstation?: boolean;
+}) {
+  const { t, language } = useLocale();
+  const {
+    data,
+    stale,
+    busy,
+    message,
+    apply,
+    setMessage,
+    reading,
+    refresh,
+    uncertain,
+    resetResult,
+  } = useSettings<Panel>("/api/ddns", validPanel);
   const [edit, setEdit] = useState<Edit>();
+  const formRef = useRef<HTMLFieldSetElement | null>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
   const current = edit?.row;
-  function begin(row?: Row, remove = false) {
-    if (!data) return;
-    setMessage("");
+  const conflict = !!edit && data?.revision !== edit.revision;
+  const locked = stale || conflict || uncertain || busy;
+  if (data?.manual && edit) setEdit(undefined);
+  useEffect(() => {
+    if (edit) {
+      formRef.current
+        ?.querySelector<HTMLInputElement>("input:not([readonly])")
+        ?.focus();
+    } else if (trigger.current) {
+      trigger.current.focus();
+      trigger.current = null;
+    }
+  }, [edit]);
+  useEffect(() => {
+    const form = formRef.current?.form;
+    if ((conflict || stale) && form) clearPasswords(form);
+  }, [conflict, stale]);
+  function begin(button: HTMLButtonElement, row?: Row, remove = false) {
+    if (!data || edit || data.manual || stale || busy) return;
+    trigger.current = button;
+    resetResult();
     setEdit({ revision: data.revision, row, remove });
   }
   async function save(form: HTMLFormElement) {
-    if (!edit) return;
+    if (!data || !edit || locked || reading || data.manual) return;
     const f = new FormData(form);
+    clearPasswords(form);
     const field = (k: string) => String(f.get(k) ?? "").trim();
-    const device = field("device"),
+    const username = field("username"),
+      password = String(f.get("key") ?? "");
+    const id = current?.id || field("id"),
+      device = field("device"),
       address_url = field("address_url");
-    const profile = edit.remove
-      ? { id: current?.id }
+    const profile: Profile | undefined = edit.remove
+      ? undefined
       : {
-          id: current?.id || field("id"),
+          id,
           enabled: f.has("enabled"),
-          record: field("record").toLowerCase(),
+          record: field("record").toLowerCase().replace(/\.$/, ""),
           type: field("type"),
           provider: field("provider"),
           device,
@@ -59,30 +102,77 @@ export default function DDNSPanel() {
           interval_seconds: Number(field("interval")),
           allow_private: f.has("private"),
         };
+    if (profile) {
+      const problem = validateProfile(
+        profile,
+        data.rows,
+        current,
+        username,
+        password,
+      );
+      if (problem) {
+        setMessage(problem);
+        return;
+      }
+    }
     const credentials =
-      field("username") || f.get("key")
-        ? { username: field("username"), password: f.get("key") }
-        : undefined;
-    for (const el of form.querySelectorAll<HTMLInputElement>(
-      "input[type=password]",
-    ))
-      el.value = "";
-    if (
-      await apply(
-        { revision: edit.revision, profile, credentials, delete: edit.remove },
-        f.get("password"),
-      )
-    )
+      username || password ? { username, password } : undefined;
+    const configured =
+      !!credentials ||
+      (!!current?.configured && current.endpoint === profile?.endpoint);
+    const done = await apply(
+      {
+        revision: edit.revision,
+        profile: profile ?? { id },
+        credentials,
+        delete: edit.remove,
+      },
+      f.get("password"),
+      false,
+      (actual) => {
+        const row = actual.rows.find((x) => x.id === id);
+        return (
+          !actual.manual &&
+          actual.revision !== edit.revision &&
+          (profile ? matches(row, profile, configured) : !row)
+        );
+      },
+    );
+    if (done) {
       setEdit(undefined);
+      setMessage(
+        edit.remove
+          ? "Profile removed. The provider record remains."
+          : "Profile saved. Check the provider result separately.",
+      );
+    }
   }
   const date = (v?: string) =>
-    v && !v.startsWith("0001") ? new Date(v).toLocaleString() : "—";
+    v && !v.startsWith("0001") && Number.isFinite(Date.parse(v))
+      ? new Date(v).toLocaleString(language)
+      : "—";
   return (
-    <section className="probe-panel" aria-label="DDNS">
-      <h2>DDNS</h2>
+    <section
+      className={"probe-panel" + (workstation ? " ddns-workspace" : "")}
+      aria-label="DDNS"
+    >
+      <div className="dashboard-heading">
+        <h2>
+          DDNS{data && !data.manual ? " · " + data.rows.length + " / 6" : ""}
+        </h2>
+        <button
+          type="button"
+          className="refresh-button"
+          data-ddns-refresh=""
+          disabled={busy || reading}
+          onClick={refresh}
+        >
+          {t("Refresh DDNS")}
+        </button>
+      </div>
       {stale ? (
         <p role="alert">{t("Service status unavailable. Retrying…")}</p>
-      ) : !data ? (
+      ) : !data || reading ? (
         <p role="status">{t("Reading service state…")}</p>
       ) : null}
       {data?.manual ? (
@@ -95,54 +185,17 @@ export default function DDNSPanel() {
                 "Publish up to six DNS records. Only enabled profiles send requests.",
               )}
             </p>
-            <div className="probe-grid">
-              {data.rows.map((r) => (
-                <article key={r.id} data-ddns={r.id}>
-                  <strong>
-                    {r.record} · {r.type}
-                  </strong>
-                  <p>
-                    {r.id} · {r.device} · {t(r.status.result)}{" "}
-                    {r.status.error && t(r.status.error)}
-                  </p>
-                  <dl>
-                    {[
-                      [t("Last attempt"), date(r.status.checked_at)],
-                      [
-                        t("Published address"),
-                        r.status.published_address ?? "—",
-                      ],
-                      [t("Last update"), date(r.status.updated_at)],
-                      [t("Next retry"), date(r.status.retry_at)],
-                    ].map(([key, v]) => (
-                      <div key={key}>
-                        <dt>{key}</dt>
-                        <dd>{v}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                  <div className="dashboard-actions">
-                    <button
-                      disabled={busy || stale || !!edit}
-                      onClick={() => begin(r)}
-                    >
-                      {t("Edit")}
-                    </button>
-                    <button
-                      disabled={busy || stale || !!edit}
-                      onClick={() => begin(r, true)}
-                    >
-                      {t("Delete")}
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </div>
+            {!edit && message && (
+              <p role="status" data-ddns-result="">
+                {t(message)}
+              </p>
+            )}
             {!edit && data.rows.length < 6 && (
               <button
+                type="button"
                 data-add="ddns"
                 disabled={busy || stale}
-                onClick={() => begin()}
+                onClick={(e) => begin(e.currentTarget)}
               >
                 {t("Add record")}
               </button>
@@ -155,11 +208,25 @@ export default function DDNSPanel() {
                   void save(e.currentTarget);
                 }}
               >
-                <fieldset disabled={busy || stale}>
+                <fieldset ref={formRef} disabled={locked}>
                   <legend>
                     {edit.remove ? t("Delete record") : t("DNS record")} ·{" "}
                     {current?.id ?? "DDNS"}
                   </legend>
+                  {edit.remove ? (
+                    <p>
+                      {current?.record} · {current?.type}.{" "}
+                      {t(
+                        "Deleting the profile leaves the DNS record at the provider.",
+                      )}
+                    </p>
+                  ) : (
+                    <p>
+                      {t(
+                        "The first save starts the service and enables it on boot. Only enabled records are sent.",
+                      )}
+                    </p>
+                  )}
                   {!edit.remove && (
                     <>
                       <div className="probe-editor">
@@ -299,21 +366,109 @@ export default function DDNSPanel() {
                       autoComplete="current-password"
                     />
                   </label>
-                  <div className="dashboard-actions">
-                    <button className="primary-button" type="submit">
-                      {edit.remove ? t("Delete") : t("Apply")}
-                    </button>
-                    <button type="button" onClick={() => setEdit(undefined)}>
-                      {t("Cancel")}
-                    </button>
-                  </div>
                 </fieldset>
+                {busy ? (
+                  <p role="status">{t("Checking saved settings…")}</p>
+                ) : message || conflict ? (
+                  <p role="alert">
+                    {t(message || "Settings changed. Reopen the editor.")}
+                  </p>
+                ) : null}
+                <div className="dashboard-actions">
+                  <button
+                    className="primary-button"
+                    type="submit"
+                    disabled={locked || reading}
+                  >
+                    {edit.remove ? t("Delete") : t("Apply")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setEdit(undefined);
+                      resetResult();
+                    }}
+                  >
+                    {t("Cancel")}
+                  </button>
+                </div>
               </DraftForm>
             )}
+            <div className="probe-grid">
+              {data.rows.map((r) => (
+                <article key={r.id} data-ddns={r.id}>
+                  <div className="dashboard-heading">
+                    <strong>
+                      {r.record} · {r.type}
+                    </strong>
+                    <span>{t(r.enabled ? "enabled" : "disabled")}</span>
+                  </div>
+                  <p>
+                    {r.id} · {r.device} · {r.provider} · {r.interval_seconds}{" "}
+                    {t("seconds")}
+                  </p>
+                  <p
+                    className="ddns-provider"
+                    data-result={stale ? "unavailable" : r.status.result}
+                  >
+                    {t("Provider result")} ·{" "}
+                    {stale
+                      ? t("Unavailable")
+                      : r.status.error
+                        ? t(
+                            providerErrors.has(r.status.error)
+                              ? r.status.error
+                              : "Check the settings and try again.",
+                          )
+                        : t(r.status.result)}
+                  </p>
+                  {r.status.requires_restart && (
+                    <p>
+                      {t(
+                        "Automatic updates paused. Check the provider response and credentials.",
+                      )}
+                    </p>
+                  )}
+                  <dl>
+                    {[
+                      [t("Last attempt"), date(r.status.checked_at)],
+                      [t("Observed address"), r.status.observed_address ?? "—"],
+                      [
+                        t("Published address"),
+                        r.status.published_address ?? "—",
+                      ],
+                      [t("Last update"), date(r.status.updated_at)],
+                      [t("Next retry"), date(r.status.retry_at)],
+                    ].map(([key, v]) => (
+                      <div key={key}>
+                        <dt>{key}</dt>
+                        <dd>{v}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <div className="dashboard-actions">
+                    <button
+                      type="button"
+                      disabled={busy || stale || !!edit}
+                      onClick={(e) => begin(e.currentTarget, r)}
+                    >
+                      {t("Edit")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy || stale || !!edit}
+                      onClick={(e) => begin(e.currentTarget, r, true)}
+                    >
+                      {t("Delete")}
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
           </>
         )
       )}
-      {message && <p role="status">{t(message)}</p>}
     </section>
   );
 }
