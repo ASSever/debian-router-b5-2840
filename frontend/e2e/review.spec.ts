@@ -1,3 +1,4 @@
+import { checkIGD } from "./igdCheck";
 import { checkFirewallRules } from "./firewallRulesCheck";
 import { checkFirewallZones } from "./firewallZonesCheck";
 import { checkLanDNS } from "./lanDNSCheck";
@@ -1240,4 +1241,11 @@ test("Rule table preserves drafts, validates ranges and protects decisions", asy
 }, info) => {
   test.setTimeout(95000);
   await checkFirewallRules({ page }, info);
+});
+
+test("IGD keeps leases and permissions scoped across both views", async ({
+  page,
+}, info) => {
+  test.setTimeout(95000);
+  await checkIGD({ page }, info);
 });

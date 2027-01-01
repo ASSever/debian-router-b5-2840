@@ -7,6 +7,13 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
+import {
+  verified,
+  applicable,
+  secondsLeft,
+  reflects,
+  type View,
+} from "./igdPolicy";
 import IGDPanel from "./IGDPanel";
 import { NetworkTransactionContext } from "./networkTransaction";
 afterEach(() => {
@@ -20,10 +27,10 @@ const lease = {
   Owner: "02:00:00:00:00:10",
   Internal: 40001,
   External: 40000,
-  Protocol: "TCP",
+  Protocol: "TCP" as const,
   Expires: "2026-01-01T04:01:00+03:00",
 };
-const data = {
+const data: View = {
   state: "active",
   permissions: { client_a: true, client_b: false },
   revision: "a".repeat(64),
@@ -103,4 +110,93 @@ it("surfaces stale or untrusted data and lets the owner retry", async () => {
     await screen.findByRole("button", { name: "Disable UPnP" }),
   ).toBeEnabled();
   expect(btn("Allow requests")).toBeDisabled();
+});
+
+it("rejects ambiguous leases, incorrect ownership and excess lifetimes", () => {
+  const second = { ...lease, ID: "B".repeat(26) };
+  expect(verified(data)).toBe(true);
+  expect(
+    verified({ ...data, grants: [lease, { ...second, Protocol: "UDP" }] }),
+  ).toBe(true);
+  for (const grants of [
+    [lease, second],
+    [lease, { ...lease, External: 40009 }],
+    [
+      lease,
+      { ...second, External: 40009 },
+      { ...second, ID: "C".repeat(26), External: 40008 },
+    ],
+    [{ ...lease, Source: "192.0.2.11" }],
+    [{ ...lease, Target: "192.0.2.11" }],
+    [{ ...lease, Owner: "02:00:00:00:00:11" }],
+    [{ ...lease, Expires: "2026-01-01T01:10:01Z" }],
+    [{ ...lease, Expires: data.now }],
+  ])
+    expect(verified({ ...data, grants })).toBe(false);
+  for (const state of ["paused", "offline", "off"] as const)
+    expect(verified({ ...data, state })).toBe(false);
+  expect(verified({ ...data, permissions: null })).toBe(false);
+});
+it("checks the server deadline even between UI ticks", () => {
+  const live = { ...data, received: 15 };
+  const change = {
+    action: "revoke",
+    revision: data.revision,
+    id: lease.ID,
+    expires: lease.Expires,
+  } as const;
+  expect(secondsLeft(live, lease, 60014)).toBe(1);
+  expect(applicable(live, change, 60014)).toBe(true);
+  expect(applicable(live, change, 60015)).toBe(false);
+  expect(
+    applicable(
+      { ...live, grants: [{ ...lease, Expires: "2026-01-01T01:02:00Z" }] },
+      change,
+      100,
+    ),
+  ).toBe(false);
+  expect(reflects({ ...data, revision: "c".repeat(64) }, change)).toBe(false);
+  expect(
+    reflects({ ...data, revision: "c".repeat(64), grants: [] }, change),
+  ).toBe(true);
+});
+it("reads back once after a lost response and keeps the outcome uncertain", async () => {
+  const send = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json(data))
+    .mockRejectedValueOnce(new Error())
+    .mockResolvedValueOnce(
+      Response.json({ ...data, grants: [], revision: "b".repeat(64) }),
+    );
+  vi.stubGlobal("fetch", send);
+  mount();
+  fireEvent.click(await screen.findByRole("button", { name: "Revoke lease" }));
+  fireEvent.click(btn("Confirm change"));
+  expect(await screen.findByText(/Change not confirmed/)).toBeVisible();
+  await waitFor(() => expect(screen.queryByText(/WAN 40000/)).toBeNull());
+  expect(send.mock.calls.map(([, init]) => init?.method)).toEqual([
+    "GET",
+    "POST",
+    "GET",
+  ]);
+});
+it("keeps saved rights separate from access when the segment disappears", async () => {
+  const send = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json(data))
+    .mockResolvedValueOnce(
+      Response.json({ ...data, state: "offline", revision: "", grants: null }),
+    );
+  vi.stubGlobal("fetch", send);
+  mount();
+  fireEvent.click(await screen.findByRole("button", { name: "Revoke lease" }));
+  fireEvent.click(btn("Refresh UPnP"));
+  await screen.findByText("Permission saved");
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(btn("Confirm change")).toBeDisabled();
+  fireEvent.click(btn("Cancel"));
+  expect(
+    screen.getByRole("heading", { name: "UPnP port leases" }),
+  ).toHaveFocus();
+  expect(send).toHaveBeenCalledTimes(2);
 });

@@ -258,6 +258,9 @@ export const russian: Readonly<Record<string, string>> = {
     "В обзор вошла только последняя часть графика трафика.",
   "Measurements unavailable. Other observations are shown separately.":
     "Замеры недоступны. Остальные наблюдения показаны отдельно.",
+  "Verified leases · {count}": "Подтверждённые аренды · {count}",
+  "Saved permissions · {count} of 2": "Сохранённые разрешения · {count} из 2",
+  "Expires at {time} UTC": "До {time} UTC",
   "Enable UPnP": "Включить UPnP",
   "Disable UPnP": "Выключить UPnP",
   "Allow requests": "Разрешить заявки",
@@ -308,6 +311,8 @@ export const russian: Readonly<Record<string, string>> = {
     "Все сохранённые разрешения UPnP этого сегмента будут удалены.",
   "Confirm change": "Подтвердить изменение",
   "Test device {name}": "Тестовое устройство {name}",
+  "Permission saved": "Разрешение сохранено",
+  "No permission saved": "Нет сохранённого разрешения",
   "Requests allowed": "Заявки разрешены",
   "New requests blocked": "Новые заявки запрещены",
   "Open device": "Карточка устройства",
