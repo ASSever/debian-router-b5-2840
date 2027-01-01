@@ -38,16 +38,17 @@ type profileAccess struct {
 }
 
 type roleChangeRecord struct {
-	Access     map[string]profileAccess `json:",omitempty"`
-	Foundation bool                     `json:",omitempty"`
-	Plan       RolePlan
-	Boot       string
-	WAN        []byte
-	LAN        []byte
-	WANMode    os.FileMode
-	LANMode    os.FileMode
-	Firewall   bool
-	MQTT       bool
+	Access               map[string]profileAccess `json:",omitempty"`
+	Foundation           bool                     `json:",omitempty"`
+	Plan                 RolePlan
+	Boot                 string
+	WAN                  []byte
+	LAN                  []byte
+	WANMode              os.FileMode
+	LANMode              os.FileMode
+	Firewall             bool
+	FirewallZoneRevision *int `json:",omitempty"`
+	MQTT                 bool
 }
 
 func roleRevision(j *transactionJournal) uint64 {
@@ -96,6 +97,10 @@ func (m *StaticWANManager) readRoleChange(id string) (roleChangeRecord, error) {
 	data, exists, _, err := readStaticWANFile(m.roleChangePath(id))
 	var record roleChangeRecord
 	if err != nil || !exists || json.Unmarshal(data, &record) != nil {
+		return record, ErrStaticWANTransaction
+	}
+	if revision := record.FirewallZoneRevision; revision != nil &&
+		(!record.Firewall || *revision < 0 || *revision > firewallZonesRevision) {
 		return record, ErrStaticWANTransaction
 	}
 	return record, nil
@@ -153,6 +158,9 @@ func (m *StaticWANManager) buildRoleChange(ctx context.Context, binding RoleBind
 		return record, err
 	}
 	record.Firewall = firewall != nil
+	if firewall != nil {
+		record.FirewallZoneRevision = &firewall.ZoneRevision
+	}
 	mqtt, _ := m.run(ctx, "/usr/bin/systemctl", "is-active", "debian-router-mqtt.service")
 	record.MQTT = strings.TrimSpace(mqtt) == "active"
 	record.Boot, err = currentBoot()
@@ -368,7 +376,25 @@ func (m *StaticWANManager) transitionRoles(ctx context.Context, operation, id st
 	})
 }
 
+// Older role records contain only the enabled bit. Preserve a surviving
+// zone revision before restoreFirewall removes the current runtime state.
+// Without that evidence an older record retains its legacy policy.
+func (m *StaticWANManager) preserveRoleFirewall(id string, record roleChangeRecord) error {
+	if !record.Firewall || record.FirewallZoneRevision != nil {
+		return nil
+	}
+	state, err := m.readFirewall()
+	if err != nil || state == nil {
+		return err
+	}
+	record.FirewallZoneRevision = &state.ZoneRevision
+	return writeJSONFile(m.roleChangePath(id), record)
+}
+
 func (m *StaticWANManager) updateRoleConsumers(ctx context.Context, operation, id string, record roleChangeRecord) error {
+	if err := m.preserveRoleFirewall(id, record); err != nil {
+		return err
+	}
 	units := []string{"debian-router-api.service", "debian-router-agent.service"}
 	if record.MQTT {
 		units = append(units, "debian-router-mqtt.service")
@@ -445,21 +471,32 @@ func (m *StaticWANManager) updateRoleConsumers(ctx context.Context, operation, i
 	return err
 }
 
+// Forwarding snapshots are specific to the current boot and interface
+// assignment. Only the policy revision follows the roles across a swap.
+func (m *StaticWANManager) resetRoleFirewall(record roleChangeRecord) error {
+	if !record.Firewall {
+		return nil
+	}
+	boot, err := currentBoot()
+	if err != nil {
+		return err
+	}
+	state := firewallState{Boot: boot, Interfaces: map[string]forwardingSnapshot{}}
+	if record.FirewallZoneRevision != nil {
+		state.ZoneRevision = *record.FirewallZoneRevision
+	}
+	return writeJSONFile(m.firewallPath(), &state)
+}
+
 func (m *StaticWANManager) refreshRoleConsumers(ctx context.Context, record roleChangeRecord) error {
 	lan, err := ManagedLAN(m.lanPath())
 	if err != nil {
 		return err
 	}
-	if record.Firewall {
-		boot, err := currentBoot()
-		if err != nil {
-			return err
-		}
-		state := firewallState{Boot: boot, Interfaces: map[string]forwardingSnapshot{}}
-		if err := writeJSONFile(m.firewallPath(), &state); err != nil {
-			return err
-		}
+	if err := m.resetRoleFirewall(record); err != nil {
+		return err
 	}
+	// syncLAN installs rules from this state, or defers until ResumeRoleLAN.
 	if err := m.syncLAN(ctx, lan, false); err != nil {
 		return err
 	}

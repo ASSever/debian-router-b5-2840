@@ -1,5 +1,18 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Search ports": "Поиск по портам",
+  "Physical port": "Физический порт",
+  "Hardware path": "Путь устройства",
+  "Network driver": "Сетевой драйвер",
+  "All port roles": "Все роли портов",
+  "Review Ethernet assignment": "Назначение Ethernet-портов",
+  "Port roles are unavailable. Review the assignment again.":
+    "Роли портов недоступны. Проверьте назначение заново.",
+  "Refresh roles": "Обновить роли",
+  "Reading port roles\u2026": "Чтение ролей портов…",
+  "The result is unknown. Check the network operation and roles before trying again.":
+    "Результат неизвестен. Перед повтором проверьте состояние сетевой операции и роли портов.",
+  "Clear port selection": "Сбросить выбор портов",
   "Client registry": "Реестр клиентов",
   "Address sources": "Источники адресов",
   "Find {mac} in registry": "Найти {mac} в реестре",

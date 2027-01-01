@@ -41,6 +41,10 @@ BASE_ARCHIVE = "8482706db2db37069d93b99158f99af10bf5409e3bf9d4c19c6f87ff4f52fd1f
 UI_WINDOW = "Владелец сохранил отсрочку аппаратной приёмки 184 только для окна UI-01–24 после 215."
 UI_BASE_TAG = "v1.1.0-rc.71"
 UI_BASE_SOURCE = "2653b984ac07fed88a80a92903001b4775a5bcbd"
+UI_CONTINUATION = "Владелец продлил отсрочку аппаратной приёмки 184 только для окна UI-25–48 после приёмки UI-01–24."
+UI_24_TAG = "v1.1.0-rc.96"
+UI_24_SOURCE = "6b6f9b03265aec7290bc15a3f7cd857c23e02227"
+UI_24_ARCHIVE = "8ef2ddc963ea854c1c9b421be7362ac833bcd2b5614181d967ca434468b578be"
 
 
 def deferred_candidate(journal):
@@ -100,6 +104,18 @@ def ui_candidate(journal, tags=None):
     require(journal.count(anchor) == journal.count(UI_WINDOW) == 1, "Missing or ambiguous UI window")
     section = journal.split(anchor)[1].split("\n## ", 2)
     require(len(section) >= 2 and UI_WINDOW in section[1], "Missing UI window decision")
+    continuation = UI_CONTINUATION in journal
+    if continuation:
+        require(journal.count(UI_CONTINUATION) == 1 and UI_CONTINUATION in section[1],
+                "Missing or ambiguous second UI window")
+        if tags is not None:
+            require(tags.get(UI_24_TAG) == UI_24_SOURCE, "Missing or moved UI-24 release")
+        report = section[1].partition('<a id="report-ui-24"></a>')[2].split('<a id="report-', 1)[0]
+        evidence = [line for line in report.splitlines() if line.startswith("**") and
+                    f"/releases/tag/{UI_24_TAG})" in line]
+        require(len(evidence) == 1 and all(item in evidence[0] for item in (
+            f"[{UI_24_TAG}](https://github.com/ASSever/debian-router-b5-2840/releases/tag/{UI_24_TAG})",
+            f"`{UI_24_SOURCE}`", f"`{UI_24_ARCHIVE}`")), "Unverified UI-24 release")
     plan = (ROOT / "docs/roadmap-ui.md").read_text(encoding="utf-8")
     cards = re.findall(r"^### (UI-\d\d)\. (.+)$", plan, re.M)
     require([key for key, _ in cards] == [f"UI-{n:02}" for n in range(1, 49)], "Invalid UI plan")
@@ -114,7 +130,11 @@ def ui_candidate(journal, tags=None):
                 and cells[3] == title and cells[4].count(f"[Карточка {key}](roadmap-ui.md#{key.lower()})") == 1,
                 f"Invalid {key} row")
         status = cells[2]
-        if current is None and i <= 24:
+        if continuation and i <= 24:
+            ref = f"report-{key.lower()}"
+            require(status == "verified" and cells[4].count(f"(#{ref})") == 1
+                    and journal.count(f'<a id="{ref}"></a>') == 1, f"Missing acceptance of {key}")
+        elif current is None and (i <= 24 or continuation):
             require(status in ("planned", "b5-pending", "verified"), "Invalid UI status")
             if status != "verified":
                 current = (key, status, title, cells[4])
@@ -125,7 +145,7 @@ def ui_candidate(journal, tags=None):
 
 def release_step(journal, tags=None):
     _, pending = next_step(journal)
-    if UI_WINDOW in journal:
+    if UI_WINDOW in journal or UI_CONTINUATION in journal:
         candidate = ui_candidate(journal, tags)
         require(candidate and candidate[1] == "b5-pending", "Expected an approved UI release candidate")
         return candidate[0]

@@ -1,0 +1,83 @@
+.port-inventory,
+.port-editor {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+.port-lease,
+.port-editor {
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  padding: 12px;
+}
+.port-lease dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 10px;
+}
+.port-lease dd {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+  font:
+    13px/1.45 Consolas,
+    monospace;
+}
+.port-lease dt {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+.port-lease h3,
+.port-editor h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.port-editor .port-help {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+.port-editor .port-help p {
+  margin: 0;
+}
+.port-editor .port-help > div {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+[data-shell="workstation"] .port-card {
+  display: grid;
+  gap: 12px;
+  padding: clamp(12px, 1.3vw, 20px);
+}
+[data-shell="workstation"] .port-card h2 {
+  font:
+    600 1.35rem/1.3 "Segoe UI",
+    system-ui,
+    sans-serif;
+  margin: 0;
+}
+.port-inventory .object-browser .ui-table th:is(:first-child, :nth-child(2)) {
+  width: 19%;
+}
+@media (max-width: 760px) {
+  .port-inventory .object-browser .ui-table tbody td {
+    display: grid;
+    grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
+    gap: 8px;
+    align-items: center;
+    padding-block: 5px;
+    text-align: left;
+  }
+  .port-inventory .object-browser .ui-table tbody td:before {
+    margin: 0;
+    font-family: "Segoe UI", system-ui, sans-serif;
+  }
+  .port-inventory .object-filters label {
+    flex-basis: 100%;
+  }
+  .port-inventory .object-browser .ui-table tbody td:first-child {
+    padding-block: 0;
+  }
+}

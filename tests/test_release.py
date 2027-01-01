@@ -348,6 +348,53 @@ test ! -e missing
             with self.assertRaises(ValueError):
                 p.release_step(valid, tags | {tag: "0" * 40})
 
+    def test_ui_continuation_requires_closed_first_window(self):
+        from scripts import release_policy as p
+
+        _, example = self.extended_journal()
+        numeric = example(216, p.DEFERRAL_215).replace("| 216 | b5-pending", "| 216 | planned")
+        cards = re.findall(r"^### (UI-\d\d)\. (.+)$", Path("docs/roadmap-ui.md").read_text(), re.M)
+        tags = {p.BASE_TAG: p.BASE_SOURCE, p.UI_BASE_TAG: p.UI_BASE_SOURCE, p.UI_24_TAG: p.UI_24_SOURCE}
+
+        def candidate(index):
+            rows = [numeric, '<a id="ui-series"></a>', '## UI', p.UI_WINDOW, p.UI_CONTINUATION]
+            for n, (key, title) in enumerate(cards, 1):
+                status = "verified" if n < index else "b5-pending" if n == index else "planned"
+                evidence = f" [Протокол](#report-{key.lower()})" if n < index else ""
+                rows.append(f"| {key} | {status} | {title} | [Карточка {key}](roadmap-ui.md#{key.lower()}){evidence} |")
+            rows.extend(f'<a id="report-ui-{n:02}"></a>' for n in range(1, 25))
+            rows.append(f"**Публикация.** [{p.UI_24_TAG}](https://github.com/ASSever/debian-router-b5-2840/"
+                        f"releases/tag/{p.UI_24_TAG}), `{p.UI_24_SOURCE}`, `{p.UI_24_ARCHIVE}`")
+            return "\n".join(rows)
+
+        for index in range(25, 49):
+            journal = candidate(index)
+            self.assertEqual(p.next_step(journal)[1][:2], ("184", "b5-pending"))
+            self.assertEqual(p.release_step(journal, tags), f"UI-{index}")
+            with self.assertRaises(ValueError):
+                p.release_step(journal.replace(f"| UI-{index} | b5-pending", f"| UI-{index} | planned"), tags)
+        valid = candidate(25)
+        for index in range(1, 25):
+            for status in ("b5-pending", "planned"):
+                with self.assertRaises(ValueError):
+                    p.ui_candidate(valid.replace(f"| UI-{index:02} | verified", f"| UI-{index:02} | {status}"))
+        for before, after in [
+            (p.UI_CONTINUATION, ""), (p.UI_CONTINUATION, p.UI_CONTINUATION * 2), (p.UI_WINDOW, ""),
+            (p.UI_24_ARCHIVE, "bad"), (p.UI_24_SOURCE, "bad"), (p.UI_24_TAG, p.UI_BASE_TAG),
+            ("#report-ui-10", "#report-ui-09"), ('id="report-ui-01"', 'id="report-ui-02"'),
+            ("| 216 | planned", "| 216 | b5-pending"), ("| UI-27 | planned", "| UI-27 | verified"),
+            ("| UI-26 | planned", "| UI-26 | b5-pending"), ("| UI-48 |", "| UI-49 |"),
+        ]:
+            with self.subTest(before=before), self.assertRaises(ValueError):
+                p.release_step(valid.replace(before, after), tags)
+        for tag in tags:
+            for changed in (tags | {tag: "0" * 40}, {k: v for k, v in tags.items() if k != tag}):
+                with self.assertRaises(ValueError):
+                    p.release_step(valid, changed)
+        self.assertIsNone(p.ui_candidate(candidate(49), tags))
+        with self.assertRaises(ValueError):
+            p.release_step(candidate(49), tags)
+
     def test_release_channel(self):
         from scripts.release_policy import WORKFLOW, validate_request
 
