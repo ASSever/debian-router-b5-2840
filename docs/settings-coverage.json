@@ -33,7 +33,7 @@
     "file": ["/etc/debian-router-roles.json", "/etc/systemd/system/systemd-networkd.service.requires/debian-router-management.service", "/opt/debian-router-b5-2840/current/roles.json", "/var/lib/debian-router-agent/role-changes/<id>.json"],
     "unit": ["debian-router-management.service", "ifup@<management>.service"],
     "cli": ["role-worker", "roles", "roles-config", "management-roles"],
-    "writer": ["network.StaticWANManager.startRolePlan", "network.StaticWANManager.ResumeRoleLAN", "network.StaticWANManager.finishRoleChange", "network.StaticWANManager.holdRoleLAN", "network.StaticWANManager.refreshRoleConsumers", "network.StaticWANManager.updateRoleConsumers"],
+    "writer": ["network.StaticWANManager.startRolePlan", "network.StaticWANManager.ResumeRoleLAN", "network.StaticWANManager.finishRoleChange", "network.StaticWANManager.holdRoleLAN", "network.StaticWANManager.preserveRoleFirewall", "network.StaticWANManager.resetRoleFirewall", "network.StaticWANManager.updateRoleConsumers"],
     "editable": true
   },
   {

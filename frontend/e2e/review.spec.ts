@@ -1,3 +1,4 @@
+import { checkPortRoles } from "./portRolesCheck";
 import { checkContainers } from "./containersCheck";
 import { checkMQTT } from "./mqttCheck";
 import { checkDDNS } from "./ddnsCheck";
@@ -24,6 +25,11 @@ import { checkWorkbench } from "./workbenchCheck";
 import { checkSession } from "./sessionCheck";
 import { checkTheme } from "./themeCheck";
 import { expect, test } from "@playwright/test";
+
+test("Port roles require a fresh matching preview", async ({ page }, info) => {
+  test.setTimeout(80000);
+  await checkPortRoles({ page }, info);
+});
 
 test("Portainer requires current local observations", checkContainers);
 test("MQTT connection, profile and publication are distinct", checkMQTT);

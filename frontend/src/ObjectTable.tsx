@@ -11,6 +11,7 @@ type Props<T> = {
   rows: readonly T[];
   keyOf: (item: T) => string;
   columns: readonly [Column<T>, ...Column<T>[]];
+  facts?: readonly Column<T>[];
   filters: readonly (Column<T> & { all: string })[];
   stale: boolean;
   host: HTMLDivElement | null;
@@ -24,6 +25,7 @@ export default function ObjectTable<T>({
   rows,
   keyOf,
   columns,
+  facts = [],
   filters,
   stale,
   host,
@@ -97,7 +99,7 @@ export default function ObjectTable<T>({
         )}
         {current ? (
           <dl>
-            {columns.map(({ label, value }) => (
+            {[...columns, ...facts].map(({ label, value }) => (
               <div key={label}>
                 <dt>{t(label)}</dt>
                 <dd>{value(current)}</dd>
