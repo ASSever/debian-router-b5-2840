@@ -13,6 +13,7 @@ import {
   exchange,
   invalid,
   nextId,
+  pathTime,
   offline,
   preview,
   stale,
@@ -602,7 +603,7 @@ export default function PathEditor({ focus = "" }: { focus?: string } = {}) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [clock, tick] = useState(() => Date.now());
+  const [clock, tick] = useState(() => performance.now());
   const control = useRef<AbortController | null>(null);
   const reader = useRef<HTMLButtonElement>(null);
   const alert = useRef<HTMLParagraphElement>(null);
@@ -610,9 +611,34 @@ export default function PathEditor({ focus = "" }: { focus?: string } = {}) {
   const dirty = !!base && different(draft, base.policy);
   useUnsaved(dirty);
   const live = review ?? base;
-  const now = live
-    ? live.at + Math.max(0, Math.ceil((clock - live.started) / 1000))
-    : 0;
+  const now = live ? pathTime(live, clock) : 0;
+  const sending = useRef(false);
+  const focusAfter = useRef<"read" | "report" | "error" | null>(null);
+  useLayoutEffect(() => {
+    if (busy || !focusAfter.current) return;
+    const target = focusAfter.current;
+    focusAfter.current = null;
+    if (document.hidden) return;
+    if (target === "error") {
+      alert.current?.focus();
+      return;
+    }
+    const linked =
+      target === "read" &&
+      (location.hash.startsWith("#path-rule-") || location.hash === "#path-add")
+        ? document.getElementById(location.hash.slice(1))
+        : null;
+    (linked ?? report.current)?.focus();
+  });
+  function fresh(at: number) {
+    return !!(
+      review?.receipt &&
+      review.expires &&
+      review.revision === base?.revision &&
+      review.generation === base?.generation &&
+      at < review.expires
+    );
+  }
   function edit(policy: Policy) {
     setDraft(policy);
     setReview(undefined);
@@ -621,6 +647,20 @@ export default function PathEditor({ focus = "" }: { focus?: string } = {}) {
     setSaved(false);
   }
   async function request(mode: "read" | "review" | "apply") {
+    if (busy || sending.current) return;
+    if (mode !== "read" && (!base || document.hidden || unavailable)) return;
+    if (
+      mode === "apply" &&
+      (!dirty ||
+        !confirmed ||
+        !review ||
+        (review.shared && !shared) ||
+        !fresh(pathTime(review)))
+    ) {
+      tick(performance.now());
+      return;
+    }
+    sending.current = true;
     control.current?.abort();
     const c = new AbortController();
     control.current = c;
@@ -648,26 +688,35 @@ export default function PathEditor({ focus = "" }: { focus?: string } = {}) {
             },
       );
       if (c.signal.aborted) return;
-      tick(Date.now());
+      tick(performance.now());
       if (mode === "review") {
+        // The review describes the draft, while policy still identifies
+        // the currently installed rules. Never mix different scopes.
+        if (
+          !base ||
+          next.generation !== base.generation ||
+          different(next.devices, base.devices) ||
+          different(next.destinations, base.destinations) ||
+          different(next.policy, base.policy) ||
+          (dirty &&
+            (draft.groups.length > 0 || base.policy.groups.length > 0) &&
+            !next.shared)
+        )
+          throw new Error(stale);
         setReview(next);
         confirm(false);
         agree(false);
       } else {
+        if (
+          mode === "apply" &&
+          (!base || next.generation !== base.generation + 1)
+        )
+          throw new Error(stale);
         setBase(next);
         edit(next.policy);
         setSaved(mode === "apply");
       }
-      requestAnimationFrame(() => {
-        if (c.signal.aborted) return;
-        const target =
-          mode === "read" &&
-          (location.hash.startsWith("#path-rule-") ||
-            location.hash === "#path-add")
-            ? document.getElementById(location.hash.slice(1))
-            : null;
-        (target ?? report.current)?.focus();
-      });
+      focusAfter.current = mode === "read" ? "read" : "report";
     } catch (err) {
       if (c.signal.aborted) return;
       setReview(undefined);
@@ -675,15 +724,16 @@ export default function PathEditor({ focus = "" }: { focus?: string } = {}) {
       agree(false);
       const msg = err instanceof Error ? err.message : "";
       setError([stale, invalid].includes(msg) ? msg : offline);
-      requestAnimationFrame(() => alert.current?.focus());
+      focusAfter.current = "error";
     } finally {
+      sending.current = false;
       if (!c.signal.aborted) setBusy(false);
     }
   }
   useEffect(() => {
     if (!base) return;
     function refresh() {
-      tick(Date.now());
+      tick(performance.now());
     }
     const stop = visibleInterval(refresh, 1000);
     document.addEventListener("visibilitychange", refresh);
@@ -720,13 +770,29 @@ export default function PathEditor({ focus = "" }: { focus?: string } = {}) {
       !live.forecast.some((f) => f.source === focus && f.until > now))
   );
   const unavailable = lost || (!!error && error !== invalid);
-  const canApply = review?.receipt && review.expires && now < review.expires;
+  const canApply = fresh(now);
   return (
     <section
+      id="path-editor"
       className="static-wan-form path-editor"
       aria-label={t("Path rule editor")}
     >
       <h3>{t("Path rule editor")}</h3>
+      <ol className="path-stages" aria-label={t("Rule workflow")}>
+        {["Read", "Copy", "Forecast", "Apply"].map((stage, index) => (
+          <li
+            key={stage}
+            aria-current={
+              index ===
+              (!base || unavailable ? 0 : !dirty ? 1 : !canApply ? 2 : 3)
+                ? "step"
+                : undefined
+            }
+          >
+            <span>{index + 1}</span> {t(stage)}
+          </li>
+        ))}
+      </ol>
       {focus && (
         <>
           <p>
@@ -826,6 +892,17 @@ export default function PathEditor({ focus = "" }: { focus?: string } = {}) {
           )}
           <fieldset className="path-copy" disabled={busy || unavailable}>
             <legend>{t("Editable copy")}</legend>
+            <div className="path-summary">
+              <span>
+                {t("Groups")} <strong>{draft.groups.length}/8</strong>
+              </span>
+              <span>
+                {t("Rules")} <strong>{draft.rules.length}/24</strong>
+              </span>
+              <span>
+                {t("Direct profiles")} <strong>{draft.aliases.length}/8</strong>
+              </span>
+            </div>
             <PolicyFields
               client={focus}
               policy={draft}
@@ -847,6 +924,14 @@ export default function PathEditor({ focus = "" }: { focus?: string } = {}) {
             </div>
           </fieldset>
           <div ref={report} tabIndex={-1} className="path-review">
+            {dirty && <h4>{t("Impact of this copy")}</h4>}
+            {review && canApply && review.expires && (
+              <p className="path-remaining">
+                {t("Review valid for {count} s", {
+                  count: review.expires - now,
+                })}
+              </p>
+            )}
             {dirty && (
               <p data-affected="">
                 {t(focus ? "Other affected clients" : "Affected clients")} ·{" "}
@@ -867,6 +952,7 @@ export default function PathEditor({ focus = "" }: { focus?: string } = {}) {
                   plan={preview(base.policy, draft)}
                   after="Proposed value"
                 />
+                {dirty && <h4>{t("Replace session settings")}</h4>}
                 {dirty &&
                   (!canApply || unavailable ? (
                     <p role="alert">

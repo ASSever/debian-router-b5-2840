@@ -15,11 +15,11 @@
 .reserve-panel .reserve-status,
 .reserve-panel .reserve-preview {
   margin-block: 1rem;
-  border-inline-start: 0.25rem solid var(--color-muted, #68839c);
+  border-inline-start: 0.25rem solid var(--color-blue);
   padding-inline-start: 1rem;
 }
 .reserve-panel :is(.reserve-status, .reserve-preview, [role="alert"]):focus {
-  outline: 3px solid currentColor;
+  outline: 3px solid var(--color-focus);
   outline-offset: 3px;
   scroll-margin-block: 5rem;
 }
@@ -27,7 +27,7 @@
 .reserve-panel fieldset {
   margin: 0;
   padding: 1rem;
-  border: 1px solid var(--color-border, #a5b4c4);
+  border: 1px solid var(--color-line);
   border-radius: 0.7rem;
 }
 .reserve-panel .reserve-controls,
@@ -53,8 +53,10 @@
   padding: 0.55rem;
 }
 .reserve-panel .reserve-check {
+  min-height: 44px;
+  min-width: 44px;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 0.6rem;
   margin-block: 0.6rem;
 }
@@ -67,5 +69,5 @@
 .reserve-panel button {
   height: auto;
   white-space: normal;
-  min-height: 2.75rem;
+  min-height: 44px;
 }

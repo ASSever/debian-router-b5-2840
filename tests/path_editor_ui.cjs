@@ -96,6 +96,17 @@ module.exports = async function editorTest(desktop, mobile, origin, relogin, pha
  await rule(m,2,"device:blue/02:00:00:00:00:01",first,"direct");
  await rule(m,3,"group:g2",other,"direct");
  await rule(m,4,"group:g2",first,"block");
+ phase("membership");
+ await review(m);
+ await m.locator("[data-confirm]").check();
+ await m.locator("[data-shared]").check();
+ assert.ok(await m.locator("[data-apply]").isEnabled());
+ const member=m.locator('[data-group="g1"] input[type=checkbox]').last();
+ await member.uncheck();
+ assert.equal(await m.locator("[data-apply],[data-confirm],[data-shared],[data-choice]").count(),0);
+ await member.check();
+ assert.equal(await m.locator("[data-apply]").count(),0);
+ assert.equal(calls.apply,3);
  phase("sort");
  await m.locator('[data-rule="r2"] select[name=protocol]').selectOption("tcp");
  await m.locator("[data-sort]").check();
@@ -148,7 +159,7 @@ module.exports = async function editorTest(desktop, mobile, origin, relogin, pha
  await review(m);await apply(m,4,true);
  assert.equal(await m.locator("[data-rule], [data-group], [data-remove-profile]").count(),0);
  assert.equal(calls.apply,5);
- assert.equal(calls.review,6);
+ assert.equal(calls.review,7);
  await wait(4400);
  phase("offline");
  await m.locator("[data-read]").click();

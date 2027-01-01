@@ -8,13 +8,13 @@
 .path-editor fieldset {
   margin: 0;
   padding: 0.9rem;
-  border: 1px solid var(--color-border, #a5b4c4);
+  border: 1px solid var(--color-line);
   border-radius: 0.65rem;
   display: grid;
   gap: 0.7rem;
 }
 .path-editor :is(fieldset, div, p):focus {
-  outline: 3px solid currentColor;
+  outline: 3px solid var(--color-focus);
   outline-offset: 3px;
   scroll-margin-block: 5rem;
 }
@@ -45,7 +45,7 @@
   margin: 0.15rem 0;
 }
 .path-editor :is(.path-explanation, .path-observed) {
-  border-inline-start: 0.25rem solid var(--color-muted, #68839c);
+  border-inline-start: 0.25rem solid var(--color-blue);
   padding-inline-start: 1rem;
 }
 .path-editor :is(legend, h4) {
@@ -65,4 +65,132 @@
   height: auto;
   min-height: 2.6rem;
   max-width: 100%;
+}
+
+.path-editor,
+.reserve-panel {
+  min-width: 0;
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+.path-editor .path-stages,
+.path-editor .path-summary,
+.reserve-panel .reserve-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 6px;
+  margin: 10px 0;
+  padding: 0;
+  list-style: none;
+}
+.path-stages li,
+.path-summary > span,
+.reserve-summary > span,
+.reserve-plan {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  background: var(--color-surface);
+  padding: 8px 10px;
+}
+.path-stages li[aria-current="step"] {
+  background: var(--color-selected);
+  border-left: 3px solid var(--color-blue);
+}
+.path-stages li > span {
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+.path-summary strong,
+.reserve-summary strong {
+  margin-inline-start: auto;
+  font-family: var(--mono, monospace);
+  font-variant-numeric: tabular-nums;
+}
+.path-remaining,
+.reserve-plan {
+  font-variant-numeric: tabular-nums;
+}
+.reserve-plan {
+  flex-wrap: wrap;
+}
+.reserve-panel .reserve-status,
+.path-editor .path-observed,
+.path-editor .path-explanation,
+.reserve-panel .reserve-preview {
+  padding: 10px 12px;
+  background: var(--color-surface);
+  border-radius: 6px;
+  border-inline-start: 3px solid var(--color-blue);
+}
+.reserve-panel .reserve-probes > div,
+.reserve-panel fieldset,
+.path-editor fieldset {
+  border-color: var(--color-line);
+  border-radius: 7px;
+}
+.reserve-panel [data-event] {
+  padding-block: 5px;
+  border-bottom: 1px solid var(--color-line);
+}
+.reserve-panel [data-result] {
+  font-variant-numeric: tabular-nums;
+}
+:is(.path-editor, .reserve-panel)
+  :is(input, summary, button, select, a, fieldset, [tabindex]) {
+  scroll-margin-block: 110px;
+}
+:is(.path-editor, .reserve-panel)
+  :is(
+    button,
+    summary,
+    a,
+    select,
+    input:not([type="checkbox"]),
+    .reserve-check,
+    .path-check
+  ) {
+  min-height: 44px;
+  min-width: 44px;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+:is(.path-editor, .reserve-panel) summary {
+  cursor: pointer;
+  padding: 12px 0;
+}
+.path-editor [data-device] a,
+.path-editor > a {
+  display: inline-flex;
+  align-items: center;
+}
+:is(.path-editor, .reserve-panel) :is(.reserve-check, .path-check) {
+  align-items: center;
+}
+:is(.path-editor, .reserve-panel) :is(legend, label, li) {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+:is(.path-editor, .reserve-panel) :is(summary, button, a):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+@container (max-width:640px) {
+  .path-editor .path-stages {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  :is(.path-editor, .reserve-panel) :is(select, input:not([type="checkbox"])) {
+    font-size: 16px;
+  }
+  .path-editor fieldset,
+  .reserve-panel fieldset,
+  .reserve-panel .reserve-probes > div {
+    padding: 8px;
+  }
+  .path-editor :is(.path-fields, .path-groups),
+  .reserve-panel :is(.reserve-fields, .reserve-probes, .reserve-status) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

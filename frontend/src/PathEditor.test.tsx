@@ -26,6 +26,8 @@ const second = { ...rule, id: "r2", destination: "before.test" };
 const policy = { groups: [g], rules: [rule, second], aliases: [] };
 const initial = {
   generation: 0,
+  shared: false,
+  deadline: 0,
   revision: "a".repeat(32),
   devices: [key],
   destinations: ["first.test", "before.test"],
@@ -138,4 +140,59 @@ it("drops the forecast and old counters after losing the owner", async () => {
   expect(screen.queryByText("Forecast for a new flow")).toBeNull();
   expect(screen.queryByText(/Applied generation/)).toBeNull();
   expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it("rejects a forecast bound to a different generation without a retry", async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json(initial))
+    .mockResolvedValueOnce(
+      Response.json({
+        ...initial,
+        generation: 1,
+        shared: true,
+        receipt: "9".repeat(32),
+        expires: 414,
+      }),
+    );
+  vi.stubGlobal("fetch", fetch);
+  render(<PathEditor />);
+  fireEvent.click(screen.getByText("Read path rules"));
+  fireEvent.click(await screen.findByText("Clear the copy"));
+  fireEvent.click(screen.getByText("Forecast and compare"));
+  expect(await screen.findByRole("alert")).toHaveTextContent(stale);
+  expect(screen.queryByText("Apply reviewed rules")).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+it("checks expiration at click time and ignores wall clock changes", async () => {
+  let time = 0;
+  const stable = vi.spyOn(performance, "now").mockImplementation(() => time);
+  try {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(initial))
+      .mockResolvedValueOnce(
+        Response.json({
+          ...initial,
+          shared: true,
+          receipt: "9".repeat(32),
+          expires: 414,
+        }),
+      );
+    vi.stubGlobal("fetch", fetch);
+    render(<PathEditor />);
+    fireEvent.click(screen.getByText("Read path rules"));
+    fireEvent.click(await screen.findByText("Clear the copy"));
+    fireEvent.click(screen.getByText("Forecast and compare"));
+    const submit = await screen.findByText("Apply reviewed rules");
+    fireEvent.click(screen.getByLabelText(/I checked the impact/));
+    fireEvent.click(screen.getByLabelText(/Replace this session/));
+    expect(submit).toBeEnabled();
+    time = 14500;
+    fireEvent.click(submit);
+    expect(screen.queryByText("Apply reviewed rules")).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  } finally {
+    stable.mockRestore();
+  }
 });

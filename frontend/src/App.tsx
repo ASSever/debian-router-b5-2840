@@ -572,7 +572,10 @@ function RouterApp() {
                                 {path === "/routing" && authorized && (
                                   <>
                                     <ReservePanel />
-                                    <PathEditor focus={device?.isolated} />
+                                    <PathEditor
+                                      key={device?.isolated ?? "all"}
+                                      focus={device?.isolated}
+                                    />
                                   </>
                                 )}
                               </div>
