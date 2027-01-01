@@ -251,8 +251,11 @@ def packages(work, offline):
 
 
 def verify_plan(env, files, names):
+    # The origin was verified above. With a matching HTTPS candidate in its
+    # index APT can reject a local .deb even in --simulate --no-download mode.
+    # Give the second solver only the installed state and the verified files.
     output = run("apt-get", "-s", "--no-download", "--no-install-recommends", "--no-remove",
-                 "install", *files, env=env)
+                 "-o", "Dir::Etc::sourcelist=/dev/null", "install", *files, env=env)
     require(set(re.findall(r"^Inst ([a-z0-9.+-]+) \(", output, re.M)) == set(names)
             and output.count("Inst ") == len(names), "Docker package plan changed")
 

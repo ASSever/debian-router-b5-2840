@@ -508,6 +508,23 @@ class ContainerWorkerTests(unittest.TestCase):
                 with self.assertRaisesRegex(self.worker["Stop"], "plan changed"):
                     self.worker["verify_plan"]({}, [], names)
 
+    def test_verified_local_plan_excludes_matching_network_candidates(self):
+        names = ["runc", "containerd", "docker.io", "docker-cli"]
+        files = ["/staged/" + name + ".deb" for name in names]
+
+        def simulate(*args, env):
+            self.assertEqual(args[0], "apt-get")
+            self.assertIn("-s", args)
+            self.assertIn("--no-download", args)
+            self.assertIn("--no-remove", args)
+            self.assertIn("Dir::Etc::sourcelist=/dev/null", args)
+            self.assertEqual(list(args[args.index("install") + 1:]), files)
+            self.assertEqual(env["APT_CONFIG"], "isolated")
+            return "".join(f"Inst {name} (1 local-deb)\n" for name in names)
+
+        with patch.dict(self.worker, run=simulate):
+            self.worker["verify_plan"]({"APT_CONFIG": "isolated"}, files, names)
+
     def test_repeat_preserves_return_point(self):
         with tempfile.TemporaryDirectory() as root:
             directory = Path(root)
