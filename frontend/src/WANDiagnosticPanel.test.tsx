@@ -112,3 +112,43 @@ it("marks a previous diagnosis stale when management sees WAN go down", async ()
   expect(screen.getByText("Internet down")).toBeVisible();
   expect(screen.getByText(/Stale diagnostic result/)).toBeVisible();
 });
+
+it("clears the previous manual answer on failure and cancels an outstanding check on leave", async () => {
+  let sent = 0,
+    signal: AbortSignal | null | undefined;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string, init: RequestInit) => {
+      if (path.endsWith("/status")) return Response.json(status);
+      sent++;
+      if (sent === 1)
+        return Response.json({
+          ...status,
+          checks: [{ name: "dns", status: "failed" }],
+          result: "dns_failed",
+          internet: "down",
+        });
+      if (sent === 2) return new Response(null, { status: 503 });
+      signal = init.signal;
+      return new Promise<Response>((_, reject) =>
+        signal?.addEventListener("abort", () => reject(new Error())),
+      );
+    }),
+  );
+  const observed = vi.fn();
+  const view = render(<WANDiagnosticPanel active onChecked={observed} />);
+  await screen.findByText(/Link detected/);
+  const button = screen.getByRole("button", { name: "Run WAN diagnostics" });
+  expect(sent).toBe(0);
+  fireEvent.click(button);
+  await screen.findByText("WAN DNS resolution failed");
+  fireEvent.click(button);
+  await screen.findByText("WAN diagnostics are unavailable.");
+  expect(screen.queryByText("WAN DNS resolution failed")).toBeNull();
+  expect(screen.getByText("Internet status unknown")).toBeVisible();
+  fireEvent.click(button);
+  await screen.findByText("Checking WAN…");
+  view.unmount();
+  expect(signal?.aborted).toBe(true);
+  expect(observed).toHaveBeenCalledTimes(1);
+});

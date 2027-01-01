@@ -1002,6 +1002,36 @@ export const russian: Readonly<Record<string, string>> = {
   "Start test": "Запустить тест",
   "Download PCAP": "Скачать PCAP",
   "Network checks": "Проверки сети",
+  "WAN observation": "Состояние WAN",
+  "Manual WAN check": "Ручная проверка WAN",
+  "Refresh WAN observation": "Обновить состояние WAN",
+  "Connection checks": "Диагностика подключения",
+  "Back to Internet settings": "К настройкам интернета",
+  "Back to checks": "К выбору проверки",
+  "Received in this browser": "Получено в браузере",
+  "Refresh targets": "Обновить цели",
+  "The router reads its WAN interface every 30 seconds. A link alone does not confirm internet access.":
+    "Панель читает состояние WAN на роутере каждые 30 секунд. Наличие линка ещё не подтверждает доступ в интернет.",
+  "This checks the router’s path. Client connectivity must be checked separately.":
+    "Проверяется путь с роутера. Связь с клиента нужно проверить отдельно.",
+  "Check the listed resolvers. A DNS failure alone does not establish a link failure.":
+    "Проверьте указанные DNS-серверы. Ошибка DNS сама по себе не доказывает обрыв линии.",
+  "Checks run on the router using the selected path. They do not measure traffic forwarded from a client.":
+    "Роутер выполняет проверку по выбранному пути. Пересылка трафика клиента здесь не проверяется.",
+  "The selected resolver did not return a usable DNS answer. Verify the name and record type.":
+    "Выбранный сервер не дал подходящего ответа DNS. Проверьте имя и тип записи.",
+  "The TCP connection to this address and port failed. Check the service and its path.":
+    "Не удалось подключиться по TCP к этому адресу и порту. Проверьте службу и путь к ней.",
+  "The target did not answer ICMP. It may filter these packets.":
+    "Цель не ответила на ICMP. Возможна фильтрация этих пакетов.",
+  "The check expired before the result could be confirmed.":
+    "Время проверки истекло. Подтвердить результат не удалось.",
+  "This check could not run. Verify the selected path and tool on the router.":
+    "Проверку выполнить не удалось. Проверьте выбранный путь и наличие утилиты на роутере.",
+  "The router lists local UARTs. Reading the list does not open a port or test the cable.":
+    "Список UART получен от роутера. При чтении списка порты не открываются, кабель не проверяется.",
+  canceled: "Отменено",
+  invalid: "Некорректная проверка",
   Operation: "Операция",
   "Path and destination": "Путь и адрес",
   "Run check": "Запустить проверку",

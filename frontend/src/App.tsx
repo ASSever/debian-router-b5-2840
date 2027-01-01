@@ -20,6 +20,7 @@ import ApplicationUpdate from "./ApplicationUpdate";
 import SystemOverview from "./SystemOverview";
 import ServiceJournal from "./ServiceJournal";
 import MeasurementLab from "./MeasurementLab";
+import { CheckSources } from "./ConnectionChecks";
 import SerialDiagnostics from "./SerialDiagnostics";
 import NetworkDiagnostics from "./NetworkDiagnostics";
 import ContainersPanel from "./ContainersPanel";
@@ -717,6 +718,7 @@ function RouterApp() {
                             )}
                             {path === "/diagnostics" && (
                               <div className="ui-page">
+                                {workbench && <CheckSources />}
                                 <WANDiagnosticPanel
                                   active
                                   onChecked={(result) =>
