@@ -1,3 +1,4 @@
+import { checkWanProfiles } from "./wanProfilesCheck";
 import { checkPortRoles } from "./portRolesCheck";
 import { checkContainers } from "./containersCheck";
 import { checkMQTT } from "./mqttCheck";
@@ -25,6 +26,13 @@ import { checkWorkbench } from "./workbenchCheck";
 import { checkSession } from "./sessionCheck";
 import { checkTheme } from "./themeCheck";
 import { expect, test } from "@playwright/test";
+
+test("WAN profile, saved draft and lease stay distinct", async ({
+  page,
+}, info) => {
+  test.setTimeout(80000);
+  await checkWanProfiles({ page }, info);
+});
 
 test("Port roles require a fresh matching preview", async ({ page }, info) => {
   test.setTimeout(80000);

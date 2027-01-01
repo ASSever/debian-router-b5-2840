@@ -516,7 +516,7 @@ function RouterApp() {
                                     {t("WAN status and diagnostics")}
                                   </Link>
                                 </p>
-                                <WANProfilePanel />
+                                <WANProfilePanel workstation={workbench} />
                                 <SQMPanel />
                               </div>
                             ) : (

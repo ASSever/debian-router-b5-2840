@@ -11,6 +11,43 @@ import (
 	"time"
 )
 
+func TestDHCPRestoreRunsWithJournalGroup(t *testing.T) {
+	const id = "0123456789abcdef0123456789abcdef"
+	for _, prefix := range []string{dhcpRestoreTimer, dhcpRecoverTimer} {
+		t.Run(prefix, func(t *testing.T) {
+			var invoked []string
+			m := StaticWANManager{statePath: filepath.Join(t.TempDir(), "wan-static"), executable: "/test/router-agent"}
+			m.run = func(_ context.Context, command string, args ...string) (string, error) {
+				switch command {
+				case "/usr/bin/systemd-run":
+					invoked = args
+				case "/usr/bin/systemctl":
+					return "active", nil
+				default:
+					t.Fatalf("unexpected command %s", command)
+				}
+				return "", nil
+			}
+			if err := m.scheduleDHCPRestore(context.Background(), id, prefix, "--on-active=1s"); err != nil {
+				t.Fatal(err)
+			}
+			for _, required := range []string{
+				"--unit=" + prefix + id, "--property=Group=debian-router-agent",
+				"--property=UMask=0077", "--property=CapabilityBoundingSet=",
+				"--property=ProtectSystem=strict", "--property=NoNewPrivileges=yes",
+				"--property=ReadWritePaths=" + filepath.Dir(m.statePath),
+			} {
+				if !slices.Contains(invoked, required) {
+					t.Errorf("missing %s", required)
+				}
+			}
+			if len(invoked) < 4 || !slices.Equal(invoked[len(invoked)-4:], []string{"--", m.executable, "restore-dhcp-wan", id}) {
+				t.Fatalf("unexpected restoration command %v", invoked)
+			}
+		})
+	}
+}
+
 func TestEnableDHCPLinkUsesScopedNetAdmin(t *testing.T) {
 	var commands [][]string
 	manager := StaticWANManager{run: func(_ context.Context, command string, args ...string) (string, error) {

@@ -1,6 +1,7 @@
 package network
 
 import (
+	"context"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -98,5 +99,39 @@ func TestPendingWANLineAllowsForwardingRefresh(t *testing.T) {
 	allowed, err := manager.pendingWANModeChange(&journal)
 	if err != nil || !allowed {
 		t.Fatalf("pending line change must refresh forwarding: %t, %v", allowed, err)
+	}
+}
+
+func TestWANConfirmationRequiresObservedMode(t *testing.T) {
+	root := t.TempDir()
+	state := filepath.Join(root, "wan-static")
+	m := newStaticWANManagerForTest(filepath.Join(root, "10-wan.network"), state, nil, nil)
+	if err := m.ensureStateDirectory(); err != nil {
+		t.Fatal(err)
+	}
+	config := StaticWANConfig{Address: "198.51.100.10/24", Gateway: "198.51.100.1", DNS: []string{"198.51.100.1"}}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // Live settings cannot be observed. Never enable confirmation for a mode change.
+	for _, tc := range []struct {
+		name   string
+		record staticWANRecord
+		ready  bool
+	}{
+		{"dhcp without lease", staticWANRecord{DHCP: true, VerifyWANMode: true}, false},
+		{"unverified static", staticWANRecord{Config: config, VerifyWANMode: true}, false},
+		{"legacy static", staticWANRecord{Config: config}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			id, err := newStaticWANTransactionID()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := m.prepareSnapshot(filepath.Join(state, id), tc.record, m.configPath); err != nil {
+				t.Fatal(err)
+			}
+			if got := m.ProviderCandidateReady(ctx, id); got != tc.ready {
+				t.Fatalf("can confirm = %v, want %v", got, tc.ready)
+			}
+		})
 	}
 }
