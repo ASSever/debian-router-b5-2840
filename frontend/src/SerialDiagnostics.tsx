@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { CheckReturn, ReceivedAt } from "./ConnectionChecks";
 import { useApi } from "./auth";
 import { jsonBody, requireOK } from "./api";
 import { useLocale } from "./locale";
@@ -18,6 +19,8 @@ export default function SerialDiagnostics() {
   const api = useApi();
   const { t } = useLocale();
   const [ports, setPorts] = useState<Port[]>();
+  const [observed, observe] = useState<Date>();
+  const [completed, complete] = useState<Date>();
   const [revision, refresh] = useState(0);
   const [selected, select] = useState("");
   const [confirmed, confirm] = useState(false);
@@ -30,8 +33,27 @@ export default function SerialDiagnostics() {
       .then(requireOK)
       .then(async (r) => {
         const data = await r.json();
-        if (!c.signal.aborted)
-          setPorts(Array.isArray(data.ports) ? data.ports : []);
+        // An empty inventory is encoded as {} (ports has omitempty).
+        if (
+          !data ||
+          typeof data !== "object" ||
+          Array.isArray(data) ||
+          (data.ports === undefined
+            ? Object.keys(data).length > 0
+            : !Array.isArray(data.ports) ||
+              !data.ports.every(
+                (p: Port) =>
+                  p &&
+                  typeof p.name === "string" &&
+                  /^ttyS[0-9]{1,3}$/.test(p.name) &&
+                  ["ready", "busy", "inventory"].includes(p.state),
+              ))
+        )
+          throw new Error();
+        if (!c.signal.aborted) {
+          setPorts(data.ports ?? []);
+          observe(new Date());
+        }
       })
       .catch(() => {
         if (!c.signal.aborted) show("Unable to read serial ports.");
@@ -43,6 +65,7 @@ export default function SerialDiagnostics() {
     };
   }, [api, revision]);
   function reset(port = "") {
+    complete(undefined);
     select(port);
     confirm(false);
     show("");
@@ -58,6 +81,7 @@ export default function SerialDiagnostics() {
     const c = new AbortController();
     current.current = c;
     confirm(false);
+    complete(undefined);
     setBusy(true);
     show("Checking loopback…");
     let outcome = "unavailable";
@@ -80,14 +104,27 @@ export default function SerialDiagnostics() {
     } finally {
       if (current.current === c) {
         current.current = null;
+        complete(new Date());
         setBusy(false);
         show(outcomes[c.signal.aborted ? "cancelled" : outcome]);
       }
     }
   }
   return (
-    <section className="probe-panel" aria-label={t("Serial ports (RS232)")}>
+    <section
+      className="probe-panel check-view"
+      tabIndex={-1}
+      id="serial-tools"
+      aria-label={t("Serial ports (RS232)")}
+    >
       <h2>{t("Serial ports (RS232)")}</h2>
+      <p className="check-hint">
+        {t(
+          "The router lists local UARTs. Reading the list does not open a port or test the cable.",
+        )}
+      </p>
+      {ports && observed && <ReceivedAt time={observed} />}
+      {ports === undefined && !notice && <p>{t("Reading service state…")}</p>}
       {ports &&
         (ports.length ? (
           <ul>
@@ -168,6 +205,8 @@ export default function SerialDiagnostics() {
         </fieldset>
       )}
       <p role="status">{notice && t(notice)}</p>
+      {completed && <ReceivedAt time={completed} />}
+      <CheckReturn />
     </section>
   );
 }

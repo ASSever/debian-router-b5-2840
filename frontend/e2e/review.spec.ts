@@ -1,3 +1,4 @@
+import { checkDiagnostics } from "./diagnosticCheck";
 import { checkHistory } from "./historyCheck";
 import { checkMonitor } from "./systemMonitorCheck";
 import { checkStrip } from "./operationStripCheck";
@@ -18,6 +19,11 @@ import { checkWorkbench } from "./workbenchCheck";
 import { checkSession } from "./sessionCheck";
 import { checkTheme } from "./themeCheck";
 import { expect, test } from "@playwright/test";
+
+test(
+  "diagnostic sources keep link DNS TCP and UART distinct",
+  checkDiagnostics,
+);
 
 test(
   "shared DHCP views distinguish current and reserved addresses",

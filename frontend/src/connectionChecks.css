@@ -1,0 +1,96 @@
+.check-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.check-sources a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 8px;
+}
+.check-sources a,
+.check-sources button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+button.check-return {
+  display: none;
+}
+[data-shell="workstation"] button.check-return {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 12px;
+}
+[data-shell="workstation"] :is(.check-sources, .check-view) {
+  scroll-margin-block: 12px;
+}
+[data-shell="workstation"] :is(.check-sources, .check-view):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 3px;
+}
+[data-shell="workstation"] .check-view {
+  padding: clamp(12px, 1.4vw, 18px);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+[data-shell="workstation"] .check-view + .check-view {
+  margin-top: 16px;
+}
+[data-shell="workstation"] .check-view :is(h2, h3) {
+  margin: 0 0 8px;
+}
+[data-shell="workstation"] .check-view :is(.received-at, .check-hint) {
+  color: var(--color-muted);
+}
+[data-shell="workstation"] .check-view .probe-grid article {
+  background: var(--color-inset);
+  border-radius: var(--radius-control);
+}
+[data-shell="workstation"] .check-view .probe-grid label {
+  margin-bottom: 12px;
+}
+[data-shell="workstation"] .check-view :is(.probe-result, .wan-outcome) {
+  border-inline-start: 3px solid var(--color-blue);
+  padding: 8px 12px;
+  background: var(--color-inset);
+  margin-block: 12px;
+}
+[data-shell="workstation"] .check-view [data-outcome="failed"] {
+  border-color: var(--color-red);
+}
+[data-shell="workstation"] .check-view [data-outcome="ok"] {
+  border-color: var(--color-green);
+}
+[data-shell="workstation"] .check-view :is(time, dd, .probe-result code) {
+  font-family: var(--mono);
+}
+@media (max-width: 580px) {
+  .check-sources {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .check-sources a {
+    grid-column: 1/-1;
+  }
+  .check-sources button {
+    height: 100%;
+    justify-content: center;
+  }
+}
+
+.check-view .probe-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+[data-shell="workstation"] .check-view .probe-actions [data-probe-start] {
+  background: var(--color-blue);
+  color: var(--color-bg);
+  font-weight: 600;
+}

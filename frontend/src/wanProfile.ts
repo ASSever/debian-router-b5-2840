@@ -56,7 +56,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object";
 }
 
-function isIPProfile(value: unknown): value is IPProfile {
+export function isIPProfile(value: unknown): value is IPProfile {
   return (
     isRecord(value) &&
     typeof value.default_route === "boolean" &&
