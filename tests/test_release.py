@@ -4,10 +4,13 @@ import io
 import tarfile
 from pathlib import Path
 import re
+import runpy
+import sys
 import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 class ReleaseTests(unittest.TestCase):
@@ -469,3 +472,71 @@ test ! -e missing
                         f'package_version={candidate}\ncheck_release_order\n')
                     result = subprocess.run(["sh", "-ec", script], cwd=work, check=False)
                     self.assertEqual(result.returncode, 5 if i > j else 0, (current, candidate))
+
+    def test_containers_are_part_of_the_guarded_release(self):
+        install = Path("install.sh").read_text()
+        order = ["containers stage ", 'guard protect "$release_dir"', 'containers apply ',
+                 'containers validate', 'guard commit "$release_dir"', 'containers commit',
+                 'Docker Engine and Portainer CE ready.']
+        offsets = [install.index(s) for s in order]
+        self.assertEqual(offsets, sorted(offsets))
+        self.assertIn('containers abort', install)
+        for script in ("install.sh", "scripts/package.sh"):
+            self.assertIn('"$package/containers.py"', Path(script).read_text())
+
+
+@unittest.skipUnless(sys.platform == "linux", "Debian worker uses Unix accounts and flock")
+class ContainerWorkerTests(unittest.TestCase):
+    def setUp(self):
+        self.worker = runpy.run_path("scripts/containers.py")["main"].__globals__
+
+    def test_bad_image_is_rejected_before_unpack(self):
+        with tempfile.TemporaryDirectory() as root:
+            work, offline = Path(root) / "work", Path(root) / "offline"
+            work.mkdir()
+            (offline / "portainer").mkdir(parents=True)
+            (offline / "portainer" / self.worker["INDEX"]).write_bytes(b"corrupt")
+            with self.assertRaisesRegex(self.worker["Stop"], "digest mismatch"):
+                self.worker["stage_image"](work, offline)
+            self.assertFalse((work / "image.tar").exists())
+
+    def test_changes_to_package_plan_are_rejected(self):
+        names = ["docker.io", "docker-cli", "containerd"]
+        expected = "".join(f"Inst {name} (1 test)\n" for name in names)
+        for extra in ["Inst other (1 test)\n", "Inst docker.io (2 test)\n"]:
+            with patch.dict(self.worker, run=lambda *a, **k: expected + extra):
+                with self.assertRaisesRegex(self.worker["Stop"], "plan changed"):
+                    self.worker["verify_plan"]({}, [], names)
+
+    def test_repeat_preserves_return_point(self):
+        with tempfile.TemporaryDirectory() as root:
+            directory = Path(root)
+            pending, last = directory / "pending", directory / "last"
+            with patch.dict(self.worker, ROOT=directory, LAST=last, PENDING=pending, disarm=lambda: None):
+                initial = dict(new=True, existing="", identity="first", version="1")
+                self.worker["save"](pending, initial)
+                self.worker["commit"]()
+                again = dict(new=False, existing="first", identity="first", version="1")
+                self.worker["save"](pending, again)
+                self.worker["commit"]()
+                self.assertEqual(self.worker["read"](last), initial)
+                self.assertFalse(pending.exists())
+                again["version"] = "2"
+                self.worker["save"](pending, again)
+                self.worker["commit"]()
+                self.assertEqual(self.worker["read"](last), again)
+
+    def test_return_cannot_cross_a_pending_generation(self):
+        with tempfile.TemporaryDirectory() as root:
+            pending = Path(root) / "pending"
+            self.worker["save"](pending, {"version": "2"})
+            with patch.dict(self.worker, PENDING=pending, LOCK=Path(root) / "lock",
+                            run=lambda *a: "amd64"), patch("os.geteuid", return_value=0), \
+                    patch.object(Path, "read_text", autospec=True, side_effect=lambda p:
+                                 'VERSION_ID="13"\nID=debian' if str(p) == "/etc/os-release"
+                                 else p.read_bytes().decode()), \
+                    patch.object(sys, "argv", ["worker", "return", "1"]), patch("os.open", return_value=9), \
+                    patch("fcntl.flock"):
+                with self.assertRaisesRegex(self.worker["Stop"], "Different pending"):
+                    self.worker["main"]()
+                self.assertTrue(pending.exists())

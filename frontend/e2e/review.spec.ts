@@ -1,3 +1,4 @@
+import { checkContainers } from "./containersCheck";
 import { checkMQTT } from "./mqttCheck";
 import { checkDDNS } from "./ddnsCheck";
 import { checkServices } from "./serviceCheck";
@@ -24,6 +25,7 @@ import { checkSession } from "./sessionCheck";
 import { checkTheme } from "./themeCheck";
 import { expect, test } from "@playwright/test";
 
+test("Portainer requires current local observations", checkContainers);
 test("MQTT connection, profile and publication are distinct", checkMQTT);
 test("DDNS profile does not claim publication", checkDDNS);
 test("service registry restricts monitor and verifies readback", checkServices);

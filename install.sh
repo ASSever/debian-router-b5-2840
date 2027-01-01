@@ -157,6 +157,10 @@ fi
 
 upgrade_state=/var/lib/debian-router-upgrade
 require_idle() {
+    if [ -e /var/lib/debian-router-containers/pending.json ] || [ -L /var/lib/debian-router-containers ]; then
+        echo 'Container recovery incomplete. Further changes blocked.' >&2
+        exit 7
+    fi
     if [ -e /var/lib/debian-router-coordinator.pending ] || [ -L /var/lib/debian-router-coordinator.pending ]; then
         echo 'Finish configuration recovery with the current release first.' >&2
         exit 7
@@ -365,7 +369,7 @@ if [ "$mode" != --check ]; then
     roles_listing=$(printf '%s\n' "$containers_listing" "$package/ROLES_SUPPORT" | sort)
     metrics_unit=debian-router-metrics.service
     metrics_listing=$(printf '%s\n' "$roles_listing" "$package/$metrics_unit" | sort)
-    protected_listing=$(printf '%s\n' "$metrics_listing" "$package/management_guard.py" | sort)
+    protected_listing=$(printf '%s\n' "$metrics_listing" "$package/management_guard.py" "$package/containers.py" | sort)
     if [ "$actual_listing" != "$protected_listing" ]; then
         echo 'Missing mandatory management protection. Use the installer matching the release.' >&2
         exit 5
@@ -568,7 +572,7 @@ if [ "$mode" != --check ]; then
 
     if [ "$has_containers" = yes ] &&
         { [ ! -f "$stage/$package/router-containers.sh" ] || [ -L "$stage/$package/router-containers.sh" ]; }; then
-        echo 'Invalid optional containers installer.' >&2
+        echo 'Invalid container helper.' >&2
         exit 5
     fi
 
@@ -580,6 +584,10 @@ if [ "$mode" != --check ]; then
     fi
     if [ ! -f "$stage/$package/management_guard.py" ] || [ -L "$stage/$package/management_guard.py" ]; then
         echo 'Invalid management protection.' >&2
+        exit 6
+    fi
+    if [ ! -f "$stage/$package/containers.py" ] || [ -L "$stage/$package/containers.py" ]; then
+        echo 'Missing mandatory container worker.' >&2
         exit 6
     fi
     service=/etc/systemd/system/debian-router-api.service
@@ -597,6 +605,15 @@ if [ "$mode" != --check ]; then
             exit 7
         fi
     done
+    # Resolve signed Debian packages and the pinned image before touching live services.
+    containers() {
+        /usr/bin/python3 -BI "$stage/$package/containers.py" "$@"
+    }
+    container_source=
+    if [ -n "$offline" ]; then container_source="$offline/containers"; fi
+    mkdir -m 0700 "$stage/containers"
+    containers stage "$stage/containers" "$container_source"
+
     # Public binaries must remain traversable by the API's DynamicUser.
     (umask 022; mkdir -p "$prefix/releases")
     previous_release=
@@ -741,9 +758,11 @@ if [ "$mode" != --check ]; then
             done
         fi
         if [ "$has_containers" = yes ] &&
-            { [ ! -f "$release_dir/router-containers.sh" ] || [ -L "$release_dir/router-containers.sh" ] ||
+            { [ ! -f "$release_dir/containers.py" ] || [ -L "$release_dir/containers.py" ] ||
+                ! cmp -s "$stage/$package/containers.py" "$release_dir/containers.py" ||
+                [ ! -f "$release_dir/router-containers.sh" ] || [ -L "$release_dir/router-containers.sh" ] ||
                 ! cmp -s "$stage/$package/router-containers.sh" "$release_dir/router-containers.sh"; }; then
-            echo 'Installed optional containers installer differs from the verified release.' >&2
+            echo 'Installed container helper differs from the verified release.' >&2
             exit 6
         fi
         if [ "$has_rs232" = yes ] &&
@@ -837,6 +856,7 @@ if [ "$mode" != --check ]; then
         fi
         if [ "$has_containers" = yes ]; then
             install -m 0755 "$stage/$package/router-containers.sh" "$release_tmp/"
+            install -m 0644 "$stage/$package/containers.py" "$release_tmp/"
         fi
         install -m 0644 "$stage/$package/management_guard.py" "$release_tmp/"
         if [ "$has_ui" = yes ]; then
@@ -934,6 +954,10 @@ if [ "$mode" != --check ]; then
     guarded_exit() {
         status=$?
         trap - EXIT
+        if [ -e /var/lib/debian-router-containers/pending.json ]; then
+            containers abort || echo 'Incomplete container recovery. Check the recovery timer.' >&2
+            status=7
+        fi
         if [ -e "$upgrade_state/pending" ]; then
             guard abort || echo 'Incomplete recovery. Check the upgrade journal.' >&2
             status=7
@@ -950,6 +974,7 @@ if [ "$mode" != --check ]; then
     fi
 
     guard protect "$release_dir"
+    containers apply "$stage/containers" "$package_version"
 
     case "$package_version" in
         *-step0[0-9]-*) ;;
@@ -1720,7 +1745,10 @@ EOF
     if [ "$has_recovery" = yes ]; then printf 'Recovery service: %s\n' "$recovery_unit"; fi
     if [ "$has_mqtt" = yes ]; then printf 'MQTT service: %s\n' "$mqtt_unit"; fi
     if [ "$has_ddns" = yes ]; then printf 'DDNS service: %s\n' "$ddns_unit"; fi
+    containers validate
     guard commit "$release_dir"
+    containers commit
+    printf '%s\n' 'Docker Engine and Portainer CE ready. Use an SSH tunnel to 127.0.0.1:9443.'
     printf 'Installed API release: %s\n' "$package_version"
     if [ "$has_agent" = yes ]; then
         printf 'Privileged agent: active, socket %s\n' '/run/debian-router-agent/agent.sock'

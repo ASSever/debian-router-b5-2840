@@ -13,6 +13,9 @@ func TestContainerListenerIsolation(t *testing.T) {
 	for _, tc := range []struct{ input, ui, tcp string }{
 		{"", "absent", "absent"},
 		{local, "local", "absent"},
+		{local + "\nLISTEN 0 32 127.0.0.1:8000 0.0.0.0:* other", "review", "absent"},
+		{"LISTEN 0 32 127.0.0.1:8000 0.0.0.0:* portainer\n" + local, "local", "absent"},
+		{"LISTEN 0 32 127.0.0.1:8000 0.0.0.0:* portainer", "review", "absent"},
 		{strings.Replace(local, "portainer", "other", 1), "review", "absent"},
 		{strings.Replace(local, "127.0.0.1", "0.0.0.0", 1), "review", "absent"},
 		{local + "\nLISTEN 0 32 [::]:9443 [::]:*", "review", "absent"},

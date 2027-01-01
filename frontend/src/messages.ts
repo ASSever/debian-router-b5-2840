@@ -1068,6 +1068,17 @@ export const russian: Readonly<Record<string, string>> = {
   "wan-vlan": "WAN VLAN",
   management: "Управление",
   Containers: "Контейнеры",
+  Refresh: "Обновить",
+  "Refresh container status": "Обновить статус контейнеров",
+  "Separate sign-in": "Отдельный вход",
+  "Open Portainer": "Открыть Portainer",
+  "On this device, forward the port over SSH. Replace user and router with your SSH account and address. Verify the Portainer certificate before signing in.":
+    "На этом устройстве откройте туннель. Замените user и router на имя пользователя и адрес SSH. Перед входом сверьте сертификат Portainer.",
+  "Only this device can use the tunnel. Keep it open while working in Portainer.":
+    "Туннель доступен только на этом устройстве. Оставьте его открытым на время работы.",
+  "Current status required. Check Docker, the socket, the network profile and local ports.":
+    "Для перехода нужны свежие данные. Проверьте Docker, сокет, сетевой профиль и локальные порты.",
+  "Last known state": "Последние известные данные",
   "Read only. Installation and management require a separate administrator session.":
     "Только просмотр. Для установки и управления нужен отдельный сеанс администратора.",
   "Check manually": "Нужна ручная проверка",
