@@ -617,6 +617,10 @@ function RouterApp() {
                 <RouteRequests key={path}>
                   {!expiredLink && (
                     <DeviceOrigin
+                      key={
+                        device?.deviceId ? location.state?.deviceRef : undefined
+                      }
+                      binding={device?.binding}
                       id={
                         authorized && acceptsDevice(path)
                           ? device?.deviceId

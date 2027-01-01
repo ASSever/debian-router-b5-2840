@@ -1,3 +1,4 @@
+import { measureTargets } from "./touchAudit";
 import { captureBaseline } from "./baseline";
 import { expect, type Page, type TestInfo } from "@playwright/test";
 
@@ -53,11 +54,13 @@ export async function checkDeviceTraffic(
     r.fulfill({ json: { ...snap, devices } }),
   );
   const reads: string[] = [];
+  const steps: number[] = [];
   let fail = false;
   await page.route("**/api/network/lan/device-detail?*", (r) => {
     const q = new URL(r.request().url()).searchParams;
     const id = q.get("id")!;
     reads.push(id);
+    steps.push(Number(q.get("step")));
     if (fail) return r.fulfill({ status: 503, json: {} });
     const device = devices.find((d) => d.device_id === id);
     return r.fulfill({
@@ -79,6 +82,30 @@ export async function checkDeviceTraffic(
       },
     });
   });
+  await page.route("**/api/network/transaction", (r) =>
+    r.fulfill({
+      json: {
+        transaction: null,
+        server_time: new Date().toISOString(),
+        can_confirm: false,
+      },
+    }),
+  );
+  await page.route("**/api/config/operation", (r) =>
+    r.fulfill({
+      json: { stage: "idle", server_time: new Date().toISOString() },
+    }),
+  );
+  await page.route("**/api/network/firewall/igd", (r) =>
+    r.fulfill({
+      json: {
+        state: "offline",
+        permissions: null,
+        now: new Date().toISOString(),
+        grants: [],
+      },
+    }),
+  );
   await page.goto("/devices");
   const entries = page.getByRole("button", { name: "Printer", exact: true });
   await expect(entries).toHaveCount(2);
@@ -121,4 +148,52 @@ export async function checkDeviceTraffic(
   await expect(
     page.getByRole("region", { name: "Трафик устройства", exact: true }),
   ).toContainText("Передача 150 Б/с");
+  await page.locator(".panel-choice select").selectOption("workstation");
+  const detail = page.locator("#client-traffic");
+  const row = page
+    .locator("[data-registry] > .lan-neighbors-table tbody button")
+    .first();
+  const dock = page.locator(".profile-inspector");
+  const targets = async () =>
+    expect(await page.evaluate(measureTargets)).toMatchObject({
+      small: 0,
+      overlaps: 0,
+      covered: 0,
+      excess: 0,
+    });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: width > 400 ? 900 : 844 });
+    await row.click();
+    await expect(dock).toBeVisible();
+    await targets();
+    await dock.locator("[data-client-section=client-traffic]").click();
+    await expect(detail).toBeFocused();
+    await expect(detail).toContainText("Передача 150 Б/с");
+    if (width === 1440) {
+      const offset = steps.length;
+      for (const value of [1, 2, 3, 4, 0]) {
+        await detail.locator("select").selectOption(String(value));
+        await expect(detail).toContainText("840 Б");
+      }
+      expect(steps.slice(offset)).toEqual([300, 1800, 21600, 86400, 30]);
+    }
+    await targets();
+    if (info.project.name === "chromium")
+      await page.screenshot({
+        path: info.outputPath("client-ru-" + width + ".png"),
+      });
+    if (width === 390) await row.click();
+    await dock.locator("[data-client-section=client-actions]").click();
+    await expect(page.locator("#client-actions")).toBeFocused();
+    await expect(page.locator("#client-actions button")).toHaveCount(0);
+    if (width === 1440)
+      await dock.getByRole("button", { name: "Закрыть панель" }).click();
+    await expect(dock).toHaveCount(0);
+  }
+  snap.stale = true;
+  await page.getByLabel("Язык").selectOption("en");
+  await page.getByText("Refresh devices", { exact: true }).click();
+  await expect(detail).toContainText("Attribution is stale");
+  await expect(detail).not.toContainText("150 B/s");
+  await expect(detail).not.toContainText("Received 0 B/s");
 }

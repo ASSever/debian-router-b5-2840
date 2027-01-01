@@ -5,7 +5,10 @@ import { useLocale } from "./locale";
 import type { usePanelDialog } from "./usePanelDialog";
 import { ReviewOperation } from "./Workbench";
 
+export type ClientSection = "client-traffic" | "client-actions";
+
 type Props = {
+  jump: (target: ClientSection) => void;
   host: HTMLDivElement | null | undefined;
   panel: ReturnType<typeof usePanelDialog>;
   device: Device;
@@ -16,6 +19,7 @@ type Props = {
 
 export default function RegistryProfile({
   host,
+  jump,
   panel,
   device,
   stale,
@@ -86,6 +90,26 @@ export default function RegistryProfile({
                 </h2>
               </div>
               {!host && <ReviewOperation dismiss={dismiss} />}
+              <div className="client-shortcuts">
+                {(["client-traffic", "client-actions"] as const).map(
+                  (target) => (
+                    <button
+                      type="button"
+                      className="refresh-button"
+                      key={target}
+                      data-client-section={target}
+                      aria-controls={target}
+                      onClick={() => jump(target)}
+                    >
+                      {t(
+                        target === "client-traffic"
+                          ? "Device traffic"
+                          : "Client actions",
+                      )}
+                    </button>
+                  ),
+                )}
+              </div>
               <div className="inspector-part">
                 {missing ? (
                   <p role="alert">

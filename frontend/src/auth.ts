@@ -5,7 +5,12 @@ import { apiFetch, type ApiRequest } from "./api";
 export type Access =
   "checking" | "signed-out" | "must-change" | "signed-in" | "unavailable";
 
-export type DeviceSelection = { deviceId?: string; isolated?: string };
+export type DeviceBinding = { zone: string; mac: string; addresses: string[] };
+export type DeviceSelection = {
+  deviceId?: string;
+  isolated?: string;
+  binding?: DeviceBinding;
+};
 
 type Auth = {
   deviceLinks: Map<string, DeviceSelection>;

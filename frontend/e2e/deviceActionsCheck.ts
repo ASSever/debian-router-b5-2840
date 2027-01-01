@@ -102,7 +102,39 @@ export async function checkActions({ page }: { page: Page }) {
   await expect(card).toContainText("Upload 90");
   await expect(card).toContainText("198.51.100.1");
   await expect(card).toContainText("does not match");
-  await card.getByText("Review firewall and forwards").click();
+  // Reassign the address after the preview, before opening the shared editor.
+  const go = card.getByText("Review firewall and forwards");
+  const origin = page.getByRole("region", { name: "Selected client" });
+  for (const changed of [
+    [{ ...device, addresses: [{ ...device.addresses[0], ip: "192.0.2.12" }] }],
+    [{ ...device, zone: "guest" }],
+    [
+      device,
+      {
+        ...device,
+        name: "Other",
+        device_id: "2".repeat(32),
+        mac: "02:00:00:00:00:02",
+      },
+    ],
+  ]) {
+    devices = changed;
+    await go.click();
+    const stored = await page.evaluate(() =>
+      JSON.stringify([history.state, sessionStorage, localStorage]),
+    );
+    for (const value of [ip, mac, device.device_id])
+      expect(stored).not.toContain(value);
+    await expect(origin).toContainText("Cannot confirm this client.");
+    await expect(
+      page.getByRole("button", { name: "Apply firewall rules temporarily" }),
+    ).toHaveCount(0);
+    expect(writes).toBe(0);
+    devices = [device];
+    await origin.getByText("Back to device card").click();
+    await card.getByText("Check access, limits, VPN and rules").click();
+  }
+  await go.click();
   await expect(
     page.getByRole("region", { name: "Selected client" }),
   ).toContainText(mac);
@@ -128,6 +160,9 @@ export async function checkActions({ page }: { page: Page }) {
   await expect(
     page.getByText("Cannot confirm this client. Reopen its card."),
   ).toBeVisible();
+  await expect(apply).toBeEnabled();
+  await apply.click();
+  await expect(apply).toBeEnabled();
   expect(writes).toBe(1);
   writes = 0;
   await page.getByText("Back to device card").click();
