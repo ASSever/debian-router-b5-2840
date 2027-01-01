@@ -110,7 +110,9 @@ async function postJSON(
 
 export default function StaticWANPanel({
   profile,
+  workstation = false,
 }: {
+  workstation?: boolean;
   profile: WanProfile | null;
 }) {
   const { t } = useLocale();
@@ -120,19 +122,43 @@ export default function StaticWANPanel({
     blocked,
     refresh,
   } = useNetworkTransaction();
-  const [edited, setEdited] = useState<Fields | null>(null);
+  const [changes, setChanges] = useState<{
+    fields: Fields;
+    revision?: number;
+  } | null>(null);
+  const edited = changes?.fields;
+  const stale =
+    !!changes && profile !== null && changes.revision !== profile.revision;
+  const [load, setLoad] = useState(0);
+  const [unavailable, setUnavailable] = useState(false);
   const [draft, setDraft] = useState<{
     document: Record<string, unknown>;
     etag: string;
   } | null>(null);
   const activeIPv4 = profile?.protocol === "pppoe" ? null : profile?.ipv4;
-  const savedFields = draftFields(draft?.document) ?? {
+  const saved = draftFields(draft?.document);
+  const wan = draft?.document.wan;
+  const mode = saved
+    ? "Static IPv4"
+    : isObject(wan) && wan.mode === "dhcp"
+      ? "DHCP"
+      : isObject(wan) && wan.mode === "pppoe"
+        ? "PPPoE"
+        : "Unavailable";
+  const savedFields = saved ?? {
     address: activeIPv4?.addresses[0] ?? "",
     mask: "",
     gateway: activeIPv4?.gateways[0] ?? "",
     dns: activeIPv4?.dns.join(", ") ?? "",
   };
   const fields = edited ?? savedFields;
+  function setEdited(value: Fields | null) {
+    setChanges(
+      value && different(value, savedFields)
+        ? { fields: value, revision: changes?.revision ?? profile?.revision }
+        : null,
+    );
+  }
   useUnsaved(!!edited && different(edited, savedFields));
   const [isBusy, setIsBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
@@ -153,14 +179,17 @@ export default function StaticWANPanel({
           const document = { ...value };
           delete document.revision;
           setDraft({ document, etag });
-        }
+          setUnavailable(false);
+        } else if (active) setUnavailable(true);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (active) setUnavailable(true);
+      });
     return () => {
       active = false;
       controller.abort();
     };
-  }, [api]);
+  }, [api, load]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -168,7 +197,15 @@ export default function StaticWANPanel({
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
     const save =
       submitter instanceof HTMLButtonElement && submitter.value === "draft";
-    if (save ? !draft : blocked || !profile?.can_switch_ipv4) return;
+    if (
+      save
+        ? !draft || transactionActive
+        : blocked ||
+          stale ||
+          !profile?.can_switch_ipv4 ||
+          profile.physical_carrier !== true
+    )
+      return;
     setIsBusy(true);
     setFeedback("");
     const config: StaticSettings = {
@@ -198,6 +235,7 @@ export default function StaticWANPanel({
         });
         if (response.status === 412) {
           setDraft(null);
+          setUnavailable(true);
           throw new Error("The draft changed. Reload the page to review it.");
         }
         const etag = response.ok ? response.headers.get("ETag") : null;
@@ -260,6 +298,61 @@ export default function StaticWANPanel({
           </p>
         </div>
       </div>
+      {workstation && (
+        <div className="wan-draft">
+          <h3>{t("Saved WAN configuration")}</h3>
+          {unavailable ? (
+            <div className="static-wan-actions">
+              <span role="alert">
+                {t("Cannot read the saved configuration.")}
+              </span>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={isBusy}
+                onClick={() => {
+                  setUnavailable(false);
+                  setLoad((n) => n + 1);
+                }}
+              >
+                {t("Read saved WAN settings again")}
+              </button>
+            </div>
+          ) : draft ? (
+            <>
+              <strong>{t(mode)}</strong>
+              {saved && (
+                <dl className="wan-facts">
+                  <div>
+                    <dt>{t("IPv4 address / prefix")}</dt>
+                    <dd>{saved.address}</dd>
+                  </div>
+                  <div>
+                    <dt>{t("Gateway")}</dt>
+                    <dd>{saved.gateway}</dd>
+                  </div>
+                  <div>
+                    <dt>DNS</dt>
+                    <dd>{saved.dns}</dd>
+                  </div>
+                </dl>
+              )}
+            </>
+          ) : (
+            <span role="status">{t("Reading WAN profile…")}</span>
+          )}
+          <p className="static-wan-note">
+            {t(
+              "Saving a draft does not change the connection. Temporary application uses the fields below.",
+            )}
+          </p>
+        </div>
+      )}
+      {stale && (
+        <p role="alert">
+          {t("The WAN profile changed. Review it and try again.")}
+        </p>
+      )}
       <form className="static-wan-form" onSubmit={handleSubmit}>
         <div className="static-wan-fields">
           <label className="static-wan-field">
@@ -332,6 +425,13 @@ export default function StaticWANPanel({
             )}
         </p>
 
+        {workstation && (
+          <p className="static-wan-note">
+            {t(
+              "Confirm Static IPv4 only after the address and gateway are active. Check DNS and outbound traffic first.",
+            )}
+          </p>
+        )}
         <div className="static-wan-actions">
           <button
             className="primary-button"
@@ -339,11 +439,18 @@ export default function StaticWANPanel({
             disabled={
               isBusy ||
               blocked ||
+              stale ||
               !profile?.can_switch_ipv4 ||
               profile.physical_carrier !== true
             }
           >
-            {t(isBusy ? "Applying…" : "Apply temporarily")}
+            {t(
+              isBusy
+                ? "Applying…"
+                : workstation
+                  ? "Apply Static IPv4 temporarily"
+                  : "Apply temporarily",
+            )}
           </button>
           <button
             type="submit"
@@ -353,6 +460,19 @@ export default function StaticWANPanel({
           >
             {t("Save Static IPv4 draft")}
           </button>
+          {edited && (
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={isBusy || transactionActive}
+              onClick={() => {
+                setEdited(null);
+                setFeedback("");
+              }}
+            >
+              {t("Discard address edits")}
+            </button>
+          )}
         </div>
       </form>
 

@@ -1,0 +1,127 @@
+.wan-profiles,
+.wan-classic,
+.wan-settings[open] {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+.wan-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.wan-profiles .static-wan-card {
+  padding: 12px;
+  margin-top: 0;
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+.wan-profiles .static-wan-form {
+  margin-top: 0;
+  gap: 12px;
+}
+.wan-profiles .secondary-button {
+  background: var(--raised);
+  color: var(--color-ink);
+  border: 1px solid var(--color-control-line);
+  border-radius: var(--radius-control);
+  padding: 6px 12px;
+  cursor: pointer;
+}
+.wan-profiles .secondary-button:disabled {
+  color: var(--color-muted);
+  cursor: default;
+}
+.wan-profiles .secondary-button:hover:enabled {
+  background: var(--color-selected);
+  border-color: var(--color-focus);
+}
+.wan-profiles .wan-settings > summary {
+  display: list-item;
+  padding: 10px 12px;
+  cursor: pointer;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  font-weight: 600;
+}
+.wan-profiles .wan-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  background: var(--color-line);
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  overflow: hidden;
+  margin: 0;
+}
+[data-shell="workstation"] .wan-profiles .wan-facts > div {
+  flex: 1 1 max(152px, calc(25% - 1px));
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 0;
+  background: var(--menu);
+}
+.wan-profiles .wan-facts dt {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+.wan-profiles .wan-facts dd {
+  margin: 3px 0 0;
+  overflow-wrap: anywhere;
+  font:
+    13px/1.45 Consolas,
+    monospace;
+}
+.wan-profiles .wan-facts dd + dt {
+  margin-top: 8px;
+}
+.wan-profiles .wan-lease,
+.wan-profiles .wan-draft,
+.wan-profiles .wan-provider {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 12px;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  border-radius: 6px;
+}
+.wan-profiles .wan-lease > button {
+  justify-self: start;
+}
+.wan-profiles :is(h2, h3, p) {
+  margin-block: 0;
+}
+.wan-profiles .static-wan-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(235px, 100%), 1fr));
+}
+.wan-profiles
+  :is(
+    .static-wan-field,
+    .static-wan-field > input,
+    .static-wan-field > select
+  ) {
+  min-width: 0;
+  width: 100%;
+}
+.wan-profiles .static-wan-field--wide {
+  grid-column: 1/-1;
+}
+.wan-profiles .static-wan-actions {
+  flex-wrap: wrap;
+}
+.wan-profiles [role="alert"] {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 620px) {
+  .wan-profiles .wan-heading > button,
+  .wan-profiles .wan-lease > button,
+  .wan-profiles .static-wan-actions > button {
+    width: 100%;
+  }
+}

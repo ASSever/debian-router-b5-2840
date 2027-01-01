@@ -87,7 +87,13 @@ func ValidateLANSegmentDraft(plan LANSegmentPlan) error {
 
 func (m *StaticWANManager) InspectLANSegments(ctx context.Context, plan *LANSegmentPlan) (LANSegmentInventory, error) {
 	result := LANSegmentInventory{Schema: 1, Segments: []LANSegment{}}
-	err := withSharedFileLock(wanLockPath(m.statePath), func() error {
+	lock := withSharedFileLock
+	if plan == nil {
+		lock = func(path string, read func() error) error {
+			return withNetworkReadLock(ctx, path, read)
+		}
+	}
+	err := lock(wanLockPath(m.statePath), func() error {
 		r := roles.Active()
 		result.Management = r.Management
 		segment, err := m.importLANSegment(r.LAN)

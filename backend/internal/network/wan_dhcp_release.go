@@ -65,6 +65,9 @@ func (m *StaticWANManager) scheduleDHCPRestore(ctx context.Context, id, prefix, 
 	_, err := m.run(ctx, "/usr/bin/systemd-run", "--system", "--quiet", "--unit="+unit,
 		schedule, "--timer-property=AccuracySec=1s",
 		"--property=Type=oneshot", "--property=TimeoutStartSec=45s",
+		// Match the agent's journal group before creating the replacement inode.
+		// The recovery worker cannot chown it with an empty capability set.
+		"--property=Group=debian-router-agent", "--property=UMask=0077",
 		"--property=After=systemd-networkd.service", "--property=ProtectHome=yes",
 		"--property=NoNewPrivileges=yes", "--property=ProtectSystem=strict",
 		"--property=CapabilityBoundingSet=", "--property=RestrictAddressFamilies=AF_UNIX AF_NETLINK",

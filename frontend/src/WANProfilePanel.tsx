@@ -16,7 +16,7 @@ import {
   type WanProfile,
 } from "./wanProfile";
 
-type ProfileStatus = WanProfile | "loading" | null;
+import "./wanProfiles.css";
 type DHCPAction = "select" | "renew" | "release";
 
 const actionMessages: Record<string, string> = {
@@ -36,18 +36,45 @@ const actionMessages: Record<string, string> = {
   pppoe_not_configured: "PPPoE is no longer configured.",
 };
 
-export default function WANProfilePanel() {
+export default function WANProfilePanel({
+  workstation = false,
+}: {
+  workstation?: boolean;
+}) {
   const { t } = useLocale();
   const api = useApi();
-  const { blocked, refresh: refreshTransaction } = useNetworkTransaction();
-  const [profile, setProfile] = useState<ProfileStatus>("loading");
+  const {
+    active,
+    blocked,
+    refresh: refreshTransaction,
+  } = useNetworkTransaction();
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{
+    attempt: number;
+    active: boolean;
+    value: WanProfile | null;
+  }>();
+  const profile =
+    result?.attempt === attempt && result.active === active
+      ? result.value
+      : "loading";
   const [updating, setUpdating] = useState(false);
   const [releaseRevision, setReleaseRevision] = useState<number | null>(null);
   const [feedback, setFeedback] = useState("");
+  const [failure, setFailure] = useState(false);
+  const current = typeof profile === "object" ? profile : null;
+  function refreshProfile() {
+    setReleaseRevision(null);
+    setAttempt((n) => n + 1);
+  }
 
   async function act(action: DHCPAction) {
     if (!profile || profile === "loading" || blocked || updating) return;
-    if (action === "release" && releaseRevision !== profile.revision) return;
+    if (
+      action === "release" &&
+      (releaseRevision !== profile.revision || profile.state !== "leased")
+    )
+      return;
     setUpdating(true);
     setReleaseRevision(null);
     setFeedback("");
@@ -72,6 +99,7 @@ export default function WANProfilePanel() {
         status?: string;
         error?: string;
       };
+      setFailure(!response.ok);
       setFeedback(
         actionMessages[
           (response.ok
@@ -82,42 +110,69 @@ export default function WANProfilePanel() {
         ] ?? "Unable to complete the WAN DHCP operation.",
       );
     } catch {
-      setFeedback("Unable to complete the WAN DHCP operation.");
+      setFailure(true);
+      setFeedback(
+        "The result is unknown. Check the network operation and the WAN profile before retrying.",
+      );
     } finally {
       refreshTransaction();
-      const controller = new AbortController();
-      setProfile(await readWanProfile(api, controller.signal));
+      refreshProfile();
       setUpdating(false);
     }
   }
 
   useEffect(() => {
-    const scope = new AbortController();
-    let pending = false;
-    const refresh = async () => {
-      if (pending) return;
-      pending = true;
-      const value = await readWanProfile(api, scope.signal);
-      if (!scope.signal.aborted) setProfile(value);
-      pending = false;
-    };
+    if (updating) return;
+    let pending: AbortController | undefined;
+    async function refresh() {
+      if (document.hidden || pending) return;
+      const request = new AbortController();
+      pending = request;
+      const value = await readWanProfile(api, request.signal);
+      if (!request.signal.aborted) {
+        setResult({ attempt, active, value });
+        if (active || value?.state !== "leased") setReleaseRevision(null);
+        else setReleaseRevision((r) => (r === value.revision ? r : null));
+      }
+      if (pending === request) pending = undefined;
+    }
+    function visibility() {
+      if (document.hidden) {
+        pending?.abort();
+        pending = undefined;
+        setReleaseRevision(null);
+      } else refreshProfile();
+    }
     void refresh();
-    const stop = visibleInterval(() => {
-      if (!document.hidden) void refresh();
-    }, 10_000);
+    const stop = visibleInterval(() => void refresh(), 10000);
+    document.addEventListener("visibilitychange", visibility);
     return () => {
-      scope.abort();
+      pending?.abort();
       stop();
+      document.removeEventListener("visibilitychange", visibility);
     };
-  }, [api, blocked]);
+  }, [api, attempt, active, updating]);
 
   const none = t("None");
   return (
-    <>
-      <section className="static-wan-card" aria-labelledby="wan-profile-title">
-        <h2 id="wan-profile-title">{t("Current WAN profile")}</h2>
+    <div className={workstation ? "wan-profiles" : "wan-classic"}>
+      <section
+        className="static-wan-card wan-current"
+        aria-labelledby="wan-profile-title"
+      >
+        <div className="wan-heading">
+          <h2 id="wan-profile-title">{t("Current WAN profile")}</h2>
+          <button
+            type="button"
+            className="refresh-button"
+            disabled={updating || profile === "loading"}
+            onClick={refreshProfile}
+          >
+            {t("Refresh WAN profile")}
+          </button>
+        </div>
         {profile === "loading" || profile === null ? (
-          <p role="status">
+          <p role={profile === null ? "alert" : "status"}>
             {t(
               profile === "loading"
                 ? "Reading WAN profile…"
@@ -126,7 +181,13 @@ export default function WANProfilePanel() {
           </p>
         ) : (
           <>
-            <dl className="dashboard-resources">
+            <dl className="dashboard-resources wan-facts">
+              {workstation && (
+                <div>
+                  <dt>{t("Current profile revision")}</dt>
+                  <dd>{profile.revision}</dd>
+                </div>
+              )}
               <div>
                 <dt>{t("WAN mode")}</dt>
                 <dd>
@@ -221,23 +282,36 @@ export default function WANProfilePanel() {
             </dl>
             {(profile.protocol === "static" || profile.protocol === "pppoe") &&
               profile.can_switch_ipv4 && (
-                <button
-                  type="button"
-                  className="secondary-button"
-                  disabled={
-                    blocked || updating || profile.physical_carrier !== true
-                  }
-                  onClick={() => void act("select")}
-                >
-                  {t(
-                    profile.protocol === "pppoe"
-                      ? "Disconnect PPPoE and switch to DHCP"
-                      : "Switch to DHCP temporarily",
-                  )}
-                </button>
+                <div className="wan-lease">
+                  <p className="static-wan-note">
+                    {t(
+                      "Confirm DHCP only after the router receives a lease and a default route. Otherwise the previous profile returns when the timer expires.",
+                    )}
+                  </p>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={
+                      blocked || updating || profile.physical_carrier !== true
+                    }
+                    onClick={() => void act("select")}
+                  >
+                    {t(
+                      profile.protocol === "pppoe"
+                        ? "Disconnect PPPoE and switch to DHCP"
+                        : "Switch to DHCP temporarily",
+                    )}
+                  </button>
+                </div>
               )}
             {profile.protocol === "dhcp" && (
-              <div className="static-wan-form">
+              <div className="static-wan-form wan-lease">
+                <h3>{t("DHCP lease")}</h3>
+                <p className="static-wan-note">
+                  {t(
+                    "Use DHCP to check the selected profile or renew the lease to request an address. Both actions require management access over SSH.",
+                  )}
+                </p>
                 <div className="static-wan-actions">
                   <button
                     type="button"
@@ -266,54 +340,55 @@ export default function WANProfilePanel() {
                     {t("Disconnect WAN temporarily")}
                   </button>
                 </div>
-                {releaseRevision === profile.revision && (
-                  <div>
-                    <p>
-                      {t(
-                        "The WAN connection will pause. The router will bring the WAN link back automatically.",
-                      )}
-                    </p>
-                    <div className="static-wan-actions">
-                      <button
-                        type="button"
-                        className="danger-button"
-                        disabled={
-                          blocked || updating || profile.state !== "leased"
-                        }
-                        onClick={() => void act("release")}
-                      >
-                        {t("Confirm temporary disconnect")}
-                      </button>
-                      <button
-                        type="button"
-                        className="secondary-button"
-                        onClick={() => setReleaseRevision(null)}
-                      >
-                        {t("Cancel")}
-                      </button>
+                {releaseRevision === profile.revision &&
+                  profile.state === "leased" &&
+                  !blocked && (
+                    <div>
+                      <p>
+                        {t(
+                          "WAN will disconnect for 25 seconds. The router then restarts the link. A new lease depends on the DHCP server.",
+                        )}
+                      </p>
+                      <div className="static-wan-actions">
+                        <button
+                          type="button"
+                          className="danger-button"
+                          disabled={
+                            blocked || updating || profile.state !== "leased"
+                          }
+                          onClick={() => void act("release")}
+                        >
+                          {t("Confirm temporary disconnect")}
+                        </button>
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          onClick={() => setReleaseRevision(null)}
+                        >
+                          {t("Cancel")}
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                )}
+                  )}
               </div>
             )}
           </>
         )}
-        {feedback && <p role="status">{t(feedback)}</p>}
+        {feedback && <p role={failure ? "alert" : "status"}>{t(feedback)}</p>}
       </section>
-      <details open>
-        <summary>{t("WAN configuration draft")}</summary>
-        <StaticWANPanel
-          profile={typeof profile === "object" ? profile : null}
-        />
-        <WANLinePanel profile={typeof profile === "object" ? profile : null} />
-        {profile &&
-          profile !== "loading" &&
-          profile.protocol === "dhcp" &&
-          profile.dhcp_provider && (
-            <WANDHCPProviderPanel key={profile.revision} profile={profile} />
+      <details open className="wan-settings">
+        <summary>
+          {t(
+            workstation
+              ? "WAN profiles and provider settings"
+              : "WAN configuration draft",
           )}
-        <PPPoEPanel profile={typeof profile === "object" ? profile : null} />
+        </summary>
+        <StaticWANPanel profile={current} workstation={workstation} />
+        <WANDHCPProviderPanel profile={current} />
+        <WANLinePanel profile={current} />
+        <PPPoEPanel profile={current} />
       </details>
-    </>
+    </div>
   );
 }

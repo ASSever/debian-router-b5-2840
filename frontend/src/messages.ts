@@ -1,5 +1,28 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Apply Static IPv4 temporarily": "Временно применить Static IPv4",
+  "Refresh WAN profile": "Обновить профиль WAN",
+  "The result is unknown. Check the network operation and the WAN profile before retrying.":
+    "Результат неизвестен. Перед повтором проверьте сетевую операцию и профиль WAN.",
+  "Confirm DHCP only after the router receives a lease and a default route. Otherwise the previous profile returns when the timer expires.":
+    "Подтвердите DHCP после получения аренды и маршрута по умолчанию. Без подтверждения таймер вернёт прежний профиль.",
+  "Use DHCP to check the selected profile or renew the lease to request an address. Both actions require management access over SSH.":
+    "«Использовать DHCP» проверяет текущий профиль. Обновление запрашивает аренду у провайдера. Эти действия доступны через панель управления по SSH.",
+  "WAN will disconnect for 25 seconds. The router then restarts the link. A new lease depends on the DHCP server.":
+    "WAN отключится на 25 секунд. Затем роутер включит интерфейс. Новая аренда зависит от ответа DHCP-сервера.",
+  "WAN profiles and provider settings": "Профили WAN и настройки провайдера",
+  "Confirm only after checking the lease, route metric and DNS policy. The timer restores the previous provider settings.":
+    "Перед подтверждением проверьте аренду, метрику маршрута и политику DNS. По таймеру вернутся прежние настройки провайдера.",
+  "Discard provider edits": "Отменить правки провайдера",
+  "Saved WAN configuration": "Сохранённые настройки WAN",
+  "Cannot read the saved configuration.":
+    "Не удалось прочитать сохранённые настройки.",
+  "Read saved WAN settings again": "Повторить чтение настроек WAN",
+  "Saving a draft does not change the connection. Temporary application uses the fields below.":
+    "Сохранение черновика не меняет подключение. Для временного применения используются поля ниже.",
+  "Confirm Static IPv4 only after the address and gateway are active. Check DNS and outbound traffic first.":
+    "Подтвердите Static IPv4 после активации адреса и шлюза. Сначала проверьте DNS и исходящий трафик.",
+  "Discard address edits": "Отменить правки адреса",
   "Search ports": "Поиск по портам",
   "Physical port": "Физический порт",
   "Hardware path": "Путь устройства",

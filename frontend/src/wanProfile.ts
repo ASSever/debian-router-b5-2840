@@ -98,6 +98,19 @@ export function isWanProfile(value: unknown): value is WanProfile {
           (typeof value.dhcp_lease.remaining_seconds === "number" &&
             Number.isSafeInteger(value.dhcp_lease.remaining_seconds) &&
             value.dhcp_lease.remaining_seconds >= 0)))) &&
+    (value.dhcp_provider === undefined ||
+      (isRecord(value.dhcp_provider) &&
+        (value.dhcp_provider.hostname === undefined ||
+          typeof value.dhcp_provider.hostname === "string") &&
+        (value.dhcp_provider.client_id === undefined ||
+          typeof value.dhcp_provider.client_id === "string") &&
+        (value.dhcp_provider.dns_mode === undefined ||
+          typeof value.dhcp_provider.dns_mode === "string") &&
+        (value.dhcp_provider.route_metric === undefined ||
+          Number.isSafeInteger(value.dhcp_provider.route_metric)) &&
+        (value.dhcp_provider.dns === undefined ||
+          (Array.isArray(value.dhcp_provider.dns) &&
+            value.dhcp_provider.dns.every((s) => typeof s === "string"))))) &&
     isIPProfile(value.ipv4) &&
     isIPProfile(value.ipv6)
   );

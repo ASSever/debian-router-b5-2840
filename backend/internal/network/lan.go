@@ -315,7 +315,7 @@ func (m *StaticWANManager) installLANProfile(ctx context.Context, current *LANCo
 
 func (m *StaticWANManager) LANStatus(ctx context.Context) (LANStatus, error) {
 	result := LANStatus{Config: defaultLAN, Addresses: []string{}, Interface: roles.Active().LAN}
-	err := withSharedFileLock(wanLockPath(m.statePath), func() error {
+	err := withNetworkReadLock(ctx, wanLockPath(m.statePath), func() error {
 		config, err := ManagedLAN(m.lanPath())
 		if err != nil {
 			return err
