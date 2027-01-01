@@ -54,11 +54,20 @@ export async function checkActions({ page }: { page: Page }) {
   });
   await json("network/sqm", {
     lan: "lan",
-    revision: "abc",
-    available: true,
-    clients_available: true,
+    device: "wan0",
+    revision: "a".repeat(64),
+    cake: true,
+    fq_codel: true,
+    peak_cpu_percent: null,
+    available: false,
+    clients_available: false,
+    active: true,
     profile: {
-      clients: [{ mac, up_kbit: 90, down_kbit: 120, priority: "normal" }],
+      mode: "fq_codel",
+      up_kbit: 3200,
+      down_kbit: 6400,
+      overhead: 18,
+      clients: [{ mac, up_kbit: 900, down_kbit: 1200, priority: "normal" }],
     },
   });
   await json("network/routing", {
@@ -99,7 +108,9 @@ export async function checkActions({ page }: { page: Page }) {
   await expect(card).toContainText("Internet blocked");
   await expect(card).toContainText("4400");
   await expect(card).not.toContainText("4401");
-  await expect(card).toContainText("Upload 90");
+  await expect(card).toContainText("Upload 900");
+  await expect(card.getByText("Review client limits")).toBeVisible();
+  await expect(card).toContainText("Review the active shared queue");
   await expect(card).toContainText("198.51.100.1");
   await expect(card).toContainText("does not match");
   // Reassign the address after the preview, before opening the shared editor.

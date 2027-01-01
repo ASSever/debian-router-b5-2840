@@ -8,7 +8,7 @@ import { confirmedAddresses } from "./deviceOriginContext";
 import type { Device } from "./DeviceRegistryPanel";
 import type { Status as Firewall } from "./FirewallPanel";
 import type { Status as Rules } from "./FirewallRulesPanel";
-import type { Status as Queue } from "./SQMPanel";
+import { checkedStatus, type Status as Queue } from "./sqm";
 import type { Status as Routing } from "./RoutingPanel";
 import type { Panel } from "./vpn";
 
@@ -80,7 +80,9 @@ function Actions({ device, ips }: { device: Device; ips: string[] }) {
     async function load() {
       const [firewall, queue, vpn] = await Promise.all([
         read<Firewall>("network/firewall"),
-        read<Queue>("network/sqm"),
+        read<Queue>("network/sqm")
+          .then((value) => value && checkedStatus(value))
+          .catch(() => undefined),
         read<Panel>("vpn/status"),
       ]);
       if (signal.aborted) return;
@@ -240,9 +242,9 @@ function Actions({ device, ips }: { device: Device; ips: string[] }) {
               <h6>SQM</h6>
               {!queue ? (
                 <p>{t("SQM status unavailable.")}</p>
-              ) : !queue.available ||
-                queue.lan !== device.zone ||
-                !queue.clients_available ? (
+              ) : queue.lan !== device.zone ||
+                (!queue.profile &&
+                  (!queue.available || !queue.clients_available)) ? (
                 <p>{t("LAN classification unavailable.")}</p>
               ) : (
                 <>
@@ -253,7 +255,7 @@ function Actions({ device, ips }: { device: Device; ips: string[] }) {
                           down: limit.down_kbit,
                         }) +
                         " · " +
-                        limit.priority
+                        t(limit.priority)
                       : t("No individual limit.")}
                   </p>
                   {queue.profile && (

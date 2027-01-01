@@ -1,129 +1,250 @@
-import { useUnsaved } from "./drafts";
-import { useEffect, useState } from "react";
+import { useCallback, useContext, useState } from "react";
+import { jsonBody } from "./api";
 import { useApi } from "./auth";
-import { useContext } from "react";
+import { different, useUnsaved } from "./drafts";
 import { DeviceOriginContext } from "./deviceOriginContext";
 import { useLocale } from "./locale";
+import { useNetworkTransaction } from "./networkTransaction";
+import PanelReadNotice from "./PanelReadNotice";
+import { usePanelRead } from "./usePanelRead";
+import {
+  checkedStatus,
+  clientMAC,
+  validProfile,
+  trafficSample,
+  type Client,
+  type Status,
+  type Profile,
+} from "./sqm";
+import "./sqm.css";
 
-type Client = {
-  mac: string;
-  up_kbit: number;
-  down_kbit: number;
-  priority: string;
-};
-type Profile = {
-  clients?: Client[];
-  mode: string;
-  up_kbit: number;
-  down_kbit: number;
-  overhead: number;
-};
-export type Status = {
-  device: string;
-  lan?: string;
-  clients_available: boolean;
-  revision: string;
-  available: boolean;
-  active: boolean;
-  profile?: Profile;
-  cake: boolean;
-  fq_codel: boolean;
-  peak_cpu_percent: number | null;
-};
 const endpoint = "/api/network/sqm";
+const empty = {
+  mode: "",
+  up: "",
+  down: "",
+  overhead: "",
+  clients: [] as Client[],
+};
+
+function Sample({ device, lan }: { device: string; lan: boolean }) {
+  const { t, measure, language } = useLocale();
+  const [started, setStarted] = useState(false);
+  const [sample, setSample] = useState<ReturnType<typeof trafficSample>>(null);
+  const receive = useCallback(
+    (history: Parameters<typeof trafficSample>[0]) => {
+      setSample(trafficSample(history, device, lan));
+    },
+    [device, lan],
+  );
+  const read = usePanelRead("/api/dashboard", receive, {
+    paused: !started,
+    timeoutMs: 8000,
+  });
+  return (
+    <section className="sqm-sample" aria-label={t("Measured traffic")}>
+      <div>
+        <h4>
+          {t("Measured traffic")} · <bdi>{device}</bdi>
+        </h4>
+        <p>
+          {t(
+            "Last monitoring sample for this interface. The link capacity is unknown.",
+          )}
+        </p>
+      </div>
+      {!started ? (
+        <button
+          className="refresh-button"
+          type="button"
+          onClick={() => setStarted(true)}
+        >
+          {t("Read traffic sample")}
+        </button>
+      ) : (
+        <PanelReadNotice
+          read={read}
+          loading="Loading…"
+          failure="Traffic sample unavailable."
+          refresh="Read traffic sample"
+          stale={false}
+        />
+      )}
+      {started && !read.loading && !read.error && (
+        <p role="status" className="sqm-rates">
+          {sample ? (
+            <>
+              <time dateTime={sample.at}>
+                {new Date(sample.at).toLocaleString(language)}
+              </time>
+              <span>
+                {t("Upload")} {measure(sample.up, "kbit/s")}
+              </span>
+              <span>
+                {t("Download")} {measure(sample.down, "kbit/s")}
+              </span>
+            </>
+          ) : (
+            t("Traffic sample unavailable.")
+          )}
+        </p>
+      )}
+    </section>
+  );
+}
+
 export default function SQMPanel() {
   const api = useApi();
-  const { t } = useLocale();
+  const { t, measure } = useLocale();
   const client = useContext(DeviceOriginContext);
+  const { blocked } = useNetworkTransaction();
   const [status, setStatus] = useState<Status>();
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  const [clients, setClients] = useState<Client[]>([]);
-  function update(i: number, value: Partial<Client>) {
-    setClients((old) =>
-      old.map((client, j) => (i === j ? { ...client, ...value } : client)),
+  const [failure, setFailure] = useState("");
+  const [feedback, setFeedback] = useState("");
+  const [draft, setDraft] = useState<{
+    revision: string;
+    values: typeof empty;
+  }>();
+  const receive = useCallback((data: Status) => {
+    setStatus(checkedStatus(data));
+    setFailure("");
+    setFeedback("");
+  }, []);
+  const read = usePanelRead(endpoint, receive, { timeoutMs: 10000 });
+  const values = draft?.values ?? empty;
+  const { mode, up, down, overhead, clients } = values;
+  const p = status?.profile;
+  const stale = !!draft && draft.revision !== status?.revision;
+  const current = !!status && !busy && !read.blocked && !read.error && !failure;
+  const supported =
+    !!status &&
+    (!mode || (mode === "cake" ? status.cake : status.fq_codel)) &&
+    (!clients.length || status.clients_available);
+  const canEnable =
+    current && !blocked && !p && !stale && !!status?.available && supported;
+  const draftClients = clients.length > 0;
+  const onLAN = !!p?.clients || (!p && draftClients);
+  const device = onLAN ? status?.lan : status?.device;
+  const peak = status?.peak_cpu_percent;
+  useUnsaved(!!draft);
+  function edit(patch: Partial<typeof empty>) {
+    if (!status || stale || busy) return;
+    const updated = { ...values, ...patch };
+    setFeedback("");
+    setDraft(
+      different(updated, empty)
+        ? { revision: status.revision, values: updated }
+        : undefined,
     );
   }
-  const [mode, setMode] = useState("");
-  const [up, setUp] = useState("");
-  const [down, setDown] = useState("");
-  const [overhead, setOverhead] = useState("");
-
-  useEffect(() => {
-    let current = true;
-    void api(endpoint, { timeoutMs: 10000 })
-      .then(async (r) => {
-        if (!r.ok) throw new Error();
-        const value: Status = await r.json();
-        if (current) setStatus(value);
-      })
-      .catch(() => {
-        if (current) setMessage("SQM status unavailable.");
-      });
-    return () => {
-      current = false;
-    };
-  }, [api]);
-
-  async function change(profile?: Profile | null) {
+  function update(i: number, value: Partial<Client>) {
+    edit({
+      clients: clients.map((row, j) => (i === j ? { ...row, ...value } : row)),
+    });
+  }
+  function invalidMAC(c: Client, index: number) {
+    return (
+      c.mac !== "" &&
+      (!clientMAC(c.mac) ||
+        clients.some((other, i) => i !== index && c.mac === other.mac))
+    );
+  }
+  async function change(profile: Profile | null) {
+    if (
+      !status ||
+      !current ||
+      (profile ? !canEnable || !validProfile(profile) : !p || !!draft)
+    )
+      return;
     setBusy(true);
-    setMessage("");
+    setFeedback("");
     try {
       const result = await api(endpoint, {
         timeoutMs: 20000,
-        ...(profile !== undefined && {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ revision: status?.revision, profile }),
-        }),
+        method: "PUT",
+        ...jsonBody({ revision: status.revision, profile }),
       });
       if (!result.ok) {
-        setMessage(
+        setFailure(
           result.status === 409
             ? "SQM changed or the queue is busy. Refresh first."
-            : "Check the SQM settings and capabilities.",
+            : result.status === 400
+              ? "Check the SQM settings and capabilities."
+              : "SQM result unknown. Read the queue again before making changes.",
         );
         return;
       }
-      setStatus(await result.json());
+      // The agent reads back both directions before returning the new status.
+      const next = checkedStatus(await result.json());
+      if (next.active !== !!profile || different(next.profile ?? null, profile))
+        throw new Error();
+      setStatus(next);
+      setDraft(undefined);
+      setFeedback(
+        profile
+          ? "The router confirmed the SQM limits."
+          : "The router confirmed SQM is off.",
+      );
     } catch {
-      setMessage("SQM status unavailable.");
+      setFailure(
+        "SQM result unknown. Read the queue again before making changes.",
+      );
     } finally {
       setBusy(false);
     }
   }
-  const p = status?.profile;
-  useUnsaved(
-    !!status &&
-      !p &&
-      (!!mode || !!up || !!down || !!overhead || clients.length > 0),
-  );
-  const peak = status?.peak_cpu_percent;
+
   return (
-    <section className="static-wan-card" aria-label="SQM">
-      <h3>
-        SQM ·{" "}
-        {p?.clients || (!p && clients.length > 0)
-          ? status?.lan
-          : (status?.device ?? "WAN")}
-      </h3>
-      <p>
-        {t(
-          "Measure the link before shaping. SQM limits bandwidth and stops on agent restart.",
-        )}
-      </p>
-      {((mode === "fq_codel" && !p) || p?.clients) && (
-        <p>
-          {t(
-            "Client limits apply to all main LAN traffic through the router, including local services. Unknown or changed MACs share the default class. A downstream router can hide clients. Switched traffic bypasses these limits.",
-          )}
-        </p>
-      )}
-      {status && (
+    <section className="static-wan-card sqm-workspace" aria-label="SQM">
+      <div className="wan-heading">
+        <h3>SQM · {t("Queue management")}</h3>
+        <PanelReadNotice
+          read={read}
+          loading="Loading…"
+          failure="SQM status unavailable."
+          refresh="Refresh SQM"
+          busy={busy}
+          stale={!!status}
+        />
+      </div>
+      {busy && <p role="status">{t("Applying SQM…")}</p>}
+      {failure && <p role="alert">{t(failure)}</p>}
+      {feedback && <p role="status">{t(feedback)}</p>}
+      {status && !read.denied && (
         <>
-          <p>
-            {t("Busiest CPU core (250 ms)")} · {peak == null ? "—" : peak + "%"}
-          </p>
+          <dl className="sqm-facts">
+            <div>
+              <dt>{t("Queue status")}</dt>
+              <dd>
+                {t(
+                  read.error || failure || read.loading
+                    ? "Unknown"
+                    : p
+                      ? status.active
+                        ? "SQM active"
+                        : "Check queue ownership"
+                      : status.available
+                        ? "Disabled"
+                        : "Unavailable",
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>{onLAN ? "LAN" : "WAN"}</dt>
+              <dd>{device ?? t("Unavailable")}</dd>
+            </div>
+            <div>
+              <dt>{t("Busiest CPU core (250 ms)")}</dt>
+              <dd>{peak == null ? "—" : peak + "%"}</dd>
+            </div>
+            <div>
+              <dt>{t("Revision")}</dt>
+              <dd>
+                <code>{status.revision.slice(0, 12)}</code>
+              </dd>
+            </div>
+          </dl>
           {peak != null && peak >= 90 && (
             <p role="alert">
               {t(
@@ -131,31 +252,83 @@ export default function SQMPanel() {
               )}
             </p>
           )}
-          {p ? (
-            <>
-              <p>
-                {status.active ? t("SQM active") : t("Check queue ownership")} ·{" "}
-                {p.mode} · ↑ {p.up_kbit} ↓ {p.down_kbit} kbit/s · +{p.overhead}{" "}
-                B
-              </p>
+          {device && (
+            <Sample
+              key={device + onLAN + status.revision}
+              device={device}
+              lan={onLAN}
+            />
+          )}
+          <p>
+            {t(
+              "Measure the link before shaping. SQM limits bandwidth and stops on agent restart.",
+            )}
+          </p>
+          {((mode === "fq_codel" && !p) || p?.clients) && (
+            <p>
+              {t(
+                "Client limits apply to all main LAN traffic through the router, including local services. Unknown or changed MACs share the default class. A downstream router can hide clients. Switched traffic bypasses these limits.",
+              )}
+            </p>
+          )}
+          {p && (
+            <section className="sqm-profile">
+              <h4>
+                {t("Configured limits")} ·{" "}
+                {p.mode === "cake" ? "CAKE" : "HTB + fq_codel"}
+              </h4>
+              <div className="sqm-rates">
+                <span>
+                  {t("Upload")} {measure(p.up_kbit, "kbit/s")}
+                </span>
+                <span>
+                  {t("Download")} {measure(p.down_kbit, "kbit/s")}
+                </span>
+                <span>
+                  {t("Overhead (bytes per packet)")} {p.overhead}
+                </span>
+              </div>
               {p.clients?.map((c) => (
-                <p key={c.mac}>
-                  {c.mac} · ↑ {c.up_kbit} ↓ {c.down_kbit} kbit/s ·{" "}
-                  {t(c.priority)}
-                </p>
+                <div key={c.mac} className="sqm-rates">
+                  <code>{c.mac}</code>
+                  <span>
+                    {t("Upload")} {measure(c.up_kbit, "kbit/s")}
+                  </span>
+                  <span>
+                    {t("Download")} {measure(c.down_kbit, "kbit/s")}
+                  </span>
+                  <span>
+                    {t("Priority")} · {t(c.priority)}
+                  </span>
+                </div>
               ))}
               <button
                 type="button"
                 className="refresh-button"
-                disabled={busy}
+                disabled={!current || !!draft}
                 onClick={() => void change(null)}
               >
                 {t("Disable SQM")}
               </button>
-            </>
-          ) : !status.available ? (
+            </section>
+          )}
+          {!p && !status.available && (
             <p>{t("SQM unavailable or another queue is configured.")}</p>
-          ) : (
+          )}
+          {stale && (
+            <p role="alert">
+              {t(
+                "The queue changed. Discard this draft before editing the new revision.",
+              )}
+            </p>
+          )}
+          {!stale && !!draft && !supported && (
+            <p role="alert">{t("Check the SQM settings and capabilities.")}</p>
+          )}
+          {!p && blocked && (
+            <p>{t("Check the network operation before enabling SQM.")}</p>
+          )}
+          {((status.available && !p) || draft) && (
             <form
               className="static-wan-form"
               onSubmit={(e) => {
@@ -169,13 +342,22 @@ export default function SQMPanel() {
                 });
               }}
             >
-              <fieldset className="static-wan-fields" disabled={busy}>
+              <h4>{t("Queue limits")}</h4>
+              <p>
+                {t(
+                  "256–2,500,000 kbit/s per direction. Overhead from 0 to 128 bytes.",
+                )}
+              </p>
+              <fieldset
+                className="static-wan-fields"
+                disabled={busy || stale || !!p || !status.available}
+              >
                 <label className="static-wan-field">
                   {t("Queue discipline")}
                   <select
                     required
                     value={mode}
-                    onChange={(e) => setMode(e.target.value)}
+                    onChange={(e) => edit({ mode: e.target.value })}
                   >
                     <option value="">—</option>
                     <option
@@ -197,7 +379,7 @@ export default function SQMPanel() {
                     min={256}
                     max={2500000}
                     value={up}
-                    onChange={(e) => setUp(e.target.value)}
+                    onChange={(e) => edit({ up: e.target.value })}
                   />
                 </label>
                 <label className="static-wan-field">
@@ -208,7 +390,7 @@ export default function SQMPanel() {
                     min={256}
                     max={2500000}
                     value={down}
-                    onChange={(e) => setDown(e.target.value)}
+                    onChange={(e) => edit({ down: e.target.value })}
                   />
                 </label>
                 <label className="static-wan-field">
@@ -219,17 +401,27 @@ export default function SQMPanel() {
                     min={0}
                     max={128}
                     value={overhead}
-                    onChange={(e) => setOverhead(e.target.value)}
+                    onChange={(e) => edit({ overhead: e.target.value })}
                   />
                 </label>
               </fieldset>
               {mode === "fq_codel" && (
                 <>
+                  <p>
+                    {t(
+                      "Up to 8 clients. Each limit starts at 128 kbit/s and cannot exceed its direction’s total.",
+                    )}
+                  </p>
+                  {clients.some(invalidMAC) && (
+                    <p role="alert">
+                      {t("Use a unique, nonzero unicast MAC for each client.")}
+                    </p>
+                  )}
                   {clients.map((client, i) => (
                     <fieldset
                       key={i}
                       className="static-wan-fields"
-                      disabled={busy}
+                      disabled={busy || stale || !!p || !status.available}
                     >
                       <legend>
                         {t("Client limits")} {i + 1}
@@ -239,6 +431,7 @@ export default function SQMPanel() {
                         <input
                           required
                           value={client.mac}
+                          aria-invalid={invalidMAC(client, i)}
                           maxLength={17}
                           pattern="([0-9a-f]{2}:){5}[0-9a-f]{2}"
                           placeholder="02:00:00:00:00:01"
@@ -285,7 +478,7 @@ export default function SQMPanel() {
                         type="button"
                         className="refresh-button"
                         onClick={() =>
-                          setClients((old) => old.filter((_, j) => j !== i))
+                          edit({ clients: clients.filter((_, j) => j !== i) })
                         }
                       >
                         {t("Remove limit")}
@@ -296,22 +489,32 @@ export default function SQMPanel() {
                     <button
                       type="button"
                       className="refresh-button"
-                      disabled={busy || clients.length >= 8}
+                      disabled={
+                        busy ||
+                        stale ||
+                        !!p ||
+                        !status.available ||
+                        clients.length >= 8
+                      }
                       onClick={() =>
-                        setClients((old) => [
-                          ...old,
-                          {
-                            mac:
-                              client &&
-                              client.zone === status.lan &&
-                              !old.some((entry) => entry.mac === client.mac)
-                                ? client.mac
-                                : "",
-                            up_kbit: 0,
-                            down_kbit: 0,
-                            priority: "normal",
-                          },
-                        ])
+                        edit({
+                          clients: [
+                            ...clients,
+                            {
+                              mac:
+                                client &&
+                                client.zone === status.lan &&
+                                !clients.some(
+                                  (entry) => entry.mac === client.mac,
+                                )
+                                  ? client.mac
+                                  : "",
+                              up_kbit: 0,
+                              down_kbit: 0,
+                              priority: "normal",
+                            },
+                          ],
+                        })
                       }
                     >
                       {t("Add client limit")}
@@ -321,23 +524,30 @@ export default function SQMPanel() {
                   )}
                 </>
               )}
-              <button type="submit" className="primary-button" disabled={busy}>
+              <p>
+                {t("Applies immediately. Disable SQM to remove these limits.")}
+              </p>
+              <button
+                type="submit"
+                className="primary-button"
+                disabled={!canEnable || clients.some(invalidMAC)}
+              >
                 {t("Enable SQM")}
               </button>
             </form>
           )}
+          {draft && (
+            <button
+              className="refresh-button"
+              type="button"
+              disabled={busy}
+              onClick={() => setDraft(undefined)}
+            >
+              {t("Discard SQM draft")}
+            </button>
+          )}
         </>
       )}
-      <button
-        type="button"
-        className="refresh-button"
-        disabled={busy}
-        onClick={() => void change()}
-      >
-        {t("Refresh SQM")}
-      </button>
-      {!status && !message && <p role="status">{t("Loading…")}</p>}
-      {message && <p role="alert">{t(message)}</p>}
     </section>
   );
 }
