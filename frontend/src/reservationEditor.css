@@ -68,7 +68,7 @@
 .batch-saved,
 .batch-row,
 .batch-review,
-.batch-review ul,
+.batch-recovery form,
 .batch-outcome:not(:empty) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -80,6 +80,8 @@
   padding: 14px;
 }
 .batch-controls legend {
+  max-width: 100%;
+  white-space: normal;
   padding: 0 6px;
   font-weight: 700;
 }
@@ -91,24 +93,114 @@
 .batch-saved {
   gap: 4px;
 }
-.batch-review ul {
-  list-style: none;
-  padding: 0;
-}
-.batch-review li,
 .batch-row {
   padding: 12px;
   background: var(--color-inset);
   border-radius: var(--radius-control);
 }
-.batch-review li {
-  display: flex;
-  gap: 6px 12px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.batch-review li span:last-of-type {
+.batch-recovery {
+  margin-top: var(--space-4);
   overflow-wrap: anywhere;
+}
+.batch-recovery form {
+  padding: 12px;
+  background: var(--color-inset);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+}
+.batch-recovery form p {
+  margin: 0;
+}
+.batch-recovery form button {
+  justify-self: start;
+}
+.batch-recovery :is(button, input),
+.batch-editor summary,
+.batch-recovery summary {
+  min-height: 44px;
+}
+.batch-editor summary,
+.batch-recovery summary {
+  padding: 12px 0;
+  color: var(--color-blue);
+  cursor: pointer;
+}
+.batch-apply code,
+.batch-outcome code {
+  display: block;
+  user-select: all;
+  margin-top: 6px;
+}
+.batch-review {
+  container-type: inline-size;
+}
+.batch-review table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.batch-review :is(th, td) {
+  text-align: left;
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--color-line);
+  vertical-align: top;
+}
+.batch-review thead,
+.batch-review tbody tr:hover {
+  background: var(--color-inset);
+}
+.batch-review td button {
+  display: block;
+  margin-top: 8px;
+}
+.batch-review td:not(:last-child),
+.batch-recovery input {
+  font-family: monospace;
+}
+@container (max-width: 720px) {
+  .batch-review table,
+  .batch-review tbody,
+  .batch-review tr {
+    display: block;
+  }
+  .batch-review thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .batch-review tbody th {
+    display: block;
+    background: var(--color-inset);
+  }
+  .batch-review tr + tr {
+    margin-top: 12px;
+  }
+  .batch-review td {
+    display: grid;
+    grid-template-columns: minmax(0, 30%) minmax(0, 1fr);
+    gap: 6px;
+  }
+  .batch-review td::before {
+    content: attr(data-label);
+    font-family: var(--font-body, inherit);
+    color: var(--color-muted);
+  }
+  .batch-review td button {
+    grid-column: 1/-1;
+    margin: 0;
+  }
+}
+[data-shell="workstation"] .batch-editor .batch-controls {
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+}
+[data-shell="workstation"] .batch-apply {
+  background: var(--color-inset);
+}
+[data-shell="workstation"] .batch-controls legend {
+  color: var(--color-blue);
 }
 .batch-problem,
 .batch-outcome [role="alert"] {

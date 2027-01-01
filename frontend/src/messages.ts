@@ -481,6 +481,27 @@ export const russian: Readonly<Record<string, string>> = {
     "Результат не найден. Обновите и проверьте весь список.",
   "Paste a reservation list": "Вставьте список назначений",
   "Prepare rows": "Подготовка строк",
+  "Import or add rows": "Импорт и добавление строк",
+  "Apply reviewed batch": "Применение проверенной партии",
+  "Keep this ID in case the connection drops.":
+    "Сохраните ID на случай обрыва связи.",
+  "Batch result by ID": "Результат партии по ID",
+  "Batch ID (48 characters, 0–9 and a–f)": "ID партии (48 символов, 0–9 и a–f)",
+  "This checks one past operation. Refresh and compare the current reservations separately.":
+    "Здесь показан исход одной операции. Отдельно обновите и сверьте текущие назначения.",
+  "Look up batch": "Проверить по ID",
+  "Write confirmed for this batch.": "Запись подтверждена для этой партии.",
+  "The batch did not change the list.": "Партия не изменила список.",
+  "Still applying. Check this ID again.":
+    "Применение продолжается. Проверьте этот ID ещё раз.",
+  "Could not verify this batch. Check this ID again.":
+    "Не удалось установить результат. Проверьте этот ID ещё раз.",
+  "The router rolled back this batch.":
+    "Маршрутизатор отменил изменения этой партии.",
+  "Row and action": "Строка и действие",
+  "MAC or ID": "MAC или ID",
+  "Review notes": "Замечания",
+  "Reservation comparison": "Сравнение назначений",
   "Replace the entire list": "Заменить весь список",
   "Reservations verified. Renew the DHCP leases on the affected clients.":
     "Назначения проверены. Обновите аренды DHCP на затронутых клиентах.",
