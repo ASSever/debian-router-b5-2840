@@ -6,13 +6,19 @@ type Options = {
   revision?: string | null;
   paused?: boolean;
   timeoutMs?: number;
+  retryRead?: boolean;
 };
 type ReadResult = { key: object; error?: ApiError; limited?: boolean };
 
 export function usePanelRead<T>(
   path: string,
   receive: (value: T, initial: boolean) => void,
-  { revision, paused = false, timeoutMs = 20_000 }: Options = {},
+  {
+    revision,
+    paused = false,
+    timeoutMs = 20_000,
+    retryRead = false,
+  }: Options = {},
 ) {
   const api = useApi();
   const [attempt, setAttempt] = useState(0);
@@ -43,7 +49,12 @@ export function usePanelRead<T>(
     async function read(signal: AbortSignal) {
       try {
         const response = await requireOK(
-          await key.api(key.path, { method: "GET", signal, timeoutMs }),
+          await key.api(key.path, {
+            method: "GET",
+            signal,
+            timeoutMs,
+            retryRead,
+          }),
         );
         const data = await response.json();
         if (signal.aborted) return;
@@ -76,7 +87,7 @@ export function usePanelRead<T>(
       controller?.abort();
       window.clearTimeout(timer);
     };
-  }, [key, receive, timeoutMs]);
+  }, [key, receive, timeoutMs, retryRead]);
 
   const loading = result?.key !== key;
   const error = loading ? undefined : result.error;

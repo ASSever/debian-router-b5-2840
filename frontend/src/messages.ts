@@ -2403,6 +2403,34 @@ export const russian: Readonly<Record<string, string>> = {
   "LAN port": "Порт LAN",
   "LAN routes via WAN": "Маршруты LAN через WAN",
   "LAN settings saved.": "Настройки LAN сохранены.",
+  "Enter a prefix from 1 to 30 or a contiguous subnet mask.":
+    "Укажите префикс от 1 до 30 или непрерывную маску подсети.",
+  "Start the pool at a usable address in this subnet.":
+    "Укажите допустимый начальный адрес в этой подсети.",
+  "End the pool at a usable address in this subnet.":
+    "Укажите допустимый конечный адрес в этой подсети.",
+  "The last address must not precede the first.":
+    "Конечный адрес должен быть не меньше начального.",
+  "The pool includes the router. Move the start or end address.":
+    "Адрес роутера попал в диапазон DHCP. Измените начало или конец диапазона.",
+  "Use a gateway in this subnet outside the DHCP pool.":
+    "Укажите шлюз этой подсети за пределами диапазона DHCP.",
+  "LAN result unknown. Refresh the LAN and transaction before trying again.":
+    "Результат изменения LAN неизвестен. Обновите состояние LAN и сетевой операции перед повтором.",
+  "Waiting for the LAN response…": "Ожидание ответа по LAN…",
+  "The LAN changed. Review the current profile and discard the old draft.":
+    "Настройки LAN изменились. Сверьте текущий профиль и отмените старые правки.",
+  "Subnet and DHCP pool": "Подсеть и диапазон DHCP",
+  "Local calculation": "Предварительный расчёт",
+  "Pool size: {count}": "Адресов в диапазоне — {count}",
+  "Check the network operation before applying LAN settings.":
+    "Перед применением LAN проверьте состояние сетевой операции.",
+  "Confirm from the new IPv4 LAN address over trusted HTTPS on port 8443. The management tunnel can restore the old settings.":
+    "Подтвердите настройки через доверенный HTTPS по новому IPv4-адресу LAN на порту 8443. Через туннель управления можно вернуть прежние настройки.",
+  "Discard LAN draft": "Отменить правки LAN",
+  Subnet: "Подсеть",
+  "DHCP pool": "Диапазон DHCP",
+  Unmanaged: "Вне управления",
   "LAN status is unavailable.": "Состояние LAN недоступно.",
   Language: "Язык",
   "Last checked": "Последняя проверка",

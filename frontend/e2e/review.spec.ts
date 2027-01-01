@@ -1,3 +1,4 @@
+import { checkLanProfile } from "./lanProfileCheck";
 import { checkSQM } from "./sqmCheck";
 import { checkWanLine } from "./wanLineCheck";
 import { checkWanProfiles } from "./wanProfilesCheck";
@@ -28,6 +29,13 @@ import { checkWorkbench } from "./workbenchCheck";
 import { checkSession } from "./sessionCheck";
 import { checkTheme } from "./themeCheck";
 import { expect, test } from "@playwright/test";
+
+test("LAN pool errors, protected previews, lost apply and recovery share one profile", async ({
+  page,
+}, info) => {
+  test.setTimeout(80000);
+  await checkLanProfile({ page }, info);
+});
 
 test("SQM keeps readings, revisions and limits separate", async ({
   page,
