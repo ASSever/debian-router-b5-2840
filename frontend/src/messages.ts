@@ -954,8 +954,11 @@ export const russian: Readonly<Record<string, string>> = {
   "Authentication or permission error": "Ошибка авторизации или прав доступа",
   "TLS or certificate error": "Ошибка TLS или сертификата",
   "Other event": "Прочее событие",
-  "Journal unavailable. Reload to try again.":
-    "Журнал недоступен. Обновите страницу для повторной попытки.",
+  "Journal unavailable. Try again.": "Журнал недоступен. Повторите запрос.",
+  "Diagnostic tools": "Инструменты диагностики",
+  "Failure report": "Отчёт о сбое",
+  "Service states and up to 80 warnings or errors from the last 24 hours of this boot. The JSON file contains categories and revision numbers. Keep the download private.":
+    "Состояние служб и до 80 предупреждений и ошибок за последние сутки с момента запуска. Файл JSON содержит категории событий и номера ревизий. Храните его в закрытом месте.",
   "Journal changed. Read the newest events again.":
     "Журнал изменился. Откройте свежие записи заново.",
   "Wait two seconds before reading again.":

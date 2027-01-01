@@ -18,11 +18,7 @@ import AccountSessions from "./AccountSessions";
 import LanCertificate from "./LanCertificate";
 import ApplicationUpdate from "./ApplicationUpdate";
 import SystemOverview from "./SystemOverview";
-import ServiceJournal from "./ServiceJournal";
-import MeasurementLab from "./MeasurementLab";
-import { CheckSources } from "./ConnectionChecks";
-import SerialDiagnostics from "./SerialDiagnostics";
-import NetworkDiagnostics from "./NetworkDiagnostics";
+import DiagnosticWorkspace from "./DiagnosticWorkspace";
 import ContainersPanel from "./ContainersPanel";
 import MQTTPanel from "./MQTTPanel";
 import DDNSPanel from "./DDNSPanel";
@@ -47,7 +43,7 @@ import {
   useLocation,
   useNavigate,
 } from "react-router";
-import { FailureReport, SystemPanel } from "./AdministrationPanels";
+import { SystemPanel } from "./AdministrationPanels";
 import SQMPanel from "./SQMPanel";
 import WANProfilePanel from "./WANProfilePanel";
 import LANPanel from "./LANPanel";
@@ -70,7 +66,6 @@ import { apiFetch } from "./api";
 import { useApi, useAuth, type Access } from "./auth";
 import Dashboard from "./Dashboard";
 import PortRoleChange from "./PortRoleChange";
-import WANDiagnosticPanel from "./WANDiagnosticPanel";
 import type { InternetCheck } from "./wanStatus";
 
 const CHECK_INTERVAL_MS = 5_000;
@@ -717,20 +712,13 @@ function RouterApp() {
                               </div>
                             )}
                             {path === "/diagnostics" && (
-                              <div className="ui-page">
-                                {workbench && <CheckSources />}
-                                <WANDiagnosticPanel
-                                  active
-                                  onChecked={(result) =>
-                                    setInternetCheck({ sessionKey, result })
-                                  }
-                                />
-                                <NetworkDiagnostics />
-                                <SerialDiagnostics />
-                                <MeasurementLab />
-                                <ServiceJournal />
-                                <FailureReport />
-                              </div>
+                              <DiagnosticWorkspace
+                                key={String(workbench)}
+                                workstation={workbench}
+                                onChecked={(result) =>
+                                  setInternetCheck({ sessionKey, result })
+                                }
+                              />
                             )}
                             {path === "/system" && (
                               <div className="ui-page">

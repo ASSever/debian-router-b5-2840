@@ -1,3 +1,4 @@
+import { checkMeasurements } from "./measurementCheck";
 import { checkDiagnostics } from "./diagnosticCheck";
 import { checkHistory } from "./historyCheck";
 import { checkMonitor } from "./systemMonitorCheck";
@@ -19,6 +20,8 @@ import { checkWorkbench } from "./workbenchCheck";
 import { checkSession } from "./sessionCheck";
 import { checkTheme } from "./themeCheck";
 import { expect, test } from "@playwright/test";
+
+test("diagnostic tools bound journal and file downloads", checkMeasurements);
 
 test(
   "diagnostic sources keep link DNS TCP and UART distinct",
