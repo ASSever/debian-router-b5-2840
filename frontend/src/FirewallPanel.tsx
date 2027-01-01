@@ -94,6 +94,7 @@ export default function FirewallPanel({
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const pending = status?.pending;
+  const [rulesReady, setRulesReady] = useState(false);
   const network = useNetworkTransaction();
   const writing = useRef(false);
   const clock = useFormTransaction("firewall", pending?.transaction_id);
@@ -127,7 +128,11 @@ export default function FirewallPanel({
     !!status.zones?.length;
   const applyBlocked =
     blocked || !status?.wan || !!pending || (status.enabled && !migrate);
-  const confirmBlocked = busy || stale || !clock.canConfirm;
+  const confirmBlocked =
+    busy ||
+    stale ||
+    !clock.canConfirm ||
+    (clock.decision?.kind === "firewall-rules" && !rulesReady);
 
   function showPending(value: FirewallTransaction) {
     setStatus((previous) => ({ ...previous, enabled: true, pending: value }));
@@ -280,13 +285,15 @@ export default function FirewallPanel({
       )}
       {status?.enabled && (
         <Fragment key={pending?.transaction_id ?? "confirmed"}>
-          {routing ? (
+          {routing &&
+          !(pending && clock.decision?.kind === "firewall-rules") ? (
             <RoutingPanel
               readOnly={blocked || Boolean(pending)}
               onPending={showPending}
             />
           ) : (
             <FirewallRulesPanel
+              onReady={setRulesReady}
               readOnly={blocked || Boolean(pending)}
               onPending={showPending}
             />

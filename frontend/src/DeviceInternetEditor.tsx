@@ -30,8 +30,10 @@ export function DeviceInternetEditor({
   edited,
   zones,
   disabled,
+  active,
   onChange,
 }: {
+  active?: string;
   rules: DeviceRule[];
   states?: DeviceState[];
   edited: boolean;
@@ -92,7 +94,13 @@ export function DeviceInternetEditor({
         };
         const state = states?.[index];
         return (
-          <fieldset key={index} disabled={disabled}>
+          <fieldset
+            key={index}
+            disabled={disabled}
+            tabIndex={-1}
+            data-editor={"device-" + index}
+            hidden={active !== undefined && active !== "device-" + index}
+          >
             <legend>
               {t("Device")} {index + 1}
             </legend>

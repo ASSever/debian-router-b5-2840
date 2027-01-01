@@ -27,7 +27,7 @@ it("discards provisional inputs before the restored rules finish loading", async
   });
   const rules = (allow: string[]) =>
     Response.json({
-      rules: { forwards: [], allow, block: [] },
+      rules: { revision: "a".repeat(64), forwards: [], allow, block: [] },
       counters: null,
     });
   const request = vi.fn<typeof globalThis.fetch>(async (path) => {

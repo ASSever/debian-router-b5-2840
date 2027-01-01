@@ -43,8 +43,10 @@ export function FirewallPolicyEditor({
   ipv6Routed,
   warnings,
   counter,
+  active,
   onChange,
 }: {
+  active?: string;
   rules: PolicyRule[];
   zones: string[];
   disabled: boolean;
@@ -83,7 +85,13 @@ export function FirewallPolicyEditor({
           onChange(next);
         };
         return (
-          <fieldset disabled={disabled} key={index}>
+          <fieldset
+            disabled={disabled}
+            key={index}
+            tabIndex={-1}
+            data-editor={"policy-" + index}
+            hidden={active !== undefined && active !== "policy-" + index}
+          >
             <legend>
               {t("Rule priority {number}", { number: index + 1 })}
             </legend>
