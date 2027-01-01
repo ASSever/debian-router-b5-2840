@@ -8,6 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { lookupBatch } from "./reservationBatch";
 import ReservationsProvider from "./ReservationsProvider";
 import DeviceReservationForm from "./DeviceReservationForm";
 import DHCPReservationsPanel from "./DHCPReservationsPanel";
@@ -458,4 +459,47 @@ it("rejects known address and canonical MAC clashes before either editor writes"
   fireEvent.click(card().getByRole("button", { name: "Save reservation" }));
   expect(card().getByRole("alert")).toHaveTextContent("usable IPv4");
   expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("only looks up well-formed IDs and never infers a successful write from a partial receipt", async () => {
+  const id = "1".repeat(48);
+  const signal = new AbortController().signal;
+  const receipt = {
+    id,
+    revision: "b".repeat(64),
+    stage: "confirmed",
+    changed: true,
+  };
+  const read = vi.fn(async () => Response.json(receipt));
+  for (const bad of [id + "0", id.slice(1), "?id=" + id, "g".repeat(48)]) {
+    expect(await lookupBatch(read, bad, signal)).toBe("uncertain");
+  }
+  expect(read).not.toHaveBeenCalled();
+  expect(await lookupBatch(read, id, signal)).toBe("confirmed");
+  expect(read).toHaveBeenCalledWith(
+    "/api/network/lan/reservations/batch?id=" + id,
+    { signal, timeoutMs: 10000 },
+  );
+  for (const [result, decision] of [
+    [{ changed: false }, "unchanged"],
+    [{ stage: "applying" }, "pending"],
+    [{ stage: "rolled-back" }, "reverted"],
+    [{ revision: "bad" }, "uncertain"],
+    [{ id: "2".repeat(48) }, "uncertain"],
+    [{ changed: undefined }, "uncertain"],
+    [{ stage: "unrecognized" }, "uncertain"],
+  ] as const) {
+    expect(
+      await lookupBatch(
+        async () => Response.json({ ...receipt, ...result }),
+        id,
+        signal,
+      ),
+    ).toBe(decision);
+  }
+  for (const status of [404, 500]) {
+    expect(
+      await lookupBatch(async () => new Response(null, { status }), id, signal),
+    ).toBe(status === 404 ? "absent" : "uncertain");
+  }
 });

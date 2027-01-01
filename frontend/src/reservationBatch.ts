@@ -211,23 +211,42 @@ export async function sendBatch(
     if (res && res.status >= 400 && res.status < 500) return "reverted";
   }
   signal.throwIfAborted();
+  const decision = await lookupBatch(api, id, signal);
+  if (decision === "absent" && readOnly) return "absent";
+  if (decision === "reverted") return "reverted";
+  return decision === "confirmed" ? "verified" : "uncertain";
+}
+
+export const validBatchID = (id: string) => /^[0-9a-f]{48}$/.test(id);
+type Decision =
+  "confirmed" | "unchanged" | "pending" | "absent" | "uncertain" | "reverted";
+
+// A receipt describes one operation. Only the original draft can establish
+// whether the current list still matches that operation's expected result.
+export async function lookupBatch(
+  api: ApiRequest,
+  id: string,
+  signal: AbortSignal,
+): Promise<Decision> {
+  if (!validBatchID(id)) return "uncertain";
   const result = await api(path + "batch?id=" + id, {
     signal,
     timeoutMs: 10000,
   });
-  if (result.status === 404 && readOnly) return "absent";
+  if (result.status === 404) return "absent";
   if (!result.ok) return "uncertain";
   const reply = await result.json();
   if (reply?.id !== id) return "uncertain";
+  if (reply.stage === "applying") return "pending";
   if (reply.stage === "rolled-back") return "reverted";
   if (
     reply.stage !== "confirmed" ||
     typeof reply.revision !== "string" ||
     !/^[a-f0-9]{64}$/.test(reply.revision) ||
-    reply.changed !== true
+    typeof reply.changed !== "boolean"
   )
     return "uncertain";
-  return "verified";
+  return reply.changed ? "confirmed" : "unchanged";
 }
 
 const reasons: Record<string, string> = {

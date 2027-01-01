@@ -15,6 +15,7 @@ import {
   type Batch,
   type Operation,
 } from "./reservationBatch";
+import BatchLookup from "./BatchLookup";
 import BatchReview from "./BatchReview";
 import "./reservationEditor.css";
 
@@ -45,15 +46,18 @@ export default function ReservationEditor() {
       />
     );
   return (
-    <button
-      type="button"
-      className="refresh-button batch-open"
-      ref={button}
-      disabled={busy || stale || !list?.managed}
-      onClick={() => setZone(list?.zone)}
-    >
-      {t(editor)}
-    </button>
+    <>
+      <button
+        type="button"
+        className="refresh-button batch-open"
+        ref={button}
+        disabled={busy || stale || !list?.managed}
+        onClick={() => setZone(list?.zone)}
+      >
+        {t(editor)}
+      </button>
+      <BatchLookup />
+    </>
   );
 }
 
@@ -303,7 +307,7 @@ function Editor({ zone, close }: { zone: string; close: () => void }) {
         </button>
       )}
       <fieldset disabled={disabled || !!pending} className="batch-controls">
-        <legend>{t("Prepare rows")}</legend>
+        <legend>{t("Import or add rows")}</legend>
         <label className="static-wan-field">
           {t("Import B5 JSON or YAML")}
           <input
@@ -346,6 +350,9 @@ function Editor({ zone, close }: { zone: string; close: () => void }) {
             {t("Add row")}
           </button>
         </div>
+      </fieldset>
+      <fieldset disabled={disabled || !!pending} className="batch-controls">
+        <legend>{t("Prepare rows")}</legend>
         <div className="batch-tools">
           <label className="static-wan-field">
             {t("Filter addresses")}
@@ -557,7 +564,12 @@ function Editor({ zone, close }: { zone: string; close: () => void }) {
             edit={focusRow}
           />
           {plan.review.valid && result.total > 0 && !pending && (
-            <>
+            <div className="batch-controls batch-apply">
+              <h4>{t("Apply reviewed batch")}</h4>
+              <p>
+                {t("Keep this ID in case the connection drops.")}{" "}
+                <code>{plan.id}</code>
+              </p>
               <p>
                 {t(
                   "Renew the client’s DHCP lease after changing its reservation.",
@@ -588,7 +600,7 @@ function Editor({ zone, close }: { zone: string; close: () => void }) {
               >
                 {t("Apply changes ({count})", { count: result.total })}
               </button>
-            </>
+            </div>
           )}
         </>
       )}

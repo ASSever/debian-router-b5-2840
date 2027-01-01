@@ -1,6 +1,10 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
+import { measureTargets } from "./touchAudit";
 
-export async function checkReservationBatch({ page }: { page: Page }) {
+export async function checkReservationBatch(
+  { page }: { page: Page },
+  info: TestInfo,
+) {
   const path = "/api/network/lan/reservations";
   const first = { mac: "02:00:00:00:00:02", address: "192.0.2.20" };
   const second = { mac: "02:00:00:00:00:01", address: "192.0.2.21" };
@@ -10,6 +14,11 @@ export async function checkReservationBatch({ page }: { page: Page }) {
   ];
   const revision = "a".repeat(64);
   const batch = { expected_zone: "lan", mode: "merge", items: final };
+  const invalid = [
+    first,
+    { ...second, address: first.address },
+    { mac: "02:00:00:00:00:03", address: "192.0.2.999" },
+  ];
   let id = "";
   let checks = 0;
   let decisions = 0;
@@ -39,7 +48,31 @@ export async function checkReservationBatch({ page }: { page: Page }) {
             entries: id ? final : [first, second],
           },
         });
+      case path + "/import":
+        expect(req.postDataJSON()).toEqual({ items: invalid });
+        return route.fulfill({ json: { items: invalid } });
       case path + "/preview": {
+        if (id) {
+          expect(req.postDataJSON()).toEqual({ ...batch, items: invalid });
+          return route.fulfill({
+            status: 422,
+            json: {
+              valid: false,
+              zone: "lan",
+              id_prefix: "2".repeat(16),
+              revision,
+              mode: "merge",
+              final: null,
+              rows: invalid.map((row, i) => ({
+                ...row,
+                index: i + 1,
+                source: "items",
+                action: "conflict",
+                error: i === 2 ? "invalid_ipv4" : "duplicate_ip",
+              })),
+            },
+          });
+        }
         expect(req.postDataJSON()).toEqual(batch);
         checks++;
         return route.fulfill({
@@ -133,4 +166,70 @@ export async function checkReservationBatch({ page }: { page: Page }) {
   expect(writes).toEqual([path + "/preview", path + "/batch"]);
   await button("Закрыть редактор").click();
   await expect(open).toBeFocused();
+  await page.evaluate(() =>
+    sessionStorage.setItem("debian-router.panel", "workstation"),
+  );
+  await page.reload();
+  await page.getByText("Результат партии по ID", { exact: true }).click();
+  const lookup = page.locator(".batch-recovery");
+  await lookup.locator("input").fill("invalid");
+  await expect(lookup.getByRole("button")).toBeDisabled();
+  await lookup.locator("input").fill(id);
+  await lookup.getByRole("button").click();
+  await expect(lookup.getByRole("status")).toContainText("Запись подтверждена");
+  expect(decisions).toBe(3);
+  expect(writes).toEqual([path + "/preview", path + "/batch"]);
+  await lookup.locator("input").fill("0".repeat(48));
+  await expect(lookup.getByRole("status")).toBeEmpty();
+  await open.click();
+  const file = area.locator('input[type="file"]');
+  await file.setInputFiles({
+    name: "empty.json",
+    mimeType: "application/json",
+    buffer: Buffer.alloc(0),
+  });
+  await expect(area.getByRole("alert")).toContainText("Выберите файл B5");
+  expect(writes).toHaveLength(2);
+  await file.setInputFiles({
+    name: "list.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ items: invalid })),
+  });
+  await expect(area.locator(".batch-row")).toHaveCount(3);
+  await area.getByLabel("Фильтр по адресам").fill(first.address);
+  await button("Проверить весь список").click();
+  const table = area.locator(".batch-review table");
+  await expect(table.locator("tbody tr")).toHaveCount(3);
+  await expect(table.getByText("Этот IPv4-адрес повторяется.")).toHaveCount(2);
+  await expect(
+    table.getByText("Введите адрес IPv4 без ведущих нулей."),
+  ).toBeVisible();
+  await expect(area.locator(".batch-apply")).toHaveCount(0);
+  for (const width of [320, 360, 390, 768, 844, 1024, 1440]) {
+    await page.setViewportSize({ width, height: width === 844 ? 390 : 900 });
+    await area
+      .locator(".batch-review")
+      .evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await expect
+      .poll(() => page.evaluate(measureTargets))
+      .toMatchObject({
+        small: 0,
+        overlaps: 0,
+        covered: 0,
+        excess: 0,
+      });
+    if (info.project.name === "chromium" && [390, 1440].includes(width)) {
+      await page.screenshot({
+        path: info.outputPath("batch-ru-" + width + ".png"),
+      });
+    }
+  }
+  await button("Исправить строку 3").click();
+  await expect(area.getByLabel("IPv4 · строка 3")).toBeFocused();
+  expect(writes).toEqual([
+    path + "/preview",
+    path + "/batch",
+    path + "/import",
+    path + "/preview",
+  ]);
 }
