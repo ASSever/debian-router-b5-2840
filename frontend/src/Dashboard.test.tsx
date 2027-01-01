@@ -21,7 +21,17 @@ it("offers a report download after administrator access and retries an error", a
   const fetcher = vi
     .fn()
     .mockResolvedValueOnce(new Response(null, { status: 503 }))
-    .mockResolvedValueOnce(new Response('{"events":[]}'));
+    .mockResolvedValueOnce(
+      Response.json({
+        schema_version: 1,
+        generated_at: "2026-10-01T10:00:00Z",
+        partial: false,
+        journal_status: "available",
+        services: [],
+        events: [],
+        context: { changes: [], unavailable: false, revision: 1 },
+      }),
+    );
   vi.stubGlobal("fetch", fetcher);
   vi.stubGlobal(
     "URL",

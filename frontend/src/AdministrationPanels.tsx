@@ -1,3 +1,4 @@
+import { failureReport } from "./diagnosticData";
 import { useUnsaved } from "./drafts";
 import { useLocale } from "./locale";
 import { jsonBody } from "./api";
@@ -146,8 +147,11 @@ function Download({
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState("");
 
+  const reportJob = useRef<AbortController | null>(null);
+  useEffect(() => () => reportJob.current?.abort(), []);
   const [verified, setVerified] = useState(false);
   const download = async () => {
+    if (reportJob.current) return;
     setVerified(false);
     const key = passphrase.current?.value ?? "";
     if (passphrase.current) passphrase.current.value = "";
@@ -159,6 +163,8 @@ function Download({
       setError("Use 14 or more characters, up to 512 bytes.");
       return;
     }
+    const controller = method === "GET" ? new AbortController() : null;
+    reportJob.current = controller;
     setDownloading(true);
     setError("");
     try {
@@ -181,8 +187,10 @@ function Download({
       const response = await api(encrypt ? endpoint + "/encrypted" : endpoint, {
         ...(encrypt ? jsonBody({ passphrase: key }) : {}),
         method,
+        signal: controller?.signal,
         timeoutMs: method === "POST" ? 140_000 : 25_000,
       });
+      if (controller?.signal.aborted) return;
       if (response.status === 401 || response.status === 403) {
         setError("Sign in as administrator to download this file.");
         return;
@@ -200,7 +208,10 @@ function Download({
         return;
       }
       if (!response.ok) throw new Error("Download unavailable");
-      const file = await response.blob();
+      const file = controller
+        ? await failureReport(response)
+        : await response.blob();
+      if (controller?.signal.aborted) return;
       if (method === "POST") {
         const digest = await crypto.subtle.digest(
           "SHA-256",
@@ -222,8 +233,9 @@ function Download({
       if (method === "POST") setVerified(true);
       window.setTimeout(URL.revokeObjectURL, 1000, url);
     } catch {
-      setError(errorMessage);
+      if (!controller?.signal.aborted) setError(errorMessage);
     } finally {
+      reportJob.current = null;
       setDownloading(false);
       onSent?.();
     }
@@ -287,6 +299,11 @@ function Download({
       >
         {downloading ? t("Preparing download…") : label}
       </button>
+      {downloading && method === "GET" && (
+        <button type="button" onClick={() => reportJob.current?.abort()}>
+          {t("Cancel")}
+        </button>
+      )}
       {verified && (
         <p role="status">
           {t("Received bytes verified. Check that the file was saved.")}

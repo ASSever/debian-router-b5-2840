@@ -4,11 +4,16 @@ import { jsonBody, requireOK } from "./api";
 import { useLocale } from "./locale";
 
 const url = "/api/diagnostics/lab";
-export default function MeasurementLab() {
+export default function MeasurementLab({
+  variant,
+}: {
+  variant?: "lab" | "pcap";
+}) {
   const api = useApi(),
     { t } = useLocale();
   const [enabled, setEnabled] = useState<boolean>();
-  const [mode, setMode] = useState("tcp"),
+  const [attempt, retry] = useState(0);
+  const [mode, setMode] = useState(variant === "pcap" ? "capture" : "tcp"),
     [address, setAddress] = useState("127.0.0.1");
   const [reverse, setReverse] = useState(false),
     [busy, setBusy] = useState(false);
@@ -23,18 +28,24 @@ export default function MeasurementLab() {
       .then(requireOK)
       .then(async (r) => {
         const state = await r.json();
+        if (typeof state?.enabled !== "boolean") throw Error();
         if (!c.signal.aborted) setEnabled(state.enabled);
       })
       .catch(() => {
         if (!c.signal.aborted)
           setNotice("Lab unavailable. Reload to check again.");
       });
+    function hide() {
+      if (document.hidden) cancel();
+    }
+    document.addEventListener("visibilitychange", hide);
     return () => {
+      document.removeEventListener("visibilitychange", hide);
       c.abort();
       job.current?.abort();
       job.current = null;
     };
-  }, [api]);
+  }, [api, attempt]);
   useEffect(() => {
     if (!bytes) return;
     const timer = setTimeout(() => {
@@ -48,6 +59,13 @@ export default function MeasurementLab() {
     setSpeed(0);
     setNotice("");
   }
+  function cancel() {
+    if (!job.current) return;
+    job.current.abort();
+    job.current = null;
+    setBusy(false);
+    setNotice("Measurement canceled.");
+  }
   async function execute(form?: HTMLFormElement) {
     if (job.current) return;
     const c = new AbortController();
@@ -60,12 +78,24 @@ export default function MeasurementLab() {
           method: "POST",
           signal: c.signal,
         });
+        if (c.signal.aborted) return;
         if (!r.ok) {
           setNotice("Capture expired.");
           return;
         }
+        const file = await r.blob();
+        if (c.signal.aborted || job.current !== c) return;
+        if (
+          file.type !== "application/vnd.tcpdump.pcap" ||
+          file.size !== bytes ||
+          bytes < 24 ||
+          bytes > 920
+        ) {
+          setNotice("Capture expired.");
+          return;
+        }
         const a = document.createElement("a");
-        a.href = URL.createObjectURL(await r.blob());
+        a.href = URL.createObjectURL(file);
         a.download = "router-loopback.pcap";
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -89,6 +119,7 @@ export default function MeasurementLab() {
         signal: c.signal,
         timeoutMs: 10000,
       });
+      if (c.signal.aborted) return;
       if (!r.ok) {
         setNotice(
           r.status === 403
@@ -100,28 +131,38 @@ export default function MeasurementLab() {
         return;
       }
       const result = await r.json();
-      if (!c.signal.aborted) {
-        setSpeed(result.bps || 0);
-        setBytes(result.size || 0);
+      if (c.signal.aborted || job.current !== c) return;
+      if (capture) {
+        if (
+          !Number.isInteger(result.size) ||
+          result.size < 24 ||
+          result.size > 920
+        )
+          throw Error();
+        setBytes(result.size);
+      } else {
+        if (!Number.isFinite(result.bps) || result.bps <= 0) throw Error();
+        setSpeed(result.bps);
       }
     } catch {
-      setNotice(
-        c.signal.aborted
-          ? "Measurement canceled."
-          : "Lab unavailable. Reload to check again.",
-      );
+      if (!c.signal.aborted)
+        setNotice("Lab unavailable. Reload to check again.");
     } finally {
-      job.current = null;
-      setBusy(false);
+      if (job.current === c) {
+        job.current = null;
+        setBusy(false);
+      }
     }
   }
   return (
     <section
-      className="probe-panel"
+      className="probe-panel check-view"
       data-lab=""
       aria-label={t("Isolated measurements")}
     >
-      <h2>{t("Isolated measurements")}</h2>
+      <h2>
+        {variant === "pcap" ? "PCAP · UDP 51299" : t("Isolated measurements")}
+      </h2>
       <p>
         {t(
           "Only isolated loopback (lo). This measures the local stack and adds CPU load. It does not measure internet speed.",
@@ -136,6 +177,18 @@ export default function MeasurementLab() {
           )}
         </p>
       )}
+      {enabled !== true && (notice || enabled === false) && (
+        <button
+          type="button"
+          onClick={() => {
+            reset();
+            setEnabled(undefined);
+            retry((n) => n + 1);
+          }}
+        >
+          {t("Retry")}
+        </button>
+      )}
       {enabled && (
         <form
           className="probe-grid"
@@ -145,22 +198,26 @@ export default function MeasurementLab() {
           }}
         >
           <article>
-            <label>
-              {t("Operation")}
-              <select
-                name="lab-mode"
-                value={mode}
-                disabled={busy}
-                onChange={(e) => {
-                  reset();
-                  setMode(e.target.value);
-                }}
-              >
-                <option value="tcp">iPerf3 TCP</option>
-                <option value="udp">iPerf3 UDP</option>
-                <option value="capture">PCAP · UDP 51299</option>
-              </select>
-            </label>
+            {variant !== "pcap" && (
+              <label>
+                {t("Operation")}
+                <select
+                  name="lab-mode"
+                  value={mode}
+                  disabled={busy}
+                  onChange={(e) => {
+                    reset();
+                    setMode(e.target.value);
+                  }}
+                >
+                  <option value="tcp">iPerf3 TCP</option>
+                  <option value="udp">iPerf3 UDP</option>
+                  {!variant && (
+                    <option value="capture">PCAP · UDP 51299</option>
+                  )}
+                </select>
+              </label>
+            )}
             <label>
               {t("Test address")}
               <select
@@ -223,13 +280,14 @@ export default function MeasurementLab() {
             {busy ? (
               <button
                 type="button"
+                key="stop"
                 data-lab-stop=""
-                onClick={() => job.current?.abort()}
+                onClick={cancel}
               >
                 {t("Cancel")}
               </button>
             ) : (
-              <button data-lab-run="" type="submit">
+              <button key="start" data-lab-run="" type="submit">
                 {t(capture ? "Confirm capture" : "Start test")}
               </button>
             )}

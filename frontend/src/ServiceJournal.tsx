@@ -2,30 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { useApi } from "./auth";
 import { jsonBody, requireOK } from "./api";
 import { useLocale } from "./locale";
-
-type JournalPage = {
-  generated_at: string;
-  partial: boolean;
-  next?: string;
-  events: { at: string; priority: number; category: string }[];
-  context: {
-    revision: number | null;
-    changes: { at: string; before: number; after: number }[];
-  };
-};
+import { categories, serviceUnit, journalPage } from "./diagnosticData";
+type JournalPage = ReturnType<typeof journalPage>;
 const endpoint = "/api/diagnostics/journal";
-const categories: Record<string, string> = {
-  service_failure: "Service or process failed",
-  access_failure: "Authentication or permission error",
-  timeout: "Timeout",
-  connection_failure: "Connection failed",
-  tls_failure: "TLS or certificate error",
-  unclassified: "Other event",
-};
-const stamp = (time: string) => new Date(time).toLocaleString();
 export default function ServiceJournal() {
   const api = useApi(),
-    { t } = useLocale();
+    { t, language } = useLocale();
+  const stamp = (time: string) => new Date(time).toLocaleString(language);
+  const [attempt, retry] = useState(0);
   const [units, setUnits] = useState<string[]>([]);
   const [unit, setUnit] = useState("");
   const [priority, setPriority] = useState(4),
@@ -41,7 +25,15 @@ export default function ServiceJournal() {
     void api(endpoint, { signal: c.signal })
       .then(requireOK)
       .then(async (r) => {
-        const names: string[] = await r.json();
+        const names: unknown = await r.json();
+        if (
+          !Array.isArray(names) ||
+          !names.length ||
+          names.length > 64 ||
+          !names.every(serviceUnit) ||
+          new Set(names).size !== names.length
+        )
+          throw Error();
         if (!c.signal.aborted) {
           setUnits(names);
           setUnit(
@@ -50,15 +42,19 @@ export default function ServiceJournal() {
         }
       })
       .catch(() => {
-        if (!c.signal.aborted)
-          setNotice("Journal unavailable. Reload to try again.");
+        if (!c.signal.aborted) setNotice("Journal unavailable. Try again.");
       });
+    function hide() {
+      if (document.hidden) stop();
+    }
+    document.addEventListener("visibilitychange", hide);
     return () => {
+      document.removeEventListener("visibilitychange", hide);
       c.abort();
       job.current?.abort();
       job.current = null;
     };
-  }, [api]);
+  }, [api, attempt]);
   function clear() {
     setNotice("");
     setPage(undefined);
@@ -92,12 +88,12 @@ export default function ServiceJournal() {
                 ? "Journal changed. Read the newest events again."
                 : r.status === 429
                   ? "Wait two seconds before reading again."
-                  : "Journal unavailable. Reload to try again.",
+                  : "Journal unavailable. Try again.",
             );
           }
           return;
         }
-        const next: JournalPage = await r.json();
+        const next = journalPage(await r.json(), limit, priority, unit);
         if (c.signal.aborted) return;
         setPage(next);
         if (!follow) return;
@@ -114,7 +110,7 @@ export default function ServiceJournal() {
     } catch {
       if (!c.signal.aborted) {
         setPage(undefined);
-        setNotice("Journal unavailable. Reload to try again.");
+        setNotice("Journal unavailable. Try again.");
       }
     } finally {
       if (job.current === c) stop();
@@ -145,7 +141,11 @@ export default function ServiceJournal() {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
   return (
-    <section className="probe-panel" aria-label={t("Service journal")}>
+    <section
+      className="probe-panel check-view"
+      data-service-journal=""
+      aria-label={t("Service journal")}
+    >
       <h2>{t("Service journal")}</h2>
       <p>
         {t(
@@ -259,13 +259,25 @@ export default function ServiceJournal() {
         )}
       </div>
       <p role="status">
-        {notice ||
-          (!unit || (busy && !page)
+        {notice
+          ? t(notice)
+          : !unit || (busy && !page)
             ? t("Loading…")
             : tail
               ? t("Following journal")
-              : "")}
+              : ""}
       </p>
+      {!unit && notice && (
+        <button
+          type="button"
+          onClick={() => {
+            clear();
+            retry((n) => n + 1);
+          }}
+        >
+          {t("Retry")}
+        </button>
+      )}
       {page && (
         <article data-journal-page="">
           <p>
