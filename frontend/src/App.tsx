@@ -631,7 +631,7 @@ function RouterApp() {
                                     sessionRevoked();
                                   }}
                                 />
-                                <ConfigAuditPanel />
+                                <ConfigAuditPanel key={sessionKey} />
                               </div>
                             )}
                           </>

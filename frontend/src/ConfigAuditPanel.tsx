@@ -1,226 +1,411 @@
-import { useCallback, useEffect, useState } from "react";
-import { ApiError, jsonBody, requireOK } from "./api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiError } from "./api";
 import { useApi } from "./auth";
 import { useLocale } from "./locale";
+import {
+  downloadAudit,
+  readAudit,
+  restoreDraft,
+  sourceFor,
+  type AuditView,
+} from "./configAudit";
+import {
+  readWanProfile,
+  wanProtocols,
+  wanStates,
+  type WanProfile,
+} from "./wanProfile";
+import "./configAudit.css";
 
-type AuditEvent = {
-  id: number;
-  time: string;
-  session_id: string;
-  correlation_id: string;
-  action: string;
-  object_type: string;
-  result: string;
-  revision_before: number | null;
-  revision_after: number | null;
-  source_revision: number | null;
-};
+type Task =
+  | { kind: "page"; cursors: number[] }
+  | { kind: "restore"; current: number; source: number }
+  | { kind: "export" }
+  | { kind: "wan" };
 
-type AuditPage = { events: AuditEvent[]; next: number | null };
+function restoreError(reason: unknown) {
+  if (reason instanceof ApiError) {
+    if (reason.status === 412)
+      return "The draft changed. Review the current revision before retrying.";
+    if (reason.status === 409 && reason.code === "revision_unavailable")
+      return "That draft revision is no longer available.";
+  }
+  return "Draft restore unconfirmed. Read the newest events before deciding what to do next.";
+}
 
 export default function ConfigAuditPanel() {
   const api = useApi();
   const { t, language } = useLocale();
-  const [page, setPage] = useState<AuditPage | null>(null);
-  const [etag, setETag] = useState<string | null>(null);
-  const [busy, setBusy] = useState(true);
+  const [view, setView] = useState<AuditView>();
+  const [wan, setWan] = useState<WanProfile | null>();
+  const [selected, select] = useState<number>();
+  const [busy, setBusy] = useState<Task["kind"] | undefined>("page");
   const [error, setError] = useState("");
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState<string | number>("");
+  const pending = useRef<AbortController | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const confirm = useRef<HTMLDivElement>(null);
+  const origin = useRef<HTMLButtonElement | null>(null);
 
-  const read = useCallback(
-    async (before?: number, signal?: AbortSignal) => {
-      setBusy(true);
-      setETag(null);
+  const run = useCallback(
+    async (task: Task, initial = false) => {
+      if (pending.current) return;
+      const controller = new AbortController();
+      pending.current = controller;
+      const { signal } = controller;
+      setBusy(task.kind);
+      setError("");
+      setStatus("");
+      select(undefined);
+      if (task.kind === "page" || task.kind === "restore") {
+        setView(undefined);
+        setWan(undefined);
+      }
       try {
-        const path = before
-          ? `/api/config/audit?before=${before}`
-          : "/api/config/audit";
-        const response = await requireOK(await api(path, { signal }));
-        const next: AuditPage = await response.json();
-        if (!Array.isArray(next.events))
-          throw new Error("Invalid audit response");
-        const desired = await api("/api/config/desired", { signal });
-        if (!signal?.aborted) {
-          setPage(next);
-          setETag(desired.ok ? desired.headers.get("ETag") : null);
+        switch (task.kind) {
+          case "page":
+            setView(await readAudit(api, task.cursors, signal));
+            break;
+          case "wan": {
+            const profile = await readWanProfile(api, signal);
+            signal.throwIfAborted();
+            setWan(profile);
+            if (!profile)
+              setError("Could not read the WAN profile. Try again.");
+            break;
+          }
+          case "export":
+            setStatus(await downloadAudit(api, signal));
+            break;
+          case "restore":
+            setView(await restoreDraft(api, task.current, task.source, signal));
+            setStatus("The draft was restored as a new revision.");
+            break;
         }
-      } catch {
-        if (!signal?.aborted)
-          setError("Could not refresh the configuration audit.");
+      } catch (reason) {
+        if (!signal.aborted)
+          setError(
+            task.kind === "restore"
+              ? restoreError(reason)
+              : task.kind === "export"
+                ? "Could not export the configuration audit."
+                : "Could not refresh the configuration audit.",
+          );
       } finally {
-        if (!signal?.aborted) setBusy(false);
+        if (!signal.aborted) {
+          pending.current = null;
+          setBusy(undefined);
+          if (!initial && (task.kind === "page" || task.kind === "restore"))
+            heading.current?.focus();
+        }
       }
     },
     [api],
   );
 
   useEffect(() => {
-    const controller = new AbortController();
     const timer = window.setTimeout(
-      () => void read(undefined, controller.signal),
+      () => void run({ kind: "page", cursors: [] }, true),
       0,
     );
     return () => {
       window.clearTimeout(timer);
-      controller.abort();
+      pending.current?.abort();
+      pending.current = null;
     };
-  }, [read]);
+  }, [run]);
+  useEffect(() => {
+    if (selected !== undefined) confirm.current?.focus();
+  }, [selected]);
 
-  async function restore(revision: number) {
-    if (busy || !etag) return;
-    setBusy(true);
-    setError("");
-    setStatus("");
-    try {
-      const options = jsonBody({ revision });
-      const headers = new Headers(options.headers);
-      headers.set("If-Match", etag);
-      const response = await api("/api/config/desired/rollback", {
-        ...options,
-        method: "POST",
-        headers,
-      });
-      await requireOK(response);
-      setStatus("The draft was restored as a new revision.");
-    } catch (reason) {
-      if (reason instanceof ApiError && reason.status === 412) {
-        setError(
-          "The draft changed. Review the current revision before retrying.",
-        );
-      } else if (
-        reason instanceof ApiError &&
-        reason.code === "revision_unavailable"
-      ) {
-        setError("That draft revision is no longer available.");
-      } else {
-        setError("Could not restore the draft revision.");
-      }
-    } finally {
-      await read();
-    }
-  }
-
-  async function download() {
-    setBusy(true);
-    setError("");
-    try {
-      const response = await requireOK(await api("/api/config/audit/export"));
-      const url = URL.createObjectURL(await response.blob());
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "router-audit.json";
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
-    } catch {
-      setError("Could not export the configuration audit.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
+  const draft = view?.draft;
+  const current = draft?.revision;
+  const next = view?.next;
+  const unknown = wan === null ? t("Unavailable") : t("Not read yet");
+  const cancel = () => {
+    select(undefined);
+    origin.current?.focus();
+  };
   return (
     <section
-      className="static-wan-card"
+      className="status-card management-card config-audit"
       aria-labelledby="config-audit-title"
-      aria-busy={busy}
+      aria-busy={!!busy}
     >
-      <h2 id="config-audit-title">{t("Configuration audit")}</h2>
-      {etag && (
-        <p>
-          {t("Current draft revision")} {etag.replaceAll('"', "")}
-        </p>
-      )}
-      <div className="static-wan-actions">
+      <header>
+        <h2 id="config-audit-title" tabIndex={-1} ref={heading}>
+          {t("Configuration audit")}
+        </h2>
+        {view && (
+          <span data-audit-page>
+            {t("Page {page} · {count} events", {
+              page: view.cursors.length + 1,
+              count: view.events.length,
+            })}
+          </span>
+        )}
+      </header>
+      <p>
+        {t(
+          "Restoring a draft creates a revision. The running network and services stay unchanged.",
+        )}
+      </p>
+      <dl className="audit-layers">
+        <div>
+          <dt>
+            {t("Current draft revision")} {current ?? "—"}
+          </dt>
+          <dd data-draft={current}>
+            {draft
+              ? t(
+                  draft.mode === "unknown"
+                    ? "Unknown"
+                    : wanProtocols[draft.mode],
+                )
+              : "—"}
+          </dd>
+        </div>
+        <div>
+          <dt>{t("Applied WAN profile")}</dt>
+          <dd data-applied>
+            {wan ? (
+              <>
+                {t(wanProtocols[wan.protocol])} · {t("Revision")} {wan.revision}
+              </>
+            ) : (
+              unknown
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>{t("Observed WAN state")}</dt>
+          <dd data-observed>
+            {wan ? (
+              <>
+                {t(wanStates[wan.state])} ·{" "}
+                {t(
+                  wan.physical_carrier === null
+                    ? "Link signal unknown"
+                    : wan.physical_carrier
+                      ? "Link signal detected"
+                      : "No carrier",
+                )}
+              </>
+            ) : (
+              unknown
+            )}
+          </dd>
+        </div>
+      </dl>
+      <div className="audit-actions">
         <button
           className="refresh-button"
           type="button"
-          disabled={busy}
-          onClick={() => {
-            setError("");
-            void read();
-          }}
+          disabled={!!busy}
+          onClick={() => void run({ kind: "page", cursors: [] })}
         >
           {t("Newest events")}
         </button>
         <button
           className="refresh-button"
           type="button"
-          disabled={busy}
-          onClick={() => void download()}
+          disabled={!!busy}
+          onClick={() => void run({ kind: "wan" })}
+        >
+          {t("Read WAN profile")}
+        </button>
+        <button
+          className="refresh-button"
+          type="button"
+          disabled={!!busy}
+          onClick={() => void run({ kind: "export" })}
         >
           {t("Export audit JSON")}
         </button>
       </div>
+      <p>
+        {t(
+          "Export includes up to 1,000 events from the last 30 days across all pages.",
+        )}
+      </p>
       {error && <p role="alert">{t(error)}</p>}
-      {status && <p role="status">{t(status)}</p>}
-      {busy && !page && <p role="status">{t("Reading audit…")}</p>}
-      {page?.events.length === 0 && (
-        <p>{t("No configuration changes recorded.")}</p>
+      {view && !draft && (
+        <p role="alert">
+          {t(
+            "Draft unavailable. Refresh the newest events to enable revision selection.",
+          )}
+        </p>
       )}
-      {page && page.events.length > 0 && (
-        <ol className="config-audit-events">
-          {page.events.map((event) => (
-            <li key={event.id}>
-              <p>
-                <time dateTime={event.time}>
-                  {new Date(event.time).toLocaleString(language, {
-                    timeZone: "UTC",
-                  })}{" "}
-                  UTC
-                </time>
-              </p>
-              <p>
-                <strong>
-                  {event.object_type} · {event.action}
-                </strong>{" "}
-                · {event.result}
-              </p>
-              {event.revision_before !== null && (
-                <p>
-                  {t("Revision")} {event.revision_before} →{" "}
-                  {event.revision_after}
-                  {event.source_revision !== null &&
-                    ` (${t("Source revision")} ${event.source_revision})`}
-                </p>
-              )}
-              <p>
-                {t("Correlation ID")} <code>{event.correlation_id}</code>
-              </p>
-              {event.session_id && (
-                <p>
-                  {t("Session ID")} <code>{event.session_id}</code>
-                </p>
-              )}
-              {event.object_type === "desired-config" &&
-                event.result === "success" &&
-                event.revision_before !== null && (
-                  <button
-                    className="refresh-button"
-                    type="button"
-                    disabled={busy || !etag}
-                    onClick={() => void restore(event.revision_before!)}
-                  >
-                    {t("Restore draft revision {revision}", {
-                      revision: event.revision_before,
-                    })}
-                  </button>
-                )}
-            </li>
-          ))}
-        </ol>
+      {busy && !view && (
+        <p role="status">
+          {t(
+            busy === "restore"
+              ? "Preparing a draft revision…"
+              : "Reading audit…",
+          )}
+        </p>
       )}
-      {page?.next != null && (
-        <button
-          className="refresh-button"
-          type="button"
-          disabled={busy}
-          onClick={() => {
-            setError("");
-            void read(page.next!);
-          }}
-        >
-          {t("Older events")}
-        </button>
+      {status !== "" && (
+        <p role="status">
+          {typeof status === "number"
+            ? t("Prepared {count} events for download.", { count: status })
+            : t(status)}
+        </p>
+      )}
+      {view && (
+        <>
+          <div className="audit-actions">
+            <button
+              className="refresh-button"
+              type="button"
+              disabled={!!busy || !view.cursors.length}
+              onClick={() =>
+                void run({ kind: "page", cursors: view.cursors.slice(0, -1) })
+              }
+            >
+              {t("Newer events")}
+            </button>
+            <button
+              className="refresh-button"
+              type="button"
+              disabled={!!busy || !next}
+              onClick={() =>
+                next &&
+                void run({ kind: "page", cursors: [...view.cursors, next] })
+              }
+            >
+              {t("Older events")}
+            </button>
+          </div>
+          {!view.events.length ? (
+            <p>{t("No configuration changes recorded.")}</p>
+          ) : (
+            <ol
+              className="config-audit-events"
+              aria-label={t("Configuration audit")}
+            >
+              {view.events.map((row) => {
+                const source = sourceFor(row, view);
+                const chosen = selected === row.id;
+                return (
+                  <li key={row.id} data-selected={chosen}>
+                    <div className="audit-event">
+                      <time dateTime={row.time}>
+                        {new Date(row.time).toLocaleString(language, {
+                          timeZone: "UTC",
+                        })}{" "}
+                        UTC
+                      </time>
+                      <strong>
+                        {row.object_type} · {row.action}
+                      </strong>
+                      <code>{row.result}</code>
+                    </div>
+                    {row.revision_before !== null && (
+                      <p>
+                        {t("Revision")} {row.revision_before} →{" "}
+                        {row.revision_after}
+                        {row.source_revision !== null &&
+                          " · " +
+                            t("Source revision") +
+                            " " +
+                            row.source_revision}
+                      </p>
+                    )}
+                    <div className="audit-meta">
+                      <span>
+                        {t("Correlation ID")} <code>{row.correlation_id}</code>
+                      </span>
+                      {row.session_id && (
+                        <span>
+                          {t("Session ID")} <code>{row.session_id}</code>
+                        </span>
+                      )}
+                    </div>
+                    {source !== null && current !== undefined && (
+                      <>
+                        <button
+                          type="button"
+                          className="refresh-button"
+                          disabled={!!busy}
+                          aria-expanded={chosen}
+                          onClick={(e) => {
+                            if (chosen) return cancel();
+                            origin.current = e.currentTarget;
+                            setError("");
+                            setStatus("");
+                            select(row.id);
+                          }}
+                        >
+                          {t("Review draft revision {revision}", {
+                            revision: source,
+                          })}
+                        </button>
+                        {chosen && (
+                          <div
+                            className="audit-review"
+                            tabIndex={-1}
+                            ref={confirm}
+                            onKeyDown={(e) => {
+                              if (e.key === "Escape") {
+                                e.preventDefault();
+                                cancel();
+                              }
+                            }}
+                          >
+                            <h3>
+                              {t(
+                                "Copy draft {source} into new revision {next}?",
+                                { source, next: current + 1 },
+                              )}
+                            </h3>
+                            <p>
+                              {t(
+                                "Current revision is {current}. Only the draft will change. Up to 256 snapshots are kept for 30 days.",
+                                { current },
+                              )}
+                            </p>
+                            <div className="audit-actions">
+                              <button
+                                className="refresh-button"
+                                type="button"
+                                disabled={!!busy}
+                                onClick={cancel}
+                              >
+                                {t("Cancel")}
+                              </button>
+                              <button
+                                className="refresh-button"
+                                type="button"
+                                disabled={!!busy}
+                                onClick={() =>
+                                  void run({ kind: "restore", current, source })
+                                }
+                              >
+                                {t("Restore draft revision {revision}", {
+                                  revision: source,
+                                })}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+          {view.events.length > 3 && (
+            <button
+              className="refresh-button"
+              type="button"
+              onClick={() => heading.current?.focus()}
+            >
+              {t("Back to audit controls")}
+            </button>
+          )}
+        </>
       )}
     </section>
   );

@@ -1882,6 +1882,33 @@ export const russian: Readonly<Record<string, string>> = {
   "The restored LAN is isolated. Disconnect its cable before resuming LAN.":
     "Восстановленный LAN изолирован. Отсоедините его кабель перед возобновлением работы.",
   "Resume LAN": "Возобновить работу LAN",
+  "Draft restore unconfirmed. Read the newest events before deciding what to do next.":
+    "Возврат черновика не подтверждён. Сначала проверьте последние события.",
+  "Could not read the WAN profile. Try again.":
+    "Не удалось прочитать профиль WAN. Повторите запрос.",
+  "Not read yet": "Ещё не запрошено",
+  "Page {page} · {count} events": "Страница {page} · событий {count}",
+  "Restoring a draft creates a revision. The running network and services stay unchanged.":
+    "Возврат создаёт новую ревизию черновика. Действующая сеть и службы останутся без изменений.",
+  "Applied WAN profile": "Применённый профиль WAN",
+  "Observed WAN state": "Наблюдаемое состояние WAN",
+  "Link signal unknown": "Состояние линии неизвестно",
+  "Link signal detected": "Есть сигнал на линии",
+  "Read WAN profile": "Прочитать профиль WAN",
+  "Export includes up to 1,000 events from the last 30 days across all pages.":
+    "В файл войдёт до 1 000 событий со всех страниц за последние 30 дней.",
+  "Draft unavailable. Refresh the newest events to enable revision selection.":
+    "Черновик недоступен. Обновите последние события для выбора ревизии.",
+  "Preparing a draft revision…": "Готовим ревизию черновика…",
+  "Prepared {count} events for download.":
+    "Подготовлено к выгрузке событий — {count}.",
+  "Back to audit controls": "К управлению журналом",
+  "Newer events": "Более новые события",
+  "Review draft revision {revision}": "Проверить ревизию черновика {revision}",
+  "Copy draft {source} into new revision {next}?":
+    "Скопировать черновик {source} в новую ревизию {next}?",
+  "Current revision is {current}. Only the draft will change. Up to 256 snapshots are kept for 30 days.":
+    "Текущая ревизия — {current}. Изменится только черновик. Хранится до 256 снимков за 30 дней.",
   "Configuration audit": "Аудит конфигурации",
   "Current draft revision": "Текущая ревизия черновика",
   "Newest events": "Последние события",
