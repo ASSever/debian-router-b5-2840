@@ -1,5 +1,34 @@
 // English source messages and their Russian equivalents. API values stay in their wire format.
 export const russian: Readonly<Record<string, string>> = {
+  "Subscription sources": "Источники подписок",
+  Servers: "Серверы",
+  Rejected: "Отклонено",
+  "Servers and HTTPS checks": "Серверы и проверки HTTPS",
+  "Filter by source or line": "Поиск по источнику или строке",
+  "All protocols": "Все протоколы",
+  "Selected for testing": "Выбрано для проверки",
+  "Completed checks": "Завершено проверок",
+  "No matching servers.": "Подходящих серверов нет.",
+  "Reload sources": "Перечитать источники",
+  "HTTPS checks test a server. They do not select a route or prove which path a client uses.":
+    "Проверка HTTPS показывает доступность сервера. Маршрут клиента проверяется отдельно и не меняется при тестировании.",
+  "Close the profile editor before changing sources.":
+    "Закройте редактор профиля перед изменением источников.",
+  "Result unknown. Reload sources before another change.":
+    "Результат неизвестен. Перечитайте источники перед следующим изменением.",
+  "Clear form": "Очистить форму",
+  "No servers imported.": "Нет добавленных серверов.",
+  "Saved profile": "Сохранённый профиль",
+  "Only clients using this explicit proxy follow these rules. Verify their exit separately.":
+    "Правила действуют для клиентов, подключённых к этому прокси. Фактический выход проверьте отдельно.",
+  "Review proxy profile": "Проверить профиль прокси",
+  "HTTPS passed": "HTTPS доступен",
+  "HTTPS failed": "Ошибка HTTPS",
+  "The entire profile will be replaced. Existing proxy connections may drop.":
+    "Профиль будет заменён целиком. Действующие соединения через прокси могут прерваться.",
+  "Back to editing": "Вернуться к редактированию",
+  "Result unknown. Close and reopen the profile to verify the saved path.":
+    "Результат неизвестен. Закройте и заново откройте профиль для сверки сохранённого маршрута.",
   "Routing sections": "Разделы маршрутизации",
   "Table and lookup": "Таблица и поиск",
   "IPv6 status": "Состояние IPv6",

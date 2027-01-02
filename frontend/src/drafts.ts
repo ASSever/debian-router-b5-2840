@@ -6,7 +6,8 @@ import {
   useState,
 } from "react";
 
-type Scope = "page" | "device" | "reservation" | "source" | "batch";
+type Scope =
+  "page" | "device" | "reservation" | "source" | "batch" | "proxyProfile";
 export const DiscardContext = createContext<(() => void) | null>(null);
 export type Draft = {
   scope: Scope;
