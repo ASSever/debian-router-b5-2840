@@ -7,7 +7,13 @@ import {
 } from "react";
 
 type Scope =
-  "page" | "device" | "reservation" | "source" | "batch" | "proxyProfile";
+  | "page"
+  | "device"
+  | "reservation"
+  | "source"
+  | "batch"
+  | "proxyProfile"
+  | "zapret";
 export const DiscardContext = createContext<(() => void) | null>(null);
 export type Draft = {
   scope: Scope;

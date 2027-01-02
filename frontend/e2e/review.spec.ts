@@ -1,3 +1,4 @@
+import { zapretCheck } from "./zapretCheck";
 import { proxyCheck } from "./proxyCheck";
 import { vpnServerCheck } from "./vpnServerCheck";
 import { vpnClientCheck } from "./vpnClientCheck";
@@ -39,6 +40,13 @@ import { checkWorkbench } from "./workbenchCheck";
 import { checkSession } from "./sessionCheck";
 import { checkTheme } from "./themeCheck";
 import { expect, test } from "@playwright/test";
+
+test("Zapret keeps edits during review and verifies stale changes", async ({
+  page,
+}, info) => {
+  test.setTimeout(80000);
+  await zapretCheck({ page }, info);
+});
 
 test("LAN resolver protects fallback, list review, reads and DNS writes", async ({
   page,
