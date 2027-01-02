@@ -64,7 +64,8 @@ function report(v: unknown): v is Report {
   );
 }
 function revision(v: unknown): v is string {
-  return typeof v === "string" && /^(initial|[A-Z2-7]{26})$/.test(v);
+  // loadSchedule accepts any non-empty revision. Older routers may store hex.
+  return typeof v === "string" && v.length > 0;
 }
 export function isEstimate(v: unknown): v is Estimate {
   return (

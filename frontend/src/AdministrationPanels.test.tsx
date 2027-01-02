@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { SystemPanel } from "./AdministrationPanels";
+import { isEstimate } from "./backupArchive";
 
 const estimate = {
   report: {
@@ -18,6 +19,19 @@ const estimate = {
   schedule_revision: "initial",
   encryption_required: false,
 };
+it("accepts existing schedule revisions and rejects missing ones", () => {
+  for (const revision of ["initial", "A".repeat(26), "1a9f".repeat(8)]) {
+    expect(
+      isEstimate({ ...estimate, schedule_revision: revision, free: null }),
+    ).toBe(true);
+  }
+  for (const revision of ["", null, undefined, 32, {}]) {
+    expect(isEstimate({ ...estimate, schedule_revision: revision })).toBe(
+      false,
+    );
+  }
+});
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
