@@ -3390,6 +3390,29 @@ export const russian: Readonly<Record<string, string>> = {
   "Subscription import results": "Результаты импорта подписки",
   "Subscription URL or contents": "Адрес или содержимое подписки",
   System: "Система",
+  "Contents and space": "Состав и свободное место",
+  "Configuration busy. Refresh the estimate after the operation finishes.":
+    "Настройки заняты. Обновите оценку после завершения операции.",
+  "Manual download": "Копия на этот компьютер или телефон",
+  "Enter the administrator password to authorize this download.":
+    "Введите пароль администратора для разрешения скачивания.",
+  "These settings require encryption. Enter a backup passphrase and authorize again.":
+    "Для этих настроек обязательно шифрование. Задайте пароль копии и заново подтвердите скачивание.",
+  "One authorization covers one download. The browser checks SHA-256 before saving.":
+    "Разрешение действует на одно скачивание. Перед сохранением браузер проверит SHA-256.",
+  "Clear fields": "Очистить поля",
+  "Refresh schedule": "Обновить расписание",
+  "Local storage policy": "Хранение на роутере",
+  "Check an archive and select changes": "Проверка архива и выбор изменений",
+  "A preview checks the archive without applying it. Applying requires a new authorization and ends all sessions.":
+    "Предпросмотр проверяет архив без применения. Для восстановления нужно новое разрешение. После применения завершатся все сеансы.",
+  "Select a non-empty backup file.": "Выберите непустой файл резервной копии.",
+  "Could not verify the archive. Check the file and try again.":
+    "Не удалось проверить архив. Проверьте файл и повторите попытку.",
+  "The restore result is unknown. Check the router and preview again before retrying.":
+    "Результат восстановления неизвестен. Проверьте состояние роутера и заново откройте предпросмотр перед повторной попыткой.",
+  "No changes are available for this archive.":
+    "В этом архиве нет доступных для применения изменений.",
   "System backup": "Резервная копия системы",
   "System default": "Системный по умолчанию",
   "SYSTEM SERVICE": "СИСТЕМНАЯ СЛУЖБА",

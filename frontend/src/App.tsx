@@ -623,6 +623,7 @@ function RouterApp() {
                                 <AccountSessions />
                                 <ConfigurationFiles key={sessionKey} />
                                 <SystemPanel
+                                  key={sessionKey}
                                   onRestored={(message) => {
                                     setRestoreStatus({
                                       after: sessionKey + 1,

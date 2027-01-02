@@ -46,7 +46,7 @@ export function BackupReport({
 }) {
   const { t, number } = useLocale();
   return (
-    <div style={{ overflowWrap: "anywhere" }}>
+    <div className="backup-report">
       <p>
         ZIP v{report.version} · {number(report.bytes)} B ·{" "}
         {t(
@@ -104,7 +104,7 @@ export function BackupHistory({ status }: { status: Evidence }) {
   const date = (at?: number) =>
     at ? new Date(at * 1000).toLocaleString(language) : t("No record");
   return (
-    <div style={{ overflowWrap: "anywhere" }}>
+    <div className="backup-history">
       {status.history_unavailable && (
         <p role="alert">{t("Some history could not be saved or read.")}</p>
       )}

@@ -15,7 +15,8 @@ const estimate = {
   },
   encrypted_bytes: 8600,
   free: 400000,
-  schedule_revision: "a",
+  schedule_revision: "initial",
+  encryption_required: false,
 };
 afterEach(() => {
   cleanup();
@@ -25,7 +26,8 @@ afterEach(() => {
 it("explains how to retry a refused unencrypted backup", async () => {
   const request = vi.fn(async (url: string) => {
     if (url === "/api/backup/estimate") return Response.json(estimate);
-    if (url === "/api/auth/archive-permit") return Response.json({});
+    if (url === "/api/auth/archive-permit")
+      return new Response(null, { status: 204 });
     if (url === "/api/backup")
       return Response.json(
         { error: "encrypted_backup_required" },
@@ -38,6 +40,10 @@ it("explains how to retry a refused unencrypted backup", async () => {
   await screen.findByText("Estimated contents for both backup methods");
   const legacy = screen.getByLabelText("Legacy ZIP without encryption");
   fireEvent.click(legacy);
+  fireEvent.input(
+    document.querySelector("[data-download] input[type=password]")!,
+    { target: { value: "local-fixture" } },
+  );
   fireEvent.click(screen.getByRole("button", { name: "Download backup" }));
   expect(
     await screen.findByText(/These settings require encryption/),
@@ -45,7 +51,7 @@ it("explains how to retry a refused unencrypted backup", async () => {
   expect(
     request.mock.calls.filter(([url]) => url === "/api/backup"),
   ).toHaveLength(1);
-  fireEvent.click(legacy);
+  expect(legacy).not.toBeChecked();
   expect(screen.getByLabelText("New backup passphrase")).toHaveValue("");
 });
 
@@ -61,14 +67,17 @@ it("keeps creation, recipient proof and restore separate and retries a failed es
       if (url === "/api/backup/schedule")
         return Response.json({
           config: {
-            enabled: true,
-            revision: "a",
+            enabled: false,
+            revision: "initial",
             recipient: "",
             hours: 1,
             keep: 2,
             mib: 1,
           },
           count: 1,
+          history_unavailable: false,
+          protection_error: false,
+          truncated: false,
           bytes: 5100,
           latest: 1720000000,
           restored: 0,
@@ -123,10 +132,15 @@ it("rejects a mismatched download before offering a file", async () => {
     "fetch",
     vi.fn(async (url: string) => {
       if (url === "/api/backup/estimate") return Response.json(estimate);
-      if (url === "/api/auth/archive-permit") return Response.json({});
+      if (url === "/api/auth/archive-permit")
+        return new Response(null, { status: 204 });
       if (url === "/api/backup")
         return new Response("broken", {
-          headers: { "X-Backup-SHA256": "bad" },
+          headers: {
+            "X-Backup-SHA256": "bad",
+            "Content-Type": "application/zip",
+            "Content-Disposition": 'attachment; filename="router-backup.zip"',
+          },
         });
       return new Response(null, { status: 503 });
     }),
@@ -139,6 +153,10 @@ it("rejects a mismatched download before offering a file", async () => {
     render(<SystemPanel onRestored={vi.fn()} />);
     await screen.findByText("Estimated contents for both backup methods");
     fireEvent.click(screen.getByLabelText("Legacy ZIP without encryption"));
+    fireEvent.input(
+      document.querySelector("[data-download] input[type=password]")!,
+      { target: { value: "local-fixture" } },
+    );
     fireEvent.click(screen.getByRole("button", { name: "Download backup" }));
     expect(
       await screen.findByText("File check failed. Download cancelled."),
