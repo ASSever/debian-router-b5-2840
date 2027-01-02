@@ -1,0 +1,120 @@
+.update-panel {
+  container-type: inline-size;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.update-panel :is(h2, h3, p, dl, dd) {
+  margin: 0;
+}
+.update-panel :is(header, .update-actions) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.update-panel header {
+  justify-content: space-between;
+}
+.update-panel header span,
+.update-panel p:not([role]),
+.update-panel dt {
+  color: var(--color-muted);
+  line-height: 1.55;
+}
+.update-panel [role="alert"] {
+  color: var(--color-amber);
+}
+.update-panel [data-result]:focus {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.update-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 12px;
+}
+.update-box,
+.update-panel dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+}
+.update-box {
+  background: var(--color-inset);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  padding: 14px;
+  margin: 0;
+}
+.update-panel dl div {
+  display: grid;
+  grid-template-columns: minmax(6rem, 0.65fr) minmax(0, 1fr);
+  gap: 8px;
+}
+.update-panel [data-package] dl div {
+  grid-template-columns: 5rem minmax(0, 1fr);
+}
+.update-panel dd,
+.update-panel strong {
+  font: 0.94em/1.5 var(--mono, monospace);
+  font-variant-numeric: tabular-nums;
+  user-select: all;
+  align-self: center;
+}
+.update-panel legend {
+  padding: 0 6px;
+  font-weight: 600;
+  max-width: 100%;
+}
+.update-panel label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.update-panel label:has([type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+.update-panel input[type="checkbox"] {
+  margin: 0;
+  flex-shrink: 0;
+}
+.update-panel input[type="password"] {
+  min-width: 0;
+  max-width: 30rem;
+  width: 100%;
+  min-height: 44px;
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  border: 1px solid var(--color-control-line);
+  color: var(--color-ink);
+  padding: 8px;
+  font: inherit;
+}
+.update-panel button {
+  white-space: normal;
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  min-height: 44px;
+  justify-self: start;
+  overflow-wrap: anywhere;
+}
+@container (max-width:34rem) {
+  .update-panel dl div,
+  .update-panel [data-package] dl div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .update-panel button {
+    width: 100%;
+  }
+  .update-box {
+    padding: 10px;
+  }
+}

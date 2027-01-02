@@ -905,6 +905,31 @@ export const russian: Readonly<Record<string, string>> = {
   "Open the classic panel": "Открыть классическую панель",
   "Enter the temporary password again and choose a different password (12–1024 bytes). Then sign in with the new password.":
     "Повторно введите временный пароль и задайте другой пароль длиной от 12 до 1024 байт. Затем войдите с новым паролем.",
+  "Invalid update status. Read the installed version again.":
+    "Ответ об обновлении некорректен. Заново проверьте установленную версию.",
+  "The release differs from the one you approved. Check the console.":
+    "Выпуск отличается от подтверждённого. Проверьте состояние с локальной консоли.",
+  "Package, API and agent versions differ. Check the console.":
+    "Версии пакета, API и агента различаются. Проверьте состояние с локальной консоли.",
+  "Cannot verify the update status. Refresh to retry.":
+    "Не удалось проверить состояние обновления. Повторите проверку версии.",
+  "Automatic checks stopped. Read the status before continuing.":
+    "Автопроверка остановлена. Перед продолжением проверьте версию.",
+  "Submitting a single request…": "Отправляем запрос…",
+  "Stable channel": "Стабильный канал",
+  "Only newer stable releases from the project on GitHub can be installed here. RC builds require the installer.":
+    "Здесь доступны только более новые стабильные выпуски проекта с GitHub. Для версий RC нужен установщик.",
+  "Installed package": "Установленный пакет",
+  "Running API and agent": "API и агент",
+  "Verify running version": "Сверить работающую версию",
+  "Checking replaces the prepared package. Installation is always manual.":
+    "При проверке подготовленный пакет заменяется. Установка запускается вручную.",
+  "Closing this page will not cancel the router job. Only status reads are repeated.":
+    "Закрытие страницы не остановит задание на роутере. Повторяется только чтение состояния.",
+  "Package details": "Сведения о пакете",
+  "The router checks the one-hour limit and verifies the files again. Sign in again if the session expires.":
+    "Роутер проверит часовой срок подготовки и заново сверит файлы. Если сеанс истёк, войдите снова.",
+  "I confirm installation of this release": "Подтверждаю установку выпуска",
   "Application updates": "Обновления приложения",
   "Installation is manual. Checking downloads a signed release from GitHub.":
     "Установка только вручную. При проверке загружается подписанный выпуск с GitHub.",

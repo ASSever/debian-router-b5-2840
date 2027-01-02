@@ -35,6 +35,7 @@ import { usePanelMode } from "./panelMode";
 import LocaleProvider from "./LocaleProvider";
 import {
   useCallback,
+  useMemo,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -170,6 +171,7 @@ function RouterApp() {
   const { t, language, locale, changeLocale } = useLocale();
   const [mode, setMode] = usePanelMode();
   const { access, sessionKey, sessionRevoked, deviceLinks } = useAuth();
+  const updateSession = useMemo(() => ({ sessionKey }), [sessionKey]);
   const authorized = access === "signed-in";
   const wide = useDesktopWidth();
   const docked = useDesktopWidth(1280);
@@ -618,7 +620,10 @@ function RouterApp() {
                             {path === "/system" && (
                               <div className="ui-page">
                                 <SystemOverview />
-                                <ApplicationUpdate />
+                                <ApplicationUpdate
+                                  key={sessionKey}
+                                  session={updateSession}
+                                />
                                 <LanCertificate />
                                 <AccountSessions />
                                 <ConfigurationFiles key={sessionKey} />
