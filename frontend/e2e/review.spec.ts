@@ -1,3 +1,4 @@
+import { auditCheck } from "./auditCheck";
 import { accessCheck } from "./accessCheck";
 import { maintenanceCheck } from "./maintenanceCheck";
 import { zapretCheck } from "./zapretCheck";
@@ -42,6 +43,13 @@ import { checkWorkbench } from "./workbenchCheck";
 import { checkSession } from "./sessionCheck";
 import { checkTheme } from "./themeCheck";
 import { expect, test } from "@playwright/test";
+
+test("configuration audit pages, exports, and restores a draft using its ETag", async ({
+  page,
+}, info) => {
+  test.setTimeout(80000);
+  await auditCheck({ page }, info);
+});
 
 test("Account and LAN trust require a fresh approval for each action", async ({
   page,
