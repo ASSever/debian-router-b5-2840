@@ -154,3 +154,125 @@
   min-width: 0;
   max-width: 100%;
 }
+
+.settings-files {
+  container-type: inline-size;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.settings-intro,
+.file-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+}
+.settings-intro {
+  justify-content: space-between;
+}
+.settings-intro span,
+.settings-expiry time,
+.file-identity code,
+.settings-result :is(code, dd) {
+  font-family: var(--mono, monospace);
+  font-size: 0.92em;
+}
+.settings-intro span,
+.settings-files .settings-expiry {
+  color: var(--color-muted);
+}
+.file-identity code {
+  max-width: 100%;
+  user-select: all;
+}
+.file-decision {
+  border-inline-start: 3px solid currentColor;
+  padding-inline-start: var(--space-3);
+}
+.file-decision[data-final="true"] {
+  border-color: var(--color-primary, #649ffa);
+}
+.settings-files .settings-actions {
+  gap: 12px;
+}
+.settings-files .settings-action {
+  gap: 10px;
+  padding: 14px;
+}
+.settings-action .dashboard-actions {
+  flex-wrap: wrap;
+}
+.settings-action .settings-name {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.settings-result {
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  padding: 14px;
+}
+.settings-result[data-state="review"] {
+  border-inline-start: 3px solid var(--color-primary, #649ffa);
+}
+.settings-result[data-state="conflict"] {
+  border-inline-start: 3px solid var(--color-amber);
+}
+.settings-files .settings-result [role="alert"] {
+  color: var(--color-amber);
+}
+.settings-files .settings-result[data-state="failed"] [role="alert"] {
+  color: var(--color-error, #db6565);
+}
+.settings-result :is(ul, ol) {
+  padding-inline-start: 1.65rem;
+}
+.settings-files .settings-group {
+  padding: 0;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+}
+.settings-files .settings-group h4 {
+  padding: 10px 12px;
+  background: var(--color-inset);
+  border-bottom: 1px solid var(--color-line);
+}
+.settings-files .settings-group ol {
+  margin: 0 12px 12px;
+  padding-inline-start: 2rem;
+}
+.settings-files .settings-group li + li {
+  border-top: 1px solid var(--color-line);
+  padding-block-start: var(--space-3);
+}
+.settings-files .settings-group dl > div:last-child {
+  border-inline-start: 2px solid var(--color-primary, #649ffa);
+}
+.settings-files .settings-group button {
+  justify-self: start;
+  margin: 0 10px 10px;
+  max-width: calc(100% - 20px);
+}
+.settings-files button {
+  height: auto;
+  white-space: normal;
+}
+.settings-result .file-controls {
+  grid-template-columns: auto minmax(0, 1fr);
+  justify-content: start;
+  align-items: center;
+}
+.settings-result .file-controls > :not(button) {
+  grid-column: 1/-1;
+}
+@container (max-width: 660px) {
+  .settings-result .file-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settings-result .file-controls button {
+    justify-self: stretch;
+  }
+  .settings-result,
+  .settings-files .settings-action {
+    padding: 10px;
+  }
+}

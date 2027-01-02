@@ -3,6 +3,7 @@ import { useLocale } from "./locale";
 import { useOperation } from "./configurationOperation";
 import type { Format, Outcome, Row } from "./configurationFile";
 import { useNetworkTransaction } from "./networkTransaction";
+import { useUnsaved } from "./drafts";
 
 function serviceLoss(row: Row) {
   if (row.owner === "units" || row.risk.includes("startup")) return true;
@@ -37,6 +38,7 @@ export default function ApplySettings({
   const network = useNetworkTransaction();
   const [password, setPassword] = useState("");
   const [accepted, setAccepted] = useState(false);
+  useUnsaved(accepted || password.length > 0, "fileApproval");
   const { plan, readiness, expires } = review;
   if (!plan.rows.length) return null;
   const removed = plan.rows.filter((r) => r.action === "delete");
@@ -93,7 +95,7 @@ export default function ApplySettings({
           )}
         </p>
       ) : (
-        <div className="file-controls">
+        <div className="file-controls" data-file-approval="">
           <h4>{t("Apply this comparison")}</h4>
           <p>
             {t(
@@ -142,6 +144,17 @@ export default function ApplySettings({
             onClick={submit}
           >
             {t("Apply settings file")}
+          </button>
+          <button
+            type="button"
+            className="refresh-button"
+            disabled={!accepted && !password}
+            onClick={() => {
+              setAccepted(false);
+              setPassword("");
+            }}
+          >
+            {t("Reset form")}
           </button>
         </div>
       )}

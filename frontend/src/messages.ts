@@ -765,6 +765,11 @@ export const russian: Readonly<Record<string, string>> = {
   Unchanged: "Без изменений",
   "Unchanged ({count})": "Без изменений ({count})",
   "Settings file": "Файл настроек",
+  "Comparison valid until": "Сравнение действительно до",
+  "The operation changed. Compare the file again before applying.":
+    "Операция изменилась. Перед применением сравните файл заново.",
+  "Expand the remaining changes before applying · {count}":
+    "Перед применением раскройте оставшиеся изменения · {count}",
   "Editable settings": "Настройки для редактирования",
   "Edit a copy without passwords or private keys. Keep device names and addresses private.":
     "В копии нет паролей и закрытых ключей. Храните имена и адреса устройств в защищённом месте.",

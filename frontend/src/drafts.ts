@@ -16,7 +16,8 @@ type Scope =
   | "zapret"
   | "system"
   | "sessions"
-  | "certificate";
+  | "certificate"
+  | "fileApproval";
 export const DiscardContext = createContext<(() => void) | null>(null);
 export type Draft = {
   scope: Scope;
