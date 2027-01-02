@@ -1,3 +1,4 @@
+import { proxyCheck } from "./proxyCheck";
 import { vpnServerCheck } from "./vpnServerCheck";
 import { vpnClientCheck } from "./vpnClientCheck";
 import { pathsCheck } from "./pathsCheck";
@@ -1274,4 +1275,9 @@ test(
 test(
   "WireGuard server scopes peers, confirms revocation and closes on conflict",
   vpnServerCheck,
+);
+
+test(
+  "Proxy separates batch checks, draft selection and observed profile revisions",
+  proxyCheck,
 );

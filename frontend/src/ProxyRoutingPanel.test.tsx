@@ -2,6 +2,15 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import ProxyRoutingPanel from "./ProxyRoutingPanel";
 
+const tag = '"' + "a".repeat(64) + '"';
+function saved(data: unknown) {
+  return Response.json(data, { headers: { ETag: tag } });
+}
+function confirmApply() {
+  fireEvent.click(screen.getByText("Review proxy profile"));
+  fireEvent.click(screen.getByText("Apply proxy profile"));
+}
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -12,14 +21,14 @@ it("includes the subscription revision and reports a rolled back profile", async
   const request = vi.fn<typeof fetch>(async (_, options) =>
     options?.method === "PUT"
       ? Response.json({ error: "proxy_apply_rolled_back" }, { status: 503 })
-      : Response.json(profile),
+      : saved(profile),
   );
   vi.stubGlobal("fetch", request);
   render(<ProxyRoutingPanel subscriptionID="current-revision" />);
   fireEvent.click(screen.getByRole("button", { name: "Edit proxy profile" }));
   const editor = await screen.findByLabelText("Proxy profile (JSON)");
   expect(editor).toHaveValue(JSON.stringify(profile, null, 2));
-  fireEvent.click(screen.getByRole("button", { name: "Apply proxy profile" }));
+  confirmApply();
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "The previous proxy profile was restored",
   );
@@ -40,9 +49,11 @@ it("previews the first matching rule, reorders and applies without exposing serv
       { match: "exact", domain: "www.example.org", target: "group:pool" },
     ],
   };
-  const request = vi.fn<typeof fetch>(async (_, init) =>
-    Response.json(init?.body ? JSON.parse(String(init.body)) : profile),
-  );
+  let applied: unknown = profile;
+  const request = vi.fn<typeof fetch>(async (_, init) => {
+    if (init?.body) applied = JSON.parse(String(init.body));
+    return saved(applied);
+  });
   vi.stubGlobal("fetch", request);
   render(
     <ProxyRoutingPanel
@@ -58,7 +69,7 @@ it("previews the first matching rule, reorders and applies without exposing serv
   });
   fireEvent.click(screen.getByText("Import into form"));
   expect(screen.getByRole("alert")).toBeInTheDocument();
-  expect(screen.getByText("Apply proxy profile")).toBeDisabled();
+  expect(screen.getByText("Review proxy profile")).toBeDisabled();
   fireEvent.change(editor, { target: { value: JSON.stringify(profile) } });
   fireEvent.click(screen.getByText("Import into form"));
   fireEvent.change(screen.getByLabelText("Preview domain"), {
@@ -70,7 +81,7 @@ it("previews the first matching rule, reorders and applies without exposing serv
   fireEvent.change(screen.getByLabelText("Active member"), {
     target: { value: "4" },
   });
-  fireEvent.click(screen.getByText("Apply proxy profile"));
+  confirmApply();
   expect(await screen.findByText("Proxy profile applied.")).toBeInTheDocument();
   expect(JSON.parse(String(request.mock.calls[1][1]?.body))).toEqual({
     ...profile,
@@ -82,7 +93,7 @@ it("previews the first matching rule, reorders and applies without exposing serv
 
 it("never silently binds a saved group to a replacement subscription", async () => {
   const request = vi.fn(async () =>
-    Response.json({
+    saved({
       default: "group:old",
       groups: [{ name: "old", members: [2], selected: 2 }],
       rules: [],
@@ -98,4 +109,42 @@ it("never silently binds a saved group to a replacement subscription", async () 
   fireEvent.click(screen.getByText("Start a new draft"));
   expect(screen.getByLabelText("Default destination")).toHaveValue("direct");
   expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("requires a revision before editing and never repeats a write after losing its response", async () => {
+  const profile = { default: "direct", groups: [], rules: [] };
+  const request = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json(profile))
+    .mockResolvedValueOnce(saved(profile))
+    .mockRejectedValueOnce(new Error());
+  vi.stubGlobal("fetch", request);
+  render(<ProxyRoutingPanel subscriptionID="rev" />);
+  fireEvent.click(screen.getByText("Edit proxy profile"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("unavailable");
+  fireEvent.click(screen.getByText("Edit proxy profile"));
+  await screen.findByText("Review proxy profile");
+  confirmApply();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Result unknown");
+  expect(screen.getByText("Review proxy profile")).toBeDisabled();
+  expect(new Headers(request.mock.calls[2][1]?.headers).get("If-Match")).toBe(
+    tag,
+  );
+  expect(request).toHaveBeenCalledTimes(3);
+});
+it("does not claim success if readback selects a different destination", async () => {
+  const profile = { default: "direct", groups: [], rules: [] };
+  const request = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(saved(profile))
+    .mockResolvedValueOnce(saved(profile))
+    .mockResolvedValueOnce(saved({ ...profile, default: "block" }));
+  vi.stubGlobal("fetch", request);
+  render(<ProxyRoutingPanel subscriptionID="rev" />);
+  fireEvent.click(screen.getByText("Edit proxy profile"));
+  await screen.findByText("Review proxy profile");
+  confirmApply();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Result unknown");
+  expect(screen.queryByText("Proxy profile applied.")).toBeNull();
+  expect(request).toHaveBeenCalledTimes(3);
 });
