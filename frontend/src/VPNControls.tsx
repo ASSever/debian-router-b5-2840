@@ -1,3 +1,12 @@
+import VPNFileCheck, { ProfileDetails } from "./VPNFileCheck";
+import {
+  validTicket,
+  validPanel,
+  observedAction,
+  sameClient,
+  type EditExpectation,
+} from "./vpnClient";
+import "./vpnClient.css";
 import FieldInput from "./FieldInput";
 import DialogNetworkLink from "./DialogNetworkLink";
 import {
@@ -5,7 +14,7 @@ import {
   useEffect,
   useRef,
   useState,
-  type FormEvent,
+  useLayoutEffect,
 } from "react";
 import { ApiError, jsonBody, requireOK } from "./api";
 import { useApi } from "./auth";
@@ -18,7 +27,6 @@ import {
   failure,
   type Action,
   type Panel,
-  type Profile,
   type Receipt,
   type Selection,
 } from "./vpn";
@@ -35,10 +43,17 @@ type Change = {
   action: Action;
   label?: string;
   detail?: string;
-  fields?: Record<string, unknown>;
+  fields?: Record<string, unknown> & { selection?: Selection };
   file?: File;
+  checked?: Receipt["preview"];
 };
-type Review = { receipt: Receipt; label: string; detail?: string };
+type Review = {
+  receipt: Receipt;
+  until: number;
+  expected?: EditExpectation;
+  label: string;
+  detail?: string;
+};
 const protection: Record<string, string> = {
   blocked: "Direct traffic blocked",
   tunnel_only: "Tunnel only",
@@ -70,37 +85,6 @@ const reason: Record<string, string> = {
 function device(s: Selection) {
   return [s.mac, s.ipv4, s.ipv6].filter(Boolean).join(" · ");
 }
-function ProfileDetails({
-  profile: p,
-  psk,
-}: {
-  profile: Profile;
-  psk: boolean;
-}) {
-  const { t } = useLocale();
-  return (
-    <div className="vpn-summary">
-      <strong>
-        {p.tunnel6 ? "IPv4 + IPv6" : "IPv4"} · {p.endpoint}
-      </strong>
-      <span>
-        {[p.tunnel4, p.tunnel6].filter(Boolean).join(" · ")} → {p.allowed_ips}
-      </span>
-      <span>
-        DNS {p.dns || "—"} · PSK {psk ? "✓" : "—"} · Keepalive{" "}
-        {p.keepalive || "—"}
-      </span>
-      <span>{device(p.selected)}</span>
-      <span>
-        {t(
-          p.selected.mode === "kill"
-            ? "Kill Switch stays on after stop"
-            : "Direct traffic allowed after stop",
-        )}
-      </span>
-    </div>
-  );
-}
 function ConfirmVPN({
   review,
   apply,
@@ -113,6 +97,12 @@ function ConfirmVPN({
   const { t } = useLocale();
   const dialog = useRef<HTMLDialogElement>(null);
   const { receipt: r, label, detail } = review;
+  const [now, tick] = useState(() => performance.now());
+  const seconds = Math.max(0, Math.ceil((review.until - now) / 1000));
+  useEffect(() => {
+    const timer = window.setInterval(() => tick(performance.now()), 250);
+    return () => window.clearInterval(timer);
+  }, []);
   useEffect(() => {
     const el = dialog.current!;
     el.showModal();
@@ -121,7 +111,7 @@ function ConfirmVPN({
   return (
     <dialog
       ref={dialog}
-      className="ui-dialog"
+      className="ui-dialog vpn-confirm"
       aria-labelledby="vpn-confirm-title"
       onCancel={(e) => {
         e.preventDefault();
@@ -146,7 +136,16 @@ function ConfirmVPN({
           )}
         </>
       )}
-      <p>{t("This confirmation expires in 60 seconds.")}</p>
+      {direct(r.action) && (
+        <p className="vpn-danger">
+          {t(
+            "Direct access exposes traffic and DNS to the WAN. Verify the device and its isolation first.",
+          )}
+        </p>
+      )}
+      <p data-vpn-time role="timer">
+        {t("Time to confirm · {seconds} s", { seconds })}
+      </p>
       <form
         className="static-wan-form"
         onSubmit={(e) => {
@@ -156,6 +155,8 @@ function ConfirmVPN({
           ) as HTMLInputElement;
           const password = input.value;
           input.value = "";
+          if (direct(r.action) && !new FormData(e.currentTarget).has("direct"))
+            return;
           apply(password);
         }}
       >
@@ -179,7 +180,9 @@ function ConfirmVPN({
           <button type="button" onClick={cancel}>
             {t("Cancel")}
           </button>
-          <button type="submit">{t("Confirm action")}</button>
+          <button type="submit" disabled={!seconds}>
+            {t("Confirm action")}
+          </button>
         </div>
       </form>
       <DialogNetworkLink cancel={cancel} />
@@ -216,7 +219,14 @@ export default function VPNControls({
   const root = useRef<HTMLDivElement>(null);
   const [feedback, setFeedback] = useState<{ state: Panel; message: string }>();
   const notice = feedback?.state === data ? feedback.message : "";
-  const file = useRef<HTMLInputElement>(null);
+  const source = useRef<HTMLElement | null>(null);
+  const restoreFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (restoreFocus.current && !review && !busy) {
+      restoreFocus.current = false;
+      if (!document.hidden) source.current?.focus();
+    }
+  }, [review, busy]);
   const result = useRef<HTMLParagraphElement>(null);
   useUnsaved(!!review);
   const revoke = useCallback(
@@ -232,7 +242,10 @@ export default function VPNControls({
     if (task.current) setBusy(false);
     task.current?.abort();
     task.current = null;
-    if (pending.current) revoke(pending.current.ticket);
+    if (pending.current) {
+      revoke(pending.current.ticket);
+      restoreFocus.current = true;
+    }
     pending.current = null;
     setReview(undefined);
   }, [revoke, setBusy]);
@@ -257,17 +270,26 @@ export default function VPNControls({
       cancel();
     };
   }, [cancel, update]);
+  const expire = useCallback(() => {
+    if (!pending.current) return;
+    cancel();
+    setFeedback({
+      state: data,
+      message: "Confirmation expired. Prepare the action again.",
+    });
+  }, [cancel, data]);
   useEffect(() => {
     if (!review) return;
-    const timer = window.setTimeout(() => {
+    if (review.receipt.revision !== revision) {
       cancel();
-      setFeedback({
-        state: data,
-        message: "Confirmation expired. Prepare the action again.",
-      });
-    }, review.receipt.expires_seconds * 1000);
+      return;
+    }
+    const timer = window.setTimeout(
+      expire,
+      Math.max(0, review.until - performance.now()),
+    );
     return () => window.clearTimeout(timer);
-  }, [review, cancel, data]);
+  }, [review, expire, revision, cancel]);
   useEffect(() => {
     if (notice) result.current?.focus();
   }, [notice]);
@@ -278,6 +300,24 @@ export default function VPNControls({
       | { grant: Receipt; password: string },
   ) {
     if (task.current || document.hidden) return;
+    if ("grant" in change) {
+      if (
+        !review ||
+        change.grant !== pending.current ||
+        review.receipt !== change.grant ||
+        change.grant.revision !== revision ||
+        performance.now() >= review.until
+      ) {
+        expire();
+        return;
+      }
+    } else {
+      if (pending.current) return;
+      source.current =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+    }
     begin();
     setFeedback(undefined);
     error("");
@@ -314,6 +354,18 @@ export default function VPNControls({
           });
         } else value = await post("probe", { action: change.action, revision });
         if (signal.aborted || document.hidden) return;
+        if (
+          !validPanel(value) ||
+          ("grant" in change
+            ? !observedAction(data, value, change.grant, review?.expected)
+            : value.revision !== revision ||
+              !value.client.active ||
+              !sameClient(c, value.client) ||
+              c.kill_switch !== value.client.kill_switch ||
+              value.client.stale ||
+              !["ok", "failed", "not_configured"].includes(value.client.probe))
+        )
+          throw new Error();
         update(value);
         setFeedback({
           state: value,
@@ -328,31 +380,54 @@ export default function VPNControls({
         if (file) {
           if (!file.size || file.size > 4096) throw new ApiError("http", 400);
           values.config = await file.text();
-          await post("check", { ...values, action: "client-check" });
+          signal.throwIfAborted();
+          if (document.hidden) return;
         }
+        // Include transport time so a delayed response cannot extend consent.
+        const started = performance.now();
         const receipt: Receipt = await post("prepare", {
           ...values,
           action,
           revision,
           ...(direct(action) ? { confirm_direct: true } : {}),
         });
-        if (signal.aborted || document.hidden) {
-          revoke(receipt.ticket);
+        const valid = validTicket(receipt, action, revision, change.checked);
+        const until = started + (receipt?.expires_seconds || 0) * 1000;
+        if (
+          !valid ||
+          signal.aborted ||
+          document.hidden ||
+          until <= performance.now()
+        ) {
+          if (
+            typeof receipt?.ticket === "string" &&
+            /^[A-Za-z0-9_-]{1,64}$/.test(receipt.ticket)
+          )
+            revoke(receipt.ticket);
+          if (signal.aborted || document.hidden) return;
+          if (!valid) throw new Error();
+          setFeedback({
+            state: data,
+            message: "Confirmation expired. Prepare the action again.",
+          });
           return;
         }
-        if (
-          receipt.action !== action ||
-          receipt.revision !== revision ||
-          !receipt.ticket ||
-          !receipt.expires_seconds ||
-          (file && !receipt.preview)
-        )
-          throw new Error();
         pending.current = receipt;
         setReview({
           receipt,
+          until,
           label: change.label || actions[action],
           detail: change.detail,
+          expected:
+            action === "client-edit" && p
+              ? {
+                  selected: fields?.selection ?? p.selected,
+                  psk:
+                    fields?.psk_action === "keep"
+                      ? c.preshared_key_set
+                      : fields?.psk_action === "set",
+                }
+              : undefined,
         });
       }
     } catch (e) {
@@ -375,25 +450,19 @@ export default function VPNControls({
       }
     }
   }
-  function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const form = e.currentTarget;
-    const values = new FormData(form);
-    const selection = {
-      ipv4: String(values.get("ipv4")).trim(),
-      ipv6: String(values.get("ipv6")).trim(),
-      mac: String(values.get("mac")).trim().toLowerCase(),
-      mode: values.get("mode") as Selection["mode"],
-    };
-    const upload = file.current?.files?.[0];
-    form.reset();
-    if (upload)
+  function prepare(
+    selection: Selection,
+    file?: File,
+    checked?: Receipt["preview"],
+  ) {
+    if (file && checked)
       void perform({
         action: "client-import",
-        file: upload,
+        file,
+        checked,
         fields: { selection },
       });
-    else if (p)
+    else if (!file && p)
       void perform({
         action: "client-edit",
         fields: { selection, psk_action: "keep" },
@@ -429,310 +498,324 @@ export default function VPNControls({
     !c.active;
   return (
     <div ref={root} className="vpn-controls">
-      <p>
-        {t("Observed at")}{" "}
-        <time dateTime={data.observed_at}>
-          {new Date(data.observed_at).toLocaleString(language)}
-        </time>
-      </p>
-      <p>
-        {t("Startup")} · {t(mode[startup.mode] || "Needs review")}{" "}
-        {startup.role === "client"
-          ? t("Outgoing tunnel")
-          : startup.role === "server"
-            ? t("Incoming connections")
-            : ""}
-      </p>
-      {restricted && (
-        <p role="alert">
-          {t(
-            "Maintenance mode. Only stop and cancel automatic start are available.",
-          )}
-        </p>
-      )}
-      {data.block_reason && (
-        <p>
-          {t(reason[data.block_reason] || "Needs review")}{" "}
-          <code>{data.block_reason}</code>
-        </p>
-      )}
-      {boot && (
-        <>
-          {button("startup-cancel")}
+      <nav className="vpn-sections" aria-label={t("WireGuard sections")}>
+        {[
+          ["wg-status", "Outgoing tunnel"],
+          ["wg-profile", "Client profile"],
+          ["wg-diagnostic", "Tunnel diagnostics"],
+          ["wg-start", "Connection and protection"],
+          ["wg-incoming", "Incoming connections"],
+        ].map(([id, label]) => (
+          <button
+            type="button"
+            key={id}
+            disabled={!p && (id === "wg-start" || id === "wg-diagnostic")}
+            onClick={() => {
+              const target = document.getElementById(id);
+              target?.focus({ preventScroll: true });
+              target?.scrollIntoView({ block: "start" });
+            }}
+          >
+            {t(label)}
+          </button>
+        ))}
+      </nav>
+      <section id="wg-status" tabIndex={-1}>
+        <div className="vpn-metrics">
           <p>
-            {t("Cancelling automatic start keeps the current session running.")}
+            {t("Observed at")}{" "}
+            <time dateTime={data.observed_at}>
+              {new Date(data.observed_at).toLocaleString(language)}
+            </time>
           </p>
-        </>
-      )}
-      <div className="vpn-actions">
-        {server.active || server.stale
-          ? button("disable")
-          : server.server &&
-            button(
-              "enable",
-              !canStart || c.kill_switch !== "off",
-              server.server.endpoint,
-            )}
-        {server.active &&
-          !boot &&
-          button("server-auto", restricted || server.stale)}
-      </div>
-      {server.server &&
-        !server.active &&
-        (c.active || c.kill_switch !== "off") && (
           <p>
+            {t("Startup")} · {t(mode[startup.mode] || "Needs review")}{" "}
+            {startup.role === "client"
+              ? t("Outgoing tunnel")
+              : startup.role === "server"
+                ? t("Incoming connections")
+                : ""}
+          </p>
+          <p>
+            <span>Kill Switch</span>{" "}
+            <strong data-guard={c.kill_switch}>
+              {t(protection[c.kill_switch] || "Needs review")}
+            </strong>
+          </p>
+        </div>
+        {restricted && (
+          <p role="alert">
             {t(
-              "Server start conflicts with the client or its block. Keep the device isolated when changing roles.",
+              "Maintenance mode. Only stop and cancel automatic start are available.",
             )}
           </p>
         )}
-      <h3>
-        {t("Outgoing tunnel")} ·{" "}
-        {t(c.stale ? "Needs review" : c.active ? "Running" : "Stopped")}
-      </h3>
-      <p>
-        <strong>{t(protection[c.kill_switch] || "Needs review")}</strong>
-      </p>
-      {!p ? (
-        <p>{t("No outbound profile.")}</p>
-      ) : (
-        <>
-          <ProfileDetails profile={p} psk={c.preshared_key_set} />
+        {data.block_reason && (
           <p>
-            Handshake ·{" "}
-            {c.handshake_age_seconds == null
-              ? "—"
-              : c.handshake_age_seconds + " s"}{" "}
-            · RX {c.rx} B · TX {c.tx} B
+            {t(reason[data.block_reason] || "Needs review")}{" "}
+            <code>{data.block_reason}</code>
           </p>
-          <p>
-            {t(
-              c.dns_source === "profile"
-                ? "DNS from profile"
-                : c.dns_source === "selected"
-                  ? "DNS selected for this session"
-                  : "Session DNS",
-            )}{" "}
-            · {c.resolver || "—"}
-          </p>
-          <p>
-            {t(
-              c.ipv6_policy === "tunnel"
-                ? "IPv6 through the tunnel"
-                : "IPv6 blocked while protected",
-            )}
-            {(c.probe === "not_run" || !notice) && (
-              <> · {t("Reachability not tested")}</>
-            )}
-          </p>
-          <p>
-            {t(
-              "Handshake and counters do not prove reachability. Probe DNS again after a change.",
-            )}
-          </p>
-          {c.active && (
-            <div className="vpn-actions">
-              <button
-                disabled={busy || c.stale}
-                data-action="client-probe"
-                onClick={() => void perform({ action: "client-probe" })}
-              >
-                {t("Probe tunnel DNS")}
-              </button>
-              {!boot && button("client-auto", restricted || c.stale, target)}
-              {!strict &&
-                c.probe === "failed" &&
-                button("client-fallback", restricted || c.stale, target)}
-            </div>
-          )}
-          {c.active || c.stale ? (
-            button(
-              "client-disable",
-              false,
-              target +
-                " · " +
-                t(
-                  strict
-                    ? "Stopping keeps direct traffic blocked."
-                    : "Stopping allows direct traffic.",
-                ),
-            )
-          ) : (
-            <div className="vpn-actions">
-              {strict && !blocked && button("client-protect", locked, target)}
-              <DraftForm
-                className="vpn-actions"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const resolver = String(
-                    new FormData(e.currentTarget).get("resolver") || "",
-                  ).trim();
-                  void perform({
-                    action: "client-enable",
-                    fields: resolver ? { resolver } : {},
-                    detail: [target, resolver || p.dns]
-                      .filter(Boolean)
-                      .join(" · "),
-                  });
-                }}
-              >
-                {!p.dns && (
-                  <label className="static-wan-field">
-                    {t("Session DNS")}
-                    <FieldInput
-                      name="resolver"
-                      required={strict}
-                      maxLength={15}
-                      disabled={busy || !canStart}
-                    />
-                  </label>
-                )}
-                <button
-                  data-action="client-enable"
-                  disabled={busy || !canStart}
-                >
-                  {t(actions["client-enable"])}
-                </button>
-              </DraftForm>
-              {blocked &&
-                button("client-unprotect", restricted || boot, target)}
-              {button("client-rollback", locked, target)}
-            </div>
-          )}
-        </>
-      )}
-      <p>
-        {t(
-          "Use a separate management device. Check the LAN addresses and MAC before activation.",
         )}
-      </p>
-      {server.active && <p>{t("Stop the other role first.")}</p>}
-      {blocked && (
-        <p>
-          {t(
-            "The block pins this device. Changing the selection requires a separate release.",
-          )}
-        </p>
-      )}
-      <DraftForm className="static-wan-form" key={c.revision} onSubmit={submit}>
-        <fieldset
-          className="static-wan-form proxy-fields"
-          disabled={locked || blocked}
-        >
-          <legend>{t("Client profile and LAN device")}</legend>
-          <label className="static-wan-field">
-            {t("WireGuard file (up to 4096 bytes)")}
-            <input
-              ref={file}
-              type="file"
-              required={!p}
-              accept=".conf,.txt"
-              name="profile"
-            />
-          </label>
-          <label className="static-wan-field">
-            MAC
-            <FieldInput
-              name="mac"
-              maxLength={17}
-              required
-              defaultValue={p?.selected.mac}
-              placeholder="02:00:00:00:01:02"
-            />
-          </label>
-          <label className="static-wan-field">
-            IPv4
-            <FieldInput
-              name="ipv4"
-              maxLength={15}
-              required
-              defaultValue={p?.selected.ipv4}
-            />
-          </label>
-          <label className="static-wan-field">
-            {t("IPv6 (leave blank for IPv4 only)")}
-            <input name="ipv6" maxLength={39} defaultValue={p?.selected.ipv6} />
-          </label>
-          <label className="static-wan-field">
-            {t("Traffic protection")}
-            <select name="mode" defaultValue={p?.selected.mode || "kill"}>
-              <option value="kill">
-                {t("Kill Switch stays on after stop")}
-              </option>
-              <option value="fallback">
-                {t("Direct traffic allowed after stop")}
-              </option>
-            </select>
-          </label>
-          {p && (
+        {boot && (
+          <>
+            {button("startup-cancel")}
             <p>
               {t(
-                "Leave the file empty to update only the device and protection mode.",
+                "Cancelling automatic start keeps the current session running.",
               )}
             </p>
+          </>
+        )}
+        <h3>
+          {t(
+            c.stale
+              ? "Outgoing tunnel · Needs review"
+              : c.active
+                ? "Outgoing tunnel · Running"
+                : "Outgoing tunnel · Stopped",
           )}
-          <div className="vpn-actions">
-            <button type="submit">{t("Check and preview")}</button>
-            <button type="reset">{t("Cancel")}</button>
-          </div>
-        </fieldset>
-      </DraftForm>
+        </h3>
+
+        {p ? (
+          <ProfileDetails profile={p} psk={c.preshared_key_set} />
+        ) : (
+          <p>{t("No outbound profile.")}</p>
+        )}
+      </section>
+      <section id="wg-profile" tabIndex={-1}>
+        <h4>{t("Client profile")}</h4>
+        <p>
+          {t(
+            "Use a separate management device. Check the LAN addresses and MAC before activation.",
+          )}
+        </p>
+        {server.active && <p>{t("Stop the other role first.")}</p>}
+        {blocked && (
+          <p>
+            {t(
+              "The block pins this device. Changing the selection requires a separate release.",
+            )}
+          </p>
+        )}
+        <VPNFileCheck
+          key={revision}
+          saved={p}
+          locked={locked || blocked}
+          prepare={prepare}
+        />
+        {p && (
+          <DraftForm
+            className="static-wan-form"
+            key={c.revision}
+            onSubmit={(e) => {
+              e.preventDefault();
+              const preshared_key = String(
+                new FormData(e.currentTarget).get("psk") || "",
+              );
+              e.currentTarget.reset();
+              void perform({
+                action: "client-edit",
+                label: "Set pre-shared key",
+                fields: {
+                  psk_action: "set",
+                  preshared_key,
+                  confirm_secret: true,
+                },
+                detail: target,
+              });
+            }}
+          >
+            <fieldset
+              className="static-wan-form proxy-fields"
+              disabled={locked}
+            >
+              <legend>PSK</legend>
+              <label className="static-wan-field">
+                {t("New pre-shared key")}
+                <input
+                  required
+                  type="password"
+                  autoComplete="off"
+                  name="psk"
+                  minLength={44}
+                  maxLength={44}
+                />
+              </label>
+              <div className="vpn-actions">
+                <button>{t("Set pre-shared key")}</button>
+                {c.preshared_key_set && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.currentTarget.form?.reset();
+                      void perform({
+                        action: "client-edit",
+                        label: "Remove pre-shared key",
+                        fields: { psk_action: "remove", confirm_secret: true },
+                        detail: target,
+                      });
+                    }}
+                  >
+                    {t("Remove pre-shared key")}
+                  </button>
+                )}
+              </div>
+            </fieldset>
+          </DraftForm>
+        )}
+      </section>
       {p && (
-        <DraftForm
-          className="static-wan-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const preshared_key = String(
-              new FormData(e.currentTarget).get("psk") || "",
-            );
-            e.currentTarget.reset();
-            void perform({
-              action: "client-edit",
-              label: "Set pre-shared key",
-              fields: {
-                psk_action: "set",
-                preshared_key,
-                confirm_secret: true,
-              },
-              detail: target,
-            });
-          }}
-        >
-          <fieldset className="static-wan-form proxy-fields" disabled={locked}>
-            <legend>PSK</legend>
-            <label className="static-wan-field">
-              {t("New pre-shared key")}
-              <input
-                required
-                type="password"
-                autoComplete="off"
-                name="psk"
-                minLength={44}
-                maxLength={44}
-              />
-            </label>
-            <div className="vpn-actions">
-              <button>{t("Set pre-shared key")}</button>
-              {c.preshared_key_set && (
+        <>
+          <section id="wg-diagnostic" tabIndex={-1}>
+            <h4>{t("Tunnel diagnostics")}</h4>
+            <p>
+              Handshake ·{" "}
+              {c.handshake_age_seconds == null
+                ? "—"
+                : c.handshake_age_seconds + " s"}{" "}
+              · RX {c.rx} B · TX {c.tx} B
+            </p>
+            <p>
+              {t(
+                c.dns_source === "profile"
+                  ? "DNS from profile"
+                  : c.dns_source === "selected"
+                    ? "DNS selected for this session"
+                    : "Session DNS",
+              )}{" "}
+              · {c.resolver || "—"}
+            </p>
+            <p>
+              {t(
+                c.ipv6_policy === "tunnel"
+                  ? "IPv6 through the tunnel"
+                  : "IPv6 blocked while protected",
+              )}
+              {(c.probe === "not_run" || !notice) && (
+                <> · {t("Reachability not tested")}</>
+              )}
+            </p>
+            <p>
+              {t(
+                "Handshake and counters do not prove reachability. Probe DNS again after a change.",
+              )}
+            </p>
+            {c.active && (
+              <div className="vpn-actions">
                 <button
-                  type="button"
-                  onClick={(e) => {
-                    e.currentTarget.form?.reset();
+                  disabled={busy || c.stale}
+                  data-action="client-probe"
+                  onClick={() => void perform({ action: "client-probe" })}
+                >
+                  {t("Probe tunnel DNS")}
+                </button>
+
+                {!strict &&
+                  c.probe === "failed" &&
+                  button("client-fallback", restricted || c.stale, target)}
+              </div>
+            )}
+          </section>
+          <section id="wg-start" tabIndex={-1}>
+            <h4>{t("Connection and protection")}</h4>
+            <p>
+              {t(
+                strict
+                  ? "Stopping keeps direct traffic blocked."
+                  : "Stopping allows direct traffic.",
+              )}
+            </p>
+            {!strict && (
+              <p className="vpn-danger">
+                {t(
+                  "Direct access exposes traffic and DNS to the WAN. Verify the device and its isolation first.",
+                )}
+              </p>
+            )}
+            {c.active &&
+              !boot &&
+              button("client-auto", restricted || c.stale, target)}
+            {c.active || c.stale ? (
+              button(
+                "client-disable",
+                false,
+                target +
+                  " · " +
+                  t(
+                    strict
+                      ? "Stopping keeps direct traffic blocked."
+                      : "Stopping allows direct traffic.",
+                  ),
+              )
+            ) : (
+              <div className="vpn-actions">
+                {strict && !blocked && button("client-protect", locked, target)}
+                <DraftForm
+                  className="vpn-actions"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const resolver = String(
+                      new FormData(e.currentTarget).get("resolver") || "",
+                    ).trim();
                     void perform({
-                      action: "client-edit",
-                      label: "Remove pre-shared key",
-                      fields: { psk_action: "remove", confirm_secret: true },
-                      detail: target,
+                      action: "client-enable",
+                      fields: resolver ? { resolver } : {},
+                      detail: [target, resolver || p.dns]
+                        .filter(Boolean)
+                        .join(" · "),
                     });
                   }}
                 >
-                  {t("Remove pre-shared key")}
-                </button>
-              )}
-            </div>
-          </fieldset>
-        </DraftForm>
+                  {!p.dns && (
+                    <label className="static-wan-field">
+                      {t("Session DNS")}
+                      <FieldInput
+                        name="resolver"
+                        required={strict}
+                        maxLength={15}
+                        disabled={busy || !canStart}
+                      />
+                    </label>
+                  )}
+                  <button
+                    data-action="client-enable"
+                    disabled={busy || !canStart}
+                  >
+                    {t(actions["client-enable"])}
+                  </button>
+                </DraftForm>
+                {blocked && button("client-unprotect", locked, target)}
+                {button("client-rollback", locked, target)}
+              </div>
+            )}
+          </section>
+        </>
       )}
+      <div id="wg-server-tools" tabIndex={-1}>
+        {(server.server || server.stale) && <h4>{t("Server controls")}</h4>}
+        <div className="vpn-actions">
+          {server.active || server.stale
+            ? button("disable")
+            : server.server &&
+              button(
+                "enable",
+                !canStart || c.kill_switch !== "off",
+                server.server.endpoint,
+              )}
+          {server.active &&
+            !boot &&
+            button("server-auto", restricted || server.stale)}
+        </div>
+        {server.server &&
+          !server.active &&
+          (c.active || c.kill_switch !== "off") && (
+            <p>
+              {t(
+                "Server start conflicts with the client or its block. Keep the device isolated when changing roles.",
+              )}
+            </p>
+          )}
+      </div>
       {review && (
         <ConfirmVPN
           review={review}

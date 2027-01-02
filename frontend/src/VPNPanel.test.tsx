@@ -17,12 +17,14 @@ afterEach(() => {
 it("renders stale status without offering a secret or a change", async () => {
   const fetch = vi.fn(async () =>
     Response.json({
+      ...panel(),
       server: {
+        ...panel().server,
         revision: "test",
         stale: true,
         peers: [{ name: "trial", zone: "lan", exportable: true }],
       },
-      client: {},
+      client: panel().client,
     }),
   );
   vi.stubGlobal("fetch", fetch);
@@ -44,6 +46,8 @@ function panel(active = false) {
     server: { revision: "initial", active: false, stale: false, peers: [] },
     client: {
       active,
+      revision: "initial",
+      preshared_key_set: false,
       stale: false,
       kill_switch: active ? "tunnel_only" : "blocked",
       probe: "not_run",
@@ -55,6 +59,9 @@ function panel(active = false) {
           mode: "kill",
         },
         tunnel4: "10.77.0.2",
+        tunnel6: "",
+        allowed_ips: "0.0.0.0/0",
+        keepalive: 0,
         endpoint: "198.51.100.1:51828",
         dns: "10.77.0.1",
       },
@@ -75,7 +82,8 @@ function setup(active = false) {
     switch (op) {
       case "prepare":
         return Response.json({
-          ...body,
+          action: body.action,
+          revision: body.revision,
           ticket: "single",
           expires_seconds: 60,
         });
@@ -146,4 +154,103 @@ it("reports a conflicting apply once and requires fresh state", async () => {
     "/api/vpn/prepare",
     "/api/vpn/apply",
   ]);
+});
+
+it("rejects a late submit even when the browser timer has not run", async () => {
+  const fetch = setup();
+  fireEvent.click(
+    await screen.findByText("Remove block and allow direct traffic"),
+  );
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.click(dialog.getByRole("checkbox"));
+  fireEvent.change(dialog.getByLabelText("Confirm administrator password"), {
+    target: { value: "fixture" },
+  });
+  const now = performance.now();
+  const clock = vi.spyOn(performance, "now").mockReturnValue(now + 61000);
+  try {
+    fireEvent.click(dialog.getByText("Confirm action"));
+  } finally {
+    clock.mockRestore();
+  }
+  expect(
+    await screen.findByText("Confirmation expired. Prepare the action again."),
+  ).toBeVisible();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByText("Direct traffic blocked")).toBeVisible();
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+    "/api/vpn/status",
+    "/api/vpn/prepare",
+    "/api/vpn/cancel",
+  ]);
+});
+
+it.each([
+  { action: "client-enable" },
+  { revision: "b".repeat(64) },
+  { expires_seconds: 61 },
+  { expires_seconds: 0 },
+])("revokes a mismatched receipt %j", async (invalid) => {
+  const fetch = setup();
+  const button = await screen.findByText(
+    "Remove block and allow direct traffic",
+  );
+  fetch.mockResolvedValueOnce(
+    Response.json({
+      ticket: "single",
+      action: "client-unprotect",
+      revision: panel().revision,
+      expires_seconds: 60,
+      ...invalid,
+    }),
+  );
+  fireEvent.click(button);
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "VPN unavailable.",
+  );
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+    "/api/vpn/status",
+    "/api/vpn/prepare",
+    "/api/vpn/cancel",
+  ]);
+});
+it("requires confirmation of a new PSK flag without echoing the submitted key", async () => {
+  const fetch = setup();
+  const key = await screen.findByLabelText("New pre-shared key");
+  const secret = "x".repeat(43) + "=";
+  fireEvent.change(key, { target: { value: secret } });
+  fireEvent.click(screen.getByText("Set pre-shared key"));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(key).toHaveValue("");
+  expect(document.body.innerHTML).not.toContain(secret);
+  fireEvent.change(dialog.getByLabelText("Confirm administrator password"), {
+    target: { value: "fixture" },
+  });
+  fetch.mockResolvedValueOnce(Response.json(panel()));
+  fireEvent.click(dialog.getByText("Confirm action"));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "VPN unavailable.",
+  );
+  expect(screen.queryByText("Direct traffic blocked")).toBeNull();
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+    "/api/vpn/status",
+    "/api/vpn/prepare",
+    "/api/vpn/apply",
+  ]);
+});
+it("does not offer actions when the protection state is missing", async () => {
+  const answer = panel();
+  vi.stubGlobal("fetch", async () =>
+    Response.json({
+      ...answer,
+      client: { ...answer.client, kill_switch: undefined },
+    }),
+  );
+  render(<VPNPanel />);
+  fireEvent.click(screen.getByText("Reload VPN status"));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "VPN unavailable.",
+  );
+  expect(screen.queryByText("Start client")).toBeNull();
 });

@@ -2906,6 +2906,20 @@ export const russian: Readonly<Record<string, string>> = {
   Proxy: "Прокси",
   "Reload to check the current state. Stop the active role before editing.":
     "Обновите данные для проверки состояния. Перед редактированием остановите активную роль.",
+  "WireGuard sections": "Разделы WireGuard",
+  "Client profile": "Профиль клиента",
+  "Connection and protection": "Подключение и защита",
+  "Tunnel diagnostics": "Диагностика туннеля",
+  "Server controls": "Управление сервером",
+  "Time to confirm · {seconds} s": "До истечения подтверждения · {seconds} с",
+  "Direct access exposes traffic and DNS to the WAN. Verify the device and its isolation first.":
+    "Трафик и запросы DNS смогут идти напрямую через WAN. Сначала сверьте устройство и убедитесь, что оно изолировано.",
+  "File check unavailable. No action was prepared.":
+    "Не удалось проверить файл. Действие не подготовлено.",
+  "File checked. No change prepared yet.":
+    "Файл проверен. Изменение ещё не подготовлено.",
+  "Prepare profile import": "Подготовить импорт профиля",
+  Configured: "Задан",
   "Save client profile": "Сохранить профиль клиента",
   "Update selected device": "Изменить выбранное устройство",
   "Restore previous client profile": "Вернуть предыдущий профиль клиента",
@@ -2956,8 +2970,9 @@ export const russian: Readonly<Record<string, string>> = {
     "После сохранения клиент останется выключенным. Включите блокировку до подключения устройства.",
   "Select a DNS server before starting this profile.":
     "Перед запуском профиля выберите DNS-сервер.",
-  "This confirmation expires in 60 seconds.":
-    "На подтверждение отведено 60 секунд.",
+  "Outgoing tunnel · Stopped": "Исходящий туннель · Остановлен",
+  "Outgoing tunnel · Running": "Исходящий туннель · Работает",
+  "Outgoing tunnel · Needs review": "Исходящий туннель · Требует проверки",
   "I allow this device to use the WAN directly, including DNS.":
     "Я разрешаю устройству выходить напрямую через WAN, включая запросы DNS.",
   "Confirm action": "Подтвердить действие",
