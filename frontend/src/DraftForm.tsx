@@ -1,5 +1,5 @@
 import { useState, type ComponentPropsWithoutRef } from "react";
-import { useUnsaved } from "./drafts";
+import { useUnsaved, type Draft } from "./drafts";
 
 // Compare in place. Never copy passwords, file names or credentials into the guard.
 function changed(form: HTMLFormElement) {
@@ -22,9 +22,12 @@ function changed(form: HTMLFormElement) {
   });
 }
 
-export default function DraftForm(props: ComponentPropsWithoutRef<"form">) {
+export default function DraftForm({
+  draftScope,
+  ...props
+}: ComponentPropsWithoutRef<"form"> & { draftScope?: Draft["scope"] }) {
   const [dirty, setDirty] = useState(false);
-  useUnsaved(dirty);
+  useUnsaved(dirty, draftScope);
   return (
     <form
       {...props}

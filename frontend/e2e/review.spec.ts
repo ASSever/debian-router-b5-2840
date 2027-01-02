@@ -1,3 +1,4 @@
+import { maintenanceCheck } from "./maintenanceCheck";
 import { zapretCheck } from "./zapretCheck";
 import { proxyCheck } from "./proxyCheck";
 import { vpnServerCheck } from "./vpnServerCheck";
@@ -40,6 +41,13 @@ import { checkWorkbench } from "./workbenchCheck";
 import { checkSession } from "./sessionCheck";
 import { checkTheme } from "./themeCheck";
 import { expect, test } from "@playwright/test";
+
+test("System permits protect drafts and verify boot identity", async ({
+  page,
+}, info) => {
+  test.setTimeout(80000);
+  await maintenanceCheck({ page }, info);
+});
 
 test("Zapret keeps edits during review and verifies stale changes", async ({
   page,

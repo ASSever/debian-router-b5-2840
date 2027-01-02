@@ -13,7 +13,8 @@ type Scope =
   | "source"
   | "batch"
   | "proxyProfile"
-  | "zapret";
+  | "zapret"
+  | "system";
 export const DiscardContext = createContext<(() => void) | null>(null);
 export type Draft = {
   scope: Scope;

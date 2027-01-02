@@ -1098,6 +1098,25 @@ export const russian: Readonly<Record<string, string>> = {
   "Try original certificate": "Проверить исходный сертификат",
   "Expired certificate": "Срок действия сертификата истёк",
   "Loading…": "Загрузка…",
+  "Boot ID": "Идентификатор загрузки",
+  "Read resource sample": "Получить показатели",
+  "Read the latest monitoring sample on demand.":
+    "Показатели последнего измерения загружаются по запросу.",
+  "No current resource sample. Check monitoring and try again.":
+    "Нет свежего измерения. Проверьте мониторинг и повторите запрос.",
+  "Local authorization": "Локальное разрешение",
+  "One action is permitted for five minutes from local authorization. The router checks the permit on submission.":
+    "Разрешено одно действие в течение пяти минут с момента выдачи разрешения. Маршрутизатор проверит его при отправке.",
+  "Permit expired or settings changed. Refresh and check local authorization.":
+    "Разрешение истекло или настройки изменились. Обновите данные и проверьте локальное разрешение.",
+  "Waiting for confirmation that no operation is active.":
+    "Ожидание подтверждения, что активных операций нет.",
+  "Changing the host name leaves DNS and the certificate unchanged.":
+    "Смена имени устройства не изменит DNS и сертификат.",
+  "An incorrect clock can interrupt HTTPS access.":
+    "Неверное время может нарушить доступ по HTTPS.",
+  Locked: "Заблокировано",
+  Permitted: "Разрешено",
   "System status": "Состояние системы",
   "Host name": "Имя устройства",
   "Time zone": "Часовой пояс",
