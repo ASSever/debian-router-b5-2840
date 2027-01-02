@@ -50,14 +50,19 @@ export default function OperationBanner({
     }
   }
   return (
-    <div className="file-decision">
-      <p>
+    <div className="file-decision" data-final={finished(op)}>
+      <p className="file-identity">
         <strong>
-          {t(historical ? "Saved operation" : "Latest operation")} ·{" "}
-          {op.revision}
-        </strong>{" "}
-        · <code>{op.id}</code>
+          {t(historical ? "Saved operation" : "Latest operation")}
+        </strong>
+        <span>
+          {t("Server revision")} · {op.revision}
+        </span>
+        <code>{op.id}</code>
       </p>
+      {!current && !historical && (
+        <p>{t("The displayed data may be out of date.")}</p>
+      )}
       {(current || historical) && (
         <p role="status">
           {t(phaseText[op.stage])}{" "}

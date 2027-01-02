@@ -242,6 +242,7 @@ export default function ConfigurationOperationProvider({
   return (
     <OperationContext.Provider
       value={{
+        identity: op ? op.id + ":" + op.revision + ":" + op.stage : undefined,
         summary:
           active && op && !busy
             ? { stage: op.stage, current, seconds }
@@ -259,6 +260,7 @@ export default function ConfigurationOperationProvider({
           ref={banner}
           tabIndex={-1}
           aria-label={t("Settings file operation")}
+          id="file-operation"
         >
           {notice && <p role="alert">{t(notice)}</p>}
           {previous && (
@@ -290,7 +292,14 @@ export default function ConfigurationOperationProvider({
               )}
               {op && op.id !== unresolved && (
                 <OperationBanner
-                  key={op.id}
+                  key={[
+                    op.id,
+                    op.revision,
+                    op.stage,
+                    op.deadline,
+                    op.verified,
+                    !!op.proof,
+                  ].join(":")}
                   op={op}
                   current={current}
                   seconds={seconds}

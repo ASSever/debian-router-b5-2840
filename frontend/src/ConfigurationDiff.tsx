@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Review, Row } from "./configurationFile";
 import { useLocale } from "./locale";
 
@@ -71,13 +71,16 @@ function Group({
   owner,
   rows,
   after,
+  limit,
+  expand,
 }: {
   owner: string;
   rows: Row[];
   after: string;
+  limit: number;
+  expand: () => void;
 }) {
   const { t } = useLocale();
-  const [limit, setLimit] = useState(25);
   const label = (key: string) =>
     Object.hasOwn(labels, key) ? t(labels[key]) : key;
   return (
@@ -131,11 +134,7 @@ function Group({
         ))}
       </ol>
       {limit < rows.length && (
-        <button
-          type="button"
-          className="refresh-button"
-          onClick={() => setLimit((n) => n + 25)}
-        >
+        <button type="button" className="refresh-button" onClick={expand}>
           {t("Show more changes")}
         </button>
       )}
@@ -146,17 +145,25 @@ function Group({
 export default function ConfigurationDiff({
   plan,
   after = "File value",
+  children,
 }: {
   plan: Review;
   after?: string;
+  children?: ReactNode;
 }) {
   const { t, number } = useLocale();
+  const [limits, setLimits] = useState(new Map<string, number>());
   const groups = new Map<string, Row[]>();
   for (const row of plan.rows) {
     const items = groups.get(row.owner) ?? [];
     items.push(row);
     groups.set(row.owner, items);
   }
+  const shown = (owner: string) => limits.get(owner) ?? 25;
+  const remaining = Array.from(groups).reduce(
+    (n, [owner, rows]) => n + Math.max(0, rows.length - shown(owner)),
+    0,
+  );
   return (
     <>
       <h3 role="status">
@@ -173,8 +180,26 @@ export default function ConfigurationDiff({
         </p>
       )}
       {Array.from(groups, ([owner, rows]) => (
-        <Group key={owner} owner={owner} rows={rows} after={after} />
+        <Group
+          key={owner}
+          owner={owner}
+          rows={rows}
+          after={after}
+          limit={shown(owner)}
+          expand={() =>
+            setLimits((old) => new Map(old).set(owner, shown(owner) + 25))
+          }
+        />
       ))}
+      {children && remaining > 0 ? (
+        <p role="status" className="settings-risk">
+          {t("Expand the remaining changes before applying · {count}", {
+            count: number(remaining),
+          })}
+        </p>
+      ) : (
+        children
+      )}
     </>
   );
 }

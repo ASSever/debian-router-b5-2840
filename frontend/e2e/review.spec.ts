@@ -35,7 +35,7 @@ import { checkActions } from "./deviceActionsCheck";
 import { checkDeviceTraffic } from "./deviceTrafficCheck";
 import { checkTopology } from "./topologyCheck";
 import { checkReservationBatch } from "./reservationBatchCheck";
-import { checkFileOperation } from "./fileOperationCheck";
+import { checkFileOperation, checkFileReview } from "./fileOperationCheck";
 import { checkSettingsFile } from "./settingsFileCheck";
 import { checkPocket } from "./pocketCheck";
 import { checkWorkbench } from "./workbenchCheck";
@@ -148,6 +148,12 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+test("Settings file review protects group boundaries, drafts and revisions", async ({
+  page,
+}, info) => {
+  test.setTimeout(80000);
+  await checkFileReview({ page }, info);
+});
 test(
   "file operation recovers after a lost response and reload",
   checkFileOperation,

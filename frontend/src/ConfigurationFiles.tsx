@@ -11,6 +11,8 @@ import {
   type Format,
   type Outcome,
 } from "./configurationFile";
+import { useOperation } from "./configurationOperation";
+import { useUnsaved } from "./drafts";
 import "./configurationFiles.css";
 
 function DownloadSettings() {
@@ -93,6 +95,10 @@ function InspectSettings() {
   const [file, setFile] = useState<File>();
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>();
+  const operation = useOperation();
+  const leave = useUnsaved(false, "fileApproval");
+  const [basis, setBasis] = useState<string>();
+  const current = basis === operation?.identity;
   const help = useId();
   const format = file && fileFormat(file);
 
@@ -142,6 +148,7 @@ function InspectSettings() {
     pending.current = controller;
     const receipt =
       outcome?.kind === "review" ? outcome.plan.receipt : undefined;
+    setBasis(operation?.identity);
     setOutcome(undefined);
     setBusy(true);
     try {
@@ -172,7 +179,7 @@ function InspectSettings() {
           onChange={(e) => {
             const value = e.target.files?.[0];
             e.target.value = "";
-            if (value) select(value);
+            if (value) leave("fileApproval", () => select(value));
           }}
         />
         <div className="dashboard-actions">
@@ -189,10 +196,12 @@ function InspectSettings() {
             <button
               type="button"
               className="refresh-button"
-              onClick={() => {
-                select();
-                choose.current?.focus();
-              }}
+              onClick={() =>
+                leave("fileApproval", () => {
+                  select();
+                  choose.current?.focus();
+                })
+              }
             >
               {t("Clear file")}
             </button>
@@ -211,14 +220,25 @@ function InspectSettings() {
           ref={check}
           disabled={!file}
           aria-disabled={busy || !file}
-          onClick={() => void inspect()}
+          onClick={() => leave("fileApproval", () => void inspect())}
         >
           {t(outcome?.kind === "review" ? "Recheck comparison" : "Check file")}
         </button>
         {busy && <p role="status">{t("Checking against the router…")}</p>}
       </div>
       {outcome && (
-        <div className="settings-result" ref={result} tabIndex={-1}>
+        <div
+          className="settings-result"
+          ref={result}
+          tabIndex={-1}
+          data-state={
+            outcome.kind === "failed"
+              ? "failed"
+              : outcome.replaced || !current
+                ? "conflict"
+                : "review"
+          }
+        >
           {outcome.kind === "failed" ? (
             <div role="alert">
               <strong>{t(outcome.message)}</strong>
@@ -253,21 +273,34 @@ function InspectSettings() {
                   )}
                 </p>
               )}
-              <ConfigurationDiff plan={outcome.plan} />
+              {!current && (
+                <p role="alert">
+                  {t(
+                    "The operation changed. Compare the file again before applying.",
+                  )}
+                </p>
+              )}
               <p>
                 {t(
                   "Schema 1 verified. No settings were changed. Supply private credentials separately for a transfer.",
                 )}
               </p>
-              {file && format && (
-                <ApplySettings
-                  key={outcome.plan.receipt}
-                  review={outcome}
-                  file={file}
-                  format={format}
-                  clear={() => select()}
-                />
-              )}
+              <p className="settings-expiry">
+                {t("Comparison valid until")}{" "}
+                <time dateTime={outcome.plan.expires_at}>
+                  {new Date(outcome.plan.expires_at).toLocaleTimeString(locale)}
+                </time>
+              </p>
+              <ConfigurationDiff key={outcome.plan.receipt} plan={outcome.plan}>
+                {file && format && current && (
+                  <ApplySettings
+                    review={outcome}
+                    file={file}
+                    format={format}
+                    clear={() => select()}
+                  />
+                )}
+              </ConfigurationDiff>
             </>
           )}
         </div>
@@ -285,7 +318,10 @@ export default function ConfigurationFiles() {
       className="status-card management-card settings-files"
       aria-labelledby={title}
     >
-      <h2 id={title}>{t("Settings file")}</h2>
+      <header className="settings-intro">
+        <h2 id={title}>{t("Settings file")}</h2>
+        <span>JSON · YAML · 2 MiB</span>
+      </header>
       <div className="settings-actions">
         <DownloadSettings />
         <InspectSettings />

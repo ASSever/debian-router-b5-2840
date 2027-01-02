@@ -1,4 +1,5 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
+import { measureTargets } from "./touchAudit";
 
 export async function checkFileOperation({ page }: { page: Page }) {
   let id = "d" + "3".repeat(31);
@@ -228,4 +229,145 @@ export async function checkFileOperation({ page }: { page: Page }) {
   expect(reads).toBeGreaterThanOrEqual(5);
   expect(posts).toBe(2);
   expect(decisions).toBe(1);
+}
+
+export async function checkFileReview(
+  { page }: { page: Page },
+  info: TestInfo,
+) {
+  const receipt = (v: string) => "p1.1234567890." + v.repeat(64);
+  const id = "a".repeat(32);
+  let revision = "14",
+    checks = 0;
+  const writes: string[] = [];
+  await page.route("**/api/**", (route) => {
+    const r = route.request(),
+      path = new URL(r.url()).pathname;
+    if (r.method() !== "GET" && path !== "/api/config/compare")
+      writes.push(path);
+    const now = new Date().toISOString();
+    if (path === "/api/auth/session")
+      return route.fulfill({
+        json: { authenticated: true, must_change_password: false },
+      });
+    if (path === "/api/network/transaction")
+      return route.fulfill({
+        json: { transaction: null, server_time: now, can_confirm: false },
+      });
+    if (path === "/api/config/operation")
+      return route.fulfill({
+        json: {
+          id,
+          stage: "confirmed",
+          revision,
+          verified: false,
+          server_time: now,
+          panel: "https://router.home.arpa:8443/",
+        },
+      });
+    if (path !== "/api/config/compare")
+      return route.fulfill({ status: 503, json: {} });
+    checks++;
+    const row = {
+      action: "change",
+      owner: "devices",
+      before: "alpha",
+      after: "beta",
+      check: "profiles",
+      risk: [],
+      requires: [],
+      restart: [],
+    };
+    const plan = {
+      mode: "preview",
+      receipt: receipt(checks === 1 ? "b" : "c"),
+      expires_at: new Date(Date.now() + 90000).toISOString(),
+      deletions: 0,
+      rows: Array.from({ length: checks === 1 ? 26 : 2 }, (_, i) => ({
+        ...row,
+        number: i + 1,
+        path: "sections.devices.items[" + i + "].name",
+      })),
+    };
+    if (checks === 2) {
+      expect(r.headers()["if-match"]).toBe(JSON.stringify(receipt("b")));
+      return route.fulfill({
+        status: 412,
+        json: { error: "preview_stale", preview: plan },
+      });
+    }
+    return route.fulfill({
+      json: plan,
+      headers: { "X-Router-Plan": "ready", ETag: JSON.stringify(plan.receipt) },
+    });
+  });
+  await page.addInitScript(() =>
+    sessionStorage.setItem("debian-router.panel", "workstation"),
+  );
+  await page.goto("/system");
+  const files = page.locator("#settings-file"),
+    banner = page.locator("#file-operation");
+  await expect(banner).toContainText("Server revision · 14");
+  await files.locator("input[type=file]").setInputFiles({
+    name: "check.json",
+    mimeType: "application/json",
+    buffer: Buffer.from("{}"),
+  });
+  const button = (name: string) =>
+    files.getByRole("button", { name, exact: true });
+  await button("Check file").press("Enter");
+  const password = files.locator("[type=password]");
+  await expect(files.locator("[data-file-row]")).toHaveCount(25);
+  await expect(password).toHaveCount(0);
+  await button("Show more changes").click();
+  await expect(files.locator("[data-file-row]")).toHaveCount(26);
+  await files.getByRole("checkbox").check();
+  await password.fill("unused-value");
+  await button("Clear file").click();
+  const guard = page.getByRole("dialog", { name: "Unsaved changes" });
+  await guard.getByText("Stay on this page").click();
+  await expect(password).toHaveValue("unused-value");
+  await button("Recheck comparison").click();
+  await guard.getByText("Discard changes and continue").click();
+  await expect(files.getByRole("alert")).toContainText("out of date");
+  await expect(files.locator("[data-state=conflict]")).toHaveCount(1);
+  await expect(password).toHaveCount(0);
+  await button("Recheck comparison").click();
+  await expect(password).toHaveValue("");
+  await expect(files.getByRole("checkbox")).not.toBeChecked();
+  for (const lang of ["en", "ru"]) {
+    await page.locator(".locale-control select").selectOption(lang);
+    for (const width of [320, 360, 390, 768, 844, 1024, 1440]) {
+      await page.setViewportSize({ width, height: width === 844 ? 390 : 900 });
+      await files
+        .locator(".settings-result")
+        .evaluate((el) =>
+          el.scrollIntoView({ block: "start", behavior: "instant" }),
+        );
+      await expect
+        .poll(() => page.evaluate(measureTargets))
+        .toMatchObject({ small: 0, covered: 0, overlaps: 0, excess: 0 });
+      if (
+        info.project.name === "chromium" &&
+        lang === "ru" &&
+        [390, 1440].includes(width)
+      )
+        await page.screenshot({
+          path: info.outputPath("comparison-" + width + ".png"),
+        });
+    }
+  }
+  await page.locator(".locale-control select").selectOption("en");
+  await password.fill("private-never-applied");
+  await files.getByRole("checkbox").check();
+  revision = "15";
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(banner).toContainText("Server revision · 15");
+  await expect(files.getByRole("alert")).toContainText("operation changed");
+  await expect(password).toHaveCount(0);
+  await button("Recheck comparison").click();
+  await expect(password).toHaveValue("");
+  await expect(files.getByRole("checkbox")).not.toBeChecked();
+  expect(checks).toBe(4);
+  expect(writes).toEqual([]);
 }
