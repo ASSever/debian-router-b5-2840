@@ -1,0 +1,168 @@
+.backup-workspace {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+.backup-workspace :is(h2, h3, h4, p, ol, dl, dd) {
+  margin: 0;
+}
+.backup-workspace :is(header, .backup-actions) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.backup-workspace header {
+  justify-content: space-between;
+}
+.backup-workspace header span,
+.backup-workspace code,
+.backup-size dd {
+  font: 0.94em/1.5 var(--mono, monospace);
+  font-variant-numeric: tabular-nums;
+}
+.backup-workspace code {
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+.backup-workspace header span,
+.backup-workspace p:not([role]),
+.backup-workspace dt {
+  color: var(--color-muted);
+  line-height: 1.55;
+}
+.backup-workspace [role="alert"] {
+  color: var(--color-amber);
+}
+.backup-pair,
+.backup-limits,
+.backup-size {
+  display: grid;
+  width: 100%;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+}
+.backup-limits,
+.backup-size {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 8px;
+}
+.backup-pane,
+.backup-report,
+.backup-history,
+.backup-settings fieldset,
+.archive-dialog [data-restore-preview] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  width: 100%;
+}
+.backup-pane,
+.archive-dialog [data-restore-preview] {
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  padding: 14px;
+  background: var(--color-inset);
+}
+.backup-history > div,
+.backup-workspace details {
+  border-top: 1px solid var(--color-line);
+  padding-top: 8px;
+}
+.backup-history > div {
+  display: grid;
+  gap: 6px;
+}
+.backup-workspace summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding-block: 10px;
+}
+.backup-workspace .dashboard-login {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+}
+.backup-settings fieldset {
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+.backup-settings legend {
+  padding: 0 0 10px;
+  font-weight: 600;
+}
+.backup-workspace label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  width: 100%;
+}
+.backup-workspace label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.backup-workspace input[type="checkbox"] {
+  margin: 0;
+  flex-shrink: 0;
+}
+.backup-workspace input:not([type="checkbox"]) {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-control-line);
+  border-radius: var(--radius-control);
+  color: var(--color-ink);
+  background: var(--color-surface);
+  font: inherit;
+}
+.backup-workspace button {
+  height: auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  justify-self: start;
+}
+.archive-dialog [data-restore-preview]:focus {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+.archive-dialog h2 {
+  margin-bottom: 14px;
+}
+.archive-dialog .dashboard-actions {
+  width: 100%;
+  flex-wrap: wrap;
+}
+[data-shell="workstation"]
+  .archive-dialog
+  .dashboard-login
+  .danger-button[type="submit"]:not(:disabled) {
+  background: var(--color-red-bg);
+  border-color: var(--color-red);
+  color: var(--color-red);
+}
+@container (max-width:34rem) {
+  .backup-workspace button {
+    width: 100%;
+  }
+  .backup-actions {
+    width: 100%;
+  }
+  .backup-pane,
+  .archive-dialog [data-restore-preview] {
+    padding: 10px;
+  }
+}

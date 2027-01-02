@@ -1,3 +1,4 @@
+import { backupCheck } from "./backupCheck";
 import { auditCheck } from "./auditCheck";
 import { accessCheck } from "./accessCheck";
 import { maintenanceCheck } from "./maintenanceCheck";
@@ -43,6 +44,13 @@ import { checkWorkbench } from "./workbenchCheck";
 import { checkSession } from "./sessionCheck";
 import { checkTheme } from "./themeCheck";
 import { expect, test } from "@playwright/test";
+
+test("backup archive verifies bytes and binds restore consent to the selection", async ({
+  page,
+}, info) => {
+  test.setTimeout(80000);
+  await backupCheck({ page }, info);
+});
 
 test("configuration audit pages, exports, and restores a draft using its ETag", async ({
   page,

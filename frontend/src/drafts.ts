@@ -17,6 +17,7 @@ type Scope =
   | "system"
   | "sessions"
   | "certificate"
+  | "schedule"
   | "fileApproval";
 export const DiscardContext = createContext<(() => void) | null>(null);
 export type Draft = {
