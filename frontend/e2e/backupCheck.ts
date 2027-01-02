@@ -20,7 +20,7 @@ export async function backupCheck({ page }: { page: Page }, info: TestInfo) {
     keep: 7,
     mib: 128,
     recipient: "",
-    revision: "initial",
+    revision: "c01d".repeat(8),
   };
   const schedule = {
     config,
@@ -74,12 +74,14 @@ export async function backupCheck({ page }: { page: Page }, info: TestInfo) {
           encrypted_bytes: 8600,
           free: problem === "space" ? 1024 : 1800000,
           encryption_required: true,
-          schedule_revision: config.revision,
+          schedule_revision:
+            problem === "stale" ? "A".repeat(26) : config.revision,
         });
       case "/api/backup/schedule":
         if (r.method() === "GET") return reply(schedule);
         expect(r.method()).toBe("PUT");
         expect(r.postDataJSON().config.keep).toBe(6);
+        expect(r.postDataJSON().config.revision).toBe(config.revision);
         return reply({
           ...schedule,
           config: { ...config, revision: "B".repeat(26) },
@@ -144,6 +146,11 @@ export async function backupCheck({ page }: { page: Page }, info: TestInfo) {
   problem = "busy";
   await refresh.click();
   await expect(estimate.getByRole("alert")).toContainText("Configuration busy");
+  problem = "stale";
+  await refresh.click();
+  await expect(policy.getByRole("alert")).toContainText("Schedule changed.");
+  await expect(policy.locator("[type=submit]")).toBeDisabled();
+  expect(sends).toEqual([]);
   problem = "space";
   await refresh.click();
   await expect(estimate).toContainText("Encryption required.");
