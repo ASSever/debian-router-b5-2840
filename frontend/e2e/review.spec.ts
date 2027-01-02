@@ -1,3 +1,4 @@
+import { updateCheck } from "./updateCheck";
 import { backupCheck } from "./backupCheck";
 import { auditCheck } from "./auditCheck";
 import { accessCheck } from "./accessCheck";
@@ -44,6 +45,13 @@ import { checkWorkbench } from "./workbenchCheck";
 import { checkSession } from "./sessionCheck";
 import { checkTheme } from "./themeCheck";
 import { expect, test } from "@playwright/test";
+
+test("signed application update verifies identity and reconnects without replay", async ({
+  page,
+}, info) => {
+  test.setTimeout(80000);
+  await updateCheck({ page }, info);
+});
 
 test("backup archive verifies bytes and binds restore consent to the selection", async ({
   page,
