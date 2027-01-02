@@ -62,6 +62,9 @@ def exercise(stack):
     # A healthy existing TCP flow keeps its original exit across a pin.
     established = s.hold("a")
     established(2)
+    # The browser must wait for this receipt before changing admission.
+    assert not s.command()["manual"] and s.state["applied"] == b
+    print("READY TCP exchange on 2 before pin", flush=True)
     prior = list(s.state["history"])
     s.wait(lambda v: v["manual"] == a)
     observe(s, 1, "confirmed")

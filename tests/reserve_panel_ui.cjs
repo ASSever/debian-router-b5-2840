@@ -80,7 +80,9 @@ module.exports = async function reserveTest(desktop, mobile, origin, relogin, ph
   assert.ok(Number(await pause.getAttribute("data-pause"))<before);
   await observed(s,b,"preferred_recovered");
   assert.ok(observations.preferred_recovered-observations.failed_over>=12000);
-  phase("fixed");
+  // A preferred_recovered event alone says nothing about the test TCP
+  // connection. The harness resolves this phase on the observer's receipt.
+  assert.equal(await phase("fixed"),true,"wait for READY TCP exchange on 2 before pin");
   await pin(s,a,15);
   await status(s,a);
   await s.locator('[data-change="expired"][data-current="0"]').waitFor({timeout:18000});
