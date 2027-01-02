@@ -1,8 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useApi } from "./auth";
 import { useLocale } from "./locale";
 import { different, useUnsaved } from "./drafts";
 import { visibleInterval } from "./visibleInterval";
+import { reserveNow, reserveScope, validReserve } from "./reserveView";
 import "./reservePanel.css";
 
 type Settings = {
@@ -12,14 +19,14 @@ type Settings = {
   pause: number;
   return: string;
 };
-type Transition = {
+export type Transition = {
   seq: number;
   at_ms: number;
   from: string;
   to: string;
   reason: string;
 };
-type State = {
+export type State = {
   revision: string;
   group: string;
   sources: string[];
@@ -101,7 +108,11 @@ function Status({ state: s, now }: { state: State; now: number }) {
   const timedOut = !!s.manual && now >= s.until_ms;
   const old = now - s.now_ms > 5000 || document.hidden;
   const shown =
-    old || expired || timedOut || now >= (s.decision.fresh_until_ms ?? 0)
+    old ||
+    expired ||
+    timedOut ||
+    !s.live.includes(s.applied) ||
+    now >= (s.decision.fresh_until_ms ?? 0)
       ? 0
       : s.applied;
   const reason = old
@@ -364,6 +375,20 @@ function Policy({
       </div>
       {review?.preview && (
         <div className="reserve-preview" tabIndex={-1}>
+          <div className="reserve-plan">
+            <strong>{order(draft.first)}</strong>
+            <span>
+              {t("Affected sources")} ·{" "}
+              {s.sources.map((id) => id || t("Any source")).join(", ") || "—"}
+            </span>
+            {now < expires && (
+              <span>
+                {t("Review valid for {count} s", {
+                  count: remaining(expires - now),
+                })}
+              </span>
+            )}
+          </div>
           <h4>{t("Example · loss, recovery, loss of both")}</h4>
           <Transitions rows={review.preview} />
           <p>
@@ -387,7 +412,15 @@ function Policy({
                 type="button"
                 data-save
                 disabled={!confirm || !valid || !review.receipt}
-                onClick={() =>
+                onClick={() => {
+                  if (
+                    document.hidden ||
+                    !confirm ||
+                    !valid ||
+                    reserveNow(review) >= expires ||
+                    reserveScope(review) !== reserveScope(s)
+                  )
+                    return;
                   send({
                     action: "save",
                     revision: s.revision,
@@ -395,8 +428,8 @@ function Policy({
                     confirm: true,
                     receipt: review.receipt,
                     expires,
-                  })
-                }
+                  });
+                }}
               >
                 {t("Save session policy")}
               </button>
@@ -527,9 +560,31 @@ export default function ReservePanel() {
   const [clock, tick] = useState(() => performance.now());
   const controller = useRef<AbortController | null>(null);
   const box = useRef<HTMLElement>(null);
+  const latest = useRef<State | undefined>(undefined);
+  const scope = state ? reserveScope(state) : undefined;
+  const writing = useRef(false);
+  const focusAfter = useRef("");
+  // Wait for React to mount the result. A frame can run before the commit.
+  useLayoutEffect(() => {
+    if (busy || !focusAfter.current) return;
+    const target = focusAfter.current;
+    focusAfter.current = "";
+    if (!document.hidden)
+      box.current?.querySelector<HTMLElement>(target)?.focus();
+  });
   const send = useCallback(
     async (q: Request, poll = false) => {
-      if (poll && controller.current) return;
+      if (document.hidden || writing.current || (poll && controller.current))
+        return;
+      const current = latest.current;
+      if (
+        q.action !== "read" &&
+        (!current ||
+          q.revision !== current.revision ||
+          reserveNow(current) - current.now_ms > 5000)
+      )
+        return;
+      writing.current = q.action !== "read";
       controller.current?.abort();
       const c = new AbortController();
       controller.current = c;
@@ -548,23 +603,37 @@ export default function ReservePanel() {
             r.status === 409 ? conflict : r.status === 400 ? invalid : offline,
           );
         const result: State = await r.json();
-        if (
-          !result?.revision ||
-          !result.settings ||
-          !result.decision ||
-          result.order?.length !== 2 ||
-          !Array.isArray(result.live) ||
-          !Array.isArray(result.sources) ||
-          !Array.isArray(result.history) ||
-          !Number.isFinite(result.now_ms)
-        )
-          throw new Error(offline);
         if (c.signal.aborted) return;
+        if (!validReserve(result)) throw new Error(offline);
+        const same = scope === reserveScope(result);
+        if (
+          q.action === "review" &&
+          (!same ||
+            !result.preview?.length ||
+            !result.receipt ||
+            !/^[a-f0-9]{64}$/.test(result.receipt) ||
+            !Number.isSafeInteger(result.expires) ||
+            (result.expires ?? 0) <= result.now_ms ||
+            (result.expires ?? 0) > result.now_ms + 60000)
+        )
+          throw new Error(conflict);
         if (poll && changed.current && result.revision !== q.revision)
+          throw new Error(conflict);
+        if (poll && !same) setReview(undefined);
+        if (
+          q.confirm &&
+          (result.revision === q.revision ||
+            (q.action === "save" && different(result.settings, q.settings)) ||
+            (q.action === "pin" &&
+              (result.manual !== q.member ||
+                result.until_ms <= result.now_ms)) ||
+            (q.action === "auto" && result.manual !== 0))
+        )
           throw new Error(conflict);
         const next = { ...result, started };
         tick(performance.now());
         setError("");
+        latest.current = next;
         setState(next);
         observe(true);
         if (!poll) {
@@ -574,33 +643,28 @@ export default function ReservePanel() {
           )
             editing(false);
           setReview(q.action === "review" ? next : undefined);
-          requestAnimationFrame(() =>
-            box.current
-              ?.querySelector<HTMLElement>(
-                q.action === "review" ? ".reserve-preview" : ".reserve-status",
-              )
-              ?.focus(),
-          );
+          focusAfter.current =
+            q.action === "review" ? ".reserve-preview" : ".reserve-status";
         }
       } catch (e) {
         if (c.signal.aborted) return;
+        latest.current = undefined;
         const message = e instanceof Error ? e.message : "";
         setReview(undefined);
         setError(
           message === conflict || message === invalid ? message : offline,
         );
         observe(false);
-        requestAnimationFrame(() =>
-          box.current?.querySelector<HTMLElement>('[role="alert"]')?.focus(),
-        );
+        if (!poll) focusAfter.current = '[role="alert"]';
       } finally {
         if (!c.signal.aborted) {
+          writing.current = false;
           controller.current = null;
           setBusy(false);
         }
       }
     },
-    [api, editing],
+    [api, editing, scope],
   );
   const revision = state?.revision;
   useEffect(() => {
@@ -623,15 +687,33 @@ export default function ReservePanel() {
     };
   }, [watch, send, revision]);
   useEffect(() => () => controller.current?.abort(), []);
-  const now = state ? state.now_ms + Math.max(0, clock - state.started) : 0;
+  const now = state ? reserveNow(state, clock) : 0;
   const stale = !watch || !state || now - state.now_ms > 5000;
   return (
     <section
+      id="reserve-panel"
       className="static-wan-form reserve-panel"
       ref={box}
       aria-label={t("Server failover")}
     >
       <h3>{t("Server failover")}</h3>
+      {watch && state && (
+        <div className="reserve-summary">
+          <span>
+            {t("Priority order")}{" "}
+            <strong>{state.order.map((id) => "s" + id).join(" → ")}</strong>
+          </span>
+          <span>
+            {t("Available servers")}{" "}
+            <strong>
+              {state.live.length}/{state.order.length}
+            </strong>
+          </span>
+          <span>
+            {t("Session history")} <strong>{state.history.length}</strong>
+          </span>
+        </div>
+      )}
       <p>
         {t(
           "Watch this group only while the panel is open. Session settings are temporary.",
@@ -676,6 +758,7 @@ export default function ReservePanel() {
             controller.current?.abort();
             controller.current = null;
             observe(false);
+            latest.current = undefined;
             setState(undefined);
             setReview(undefined);
           }}
@@ -691,12 +774,14 @@ export default function ReservePanel() {
             now={now}
             busy={busy || stale}
             send={send}
-            review={review?.revision === state.revision ? review : undefined}
+            review={
+              review && reserveScope(review) === scope ? review : undefined
+            }
             clear={() => setReview(undefined)}
             editing={editing}
           />
           <Manual
-            key={state.live.join(",")}
+            key={scope}
             state={state}
             now={now}
             busy={busy || stale || dirty}

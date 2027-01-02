@@ -59,9 +59,14 @@ def exercise(stack):
     restored = time.monotonic()
     observe(s, 2, "preferred_recovered")
     print("PASS return seconds", round(time.monotonic()-restored, 3))
+    # A healthy existing TCP flow keeps its original exit across a pin.
+    established = s.hold("a")
+    established(2)
     prior = list(s.state["history"])
     s.wait(lambda v: v["manual"] == a)
     observe(s, 1, "confirmed")
+    established(2)
+    print("PASS pinned new connections on 1, established TCP still on 2")
     s.wait(lambda v: v["manual"] == 0, timeout=30)
     assert not s.state["applied"] and not s.state["outcomes"]
     observe(s, 2, "confirmed")

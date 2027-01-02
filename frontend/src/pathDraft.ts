@@ -52,6 +52,83 @@ export const invalid =
   "Check the groups, source, destination and action profile.";
 export const endpoint = "/api/network/path/editor";
 
+const labels = (v: string[]) =>
+  Array.isArray(v) && v.every((item) => typeof item === "string");
+const id32 = (v: unknown) => typeof v === "string" && /^[a-f0-9]{32}$/.test(v);
+
+export function pathTime(view: View, clock = performance.now()) {
+  // Start charging time before the request. A slow or hidden tab cannot
+  // extend a receipt, even if the user resets the system clock.
+  return view.at + Math.max(0, Math.ceil((clock - view.started) / 1000));
+}
+function validPolicy(p: Policy) {
+  return (
+    !!p &&
+    labels(p.aliases) &&
+    p.aliases.length <= 8 &&
+    Array.isArray(p.groups) &&
+    p.groups.length <= 8 &&
+    p.groups.every(
+      (g) =>
+        g &&
+        typeof g.id === "string" &&
+        typeof g.name === "string" &&
+        labels(g.members),
+    ) &&
+    Array.isArray(p.rules) &&
+    p.rules.length <= 24 &&
+    p.rules.every(
+      (r) =>
+        r &&
+        [r.id, r.source, r.destination, r.profile, r.protocol].every(
+          (s) => typeof s === "string",
+        ),
+    )
+  );
+}
+function validForecast(f: Flow) {
+  return (
+    !!f?.packet &&
+    [
+      f.source,
+      f.packet.source,
+      f.packet.destination,
+      f.packet.protocol,
+      f.reason,
+      f.path,
+    ].every((s) => typeof s === "string") &&
+    Number.isInteger(f.packet.port) &&
+    Number.isInteger(f.until) &&
+    labels(f.matches) &&
+    (f.rule === undefined || typeof f.rule === "string") &&
+    (!f.domain ||
+      (typeof f.domain.state === "string" && labels(f.domain.chain ?? [])))
+  );
+}
+function validView(v: View) {
+  return (
+    id32(v?.revision) &&
+    Number.isSafeInteger(v.generation) &&
+    v.generation >= 0 &&
+    validPolicy(v.policy) &&
+    labels(v.devices) &&
+    labels(v.destinations) &&
+    Array.isArray(v.forecast) &&
+    v.forecast.length > 0 &&
+    v.forecast.every(validForecast) &&
+    Number.isSafeInteger(v.at) &&
+    v.at > 0 &&
+    Number.isSafeInteger(v.deadline) &&
+    Number.isSafeInteger(v.allowed) &&
+    Number.isSafeInteger(v.denied) &&
+    typeof v.shared === "boolean" &&
+    (v.receipt === undefined
+      ? v.expires === undefined
+      : id32(v.receipt) &&
+        Number.isSafeInteger(v.expires) &&
+        (v.expires ?? 0) <= v.at + 30)
+  );
+}
 export async function exchange(
   api: ApiRequest,
   signal: AbortSignal,
@@ -60,7 +137,8 @@ export async function exchange(
   // Only mode=read is passive. Never queue a review or an apply for later.
   if (body.mode === "read" && document.hidden) await waitForTab(signal);
   signal.throwIfAborted();
-  const started = Date.now();
+  if (body.mode !== "read" && document.hidden) throw new Error(stale);
+  const started = performance.now();
   const response = await api(endpoint, {
     signal,
     method: body.mode === "apply" ? "PUT" : "POST",
@@ -76,15 +154,14 @@ export async function exchange(
           : offline,
     );
   const v: View = await response.json();
+  if (!validView(v)) throw new Error(offline);
+  if (body.mode === "review" && v.revision !== body.revision)
+    throw new Error(stale);
   if (
-    !v?.revision ||
-    !Array.isArray(v.policy?.rules) ||
-    !Array.isArray(v.forecast) ||
-    !v.forecast.length ||
-    !Array.isArray(v.devices) ||
-    !Array.isArray(v.destinations)
+    body.mode === "apply" &&
+    (v.revision === body.revision || different(v.policy, body.policy))
   )
-    throw new Error(offline);
+    throw new Error(stale);
   if (body.mode === "read" && document.hidden) await waitForTab(signal);
   signal.throwIfAborted();
   return { ...v, started };

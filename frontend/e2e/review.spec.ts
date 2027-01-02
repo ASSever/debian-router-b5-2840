@@ -1,3 +1,4 @@
+import { pathsCheck } from "./pathsCheck";
 import { checkRoutingPage } from "./routingCheck";
 import { checkIGD } from "./igdCheck";
 import { checkFirewallRules } from "./firewallRulesCheck";
@@ -1255,4 +1256,10 @@ test("routing keeps lookup and confirmation scoped to a current profile", async 
   page,
 }, info) => {
   await checkRoutingPage({ page }, info);
+});
+
+test("path copy and isolated reserve preserve separate scopes", async ({
+  page,
+}, info) => {
+  await pathsCheck({ page }, info);
 });

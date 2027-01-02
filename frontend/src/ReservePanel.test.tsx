@@ -13,7 +13,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 const view = {
-  revision: "test.2",
+  revision: "owner-session-0001.2",
+  until_ms: 0,
+  changed_ms: 0,
+  change: "",
   group: "group",
   sources: ["client"],
   order: [11, 12],
@@ -66,7 +69,7 @@ it("requires a fresh preview and consent, then reports a competing revision", as
       Response.json({
         ...view,
         preview: view.history,
-        receipt: "abc",
+        receipt: "c".repeat(64),
         expires: 66000,
       }),
     )
@@ -92,7 +95,7 @@ it("requires a fresh preview and consent, then reports a competing revision", as
     action: "save",
     settings: { down: 3 },
     confirm: true,
-    receipt: "abc",
+    receipt: "c".repeat(64),
   });
 });
 it("offers retry after an outage, checks expiration and aborts observation", async () => {
@@ -127,4 +130,49 @@ it("clears manual consent if a worker exits within the same revision", async () 
   expect(container.querySelector("select[name=pin]")).toHaveValue("12");
   fireEvent.click(screen.getByText("Confirm temporary selection"));
   expect(container.querySelector("[data-pin]")).toBeEnabled();
+});
+
+it("cancels the reviewed copy if membership changes within the same revision", async () => {
+  const { f, container } = open();
+  f.mockResolvedValueOnce(Response.json(view))
+    .mockResolvedValueOnce(
+      Response.json({
+        ...view,
+        preview: view.history,
+        receipt: "1".repeat(64),
+        expires: 66000,
+      }),
+    )
+    .mockResolvedValueOnce(Response.json({ ...view, live: [11] }))
+    .mockResolvedValueOnce(Response.json(view));
+  fireEvent.click(screen.getByText("Read the isolated group"));
+  fireEvent.click(await screen.findByText("Preview failure"));
+  fireEvent.click(await screen.findByText("Apply to all listed sources"));
+  expect(container.querySelector("[data-save]")).toBeEnabled();
+  fireEvent(document, new Event("visibilitychange"));
+  await screen.findByText("Server removed or stopped");
+  expect(container.querySelector("[data-save]")).toBeNull();
+  fireEvent(document, new Event("visibilitychange"));
+  await waitFor(() =>
+    expect(container.querySelector("[data-preview]")).toBeEnabled(),
+  );
+  expect(container.querySelector("[data-save]")).toBeNull();
+  expect(f.mock.calls.every(([, init]) => init.method === "POST")).toBe(true);
+});
+it("refuses a preview with a substituted source list", async () => {
+  const { f, container } = open();
+  f.mockResolvedValueOnce(Response.json(view)).mockResolvedValueOnce(
+    Response.json({
+      ...view,
+      sources: ["changed"],
+      preview: view.history,
+      receipt: "c".repeat(64),
+      expires: 66000,
+    }),
+  );
+  fireEvent.click(screen.getByText("Read the isolated group"));
+  fireEvent.click(await screen.findByText("Preview failure"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Group changed");
+  expect(container.querySelector("[data-save]")).toBeNull();
+  expect(f).toHaveBeenCalledTimes(2);
 });
