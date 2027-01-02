@@ -1588,6 +1588,39 @@ export const russian: Readonly<Record<string, string>> = {
     "Локальный прокси видит IP подключившегося клиента и переданное им имя. Для запросов по IP действуют правила CIDR и маршрут по умолчанию. Выберите block, чтобы запретить неизвестные назначения.",
   "Device IP or zone CIDR (optional)":
     "IP устройства или CIDR зоны (необязательно)",
+  Domains: "Домены",
+  "Use a domain name in ASCII.": "Введите доменное имя в ASCII.",
+  "This domain is repeated.": "Домен указан повторно.",
+  "Use up to 128 domains.": "Допускается до 128 доменов.",
+  "The list exceeds 8192 bytes.": "Список превышает 8192 байта.",
+  "Change not confirmed. Check Zapret status before trying again.":
+    "Изменение не подтверждено. Перед новой попыткой проверьте состояние Zapret.",
+  "The current Zapret settings differ from the reply.":
+    "Текущие настройки Zapret отличаются от ответа на запись.",
+  "Stopping removes interception and automatic startup.":
+    "При остановке прекратится перехват трафика и отключится автозапуск.",
+  "Starting changes forwarded traffic and enables automatic startup.":
+    "Запуск изменит обработку транзитного трафика и включит автозапуск.",
+  "Applying restarts Zapret and may interrupt traffic. Automatic startup stays unchanged.":
+    "Применение перезапустит Zapret и может прервать передачу трафика. Настройка автозапуска сохранится.",
+  "Saved settings take effect next time Zapret starts. Automatic startup stays unchanged.":
+    "Настройки вступят в силу при следующем запуске Zapret. Настройка автозапуска сохранится.",
+  "Check the last reading before editing.": "Перед изменением обновите данные.",
+  "The counter resets on restart. A queued packet may pass unchanged.":
+    "При перезапуске счётчик обнуляется. Пакет может пройти очередь без изменений.",
+  "Last observed revision": "Последняя полученная ревизия",
+  "Saved exclusions": "Сохранено исключений",
+  "TCP only leaves UDP traffic unprocessed.":
+    "В режиме «Только TCP» служба не обрабатывает UDP.",
+  "Review traffic profile": "Проверить профиль",
+  "Review exclusions": "Проверить исключения",
+  "Finish the current edit before changing other settings.":
+    "Завершите правку, чтобы изменить другие настройки.",
+  "Discard Zapret edits": "Отменить правки Zapret",
+  "This clears all saved exclusions.":
+    "Все сохранённые исключения будут удалены.",
+  "Confirm start": "Подтвердить запуск",
+  "Confirm stop": "Подтвердить остановку",
   "Zapret changed. Reload before editing.":
     "Настройки Zapret изменились. Обновите состояние.",
   "Another configuration change is running.":
@@ -1600,6 +1633,8 @@ export const russian: Readonly<Record<string, string>> = {
     "Изменение не удалось. Предыдущее состояние Zapret восстановлено.",
   "Recovery failed. Check the service from the console.":
     "Восстановление не удалось. Проверьте службу через консоль.",
+  "If status remains unavailable, check the service and rules from the console.":
+    "Если данные остаются недоступны, проверьте службу и правила с локальной консоли.",
   "Zapret status unavailable.": "Не удалось получить состояние Zapret.",
   "Reload Zapret status": "Обновить состояние Zapret",
   "Checking Zapret…": "Проверка Zapret…",
