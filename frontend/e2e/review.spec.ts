@@ -1,3 +1,4 @@
+import { vpnClientCheck } from "./vpnClientCheck";
 import { pathsCheck } from "./pathsCheck";
 import { checkRoutingPage } from "./routingCheck";
 import { checkIGD } from "./igdCheck";
@@ -1263,3 +1264,8 @@ test("path copy and isolated reserve preserve separate scopes", async ({
 }, info) => {
   await pathsCheck({ page }, info);
 });
+
+test(
+  "WireGuard client verifies the file before preparing and keeps the block on conflict",
+  vpnClientCheck,
+);

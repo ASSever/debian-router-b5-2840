@@ -105,8 +105,10 @@ async function scenario({ cert, config, password }) {
       last = path + "-" + response.status();
     });
     await page.addInitScript(
-      (locale) =>
-        localStorage.setItem("debian-router.locale", locale.slice(0, 2)),
+      (locale) => {
+        localStorage.setItem("debian-router.locale", locale.slice(0, 2));
+        sessionStorage.setItem("debian-router.panel", "workstation");
+      },
       locale,
     );
     await page.goto(origin + "/vpn");
@@ -258,9 +260,16 @@ async function scenario({ cert, config, password }) {
     await selectFile();
     phase = "preview";
     const count = current.counts.check || 0;
-    await request("prepare", () =>
+    const previous = current.counts.prepare || 0;
+    await request("check", () =>
       txt("Check and preview", "Проверить и показать параметры").click(),
     );
+    const prepare = current.v.locator('[data-stage="prepare"]');
+    await prepare.waitFor();
+    assert.equal(current.counts.check, count + 1);
+    assert.equal(current.counts.prepare || 0, previous);
+    assert.equal(await current.v.locator("dialog[open]").count(), 0);
+    await request("prepare", () => prepare.click());
     assert.equal(current.counts.check, count + 1);
     await current.v
       .locator("dialog .vpn-summary")
@@ -280,10 +289,7 @@ async function scenario({ cert, config, password }) {
   await clean();
   await selectFile();
   phase = "navigation";
-  await current.page
-    .getByRole("link", { name: /^Dashboard$|^Overview$/ })
-    .first()
-    .click();
+  await current.page.locator('.work-menu a[href="/"]').first().click();
   await current.page
     .getByRole("dialog")
     .getByRole("button", { name: /Discard/ })
@@ -354,6 +360,33 @@ async function scenario({ cert, config, password }) {
   await apply("client-disable");
   await txt("Direct traffic blocked", "Прямой выход заблокирован").waitFor();
   await check("protected");
+  const applied = current.counts.apply;
+  async function releasePreview() {
+    await request("prepare", () => action("client-unprotect").tap());
+    const modal = current.v.locator("dialog[open]");
+    await modal.locator(".vpn-danger").waitFor();
+    await modal.locator("[name=direct]").check();
+    await modal.locator("[name=password]").fill(password);
+    return modal;
+  }
+  phase = "cancel-release";
+  await releasePreview();
+  await request("cancel", () => current.page.keyboard.press("Escape"), 204);
+  await clean();
+  await check("protected");
+  phase = "expire-release";
+  const release = await releasePreview();
+  const timer = release.locator("[role=timer]");
+  const initial = await timer.innerText();
+  await wait(1600);
+  assert.notEqual(await timer.innerText(), initial);
+  await release.waitFor({state:"detached", timeout:64000});
+  await txt("Confirmation expired. Prepare the action again.",
+    "Срок подтверждения истёк. Подготовьте действие заново.").waitFor();
+  assert.equal(current.counts.apply, applied);
+  await clean();
+  await check("protected");
+  console.log("PASS cancelled and expired release keep the block");
   await apply("client-unprotect");
   await check("direct");
   await apply("client-rollback");

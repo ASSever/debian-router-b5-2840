@@ -75,6 +75,7 @@ export type Receipt = {
     profile: Profile;
     preshared_key_set: boolean;
     resolver_required: boolean;
+    runtime_format: boolean;
   };
 };
 export function direct(action: Action) {

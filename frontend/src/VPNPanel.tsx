@@ -1,3 +1,4 @@
+import { validPanel } from "./vpnClient";
 import FieldInput from "./FieldInput";
 import DraftForm from "./DraftForm";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -62,7 +63,9 @@ export default function VPNPanel() {
               },
         ),
       );
-      setData(await res.json());
+      const value: Panel = await res.json();
+      if (!validPanel(value)) throw new Error();
+      setData(value);
     } catch (e) {
       setError(failure(e));
       setData(undefined);
@@ -172,7 +175,20 @@ export default function VPNPanel() {
       )}
       {server && client && (
         <>
-          <h3>
+          {data?.startup && (
+            <VPNControls
+              data={data}
+              busy={busy}
+              setBusy={setBusy}
+              begin={() => {
+                clearSecret();
+                setRemove("");
+              }}
+              update={setData}
+              error={setError}
+            />
+          )}
+          <h3 id="wg-incoming" tabIndex={-1}>
             {t("Incoming connections")} · {state(server)}
           </h3>
           <p>
@@ -359,19 +375,6 @@ export default function VPNPanel() {
               />
               <button onClick={clearSecret}>{t("Close export")}</button>
             </fieldset>
-          )}
-          {data?.startup && (
-            <VPNControls
-              data={data}
-              busy={busy}
-              setBusy={setBusy}
-              begin={() => {
-                clearSecret();
-                setRemove("");
-              }}
-              update={setData}
-              error={setError}
-            />
           )}
         </>
       )}
