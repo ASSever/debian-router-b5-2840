@@ -117,6 +117,15 @@ def exercise():
                     assert ns("test193a", sys.executable, "-B", LAB, "probe", CLIENT, proto,
                               "9112", "10.73.0.2") == "10.73.0.2"
                 assert audit.status()["server"]["peers"][0]["handshake_unix"] > 0
+            elif command == "revoked":
+                assert state["server"]["active"] and not state["server"]["peers"]
+                assert run("ss", "-H", "-uan", "sport", "=", "51820")
+                server.reconnect("test193a", data)
+                server.ping("test193a", CLIENT, False)
+                for proto in ("tcp", "udp"):
+                    assert ns("test193a", sys.executable, "-B", LAB, "probe", CLIENT, proto,
+                              "9112", "10.73.0.2") == "blocked"
+                assert ns("test193a", "wg", "show", "wga", "latest-handshakes").split()[-1] == "0"
             elif command == "expire":
                 # Only this disposable API's database under private /run.
                 with sqlite3.connect(BASE / "router.db") as db:

@@ -104,13 +104,10 @@ async function scenario({ cert, config, password }) {
       room.counts[path] = (room.counts[path] || 0) + 1;
       last = path + "-" + response.status();
     });
-    await page.addInitScript(
-      (locale) => {
-        localStorage.setItem("debian-router.locale", locale.slice(0, 2));
-        sessionStorage.setItem("debian-router.panel", "workstation");
-      },
-      locale,
-    );
+    await page.addInitScript((locale) => {
+      localStorage.setItem("debian-router.locale", locale.slice(0, 2));
+      sessionStorage.setItem("debian-router.panel", "workstation");
+    }, locale);
     await page.goto(origin + "/vpn");
     await page.locator(".dashboard-login input[name=password]").fill(password);
     await page.locator(".dashboard-login button[type=submit]").click();
@@ -280,7 +277,7 @@ async function scenario({ cert, config, password }) {
   const desktop = await enter(false);
   await selectFile();
   await current.v.locator("[name=profile]").setInputFiles([]);
-  await current.v.locator("button[type=reset]").click();
+  await current.v.locator(".vpn-import button[type=reset]").click();
   assert(!current.counts.check);
   await preview();
   await request("cancel", () => current.page.keyboard.press("Escape"), 204);
@@ -350,7 +347,7 @@ async function scenario({ cert, config, password }) {
     );
   }
   await probe(true);
-  const phone = await enter(true);
+  let phone = await enter(true);
   await probe(true);
   await check("outage");
   await probe(false);
@@ -380,9 +377,11 @@ async function scenario({ cert, config, password }) {
   const initial = await timer.innerText();
   await wait(1600);
   assert.notEqual(await timer.innerText(), initial);
-  await release.waitFor({state:"detached", timeout:64000});
-  await txt("Confirmation expired. Prepare the action again.",
-    "Срок подтверждения истёк. Подготовьте действие заново.").waitFor();
+  await release.waitFor({ state: "detached", timeout: 64000 });
+  await txt(
+    "Confirmation expired. Prepare the action again.",
+    "Срок подтверждения истёк. Подготовьте действие заново.",
+  ).waitFor();
   assert.equal(current.counts.apply, applied);
   await clean();
   await check("protected");
@@ -399,19 +398,23 @@ async function scenario({ cert, config, password }) {
   };
   phase = "server-setup";
   await fill({ address: "10.73.0.1/24", endpoint: "100.76.10.100:51820" });
+  await txt("Review server").click();
+  assert(!current.counts.configure);
   await request("configure", () => txt("Save server").click());
   await fill({
     name: "one",
     allowed_ip: "10.73.0.2/32",
     target: "192.0.2.100",
   });
+  await txt("Review peer").click();
+  assert(!current.counts.add);
   await request("add", () => txt("Create peer").click());
   async function exportPeer() {
     await txt("Export peer", "Экспорт клиента").click();
-    await current.v
-      .locator("fieldset input[type=password]")
-      .first()
-      .fill(password);
+    const input = current.v.locator("dialog.wg-export input[type=password]");
+    await input.waitFor();
+    assert(await input.evaluate((e) => document.activeElement === e));
+    await input.fill(password);
   }
   phase = "download";
   await exportPeer();
@@ -425,11 +428,16 @@ async function scenario({ cert, config, password }) {
   current = phone;
   await reload();
   phase = "qr";
-  await exportPeer();
-  await request("qr", () =>
-    txt("Show QR for 30 seconds", "Показать QR на 30 секунд").click(),
-  );
-  await current.v.locator("canvas:not([hidden])").waitFor();
+  async function showQR() {
+    await exportPeer();
+    await request("qr", () =>
+      txt("Show QR for 30 seconds", "Показать QR на 30 секунд").click(),
+    );
+    await current.v.locator("canvas:not([hidden])").waitFor();
+    assert.equal(await current.v.locator(".wg-export input").count(), 0);
+    await clean();
+  }
+  await showQR();
   assert(
     await current.v.locator("canvas").evaluate((el) =>
       el
@@ -441,6 +449,31 @@ async function scenario({ cert, config, password }) {
   await clean();
   await hidden();
   await clean();
+  await current.page.evaluate(() =>
+    history.pushState(history.state, "", location.pathname + "#peer"),
+  );
+  await showQR();
+  const old = await current.v.locator("canvas").elementHandle();
+  await current.page.goBack();
+  await current.v.locator(".wg-export").waitFor({ state: "detached" });
+  assert(
+    await old.evaluate(
+      (c) =>
+        !c
+          .getContext("2d")
+          .getImageData(0, 0, c.width, c.height)
+          .data.some((x) => x),
+    ),
+  );
+  await old.dispose();
+  await clean();
+  console.log("PASS Back cleared QR and bitmap");
+  await showQR();
+  await current.v
+    .locator(".wg-export")
+    .waitFor({ state: "detached", timeout: 33000 });
+  await clean();
+  console.log("PASS QR closed on expiry");
   await apply("enable");
   await check("server");
   for (const room of rooms) {
@@ -452,12 +485,46 @@ async function scenario({ cert, config, password }) {
       ),
     );
   }
+  current = phone;
+  phase = "logout-qr";
+  await showQR();
+  const issued = await current.v.locator("canvas").elementHandle();
+  assert(
+    await current.page.evaluate(
+      async () => (await fetch("/api/auth/session", { method: "DELETE" })).ok,
+    ),
+  );
+  await current.page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await current.page
+    .locator(".dashboard-login input[name=password]")
+    .waitFor({ timeout: 22000 });
+  assert(!(await current.v.count()));
+  assert(
+    await issued.evaluate(
+      (c) =>
+        !c
+          .getContext("2d")
+          .getImageData(0, 0, c.width, c.height)
+          .data.some((x) => x),
+    ),
+  );
+  await issued.dispose();
+  await clean();
+  phone = await enter(true);
+  assert(!(await current.v.locator(".wg-export,canvas").count()));
+  console.log("PASS logout cleared QR and bitmap, new login empty");
   current = desktop;
   await apply("server-auto");
   await apply("disable");
   await txt("Revoke peer").click();
+  await current.page.keyboard.press("Escape");
+  assert(!current.counts.revoke);
+  await txt("Revoke peer").click();
   await request("revoke", () => txt("Confirm revocation").click());
   await txt("No peers yet.").waitFor();
+  await apply("enable");
+  await check("revoked");
+  await apply("disable");
   await clean();
   phase = "logout";
   await current.page

@@ -1,3 +1,4 @@
+import { validServer } from "./vpnServerState";
 import { different } from "./drafts";
 import {
   direct,
@@ -52,9 +53,7 @@ export function validPanel(p: Panel) {
     s = p?.server;
   return (
     !!c &&
-    !!s &&
-    Array.isArray(s.peers) &&
-    s.peers.every((v) => !!v && text(v.name) && text(v.zone)) &&
+    validServer(s) &&
     typeof p.restricted === "boolean" &&
     typeof p.revision === "string" &&
     /^[a-f0-9]{64}$/.test(p.revision) &&

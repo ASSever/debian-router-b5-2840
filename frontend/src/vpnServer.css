@@ -1,0 +1,102 @@
+#wg-incoming {
+  container-type: inline-size;
+}
+#wg-incoming .vpn-metrics strong,
+.wg-list bdi,
+.wg-list p:last-child,
+.wg-edit bdi,
+.wg-export [role="timer"] {
+  font-family: var(--mono, monospace);
+  font-variant-numeric: tabular-nums;
+}
+#wg-incoming fieldset,
+.wg-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: start;
+}
+#wg-incoming fieldset > :not(.static-wan-field),
+#wg-incoming .wg-export fieldset > * {
+  grid-column: 1/-1;
+}
+#wg-incoming :is(.vpn-actions, fieldset) > button {
+  min-block-size: 44px;
+}
+.wg-filters {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) max-content;
+  align-items: end;
+  margin-block: 16px 8px;
+}
+.wg-filters span {
+  line-height: 44px;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+.wg-list {
+  display: grid;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+}
+.wg-list:empty {
+  display: none;
+}
+.wg-list .vpn-peer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(140px, 25%);
+  gap: 10px;
+  align-items: center;
+  padding: 12px;
+  margin: 0;
+  border-top: 1px solid var(--color-line);
+}
+.wg-list .vpn-peer:first-child {
+  border-top: none;
+}
+.wg-list .vpn-peer:nth-child(odd) {
+  background: var(--color-inset);
+}
+.wg-list .vpn-peer p {
+  margin-block: 4px 0;
+}
+.wg-list .vpn-peer .vpn-actions {
+  margin: 0;
+  align-items: stretch;
+}
+.wg-list .vpn-peer .vpn-actions button:last-child,
+.wg-edit [data-confirm-peer="revoke"] {
+  color: var(--color-red);
+  border-color: var(--color-danger-line);
+  background: var(--color-red-bg);
+}
+.wg-edit,
+.wg-export {
+  overflow-wrap: anywhere;
+  max-block-size: calc(100dvh - 24px);
+}
+.wg-export canvas:not([hidden]) {
+  display: block;
+  width: min(480px, 100%);
+  height: auto;
+  margin-inline: auto;
+  image-rendering: pixelated;
+}
+@container (max-width:600px) {
+  #wg-incoming fieldset,
+  .wg-list .vpn-peer,
+  .wg-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wg-filters span {
+    line-height: 1.3;
+  }
+  .wg-list .vpn-peer {
+    padding: 10px;
+  }
+  #wg-incoming .vpn-actions {
+    align-items: stretch;
+  }
+}

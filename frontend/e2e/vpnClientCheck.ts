@@ -59,6 +59,7 @@ export async function vpnClientCheck({ page }: { page: Page }, info: TestInfo) {
           active: false,
           stale: false,
           kernel: true,
+          wireguard_tools: true,
           peers: [],
         },
         client: {
