@@ -109,8 +109,14 @@ export async function checkMeasurements(
     sessionStorage.setItem("debian-router.panel", "workstation"),
   );
   await page.goto("/diagnostics");
-  const choose = (id: string) =>
-    page.locator('[data-diagnostic-view="' + id + '"]').click();
+  await expect(
+    page.getByText("WAN status is unavailable.", { exact: true }),
+  ).toBeVisible();
+  const choose = async (id: string) => {
+    const tab = page.locator('[data-diagnostic-view="' + id + '"]');
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-pressed", "true");
+  };
   const saved: string[] = [];
   page.on("download", (f) => saved.push(f.suggestedFilename()));
   const download = async (label: string) => {

@@ -1,3 +1,4 @@
+import { accessCheck } from "./accessCheck";
 import { maintenanceCheck } from "./maintenanceCheck";
 import { zapretCheck } from "./zapretCheck";
 import { proxyCheck } from "./proxyCheck";
@@ -41,6 +42,13 @@ import { checkWorkbench } from "./workbenchCheck";
 import { checkSession } from "./sessionCheck";
 import { checkTheme } from "./themeCheck";
 import { expect, test } from "@playwright/test";
+
+test("Account and LAN trust require a fresh approval for each action", async ({
+  page,
+}, info) => {
+  test.setTimeout(80000);
+  await accessCheck({ page }, info);
+});
 
 test("System permits protect drafts and verify boot identity", async ({
   page,

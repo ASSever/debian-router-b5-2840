@@ -1047,6 +1047,16 @@ export const russian: Readonly<Record<string, string>> = {
   "Automatic backup failed.": "Ошибка автоматического копирования.",
   "Enable local schedule": "Включить локальное расписание",
   "Public age recipient": "Открытый ключ получателя age",
+  "Use the account controls to change your password or sign out here. Changing the password ends every session.":
+    "Для смены пароля или выхода из текущего сеанса используйте меню учётной записи. Смена пароля завершит все сеансы.",
+  "Other sessions": "Другие сеансы",
+  "No other active sessions.": "Других активных сеансов нет.",
+  "Active certificate": "Действующий сертификат",
+  "Certificate trial started.": "Началась проверка временного сертификата.",
+  "LAN certificate confirmed.": "Сертификат локальной сети подтверждён.",
+  "Certificate trial canceled.": "Прежний сертификат возвращён.",
+  "Confirm from a new trusted HTTPS connection using the LAN name. Refresh the trial status first.":
+    "Обновите данные и подтвердите замену через новое доверенное HTTPS-соединение по имени маршрутизатора в LAN.",
   "Administrator sessions": "Сеансы администратора",
   "Session list unavailable.": "Не удалось получить список сеансов.",
   "Sessions changed. Refresh the list.":
