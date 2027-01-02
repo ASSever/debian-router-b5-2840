@@ -12,7 +12,7 @@ type ReadResult = { key: object; error?: ApiError; limited?: boolean };
 
 export function usePanelRead<T>(
   path: string,
-  receive: (value: T, initial: boolean) => void,
+  receive: (value: T, initial: boolean, response: Response) => void,
   {
     revision,
     paused = false,
@@ -58,7 +58,7 @@ export function usePanelRead<T>(
         );
         const data = await response.json();
         if (signal.aborted) return;
-        receive(data, !loaded.current);
+        receive(data, !loaded.current, response);
         loaded.current = true;
         settled = true;
         setResult({ key });

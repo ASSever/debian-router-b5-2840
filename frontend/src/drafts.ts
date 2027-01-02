@@ -14,7 +14,9 @@ type Scope =
   | "batch"
   | "proxyProfile"
   | "zapret"
-  | "system";
+  | "system"
+  | "sessions"
+  | "certificate";
 export const DiscardContext = createContext<(() => void) | null>(null);
 export type Draft = {
   scope: Scope;

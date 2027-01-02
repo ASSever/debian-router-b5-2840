@@ -1,213 +1,335 @@
+import { useCallback, useEffect, useRef, useState } from "react";
 import DraftForm from "./DraftForm";
-import { useEffect, useState } from "react";
+import AccessApproval from "./AccessApproval";
+import { useUnsaved } from "./drafts";
 import { useApi } from "./auth";
-import { jsonBody, requireOK } from "./api";
+import { jsonBody } from "./api";
 import { useLocale } from "./locale";
+import { usePanelRead } from "./usePanelRead";
+import {
+  availableTrials,
+  certificate,
+  matchesTrial,
+  trials,
+  type Certificate,
+  type Trial,
+} from "./accessState";
 
-type Certificate = {
-  name: string;
-  fingerprint: string;
-  expires: string;
-  expired: boolean;
-  original: boolean;
-  staged: string;
-  invalid: boolean;
-  revision: string;
-  deadline?: string;
-  https443: boolean;
-  https8443: boolean;
-  ipv6: boolean;
-};
 const endpoint = "/api/lan-tls";
+const failed =
+  "Change not confirmed. Refresh via the trusted address or SSH tunnel.";
+type Snapshot = { data: Certificate; until: number | null };
+function snapshot(value: Certificate, response: Response): Snapshot {
+  const data = certificate(value);
+  const server = Date.parse(response.headers.get("Date") ?? "");
+  const remaining = data.deadline ? Date.parse(data.deadline) - server : NaN;
+  return {
+    data,
+    until: Number.isFinite(remaining)
+      ? performance.now() + Math.min(121000, Math.max(0, remaining))
+      : null,
+  };
+}
 export default function LanCertificate() {
   const api = useApi(),
-    { t } = useLocale();
-  const [data, setData] = useState<Certificate>();
-  const [error, setError] = useState("");
-  const [reload, setReload] = useState(0);
+    { t, language } = useLocale();
+  const [view, setView] = useState<Snapshot>();
+  const [choice, choose] = useState<Trial>();
   const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [edit, setEdit] = useState(0);
+  const leave = useUnsaved(false, "certificate");
+  const feedback = useRef<HTMLParagraphElement>(null);
+  const lock = useRef(false);
+  const lastDeadline = useRef("");
+  const receive = useCallback(
+    (value: Certificate, _: boolean, response: Response) => {
+      const next = snapshot(value, response);
+      setView(next);
+      choose(undefined);
+    },
+    [],
+  );
+  const read = usePanelRead(endpoint, receive, { revision: String(edit) });
+  const data = view?.data;
+  const actions = data ? availableTrials(data) : [];
+  const action = choice ?? actions[0];
+  const confirmation = action === "confirm";
+  const canConfirm =
+    !!view &&
+    location.protocol === "https:" &&
+    location.hostname === data?.name &&
+    view.until !== null &&
+    !data.expired;
+  const locked = busy || read.blocked || !!read.error || !!error;
+  const state = (active: boolean) => t(active ? "Active" : "Unavailable");
+
+  // The router decides the outcome. Read once after its deadline, even when
+  // the browser clock has a different offset. Never resubmit the operation.
   useEffect(() => {
-    const controller = new AbortController();
-    void (async () => {
-      try {
-        const r = await api(endpoint, { signal: controller.signal });
-        await requireOK(r);
-        const info: Certificate = await r.json();
-        if (!controller.signal.aborted) {
-          setData(info);
-          setError("");
-        }
-      } catch {
-        if (!controller.signal.aborted) {
-          setData(undefined);
-          setError("LAN certificate unavailable.");
-        }
-      }
-    })();
-    return () => controller.abort();
-  }, [api, reload]);
-  useEffect(() => {
-    if (!data?.deadline) return;
-    const timer = setTimeout(
-      () => setReload((x) => x + 1),
-      Math.max(1000, Date.parse(data.deadline) - Date.now() + 500),
+    if (
+      !view ||
+      view.until === null ||
+      busy ||
+      read.error ||
+      read.loading ||
+      lastDeadline.current === view.data.deadline
+    )
+      return;
+    const timer = window.setTimeout(
+      () => {
+        if (lock.current) return;
+        lastDeadline.current = view.data.deadline ?? "";
+        setMessage("");
+        setEdit((n) => n + 1);
+      },
+      Math.max(0, view.until - performance.now()) + 500,
     );
-    return () => clearTimeout(timer);
-  }, [data]);
-  async function apply(form: HTMLFormElement) {
-    if (!data || busy) return;
-    const f = new FormData(form);
+    return () => window.clearTimeout(timer);
+  }, [view, busy, read.error, read.loading]);
+
+  function reload() {
+    if (busy || read.blocked) return;
+    leave("certificate", () => {
+      setError("");
+      setMessage("");
+      choose(undefined);
+      setEdit((n) => n + 1);
+    });
+  }
+
+  async function apply(form: HTMLFormElement, submittedAt: number) {
+    if (!data || !view || locked || lock.current || !actions.includes(action))
+      return;
+    const fields = new FormData(form);
+    if (!fields.has("confirm") || !fields.get("password")) return;
+    const fingerprint = confirmation
+      ? String(fields.get("fingerprint") ?? "")
+          .replaceAll(":", "")
+          .trim()
+          .toLowerCase()
+      : "";
+    if (
+      confirmation &&
+      (!canConfirm ||
+        view.until === null ||
+        submittedAt >= view.until ||
+        fingerprint !== data.fingerprint)
+    ) {
+      form.reset();
+      setError(failed);
+      feedback.current?.focus();
+      return;
+    }
     const body = jsonBody({
-      action: f.get("action"),
-      password: f.get("password"),
-      fingerprint: f.get("fingerprint") ?? "",
-      confirm: f.has("confirm"),
+      action,
+      fingerprint,
+      password: fields.get("password"),
+      confirm: true,
       revision: data.revision,
     });
+    lock.current = true;
     form.reset();
     setBusy(true);
     setError("");
+    setMessage("");
     try {
-      const r = await api(endpoint, { method: "POST", ...body });
-      await requireOK(r);
-      setData(await r.json());
-    } catch {
-      setError(
-        "Change not confirmed. Refresh via the trusted address or SSH tunnel.",
+      const reply = await api(endpoint, { method: "POST", ...body });
+      if (reply.status !== 200) throw Error();
+      const next = snapshot(await reply.json(), reply);
+      if (!matchesTrial(data, next.data, action)) throw Error();
+      setView(next);
+      choose(undefined);
+      setMessage(
+        next.data.deadline
+          ? "Certificate trial started."
+          : action === "confirm"
+            ? "LAN certificate confirmed."
+            : "Certificate trial canceled.",
       );
+    } catch {
+      setError(failed);
     } finally {
+      lock.current = false;
       setBusy(false);
+      requestAnimationFrame(() => feedback.current?.focus());
     }
   }
+
   return (
-    <section className="probe-panel" data-lan-cert="">
-      <h2>{t("LAN certificate")}</h2>
-      <p>
+    <section
+      className="static-wan-form access-panel"
+      data-lan-cert=""
+      aria-labelledby="access-cert"
+    >
+      <div className="access-head">
+        <h2 id="access-cert">{t("LAN certificate")}</h2>
+        <button
+          type="button"
+          className="refresh-button"
+          disabled={busy || read.blocked}
+          onClick={reload}
+        >
+          {t("Refresh")}
+        </button>
+      </div>
+      <p
+        tabIndex={-1}
+        ref={feedback}
+        className="access-feedback"
+        role={error || read.error ? "alert" : "status"}
+      >
         {t(
-          "Compare SHA-256 with the console before trusting the public certificate. Never enter a password after a browser warning.",
+          error ||
+            (read.error
+              ? "LAN certificate unavailable."
+              : read.loading || busy
+                ? "Loading…"
+                : message),
         )}
       </p>
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => setReload((x) => x + 1)}
-      >
-        {t("Refresh")}
-      </button>
-      {error && <p role="alert">{t(error)}</p>}
-      {!data && !error && <p>{t("Loading…")}</p>}
-      {data && (
+      {data && !read.denied && (
         <>
-          <p>
-            {data.name} · 8443 {t(data.https8443 ? "Active" : "Unavailable")} ·
-            443 {t(data.https443 ? "Active" : "Unavailable")} · IPv6 (8443){" "}
-            {t(data.ipv6 ? "Active" : "Unavailable")}
-          </p>
-          <p>
-            {t("Valid until")}{" "}
-            <time>{new Date(data.expires).toLocaleString()}</time>
-          </p>
-          {data.expired && <p role="alert">{t("Expired certificate")}</p>}
-          <p>
-            SHA-256{" "}
-            <code style={{ overflowWrap: "anywhere" }} data-fingerprint="">
-              {data.fingerprint}
-            </code>
-          </p>
-          <a href="/api/lan-tls/certificate" download="router-lan.crt">
-            {t("Download public certificate")}
-          </a>
-          {data.invalid && (
-            <p role="alert">
+          {read.error && <p>{t("The displayed data may be out of date.")}</p>}
+          <div className="access-row">
+            <div className="access-head">
+              <h3>
+                <bdi>{data.name}</bdi>
+              </h3>
+              <p>
+                {t("Valid until")}{" "}
+                <time dateTime={data.expires}>
+                  {new Date(data.expires).toLocaleString(language)}
+                </time>
+              </p>
+            </div>
+            <dl className="access-listeners">
+              <div>
+                <dt>HTTPS · 8443</dt>
+                <dd>{state(data.https8443)}</dd>
+              </div>
+              <div>
+                <dt>HTTPS · 443</dt>
+                <dd>{state(data.https443)}</dd>
+              </div>
+              <div>
+                <dt>IPv6 · 8443</dt>
+                <dd>{state(data.ipv6)}</dd>
+              </div>
+            </dl>
+            {data.expired && <p role="alert">{t("Expired certificate")}</p>}
+            {data.invalid && (
+              <p role="alert">
+                {t(
+                  "Certificate validation failed. Check the active fingerprint.",
+                )}
+              </p>
+            )}
+            <dl className="access-keys">
+              <div>
+                <dt>{t("Active certificate")} · SHA-256</dt>
+                <dd>
+                  <code data-fingerprint="">{data.fingerprint}</code>
+                </dd>
+              </div>
+              {data.staged && (
+                <div>
+                  <dt>{t("Staged certificate")} · SHA-256</dt>
+                  <dd>
+                    <code>{data.staged}</code>
+                  </dd>
+                </div>
+              )}
+            </dl>
+            <p>
               {t(
-                "Certificate validation failed. Check the active fingerprint.",
+                "Compare SHA-256 with the console before trusting the public certificate. Never enter a password after a browser warning.",
               )}
             </p>
-          )}
-          {data.staged && (
-            <p>
-              {t("Staged certificate")}{" "}
-              <code style={{ overflowWrap: "anywhere" }}>{data.staged}</code>
-            </p>
-          )}
+            {!locked && (
+              <a href="/api/lan-tls/certificate" download="router-lan.crt">
+                {t("Download public certificate")}
+              </a>
+            )}
+          </div>
           {data.deadline && (
             <p role="alert">
               {t(
                 "Open a new trusted LAN connection and confirm before automatic rollback at",
               )}{" "}
-              {new Date(data.deadline).toLocaleTimeString()}
+              <time dateTime={data.deadline}>
+                {new Date(data.deadline).toLocaleString(language)}
+              </time>
             </p>
           )}
-          {(data.deadline ||
-            !data.original ||
-            (data.staged && data.staged !== data.fingerprint)) && (
-            <DraftForm
-              key={data.revision}
-              onSubmit={(e) => {
-                e.preventDefault();
-                void apply(e.currentTarget);
-              }}
-            >
+          {actions.length > 0 && (
+            <div className="access-editor">
               <p>
                 {t(
                   "Changing the certificate can interrupt access. Keep the SSH tunnel open.",
                 )}
               </p>
-              <fieldset disabled={busy}>
-                <label>
-                  {t("Certificate operation")}
-                  <select name="action">
-                    {data.deadline ? (
-                      <>
-                        <option value="cancel">{t("Cancel trial")}</option>
-                        <option value="confirm">
-                          {t("Confirm new certificate")}
-                        </option>
-                      </>
-                    ) : (
-                      <>
-                        {data.staged && data.staged !== data.fingerprint && (
-                          <option value="import">
-                            {t("Try staged certificate")}
-                          </option>
-                        )}
-                        {!data.original && (
-                          <option value="original">
-                            {t("Try original certificate")}
-                          </option>
-                        )}
-                      </>
-                    )}
-                  </select>
-                </label>
-                {data.deadline && (
-                  <label>
-                    {t(
-                      "For confirmation only, enter the SHA-256 verified independently via SSH.",
-                    )}
-                    <input
-                      name="fingerprint"
-                      autoComplete="off"
-                      maxLength={95}
-                    />
-                  </label>
-                )}
-                <label>
-                  {t("Administrator password")}
-                  <input
-                    type="password"
-                    autoComplete="current-password"
-                    name="password"
-                    required
-                  />
-                </label>
-                <label>
-                  <input type="checkbox" name="confirm" required />
-                  {t("I confirm this operation")}
-                </label>
-                <button type="submit">{t("Apply")}</button>
-              </fieldset>
-            </DraftForm>
+              <label>
+                {t("Certificate operation")}
+                <select
+                  name="action"
+                  value={action}
+                  disabled={locked}
+                  onChange={(e) => {
+                    const next = e.target.value as Trial;
+                    if (actions.includes(next))
+                      leave("certificate", () => {
+                        setMessage("");
+                        choose(next);
+                      });
+                  }}
+                >
+                  {actions.map((key) => (
+                    <option value={key} key={key}>
+                      {t(trials[key])}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {confirmation && !canConfirm ? (
+                <p role="alert">
+                  {t(
+                    "Confirm from a new trusted HTTPS connection using the LAN name. Refresh the trial status first.",
+                  )}
+                </p>
+              ) : (
+                !read.error &&
+                !error && (
+                  <DraftForm
+                    key={data.revision + ":" + action + ":" + edit}
+                    draftScope="certificate"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void apply(e.currentTarget, performance.now());
+                    }}
+                  >
+                    <fieldset disabled={locked}>
+                      <legend>{t(trials[action])}</legend>
+                      {confirmation && (
+                        <label>
+                          {t(
+                            "For confirmation only, enter the SHA-256 verified independently via SSH.",
+                          )}
+                          <input
+                            name="fingerprint"
+                            autoComplete="off"
+                            maxLength={95}
+                            required
+                          />
+                        </label>
+                      )}
+                      <AccessApproval label={t("Apply")} />
+                    </fieldset>
+                  </DraftForm>
+                )
+              )}
+            </div>
           )}
         </>
       )}
