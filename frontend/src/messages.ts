@@ -3030,6 +3030,38 @@ export const russian: Readonly<Record<string, string>> = {
   "Keys hidden": "Ключи скрыты",
   "Live state differs. Check ownership from the console.":
     "Фактическое состояние изменилось. Проверьте владельца ресурсов из консоли.",
+  "Server saved. Still stopped.":
+    "Параметры сервера сохранены. Сервер остановлен.",
+  "Peer added. Check the destination.":
+    "Клиент добавлен. Проверьте адрес назначения.",
+  "Peer revoked. Check the remaining list.":
+    "Доступ отозван. Проверьте оставшихся клиентов.",
+  "Review revocation": "Проверка отзыва доступа",
+  "The router creates the key. Start the server separately.":
+    "Маршрутизатор создаст ключ. Запуск сервера выполняется отдельно.",
+  "This peer may reach only the listed destination.":
+    "Клиент получит доступ только к указанному адресу назначения.",
+  "The old file and QR code will no longer grant access after restart.":
+    "После запуска сервера прежние файл и QR-код больше не дадут доступа.",
+  "Use a unique /32 in this tunnel and one IPv4 destination in the selected zone.":
+    "Укажите свободный адрес /32 в туннеле и один адрес IPv4 в выбранной зоне.",
+  "Use a private IPv4 address ending in .1/24 and the WAN IPv4 address with a UDP port from 1024 to 65535.":
+    "Укажите частный адрес IPv4 с окончанием .1/24 и адрес IPv4 сети WAN с портом UDP от 1024 до 65535.",
+  "Review peer": "Проверить клиента",
+  "Review server": "Проверить сервер",
+  "Reset form": "Сбросить форму",
+  "Incoming connections · Needs review":
+    "Входящие подключения · Требуют проверки",
+  "Incoming connections · Running": "Входящие подключения · Сервер работает",
+  "Incoming connections · Stopped": "Входящие подключения · Сервер остановлен",
+  Peers: "Участники",
+  "Find by peer or address": "Поиск по имени или адресу",
+  "All zones": "Все зоны",
+  "No matching peers.": "По заданным условиям клиентов нет.",
+  "This peer owns its key. No file or QR is available.":
+    "Ключ хранится у клиента. Файл и QR-код недоступны.",
+  "One export per confirmation": "Одна выдача на подтверждение",
+  "QR closes in {seconds} s": "QR-код закроется через {seconds} с",
   "New peer": "Новый клиент",
   "Set up server": "Настройка сервера",
   "Tunnel address": "Адрес туннеля",

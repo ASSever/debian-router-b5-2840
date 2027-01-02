@@ -15,6 +15,7 @@ import {
   useRef,
   useState,
   useLayoutEffect,
+  type ReactNode,
 } from "react";
 import { ApiError, jsonBody, requireOK } from "./api";
 import { useApi } from "./auth";
@@ -32,6 +33,7 @@ import {
 } from "./vpn";
 
 type Props = {
+  children: (tools: ReactNode) => ReactNode;
   data: Panel;
   busy: boolean;
   setBusy: (value: boolean) => void;
@@ -195,6 +197,7 @@ export default function VPNControls({
   busy,
   setBusy,
   begin,
+  children,
   update,
   error,
 }: Props) {
@@ -255,7 +258,9 @@ export default function VPNControls({
       setFeedback(undefined);
       cancel();
       root.current
-        ?.querySelectorAll<HTMLFormElement>("form")
+        ?.querySelectorAll<HTMLFormElement>(
+          ":scope > section:not(#wg-incoming) form",
+        )
         .forEach((f) => f.reset());
       if (running) update(undefined);
     }
@@ -791,31 +796,33 @@ export default function VPNControls({
           </section>
         </>
       )}
-      <div id="wg-server-tools" tabIndex={-1}>
-        {(server.server || server.stale) && <h4>{t("Server controls")}</h4>}
-        <div className="vpn-actions">
-          {server.active || server.stale
-            ? button("disable")
-            : server.server &&
-              button(
-                "enable",
-                !canStart || c.kill_switch !== "off",
-                server.server.endpoint,
-              )}
-          {server.active &&
-            !boot &&
-            button("server-auto", restricted || server.stale)}
-        </div>
-        {server.server &&
-          !server.active &&
-          (c.active || c.kill_switch !== "off") && (
-            <p>
-              {t(
-                "Server start conflicts with the client or its block. Keep the device isolated when changing roles.",
-              )}
-            </p>
-          )}
-      </div>
+      {children(
+        <div id="wg-server-tools" tabIndex={-1}>
+          {(server.server || server.stale) && <h4>{t("Server controls")}</h4>}
+          <div className="vpn-actions">
+            {server.active || server.stale
+              ? button("disable")
+              : server.server &&
+                button(
+                  "enable",
+                  !canStart || c.kill_switch !== "off",
+                  server.server.endpoint,
+                )}
+            {server.active &&
+              !boot &&
+              button("server-auto", restricted || server.stale)}
+          </div>
+          {server.server &&
+            !server.active &&
+            (c.active || c.kill_switch !== "off") && (
+              <p>
+                {t(
+                  "Server start conflicts with the client or its block. Keep the device isolated when changing roles.",
+                )}
+              </p>
+            )}
+        </div>,
+      )}
       {review && (
         <ConfirmVPN
           review={review}

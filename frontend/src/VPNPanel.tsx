@@ -1,156 +1,111 @@
-import { validPanel } from "./vpnClient";
-import FieldInput from "./FieldInput";
-import DraftForm from "./DraftForm";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { jsonBody, requireOK } from "./api";
 import { useApi } from "./auth";
 import { useLocale } from "./locale";
-
 import VPNControls from "./VPNControls";
-import { failure, type LinkState, type Panel } from "./vpn";
+import { failure, type Panel } from "./vpn";
+import { validPanel } from "./vpnClient";
+import { observedEdit, serverLocked, type Edit } from "./vpnServerState";
+import VPNServer from "./VPNServer";
 
 export default function VPNPanel() {
-  const api = useApi();
-  const { t, language } = useLocale();
+  const api = useApi(),
+    { t } = useLocale();
   const [data, setData] = useState<Panel>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [selected, select] = useState("");
-  const [remove, setRemove] = useState("");
-  const [visible, show] = useState(false);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const password = useRef<HTMLInputElement>(null);
-  const alert = useRef<HTMLParagraphElement>(null);
+  const [notice, setNotice] = useState("");
+  const feedback = useRef<HTMLParagraphElement>(null);
+  const task = useRef<AbortController | null>(null);
   useEffect(() => {
-    if (error) alert.current?.focus();
-  }, [error]);
-  const transfer = useRef<AbortController | null>(null);
-  const timer = useRef<number>(0);
-  function clearSecret() {
-    transfer.current?.abort();
-    window.clearTimeout(timer.current);
-    if (canvas.current) canvas.current.width = 480;
-    if (password.current) password.current.value = "";
-    show(false);
-    select("");
-  }
+    if (error || notice) feedback.current?.focus();
+  }, [error, notice]);
   useEffect(() => {
-    const hide = () => {
-      if (document.hidden) clearSecret();
-    };
-    window.addEventListener("pagehide", clearSecret);
-    document.addEventListener("visibilitychange", hide);
+    function hide() {
+      if (!task.current) return;
+      task.current.abort();
+      task.current = null;
+      setBusy(false);
+      setData(undefined);
+      setError("VPN unavailable. Reload before editing.");
+    }
+    function visibility() {
+      if (document.hidden) hide();
+    }
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("pagehide", hide);
     return () => {
-      window.removeEventListener("pagehide", clearSecret);
-      document.removeEventListener("visibilitychange", hide);
-      clearSecret();
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("pagehide", hide);
+      task.current?.abort();
     };
   }, []);
-  async function run(action = "status", values: Record<string, unknown> = {}) {
-    clearSecret();
-    setRemove("");
+  function fail(reason: string) {
+    setNotice("");
+    setError(reason);
+    setData(undefined);
+  }
+  async function run(edit?: Edit) {
+    if (
+      task.current ||
+      busy ||
+      document.hidden ||
+      (edit && (!data || serverLocked(data)))
+    )
+      return;
+    const controller = new AbortController();
+    task.current = controller;
+    const { signal } = controller;
     setBusy(true);
     setError("");
+    setNotice("");
     try {
+      const action = edit?.action ?? "status";
+      const fields =
+        edit?.action === "configure"
+          ? { server: edit.server }
+          : edit?.action === "add"
+            ? { peer: edit.peer }
+            : edit
+              ? { name: edit.peer.name }
+              : undefined;
       const res = await requireOK(
         await api(
           "/api/vpn/" + action,
-          action === "status"
-            ? {}
-            : {
+          edit
+            ? {
                 method: "POST",
-                ...jsonBody({ revision: data?.server.revision, ...values }),
-              },
+                signal,
+                ...jsonBody({ revision: data?.server.revision, ...fields }),
+              }
+            : { signal },
         ),
       );
       const value: Panel = await res.json();
-      if (!validPanel(value)) throw new Error();
-      setData(value);
-    } catch (e) {
-      setError(failure(e));
-      setData(undefined);
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function deliver(format: "export" | "qr") {
-    const input = password.current;
-    if (!input?.value || !data || !selected || busy) return;
-    const controller = new AbortController();
-    transfer.current = controller;
-    const signal = controller.signal;
-    const body = {
-      name: selected,
-      revision: data.server.revision,
-      confirm_secret: true,
-    };
-    setBusy(true);
-    setError("");
-    try {
-      const init = jsonBody({ ...body, format, password: input.value });
-      input.value = "";
-      const confirm = await requireOK(
-        await api("/api/vpn/confirm", { method: "POST", signal, ...init }),
-      );
-      const { ticket } = await confirm.json();
-      const res = await requireOK(
-        await api("/api/vpn/" + format, {
-          method: "POST",
-          signal,
-          ...jsonBody({ ...body, ticket }),
-        }),
-      );
-      const blob = await res.blob();
       if (signal.aborted || document.hidden) return;
-      if (format === "qr") {
-        const image = await createImageBitmap(blob);
-        try {
-          if (signal.aborted || document.hidden) return;
-          const ctx = canvas.current?.getContext("2d");
-          if (!ctx) throw new Error();
-          ctx.drawImage(image, 0, 0);
-          show(true);
-          timer.current = window.setTimeout(clearSecret, 30000);
-        } finally {
-          image.close();
-        }
-      } else {
-        const url = URL.createObjectURL(blob);
-        try {
-          const link = document.createElement("a");
-          link.href = url;
-          link.download = selected + ".conf";
-          link.click();
-        } finally {
-          URL.revokeObjectURL(url);
-        }
-        clearSecret();
-      }
+      if (
+        !validPanel(value) ||
+        (edit && (!data || !observedEdit(data, value, edit)))
+      )
+        throw Error();
+      setData(value);
+      if (edit)
+        setNotice(
+          edit.action === "configure"
+            ? "Server saved. Still stopped."
+            : edit.action === "add"
+              ? "Peer added. Check the destination."
+              : "Peer revoked. Check the remaining list.",
+        );
     } catch (e) {
-      if (!signal.aborted) setError(failure(e));
+      if (!signal.aborted) fail(failure(e));
     } finally {
-      setBusy(false);
+      if (task.current === controller) {
+        task.current = null;
+        setBusy(false);
+      }
     }
   }
-  function save(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const form = e.currentTarget;
-    const fields = Object.fromEntries(new FormData(form));
-    if (data?.server.server) void run("add", { peer: fields });
-    else void run("configure", { server: fields });
-    form.reset();
-  }
-  const state = (v: LinkState) =>
-    t(v.stale ? "Needs review" : v.active ? "Running" : "Stopped");
-  const server = data?.server,
-    client = data?.client;
-  const locked =
-    busy ||
-    data?.restricted ||
-    server?.active ||
-    server?.stale ||
-    client?.active ||
-    client?.stale;
   return (
     <section className="static-wan-card vpn-panel" aria-labelledby="vpn-title">
       <h2 id="vpn-title">WireGuard</h2>
@@ -169,214 +124,35 @@ export default function VPNPanel() {
       </button>
       {busy && <p role="status">{t("Checking VPN…")}</p>}
       {error && (
-        <p role="alert" ref={alert} tabIndex={-1}>
+        <p ref={feedback} role="alert" tabIndex={-1}>
           {t(error)}
         </p>
       )}
-      {server && client && (
-        <>
-          {data?.startup && (
-            <VPNControls
+      {data && (
+        <VPNControls
+          data={data}
+          busy={busy}
+          setBusy={setBusy}
+          begin={() => setNotice("")}
+          update={setData}
+          error={setError}
+        >
+          {(tools) => (
+            <VPNServer
               data={data}
               busy={busy}
-              setBusy={setBusy}
-              begin={() => {
-                clearSecret();
-                setRemove("");
-              }}
-              update={setData}
-              error={setError}
-            />
-          )}
-          <h3 id="wg-incoming" tabIndex={-1}>
-            {t("Incoming connections")} · {state(server)}
-          </h3>
-          <p>
-            {t("Kernel support")} {server.kernel ? "✓" : "—"} · wg{" "}
-            {server.wireguard_tools ? "✓" : "—"} · {t("Keys hidden")} ••••
-          </p>
-          {(server.stale || client.stale) && (
-            <p role="alert">
-              {t("Live state differs. Check ownership from the console.")}
-            </p>
-          )}
-          {server.server && (
-            <p>
-              {server.server.address} · UDP {server.server.endpoint}
-            </p>
-          )}
-          <DraftForm
-            className="static-wan-form"
-            key={server.revision}
-            onSubmit={save}
-          >
-            <fieldset
-              className="static-wan-form proxy-fields"
-              disabled={locked}
+              submit={(edit) => void run(edit)}
+              fail={fail}
             >
-              <legend>{t(server.server ? "New peer" : "Set up server")}</legend>
-              {!server.server ? (
-                <>
-                  <label className="static-wan-field">
-                    {t("Tunnel address")}
-                    <FieldInput
-                      name="address"
-                      placeholder="10.73.0.1/24"
-                      required
-                      maxLength={18}
-                    />
-                  </label>
-                  <label className="static-wan-field">
-                    {t("WAN endpoint")}
-                    <FieldInput
-                      name="endpoint"
-                      placeholder="100.76.10.100:51820"
-                      required
-                      maxLength={21}
-                    />
-                  </label>
-                </>
-              ) : (
-                <>
-                  <label className="static-wan-field">
-                    {t("Peer name")}
-                    <FieldInput
-                      name="name"
-                      required
-                      maxLength={24}
-                      pattern="[a-z][a-z0-9\\-]{0,23}"
-                    />
-                  </label>
-                  <label className="static-wan-field">
-                    AllowedIPs
-                    <FieldInput
-                      name="allowed_ip"
-                      required
-                      maxLength={18}
-                      placeholder="10.73.0.2/32"
-                    />
-                  </label>
-                  <label className="static-wan-field">
-                    {t("Destination zone")}
-                    <select name="zone">
-                      <option value="lan">LAN</option>
-                      <option value="wan">WAN</option>
-                    </select>
-                  </label>
-                  <label className="static-wan-field">
-                    {t("Permitted destination")}
-                    <FieldInput
-                      name="target"
-                      required
-                      maxLength={15}
-                      placeholder="192.0.2.100"
-                    />
-                  </label>
-                </>
+              {tools}
+              {notice && (
+                <p ref={feedback} role="status" tabIndex={-1}>
+                  {t(notice)}
+                </p>
               )}
-              <button type="submit">
-                {t(server.server ? "Create peer" : "Save server")}
-              </button>
-            </fieldset>
-          </DraftForm>
-          {server.peers.length === 0 && <p>{t("No peers yet.")}</p>}
-          {server.peers.map((peer) => (
-            <article key={peer.name} className="vpn-peer">
-              <h4>{peer.name}</h4>
-              <p>
-                {peer.allowed_ip} → {peer.zone.toUpperCase()} {peer.target}/32
-              </p>
-              <p>
-                Handshake ·{" "}
-                {peer.handshake_unix
-                  ? new Date(peer.handshake_unix * 1000).toLocaleString(
-                      language,
-                    )
-                  : "—"}{" "}
-                · RX {peer.rx} B · TX {peer.tx} B
-              </p>
-              <div className="vpn-actions">
-                <button
-                  disabled={
-                    busy || data?.restricted || server.stale || !peer.exportable
-                  }
-                  onClick={() => {
-                    clearSecret();
-                    setRemove("");
-                    select(peer.name);
-                  }}
-                >
-                  {t("Export peer")}
-                </button>
-                <button
-                  disabled={locked}
-                  onClick={() => {
-                    clearSecret();
-                    setRemove(peer.name);
-                  }}
-                >
-                  {t("Revoke peer")}
-                </button>
-                {remove === peer.name && (
-                  <>
-                    <button
-                      disabled={locked}
-                      onClick={() => void run("revoke", { name: peer.name })}
-                    >
-                      {t("Confirm revocation")}
-                    </button>
-                    <button onClick={() => setRemove("")}>{t("Cancel")}</button>
-                  </>
-                )}
-              </div>
-            </article>
-          ))}
-          {selected && (
-            <fieldset className="static-wan-form proxy-fields">
-              <legend>
-                {t("Secret configuration")} · {selected}
-              </legend>
-              <p>
-                {t(
-                  "Anyone with the file or QR code can use this key. Only export on a trusted device.",
-                )}
-              </p>
-              {!visible && (
-                <>
-                  <label className="static-wan-field">
-                    {t("Confirm administrator password")}
-                    <input
-                      ref={password}
-                      type="password"
-                      autoComplete="off"
-                      disabled={busy}
-                      maxLength={1024}
-                    />
-                  </label>
-                  <div className="vpn-actions">
-                    <button
-                      disabled={busy}
-                      onClick={() => void deliver("export")}
-                    >
-                      {t("Download once")}
-                    </button>
-                    <button disabled={busy} onClick={() => void deliver("qr")}>
-                      {t("Show QR for 30 seconds")}
-                    </button>
-                  </div>
-                </>
-              )}
-              <canvas
-                aria-label={t("Secret configuration")}
-                ref={canvas}
-                width="480"
-                height="480"
-                hidden={!visible}
-              />
-              <button onClick={clearSecret}>{t("Close export")}</button>
-            </fieldset>
+            </VPNServer>
           )}
-        </>
+        </VPNControls>
       )}
     </section>
   );

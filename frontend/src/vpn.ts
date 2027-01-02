@@ -17,7 +17,7 @@ export type Profile = {
 };
 export type LinkState = { active: boolean; stale: boolean; revision: string };
 type Counters = { rx: number; tx: number };
-type Peer = Counters & {
+export type Peer = Counters & {
   name: string;
   allowed_ip: string;
   zone: string;
